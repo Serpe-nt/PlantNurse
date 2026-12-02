@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 def _normalise(value: Any) -> Any:
     if isinstance(value, BaseModel):
-        return _normalise(value.model_dump(mode="json"))
+        return _normalise(value.model_dump(mode="python"))
     if isinstance(value, Enum):
         return _normalise(value.value)
     if value is None or isinstance(value, bool | int | str):

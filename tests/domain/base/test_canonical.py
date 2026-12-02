@@ -93,6 +93,43 @@ def test_pydantic_models_go_through_their_json_dump() -> None:
     assert content_hash(dto) == content_hash(dto.model_dump(mode="json"))
 
 
+class Inner(BaseModel):
+    d: date
+    amount: Decimal
+
+
+class Outer(BaseModel):
+    color: Color
+    inner: Inner
+    when: datetime
+
+
+def test_model_datetimes_are_utc_and_naive_ones_refused() -> None:
+    utc = datetime(2026, 12, 2, 12, tzinfo=UTC)
+    oslo = utc.astimezone(timezone(timedelta(hours=1)))
+
+    def mk(t: datetime) -> Dto:
+        return Dto(name="x", when=t, tags=())
+
+    assert content_hash(mk(utc)) == content_hash(mk(oslo))
+    assert b'"when":"2026-12-02T12:00:00Z"' in canonical_json(mk(oslo))
+    with pytest.raises(ValueError, match="naive"):
+        canonical_json(mk(datetime(2026, 12, 2, 12)))  # noqa: DTZ001 - the point of the test
+
+
+def test_model_matches_equivalent_plain_dict() -> None:
+    when = datetime(2026, 12, 2, 12, tzinfo=UTC)
+    model = Outer(
+        color=Color.red, inner=Inner(d=date(2026, 12, 2), amount=Decimal("0.5")), when=when
+    )
+    plain = {
+        "color": "red",
+        "inner": {"d": date(2026, 12, 2), "amount": Decimal("0.5")},
+        "when": when,
+    }
+    assert canonical_json(model) == canonical_json(plain)
+
+
 @pytest.mark.parametrize("bad", [b"bytes", {1, 2}, object()])
 def test_unsupported_types_are_refused(bad: Any) -> None:
     with pytest.raises(TypeError):
