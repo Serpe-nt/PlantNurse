@@ -1,14 +1,18 @@
-"""Declarative base, naming convention and the UTC column type."""
+"""Declarative base, naming convention, annotation map and column helpers.
+
+`Mapped[datetime]` is a UTC instant, `Mapped[date]` a local day, `Mapped[time]` a local clock time,
+`Mapped[str]` text; enums and JSON take an explicit `EnumText(X)` / `JsonText` column type.
+"""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import date, datetime, time
 from typing import Any
 
-from sqlalchemy import MetaData, String
-from sqlalchemy.engine import Dialect
-from sqlalchemy.orm import DeclarativeBase
-from sqlalchemy.types import TypeDecorator
+from sqlalchemy import ForeignKey, Integer, MetaData, Text, text
+from sqlalchemy.orm import DeclarativeBase, MappedColumn, mapped_column
+
+from plantnurse.db.types import LocalDate, LocalTime, UtcDateTime
 
 NAMING_CONVENTION = {
     "ix": "ix_%(table_name)s_%(column_0_N_name)s",
@@ -21,25 +25,20 @@ NAMING_CONVENTION = {
 
 class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+    type_annotation_map = {datetime: UtcDateTime, date: LocalDate, time: LocalTime, str: Text}
 
 
-class UtcDateTime(TypeDecorator[datetime]):
-    """Aware UTC instants stored as fixed-width ISO text (sorts and compares correctly).
+CASCADE = "CASCADE"
+SET_NULL = "SET NULL"
+SQL_TRUE = text("1")
+SQL_FALSE = text("0")
+SQL_ZERO = text("0")
+SQL_ONE = text("1")
 
-    Refuses naive datetimes. Stand-in until T02 supplies `db/types.py`.
-    """
 
-    impl = String(27)
-    cache_ok = True
+def fk(target: str, ondelete: str | None = None, **kwargs: Any) -> MappedColumn[Any]:
+    """An integer foreign key column; nullability comes from the `Mapped[...]` annotation."""
+    return mapped_column(Integer, ForeignKey(target, ondelete=ondelete), **kwargs)
 
-    def process_bind_param(self, value: datetime | None, dialect: Dialect) -> str | None:
-        if value is None:
-            return None
-        if value.tzinfo is None or value.utcoffset() is None:
-            raise ValueError("naive datetime refused: store aware UTC")
-        return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
-    def process_result_value(self, value: Any, dialect: Dialect) -> datetime | None:
-        if value is None:
-            return None
-        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ").replace(tzinfo=UTC)
+__all__ = ["Base", "UtcDateTime"]

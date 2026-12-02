@@ -12,6 +12,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from alembic.script import ScriptDirectory
 
 from plantnurse.clock import ManualClock
 from plantnurse.config import Settings
@@ -23,12 +24,14 @@ from plantnurse.db.backup import (
 )
 from plantnurse.db.migrate import SCRIPT_LOCATION, migration_status, upgrade_to_head
 
-EXTRA_REVISION = """
+HEAD = ScriptDirectory(str(SCRIPT_LOCATION)).get_current_head()
+
+EXTRA_REVISION = f"""
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0002_test"
-down_revision = "0001_core"
+revision = "0099_test"
+down_revision = "{HEAD}"
 branch_labels = None
 depends_on = None
 
@@ -45,7 +48,7 @@ def downgrade() -> None:
 def newer_script_location(tmp_path: Path) -> Path:
     target = tmp_path / "migrations_plus"
     shutil.copytree(SCRIPT_LOCATION, target, ignore=shutil.ignore_patterns("__pycache__"))
-    (target / "versions" / "0002_test.py").write_text(EXTRA_REVISION)
+    (target / "versions" / "0099_test.py").write_text(EXTRA_REVISION)
     return target
 
 
@@ -205,7 +208,7 @@ def test_restore_checks_database_and_file_hashes(
 
 def test_status_is_read_only(settings: Settings) -> None:
     status = migration_status(settings)
-    assert (status.current, status.head, status.at_head) == (None, "0001_core", False)
+    assert (status.current, status.head, status.at_head) == (None, HEAD, False)
     assert not settings.data_dir.exists()
 
 
@@ -227,9 +230,9 @@ def test_upgrade_from_an_old_revision_writes_exactly_one_backup_first(
     upgrade_to_head(settings, clock, script_location=newer)
     dirs = backup_dirs(settings, "pre-migrate")
     assert len(dirs) == 1
-    assert json.loads((dirs[0] / "manifest.json").read_text())["note"] == "0001_core-to-0002_test"
-    assert revision_of(dirs[0] / "plantnurse.sqlite3") == "0001_core"  # the copy is the old state
-    assert revision_of(settings.db_path) == "0002_test"
+    assert json.loads((dirs[0] / "manifest.json").read_text())["note"] == f"{HEAD}-to-0099_test"
+    assert revision_of(dirs[0] / "plantnurse.sqlite3") == HEAD  # the copy is the old state
+    assert revision_of(settings.db_path) == "0099_test"
 
 
 def test_failed_backup_stops_the_migration(
@@ -240,4 +243,4 @@ def test_failed_backup_stops_the_migration(
     settings.backups_dir.write_text("a file where the backup directory should be")
     with pytest.raises(OSError):
         upgrade_to_head(settings, clock, script_location=newer_script_location(tmp_path))
-    assert revision_of(settings.db_path) == "0001_core"
+    assert revision_of(settings.db_path) == HEAD
