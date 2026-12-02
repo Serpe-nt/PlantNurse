@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import importlib
+import inspect
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -33,6 +35,15 @@ def _protocols(name: str) -> list[tuple[str, set[str]]]:
         assert block, f"no code block after protocol {head.group(1)}"
         out.append((head.group(1), set(re.findall(r"\bdef (\w+)", block.group(1)))))
     return out
+
+
+def _protocol_sources(name: str) -> list[tuple[str, str]]:
+    text = _text(name)
+    return [(h.group(1), _BLOCK.search(text, h.end()).group(1)) for h in _HEADING.finditer(text)]  # type: ignore[union-attr]
+
+
+def _shape(fn: Any) -> list[tuple[str, Any, Any]]:
+    return [(p.name, p.kind, p.default) for p in inspect.signature(fn).parameters.values()]
 
 
 def _dtos(name: str) -> list[tuple[str, list[str]]]:
@@ -66,6 +77,49 @@ def test_every_protocol_heading_has_a_matching_class(contract: str, module: str)
         assert Protocol in cls.__mro__, name
         declared = {m for m in vars(cls) if not m.startswith("_")}
         assert declared == methods, name
+
+
+@pytest.mark.parametrize(("contract", "module"), CASES)
+def test_protocol_method_signatures_match_the_contract(contract: str, module: str) -> None:
+    """Parameter names, kinds, defaults and async-ness equal the contract block; annotations are not compared."""
+    mod = importlib.import_module(module)
+    for name, source in _protocol_sources(contract):
+        ns: dict[str, Any] = dict(vars(mod))
+        exec("from __future__ import annotations\n" + source, ns)
+        want, got = ns[name], getattr(mod, name)
+        for meth in (m for m in vars(want) if not m.startswith("_")):
+            w, g = vars(want)[meth], vars(got)[meth]
+            w, g = getattr(w, "fget", w), getattr(g, "fget", g)
+            assert inspect.iscoroutinefunction(g) == inspect.iscoroutinefunction(w), (
+                f"{name}.{meth} async"
+            )
+            assert _shape(g) == _shape(w), f"{name}.{meth}"
+
+
+def test_signature_check_catches_a_drift() -> None:
+    def a(self: Any, days: int = 90) -> None: ...
+
+    def b(self: Any, days: int = 30) -> None: ...
+
+    assert _shape(a) != _shape(b)
+
+
+@pytest.mark.parametrize(("contract", "module"), CASES)
+def test_naive_datetime_is_refused_in_every_instant_field(contract: str, module: str) -> None:
+    mod = importlib.import_module(module)
+    naive = datetime(2026, 1, 1, 12, 0)  # noqa: DTZ001 - naive on purpose
+    seen = 0
+    for name, _ in _dtos(contract):
+        for field, info in getattr(mod, name).model_fields.items():
+            if not re.search(r"datetime\.datetime|AwareDatetime", str(info.annotation)):
+                continue
+            seen += 1
+            with pytest.raises(ValidationError) as err:
+                getattr(mod, name).model_validate({field: naive})
+            assert any(
+                e["loc"] == (field,) and e["type"] == "timezone_aware" for e in err.value.errors()
+            ), (name, field)
+    assert seen or module.endswith("render")  # render.md has no instant fields
 
 
 @pytest.mark.parametrize(("contract", "module"), CASES)

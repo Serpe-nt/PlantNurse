@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime
+from datetime import date
 from types import MappingProxyType
 from typing import Annotated, Final, Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from plantnurse.domain.enums import (
     Compass8,
@@ -320,15 +320,15 @@ class SyncResult(BaseModel):
     location_id: LocationId | None  # None: no location set
     requested: bool  # False: no request was made (no location, or the last sync is < 3 h old)
     hours_written: int
-    synced_at: datetime | None
+    synced_at: AwareDatetime | None
 
 
 class WeatherHour(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    hour_end: datetime  # UTC; the value covers (hour_end - 1 h, hour_end]
+    hour_end: AwareDatetime  # UTC; the value covers (hour_end - 1 h, hour_end]
     is_forecast: bool
-    fetched_at: datetime
+    fetched_at: AwareDatetime
     temperature_c: float | None
     relative_humidity: float | None
     precipitation_mm: float | None
@@ -363,7 +363,7 @@ class HeatingSeason(BaseModel):
 
     on: bool
     mean_temperature_c: float  # mean of the last 120 measured hours
-    until: datetime  # hour_end of the newest hour used
+    until: AwareDatetime  # hour_end of the newest hour used
 
 
 class OutdoorAlert(BaseModel):
@@ -372,7 +372,7 @@ class OutdoorAlert(BaseModel):
     plant_id: PlantId
     kind: UrgentAlertKind  # frost, heat or gust only
     urgent: bool
-    first_hour_end: datetime  # first qualifying forecast hour
+    first_hour_end: AwareDatetime  # first qualifying forecast hour
     local_date: date  # household date of that hour's midpoint
     value: float  # forecast minimum °C, maximum °C, or maximum gust m/s
     threshold: float  # min_temperature_c + 2, 30.0, or 16.67
@@ -384,7 +384,9 @@ class Weather(Protocol):
     async def search(self, text: str) -> tuple[GeocodeCandidate, ...]: ...
     async def sync(self, *, force: bool = False) -> SyncResult: ...
     async def forecast(self, hours: int = 36) -> tuple[WeatherHour, ...]: ...
-    async def measured(self, start: datetime, end: datetime) -> tuple[WeatherHour, ...]: ...
+    async def measured(
+        self, start: AwareDatetime, end: AwareDatetime
+    ) -> tuple[WeatherHour, ...]: ...
     async def summary(self, local_date: date) -> WeatherSummary: ...
     async def dark_months(self) -> tuple[int, ...]: ...
     async def heating_season(self) -> HeatingSeason: ...
@@ -429,7 +431,7 @@ class MonthlyProfile(BaseModel):
     archive_years: tuple[int, int]  # first, last
     model_key: str
     height_source: HeightSource  # default: label the canopy height an estimate
-    computed_at: datetime
+    computed_at: AwareDatetime
 
 
 class DailyLight(BaseModel):
@@ -524,7 +526,7 @@ class LightRun(BaseModel):
 class SunSample(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    at_utc: datetime  # sub-step midpoint
+    at_utc: AwareDatetime  # sub-step midpoint
     azimuth_deg: float
     elevation_deg: float  # apparent
 
@@ -533,9 +535,9 @@ class SunPath(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     local_date: date
-    sunrise_utc: datetime | None  # None in polar night or midnight sun
-    sunset_utc: datetime | None
-    solar_noon_utc: datetime  # pvlib transit
+    sunrise_utc: AwareDatetime | None  # None in polar night or midnight sun
+    sunset_utc: AwareDatetime | None
+    solar_noon_utc: AwareDatetime  # pvlib transit
     max_elevation_deg: float
     samples: tuple[
         SunSample, ...
@@ -551,11 +553,11 @@ class SpotLight(BaseModel):
     height_m: float
     month: int
     local_date: date  # the day the timing fields describe
-    solar_noon_utc: datetime
+    solar_noon_utc: AwareDatetime
     first_sun_utc: (
-        datetime | None
+        AwareDatetime | None
     )  # first sub-step midpoint that day at which the beam reaches the point (3.2), weather ignored
-    last_sun_utc: datetime | None
+    last_sun_utc: AwareDatetime | None
     beam_substeps: int  # number of such midpoints
     dli_level: float | None  # month mean from the archive; None until the archive is complete
     sun_hours: float | None  # month mean direct-sun hours (3.3); None until the archive is complete
@@ -591,7 +593,7 @@ class HeatmapResult(BaseModel):
     key: str
     archive_revision: int
     model_key: str
-    computed_at: datetime
+    computed_at: AwareDatetime
     grid_m: float  # 0.25
     heights_m: tuple[float, ...]  # (0.3, 0.8, 1.2)
     spots: tuple[

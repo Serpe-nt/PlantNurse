@@ -11,13 +11,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 from types import MappingProxyType
 from typing import Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.enums import ArtKind, ArtState
@@ -107,9 +106,9 @@ class ArtAsset(BaseModel):  # one version of one key: one art_assets row
     sha256: str | None  # None when failed
     cost_usd: Decimal  # ART_IMAGE_COST_USD for a stored image; 0 when failed
     telegram_file_id: str | None
-    created_at: datetime
+    created_at: AwareDatetime
     decided_by: MemberId | None  # the admin who approved or rejected
-    decided_at: datetime | None
+    decided_at: AwareDatetime | None
 
 
 class ArtImage(BaseModel):  # what get() serves: an approved version
