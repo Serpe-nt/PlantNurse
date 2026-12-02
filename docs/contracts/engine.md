@@ -355,4 +355,10 @@ class JobRunnerArrange(Protocol):
 class DecisionStoreArrange(Protocol):
     async def store(self, decision: Decision) -> DecisionId: ...
         # stores the decision as the engine would (decision.id is ignored; the new ID is returned)
+
+class CompletionArrange(EngineArrange, Protocol):   # CareGuardConformance and EngineWindowsConformance
+    async def occurrence(self, plant_id: PlantId, kind: TaskKind, due_on: date, *, origin: TaskOrigin = TaskOrigin.decision) -> OccurrenceId: ...
+        # an open occurrence of that kind, due that day, with the window the engine gives it
+    async def resolve(self, occurrence_id: OccurrenceId) -> MemberId: ...
+        # completes the occurrence as a member; returns who
 ```
