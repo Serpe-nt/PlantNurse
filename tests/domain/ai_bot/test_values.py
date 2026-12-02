@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
 from aiogram.filters.callback_data import CallbackData
@@ -222,3 +222,24 @@ def test_unsized_fields_are_refused_with_the_field_name() -> None:
     with pytest.raises(ValidationFailed) as err:
         bf.max_screen_callback_bytes("pz", FloatParams)
     assert err.value.field == "ratio"
+
+
+# --- reviewer fixes ---------------------------------------------------------------------------------------
+
+
+def test_button_key_with_trailing_newline_is_refused() -> None:
+    with pytest.raises(ValidationFailed):
+        bf.Button(label="x", intent=bf.ButtonIntent.unavailable, key="k\n", reason="r")
+
+
+def test_optional_annotated_str_is_sized_by_its_max_length() -> None:
+    class Opt(CallbackData, prefix="pab"):
+        text: Annotated[str, Field(max_length=9)] | None = None
+
+    assert bf.max_callback_bytes(Opt) == 3 + 1 + 9
+
+
+def test_screen_ref_dump_keeps_subclass_params() -> None:
+    ref = bf.ScreenRef(name="cc", params=bf.PlantParams(plant_id=PlantId(7)))
+    assert '"plant_id":7' in ref.model_dump_json()
+    assert ref.model_dump()["params"] == {"plant_id": 7}

@@ -14,12 +14,23 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
-from typing import Any, ClassVar, Final, Generic, Protocol, TypeVar, Union, get_args, get_origin
+from typing import (
+    Annotated,
+    Any,
+    ClassVar,
+    Final,
+    Generic,
+    Protocol,
+    TypeVar,
+    Union,
+    get_args,
+    get_origin,
+)
 
 from aiogram import Router
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import Message
-from pydantic import AwareDatetime, BaseModel, ConfigDict, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, SerializeAsAny, model_validator
 
 from plantnurse.clock import Clock
 from plantnurse.config import Settings
@@ -93,7 +104,8 @@ class ScreenRef(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     name: str
-    params: ScreenParams | None = None  # None: the screen's params_model() with defaults
+    # None: the screen's params_model() with defaults
+    params: SerializeAsAny[ScreenParams] | None = None
 
 
 @dataclass(frozen=True)
@@ -171,7 +183,7 @@ class Button(BaseModel):
             raise ValidationFailed(field="button", reason="action_fields")
         if not self.label:
             raise ValidationFailed(field="label", reason="empty")
-        if self.key is not None and not _KEY_RE.match(self.key):
+        if self.key is not None and not _KEY_RE.fullmatch(self.key):
             raise ValidationFailed(field="key", reason="bad_key")
         if (
             self.callback_data is not None
@@ -494,6 +506,10 @@ def _strip_optional(annotation: Any) -> Any:
 def _field_width(name: str, annotation: Any, metadata: Sequence[Any]) -> int:
     """Worst-case bytes of one packed value (section 5 rule 2)."""
     ann = _strip_optional(annotation)
+    if get_origin(ann) is Annotated:  # Optional[Annotated[...]] keeps its limits inside the union
+        ann, *inner = get_args(ann)
+        # Field(...) inside Annotated is a FieldInfo whose own metadata holds the MaxLen
+        metadata = [*metadata, *(x for m in inner for x in (getattr(m, "metadata", None) or [m]))]
     ann = getattr(ann, "__supertype__", ann)  # NewType IDs are ints
     if ann is bool:
         return 1
