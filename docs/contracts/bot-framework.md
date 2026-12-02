@@ -456,7 +456,7 @@ Rules:
 3. `finalize()` checks, in this order, and raises `ValidationFailed(field=<slot>, reason=...)` on the first failure:
    - every screen named in `home_menu`, `card_actions`, `room_actions`, `today_actions`, `settings_sections` and `task_sheet` is registered;
    - a `card_actions` screen's params model has `plant_id` as its only required field; a `room_actions` screen's, `room_id`; the `task_sheet` screen's, `occurrence_id`; a `home_menu`, `today_actions` or `settings_sections` screen's params have no required field.
-4. After `finalize` succeeds, `finalized` is true; every `add` and `set` on any view, `extensions(...)` and a second `finalize()` raise `ValidationFailed(field="registry", reason="finalized")`; reads keep working.
+4. After `finalize` succeeds, `finalized` is true; every `add` and `set` on any view, `extensions(...)` and a second `finalize()` raise `ValidationFailed(field="registry", reason="after_finalize")`; reads keep working.
 5. `screen(name)` and `screen_by_code(code)` return the registered screen or `None`.
 6. Provided by T13 on the container (`container.get(BotRegistry)`); fake `FakeBotRegistry` (T04), whose views are `FakeBotExtensions`. Consumers: `plantnurse.bot.register`, the navigator, `screen_callback`, tests.
 
