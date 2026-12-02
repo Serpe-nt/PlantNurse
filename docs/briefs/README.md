@@ -10,8 +10,11 @@ Tasks with the same order number in one track run together, on separate files.
 |---|---|---|---|
 | 1 | T01 Foundations | dev-core | [T01-skeleton.md](T01-skeleton.md) |
 | 2 | T02 Schema, migrations, domain types | dev-core | [T02-schema.md](T02-schema.md) |
-| 3 | T03 Fakes and conformance suites I | dev-core | [T03-fakes-conformance.md](T03-fakes-conformance.md) |
-| 3 | T04 Fakes and conformance suites II | dev-core | [T04-fakes-conformance-2.md](T04-fakes-conformance-2.md) |
+| 3 | T02c Domain protocols II: light and weather, render, art | dev-sun | [T02c-domain-protocols-light.md](T02c-domain-protocols-light.md) |
+| 4 | T02b Domain protocols I: services, engine, events, nudges, care advisor | dev-core | [T02b-domain-protocols-core.md](T02b-domain-protocols-core.md) |
+| 5 | T02d Domain protocols III: AI routes, bot framework | dev-ai | [T02d-domain-protocols-ai-bot.md](T02d-domain-protocols-ai-bot.md) |
+| 6 | T03 Fakes and conformance suites I | dev-core | [T03-fakes-conformance.md](T03-fakes-conformance.md) |
+| 6 | T04 Fakes and conformance suites II | dev-core | [T04-fakes-conformance-2.md](T04-fakes-conformance-2.md) |
 
 ## Track: core
 

@@ -16,6 +16,7 @@ Split line, if this proves too large for one dev session: T12a is the route tabl
 - `ai/gateway.py`, `ai/routes.py`, `ai/layout.py`, `ai/fence.py`, `ai/dateguard.py`, `ai/clamp.py`, `ai/structured.py`, `ai/errors.py`
 - `ai/ledger.py` (writes), `ai/ledger_queries.py` (the query protocol), `ai/pricing.py`
 - `ai/fake_client.py`
+- `ai/probe.py` (`check_models`, `ai-routes.md` §14) and `tests/ai/test_probe*.py`
 - `ai/prompts/shared_v1.md` (block A)
 - `tests/ai/__init__.py`, `tests/ai/conftest.py`, `tests/ai/test_gateway*.py`, `tests/ai/test_layout*.py`, `tests/ai/test_fence*.py`, `tests/ai/test_dateguard*.py`, `tests/ai/test_clamp*.py`, `tests/ai/test_structured*.py`, `tests/ai/test_ledger*.py`, `tests/ai/test_wire*.py`, `tests/ai/test_conformance_ledger.py`, `tests/ai/stubs/**` (stub route prompts and schemas), `tests/ai/snapshots/**`, `tests/ai/live/__init__.py`, `tests/ai/live/conftest.py`, `tests/ai/live/test_gateway_live.py` (later ai tasks add their own files in `tests/ai/live/` and their own test folders under `tests/ai/`)
 

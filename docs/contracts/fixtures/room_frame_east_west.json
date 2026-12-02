@@ -1,0 +1,617 @@
+{
+  "fixture": "room_frame_east_west",
+  "version": 1,
+  "contract": "docs/contracts/light-weather.md §2.13",
+  "about": "Room-frame fixture shared by the Python light engine, the Light fake and conformance suite, and the Mini App frame.ts. Read in place; never copy. Beam expectations are per window alone: evaluate each window's room with the other windows removed.",
+  "location": {
+    "latitude": 50,
+    "longitude": 8,
+    "elevation_m": 100,
+    "time_zone": "Europe/Berlin"
+  },
+  "local_date": "2026-03-20",
+  "solar_noon": {
+    "definition": "transit time from pvlib.solarposition.sun_rise_set_transit_spa for local_date at location, in UTC",
+    "approx_utc": "2026-03-20T11:35:26Z",
+    "approx_tolerance_s": 120,
+    "note": "approx_utc is informative, for code without pvlib"
+  },
+  "substeps": {
+    "per_hour": 12,
+    "minutes": 5,
+    "scope": "every sub-step midpoint (HH:02:30, HH:07:30, ..., HH:57:30 local) whose household-local date is local_date",
+    "sun_up": "apparent elevation > 0"
+  },
+  "beam_rule": "the beam reaches the receiver through the window when the sun is up and in front of the window's wall and the ray toward the sun passes the inner and the outer face (reveal); open sky, no overhang",
+  "tolerances": {
+    "coordinate_m": 0.001,
+    "screen_px": 0.1,
+    "azimuth_deg": 1e-9,
+    "unit_vector": 1e-9
+  },
+  "screen": {
+    "scale_px_per_m": 100,
+    "pad_px": 0,
+    "mapping": "px = pad + x*s, py = pad + (depth_m - y)*s"
+  },
+  "cases": [
+    {
+      "id": "rotation_0",
+      "room": {
+        "width_m": 4,
+        "depth_m": 5,
+        "height_m": 2.6,
+        "rotation_deg": 0,
+        "kind": "indoor",
+        "wall_reflectance": "medium"
+      },
+      "windows": [
+        {
+          "id": "east",
+          "wall": "B",
+          "offset_m": 1.9,
+          "width_m": 1.2,
+          "height_m": 1.4,
+          "sill_m": 0.85,
+          "reveal_depth_m": 0.2,
+          "glazing": "double",
+          "glazed_fraction": 0.75,
+          "obstruction_deg": 0,
+          "overhang": null,
+          "receiver": {
+            "x_m": 3,
+            "y_m": 2.5,
+            "z_m": 1
+          },
+          "expect": {
+            "outward_azimuth_deg": 90,
+            "compass8": "e",
+            "screen_side": "right",
+            "outward_normal_enu": [
+              1,
+              0
+            ],
+            "span_start_xy": [
+              4,
+              1.9
+            ],
+            "span_end_xy": [
+              4,
+              3.1
+            ],
+            "z_range": [
+              0.85,
+              2.25
+            ],
+            "span_start_screen_px": [
+              400,
+              310
+            ],
+            "span_end_screen_px": [
+              400,
+              190
+            ],
+            "receiver_enu_m": [
+              3,
+              2.5
+            ],
+            "receiver_screen_px": [
+              300,
+              250
+            ],
+            "beam": "before_solar_noon_only",
+            "min_lit_substeps": 12
+          }
+        },
+        {
+          "id": "west",
+          "wall": "D",
+          "offset_m": 1.9,
+          "width_m": 1.2,
+          "height_m": 1.4,
+          "sill_m": 0.85,
+          "reveal_depth_m": 0.2,
+          "glazing": "double",
+          "glazed_fraction": 0.75,
+          "obstruction_deg": 0,
+          "overhang": null,
+          "receiver": {
+            "x_m": 1,
+            "y_m": 2.5,
+            "z_m": 1
+          },
+          "expect": {
+            "outward_azimuth_deg": 270,
+            "compass8": "w",
+            "screen_side": "left",
+            "outward_normal_enu": [
+              -1,
+              0
+            ],
+            "span_start_xy": [
+              0,
+              1.9
+            ],
+            "span_end_xy": [
+              0,
+              3.1
+            ],
+            "z_range": [
+              0.85,
+              2.25
+            ],
+            "span_start_screen_px": [
+              0,
+              310
+            ],
+            "span_end_screen_px": [
+              0,
+              190
+            ],
+            "receiver_enu_m": [
+              1,
+              2.5
+            ],
+            "receiver_screen_px": [
+              100,
+              250
+            ],
+            "beam": "after_solar_noon_only",
+            "min_lit_substeps": 12
+          }
+        }
+      ]
+    },
+    {
+      "id": "rotation_90",
+      "room": {
+        "width_m": 4,
+        "depth_m": 5,
+        "height_m": 2.6,
+        "rotation_deg": 90,
+        "kind": "indoor",
+        "wall_reflectance": "medium"
+      },
+      "windows": [
+        {
+          "id": "east",
+          "wall": "A",
+          "offset_m": 1.4,
+          "width_m": 1.2,
+          "height_m": 1.4,
+          "sill_m": 0.85,
+          "reveal_depth_m": 0.2,
+          "glazing": "double",
+          "glazed_fraction": 0.75,
+          "obstruction_deg": 0,
+          "overhang": null,
+          "receiver": {
+            "x_m": 2,
+            "y_m": 4,
+            "z_m": 1
+          },
+          "expect": {
+            "outward_azimuth_deg": 90,
+            "compass8": "e",
+            "screen_side": "top",
+            "outward_normal_enu": [
+              1,
+              0
+            ],
+            "span_start_xy": [
+              1.4,
+              5
+            ],
+            "span_end_xy": [
+              2.6,
+              5
+            ],
+            "z_range": [
+              0.85,
+              2.25
+            ],
+            "span_start_screen_px": [
+              140,
+              0
+            ],
+            "span_end_screen_px": [
+              260,
+              0
+            ],
+            "receiver_enu_m": [
+              4,
+              -2
+            ],
+            "receiver_screen_px": [
+              200,
+              100
+            ],
+            "beam": "before_solar_noon_only",
+            "min_lit_substeps": 12
+          }
+        },
+        {
+          "id": "west",
+          "wall": "C",
+          "offset_m": 1.4,
+          "width_m": 1.2,
+          "height_m": 1.4,
+          "sill_m": 0.85,
+          "reveal_depth_m": 0.2,
+          "glazing": "double",
+          "glazed_fraction": 0.75,
+          "obstruction_deg": 0,
+          "overhang": null,
+          "receiver": {
+            "x_m": 2,
+            "y_m": 1,
+            "z_m": 1
+          },
+          "expect": {
+            "outward_azimuth_deg": 270,
+            "compass8": "w",
+            "screen_side": "bottom",
+            "outward_normal_enu": [
+              -1,
+              0
+            ],
+            "span_start_xy": [
+              1.4,
+              0
+            ],
+            "span_end_xy": [
+              2.6,
+              0
+            ],
+            "z_range": [
+              0.85,
+              2.25
+            ],
+            "span_start_screen_px": [
+              140,
+              500
+            ],
+            "span_end_screen_px": [
+              260,
+              500
+            ],
+            "receiver_enu_m": [
+              1,
+              -2
+            ],
+            "receiver_screen_px": [
+              200,
+              400
+            ],
+            "beam": "after_solar_noon_only",
+            "min_lit_substeps": 12
+          }
+        }
+      ]
+    }
+  ],
+  "frame_examples": {
+    "rotations": [
+      {
+        "rotation_deg": 0,
+        "walls": {
+          "A": [
+            0,
+            "n"
+          ],
+          "B": [
+            90,
+            "e"
+          ],
+          "C": [
+            180,
+            "s"
+          ],
+          "D": [
+            270,
+            "w"
+          ]
+        },
+        "x_axis_enu": [
+          1,
+          0
+        ],
+        "y_axis_enu": [
+          0,
+          1
+        ]
+      },
+      {
+        "rotation_deg": 30,
+        "walls": {
+          "A": [
+            30,
+            "ne"
+          ],
+          "B": [
+            120,
+            "se"
+          ],
+          "C": [
+            210,
+            "sw"
+          ],
+          "D": [
+            300,
+            "nw"
+          ]
+        },
+        "x_axis_enu": [
+          0.8660254037844387,
+          -0.5
+        ],
+        "y_axis_enu": [
+          0.5,
+          0.8660254037844387
+        ]
+      },
+      {
+        "rotation_deg": 90,
+        "walls": {
+          "A": [
+            90,
+            "e"
+          ],
+          "B": [
+            180,
+            "s"
+          ],
+          "C": [
+            270,
+            "w"
+          ],
+          "D": [
+            0,
+            "n"
+          ]
+        },
+        "x_axis_enu": [
+          0,
+          -1
+        ],
+        "y_axis_enu": [
+          1,
+          0
+        ]
+      },
+      {
+        "rotation_deg": 270,
+        "walls": {
+          "A": [
+            270,
+            "w"
+          ],
+          "B": [
+            0,
+            "n"
+          ],
+          "C": [
+            90,
+            "e"
+          ],
+          "D": [
+            180,
+            "s"
+          ]
+        },
+        "x_axis_enu": [
+          0,
+          1
+        ],
+        "y_axis_enu": [
+          -1,
+          0
+        ]
+      }
+    ],
+    "compass8_bins": [
+      [
+        0,
+        "n"
+      ],
+      [
+        22.4999,
+        "n"
+      ],
+      [
+        22.5,
+        "ne"
+      ],
+      [
+        67.5,
+        "e"
+      ],
+      [
+        210,
+        "sw"
+      ],
+      [
+        337.4999,
+        "nw"
+      ],
+      [
+        337.5,
+        "n"
+      ],
+      [
+        359.9,
+        "n"
+      ]
+    ],
+    "sun_vectors_room": [
+      {
+        "azimuth_deg": 90,
+        "elevation_deg": 0,
+        "rotation_deg": 0,
+        "vector": [
+          1,
+          0,
+          0
+        ]
+      },
+      {
+        "azimuth_deg": 90,
+        "elevation_deg": 0,
+        "rotation_deg": 90,
+        "vector": [
+          0,
+          1,
+          0
+        ]
+      },
+      {
+        "azimuth_deg": 180,
+        "elevation_deg": 30,
+        "rotation_deg": 90,
+        "vector": [
+          0.8660254037844387,
+          0,
+          0.5
+        ]
+      }
+    ],
+    "per_wall": {
+      "room": {
+        "width_m": 4,
+        "depth_m": 5,
+        "height_m": 2.6,
+        "rotation_deg": 0
+      },
+      "window": {
+        "offset_m": 1,
+        "width_m": 1.2,
+        "height_m": 1.4,
+        "sill_m": 0.85,
+        "reveal_depth_m": 0.2
+      },
+      "walls": {
+        "A": {
+          "start_xy": [
+            1,
+            5
+          ],
+          "end_xy": [
+            2.2,
+            5
+          ],
+          "outer_start_xy": [
+            1,
+            5.2
+          ],
+          "outer_end_xy": [
+            2.2,
+            5.2
+          ],
+          "start_screen_px": [
+            100,
+            0
+          ],
+          "end_screen_px": [
+            220,
+            0
+          ],
+          "screen_side": "top"
+        },
+        "B": {
+          "start_xy": [
+            4,
+            1
+          ],
+          "end_xy": [
+            4,
+            2.2
+          ],
+          "outer_start_xy": [
+            4.2,
+            1
+          ],
+          "outer_end_xy": [
+            4.2,
+            2.2
+          ],
+          "start_screen_px": [
+            400,
+            400
+          ],
+          "end_screen_px": [
+            400,
+            280
+          ],
+          "screen_side": "right"
+        },
+        "C": {
+          "start_xy": [
+            1,
+            0
+          ],
+          "end_xy": [
+            2.2,
+            0
+          ],
+          "outer_start_xy": [
+            1,
+            -0.2
+          ],
+          "outer_end_xy": [
+            2.2,
+            -0.2
+          ],
+          "start_screen_px": [
+            100,
+            500
+          ],
+          "end_screen_px": [
+            220,
+            500
+          ],
+          "screen_side": "bottom"
+        },
+        "D": {
+          "start_xy": [
+            0,
+            1
+          ],
+          "end_xy": [
+            0,
+            2.2
+          ],
+          "outer_start_xy": [
+            -0.2,
+            1
+          ],
+          "outer_end_xy": [
+            -0.2,
+            2.2
+          ],
+          "start_screen_px": [
+            0,
+            400
+          ],
+          "end_screen_px": [
+            0,
+            280
+          ],
+          "screen_side": "left"
+        }
+      },
+      "offset_3_0_fits": {
+        "A": false,
+        "B": true,
+        "C": false,
+        "D": true
+      }
+    },
+    "screen_round_trip_rotations_deg": [
+      0,
+      30,
+      90,
+      210,
+      359
+    ]
+  }
+}

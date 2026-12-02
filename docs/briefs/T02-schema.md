@@ -9,8 +9,8 @@ The complete database schema, its single initial migration, the connection pragm
 ## You own
 
 - `src/plantnurse/db/engine.py` (taken over from T01: add the pragmas), `src/plantnurse/db/types.py`, `src/plantnurse/db/models/**` (except leave T01's `base.py` and `core.py` working), `src/plantnurse/db/migrations/versions/**`.
-- `src/plantnurse/domain/**`.
-- `tests/db/**`, `tests/domain/**`.
+- `src/plantnurse/domain/__init__.py`, `ids.py`, `enums.py`, `actor.py`, `errors.py`, `presets.py`, `limits.py`, `tables.py`, `canonical.py`. The protocol modules of the other contracts (`services.py`, `engine.py`, `events.py`, `nudges.py`, `care_advisor.py`, `light_weather.py`, `render.py`, `art.py`, `ai.py`, `bot_framework.py`) belong to T02b, T02c and T02d, which run after you.
+- `tests/db/**`, `tests/domain/__init__.py`, `tests/domain/base/**`.
 
 ## Read first
 
