@@ -12,8 +12,8 @@ Main merged into `track/light` before T27 (main 899cbb5): Chief merged T11, T11 
 |---|---|---|---|---|---|---|
 | T11 Light geometry | dev-sun (a31410c618cd29af5) | 2026-12-03 12:45 UTC | 2026-12-03 13:00 UTC; fix round 1 13:04 UTC | PASS (after 1 round: comment, `window_from_spec` test, total window sort key) | **yes**, commits 0b2583f, f934833 (register stub test fix after T15 added `light.integration`) | none: pure functions; reuses `plantnurse.domain` frame helpers, validators, presets, `WindowSpec` |
 | T15 Light integration | dev-sun (a6ab31c5ace82363e) | 2026-12-03 13:06 UTC | 2026-12-03 13:18 UTC | PASS (first round) | **yes**, commit 495b2ac | T11 real code; `config.DEFAULTS`; no fakes |
-| T20 Weather | dev-sun (a9756b5b982196db6) | 2026-12-03 13:06 UTC | 2026-12-03 13:27 UTC | PASS after 2 rounds (round 1: rain clipped to placement, archive holes ≤ 1% stored as gaps, retry backoff 15 min → 24 h; round 2: clip to the start of the unbroken outdoor run) | **yes**, commit 14c9c26 | Household, Inventory, Care: fakes; T11 real; foundation DB, events, state real |
-| T27 Light pipeline | dev-sun (adcc1b144f1c5ae27) | 2026-12-03 13:45 UTC | pending | — | no | — |
+| T20 Weather | dev-sun (a9756b5b982196db6) | 2026-12-03 13:06 UTC | 2026-12-03 13:27 UTC | PASS after 2 rounds (round 1: rain clipped to placement, archive holes ≤ 1% stored as gaps, retry backoff 15 min → 24 h; round 2: clip to the start of the unbroken outdoor run) | **yes**, commits 14c9c26, 1c454db (pipeline stub test fix after T27 added `weather.pipeline`) | Household, Inventory, Care: fakes; T11 real; foundation DB, events, state real |
+| T27 Light pipeline | dev-sun (adcc1b144f1c5ae27) | 2026-12-03 13:45 UTC (paused 14:05–17:30 UTC on a usage limit, resumed same agent) | 2026-12-03 17:40 UTC | PASS after 1 round (failed heatmap run keeps its queued rerun; trigger behaviour tests; heatmap ORM moved into `store.py`) | **yes**, commit 1f81eaa | T11, T15, T20 real; Inventory, Household: fakes; DB, events real |
 
 ## Manifests
 
@@ -100,6 +100,36 @@ Main merged into `track/light` before T27 (main 899cbb5): Chief merged T11, T11 
 - `tests/weather/test_sunpos.py`
 - `tests/weather/test_sync.py`
 
+### T20 follow-up (commit 1c454db)
+
+- `tests/weather/test_register.py`
+
+### T27 (commit 1f81eaa)
+
+- `src/plantnurse/weather/pipeline/__init__.py`
+- `src/plantnurse/weather/pipeline/constants.py`
+- `src/plantnurse/weather/pipeline/geometry.py`
+- `src/plantnurse/weather/pipeline/heatmaps.py`
+- `src/plantnurse/weather/pipeline/profiles.py`
+- `src/plantnurse/weather/pipeline/radiation.py`
+- `src/plantnurse/weather/pipeline/service.py`
+- `src/plantnurse/weather/pipeline/store.py`
+- `src/plantnurse/weather/pipeline/sunpath.py`
+- `src/plantnurse/weather/pipeline/tables.py`
+- `src/plantnurse/weather/pipeline/verdicts.py`
+- `tests/weather/pipeline/__init__.py`
+- `tests/weather/pipeline/arrange.py`
+- `tests/weather/pipeline/conftest.py`
+- `tests/weather/pipeline/support.py`
+- `tests/weather/pipeline/test_conformance.py`
+- `tests/weather/pipeline/test_daily.py`
+- `tests/weather/pipeline/test_heatmap.py`
+- `tests/weather/pipeline/test_profile.py`
+- `tests/weather/pipeline/test_register.py`
+- `tests/weather/pipeline/test_tables.py`
+- `tests/weather/pipeline/test_triggers.py`
+- `tests/weather/pipeline/test_verdicts.py`
+
 ## Starting values chosen by devs
 
 ### T11 (`light/constants.py`)
@@ -145,6 +175,22 @@ Class thresholds and the 3× very-bright factor are read from `config.DEFAULTS` 
 | Rain window | 24 h, ≥ 2 mm | PLAN §18 |
 | Gusts | 16.67 m/s | PLAN §18 (60 km/h) |
 
+### T27 (`weather/pipeline/constants.py`)
+
+| Constant | Value | Note |
+|---|---|---|
+| Heatmap grid and spots | grid 0.25 m, wall band 0.75 m, heights 0.3/0.8/1.2 m, sill spot 0.15 m in and 0.2 m above sill | PLAN §18 and brief; coordinates rounded to 4 decimals |
+| "Brightest spot" margin | 1.10 | Dev's choice |
+| `recent_light` | up to 31 days | Dev's choice |
+| Outlook | 12 months | Brief |
+| `compute_yesterday` | looks back 5 days; job daily 05:30 | Dev's choice; before the 06:00 evaluation |
+| Geometry interval padding | 2 days | Dev's choice |
+| Spot evaluation day | 21st of the month | Dev's choice |
+| In-memory caches | 24 tables, 8 heatmaps | Dev's choice |
+| Job names | `light.yesterday`, `light.heatmaps` | |
+
+Measured heatmap time: 1.08–1.09 s end to end (4 × 5 m room, two windows, three plants, 559 spots, three-year archive; limit 5 s).
+
 ## Notes for the Chief and later tasks
 
 - T11: `model_key()` is in `light/constants.py` and returns `m<MODEL_VERSION>.c<CONSTANTS_VERSION>`; `table_key(geometry_hash)` returns `(geometry_hash, model_key)`.
@@ -163,6 +209,12 @@ Class thresholds and the 3× very-bright factor are read from `config.DEFAULTS` 
 - T20: archive's newest complete year is Y−2 until 15 January (household date), then Y−1. Today it holds 2023–2025.
 - T20: rain counts only after the start of the plant's unbroken outdoor run; the hour of arrival counts in full.
 
+- T27: monthly profiles are built lazily on first read (emitting `light_updated` then), not in the event handler; event handlers rebuild tables and queue heatmaps only.
+- T27: a day is stored only when all its hours are measured and the plant has a position; hours are never filled.
+- T27: heatmap heights above the room height are dropped.
+- T27: `archive_state` counts years held, relying on T20 to keep them the newest contiguous three.
+- T27: conformance arrange suppresses room and plant creation events and stores `monthly_dli` as the profile row; see light-003.
+
 ## Lead decisions
 
 - T15 versioning: follow the brief (`INTEGRATION_VERSION` in `light/integration/constants.py` with its own pinned test; `model_key()` there extends T11's `m.c` key with `.i<INTEGRATION_VERSION>`), not the contract wording that would bump T11's `CONSTANTS_VERSION`. Same invalidation effect; filed as light-001.
@@ -178,3 +230,4 @@ None.
 |---|---|---|---|
 | [light-001](../requests/light-001.md) | Contract wording: integration constants bump `INTEGRATION_VERSION`; `model_key()` joins three versions | T15 follows its brief; `light.integration.constants.model_key()` keys daily, monthly, heatmaps | accepted by Chief (e368fbe) |
 | [light-002](../requests/light-002.md) | Contract: `Inventory.placements(since=)` returns the placement current at `since` (as `room_placements`) | T20 relies on this rule; the fake and the real T10 Inventory both follow it | open (wording only) |
+| [light-003](../requests/light-003.md) | Light suite vs contract: fresh-room heatmap lifecycle; `monthly_dli` in a real wiring | T27 arrange suppresses creation events and stores `monthly_dli` as the profile row | open |
