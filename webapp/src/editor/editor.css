@@ -1,0 +1,250 @@
+/* The room editor and the outdoor form. Theme variables come from ui/ui.css. */
+.editor-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.role,
+.hint {
+  color: var(--hint);
+  font-size: 0.875rem;
+}
+.hint {
+  margin: 4px 0;
+}
+.section {
+  margin: 18px 0 8px;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.button.secondary {
+  background: var(--card);
+  color: var(--link);
+  border: 1px solid var(--border);
+}
+.button.danger {
+  background: transparent;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+}
+.button.wide {
+  width: 100%;
+  margin: 8px 0;
+}
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.error {
+  margin: 8px 0;
+  color: var(--danger);
+}
+.ok {
+  margin: 8px 0;
+  color: var(--text);
+}
+.banner {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--card);
+}
+.banner p {
+  margin: 0 0 8px;
+}
+.banner-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The plan */
+.canvas-wrap {
+  position: relative;
+  margin: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  overflow: hidden;
+}
+.canvas {
+  display: block;
+  touch-action: none; /* the page must not scroll or zoom while a finger drags or pinches */
+  user-select: none;
+  -webkit-user-select: none;
+}
+.zoom-controls {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  display: flex;
+  gap: 2px;
+}
+.zoom-controls .icon-button {
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+.floor {
+  fill: var(--page);
+  stroke: none;
+}
+.wall {
+  stroke: var(--text);
+  stroke-width: 3;
+  stroke-linecap: square;
+}
+.wall-label,
+.window-label,
+.plant-label {
+  fill: var(--text);
+}
+.window-label {
+  fill: var(--text);
+  paint-order: stroke;
+  stroke: var(--card);
+  stroke-width: 3px;
+}
+.reveal {
+  fill: var(--accent);
+  fill-opacity: 0.25;
+  stroke: var(--accent);
+  stroke-width: 1;
+}
+.glass {
+  stroke: var(--accent);
+  stroke-linecap: butt;
+}
+.window.selected .reveal {
+  fill-opacity: 0.55;
+  stroke-width: 2;
+}
+.canopy {
+  fill: var(--accent);
+  fill-opacity: 0.55;
+  stroke: var(--text);
+  stroke-width: 1;
+}
+.canopy.estimate {
+  stroke-dasharray: 3 2; /* an estimated width is drawn dashed as well as labelled */
+}
+.plant.selected .canopy {
+  fill-opacity: 0.85;
+  stroke-width: 2.5;
+}
+.hit {
+  fill: transparent;
+  stroke: transparent;
+  cursor: grab;
+}
+.rose-ring {
+  fill: var(--card);
+  stroke: var(--border);
+}
+.rose-north {
+  fill: var(--danger);
+}
+.rose-label {
+  fill: var(--text);
+  font-weight: 700;
+}
+
+/* Sheets and fields */
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 8px;
+}
+.field-input.text {
+  width: 100%;
+  text-align: left;
+}
+.choice-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.choice-button {
+  flex: 1 1 auto;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.choice-button.selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.choice-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.choice-hint {
+  font-size: 0.75rem;
+  opacity: 0.8;
+}
+.rotation {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.rotation-fields {
+  flex: 1;
+  min-width: 0;
+}
+.dial {
+  flex: none;
+  touch-action: none;
+}
+.dial-ring {
+  fill: var(--card);
+  stroke: var(--border);
+  stroke-width: 2;
+}
+.dial-label {
+  fill: var(--hint);
+  font-size: 11px;
+}
+.dial-arrow {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.dial-head,
+.dial-hub {
+  fill: var(--accent);
+}
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+}
+.facts dt {
+  color: var(--hint);
+}
+.facts dd {
+  margin: 0;
+}
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  min-width: var(--tap);
+}

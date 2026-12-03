@@ -6,12 +6,15 @@ Track Lead for web-ops. Worktree `../plantnurse-web`, branch `track/web`. Tasks 
 
 | Task | Dev | Agent ID | Dispatched | Report | Review | Ready | Commit |
 |---|---|---|---|---|---|---|---|
-| T23 Mini App backend and shell | dev-web | af60c78cbd3788106 | 2026-12-03 12:46 UTC | 12:59 UTC | PASS after one round of fixes (13:04 UTC) | yes | 265ab6a |
+| T23 Mini App backend and shell | dev-web | af60c78cbd3788106 | 2026-12-03 12:46 UTC | 12:59 UTC | PASS after one round of fixes (13:04 UTC) | yes | 265ab6a, ef332bc |
 | T41 Deployment package | dev-ops | a00f9b548d53a20d0 | 2026-12-03 12:46 UTC | 13:00 UTC; container checks 13:08 UTC | PASS (13:11 UTC); follow-up PASS (13:14 UTC) | yes | 04e49bd, 7df0b27 |
-| T24 Mini App room editor | dev-web | aac00c8546d23a85f | 2026-12-03 13:05 UTC | pending | — | no | — |
-| T33 Mini App screens II | dev-web | — | — | — | — | no | — |
+| T24 Mini App room editor | dev-web | aac00c8546d23a85f | 2026-12-03 13:05 UTC | 13:26 UTC | PASS after one round of fixes (13:35 UTC) | yes | bf9f4ef |
+| T33a Mini App screens II, backend (split) | dev-web | a269fd13aa59bd108 | 2026-12-03 13:36 UTC | pending | — | no | — |
+| T33b Mini App screens II, frontend (split) | dev-web | — | after T33a | — | — | no | — |
 
 ## Task details
+
+**Split.** T33 is split along its brief's own "Split line": T33a backend (Build items 1–6, backend criteria), then T33b frontend (items 7–14, frontend criteria). Each is reviewed and committed on its own; T33 is ready when both are.
 
 ### T23 Mini App backend and shell — ready, merged to `main` in 934c930
 
@@ -21,6 +24,16 @@ Track Lead for web-ops. Worktree `../plantnurse-web`, branch `track/web`. Tasks 
 - Accepted deviations: no `web/health.py`, because `app.md` §6 and `web-api.md` §1.4 give `/healthz` to the foundation; `web/constants.py` and `web/models.py` added, as `web-api.md` assigns them to T23; `provide()` and `clock()` take a `Request` (used the same way under `Depends`).
 - Starting values: npm packages pinned exactly (Vite 8.4.1, TypeScript 7.0.2, Preact 11.2.0, Vitest 5.1.2). Gzipped bundle 11.55 KB.
 - Notes for the Chief: rate-limit state is in-process and resets on restart; a 403 `not_a_member` does not count toward the failed-auth limit; a route added with `add_api_route` outside `web/api/` discovery would not get the structural authentication.
+
+### T24 Mini App room editor — ready
+
+- Dev `dev-web` (agent aac00c8546d23a85f); reviewer agent a805715de4abea54a. Round 1 review FAIL: dragging a plant with a default (estimated) height wrote the table preset's 0.9 m while the editor showed 0.8 m; three request-model errors used reason codes no contract names. Both fixed with tests; round 2 PASS.
+- Commit `bf9f4ef`. Manifest: 41 files: `src/plantnurse/web/geometry_models.py`, `web/api/rooms.py`, `web/api/placements.py`, `web/api/outdoor.py`; `tests/web/room_fixtures.py`, `test_rooms_api.py`, `test_placements_api.py`, `test_outdoor_api.py`; `webapp/src/geometry/`, `webapp/src/editor/`, `webapp/src/drafts/`, `webapp/src/screens/rooms/`, `room-editor/`, `outdoor-spot/`. Exact list: `git show --stat bf9f4ef`.
+- Also: T23's router-discovery test hardcoded 4 routers and broke when T24 added three; T23's dev fixed it (`ef332bc`, reviewed PASS).
+- Integrated against: fakes for Inventory, Users, Household, Tasks, Photos, Engine and CareAdvisor through T23's harness; the shared fixture `docs/contracts/fixtures/room_frame_east_west.json` read in place.
+- Accepted deviations: an unknown canopy width shows as 0.3 m, labelled an estimate; non-exact presets ignore a supplied height; a preset entry matching a default-source placement is written, not skipped (an estimate is not a chosen preset; a retry still writes nothing); DeviceStorage keys use underscores; the three contract rules without a named reason (exactly one of preset or elevations, overhang pair, each plant once) return pydantic's `value_error` per `web-api.md` §7 rule 2.
+- Estimated height today (request web-ops-002): a moved plant whose estimated height was not touched is written as `exact` at the shown number and becomes `entered`; a chosen preset is sent as that preset.
+- Known limits: a window drag cannot hop a neighbour (use the numeric sheet); a room edit that grows one dimension and shrinks another needs two saves (placements are validated against the stored room); the list row shows the old number after a preset is picked until save; manual check was headless Chromium at 360 x 740 with touch and a stubbed Telegram object, not a real client. Gzipped bundle about 25.3 KB.
 
 ### T41 Deployment package — ready
 
@@ -37,3 +50,4 @@ Track Lead for web-ops. Worktree `../plantnurse-web`, branch `track/web`. Tasks 
 | File | Subject | From | State |
 |---|---|---|---|
 | `docs/requests/web-ops-001.md` | Backup function gaps (sub-directory modes, vanishing file, blob mode), `PLANTNURSE_TAG` default | T41 | answered by the Chief in 9953961; T41 follow-up removes the two xfail markers and sets the tag default to `latest` |
+| `docs/requests/web-ops-002.md` | Moving a plant turns an estimated canopy height into an entered one (`PlacementInput` cannot keep the height) | T24 | open; workaround: the editor sends the height it shows |
