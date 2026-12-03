@@ -9,9 +9,12 @@ Track Lead for web-ops. Worktree `../plantnurse-web`, branch `track/web`. Tasks 
 | T23 Mini App backend and shell | dev-web | af60c78cbd3788106 | 2026-12-03 12:46 UTC | 12:59 UTC | PASS after one round of fixes (13:04 UTC) | yes | 265ab6a, ef332bc |
 | T41 Deployment package | dev-ops | a00f9b548d53a20d0 | 2026-12-03 12:46 UTC | 13:00 UTC; container checks 13:08 UTC | PASS (13:11 UTC); follow-up PASS (13:14 UTC) | yes | 04e49bd, 7df0b27 |
 | T24 Mini App room editor | dev-web | aac00c8546d23a85f | 2026-12-03 13:05 UTC | 13:26 UTC | PASS after one round of fixes (13:35 UTC) | yes | bf9f4ef |
-| T33 Mini App screens II | dev-web | — | — | — | — | no | — |
+| T33a Mini App screens II, backend (split) | dev-web | a269fd13aa59bd108 | 2026-12-03 13:36 UTC | pending | — | no | — |
+| T33b Mini App screens II, frontend (split) | dev-web | — | after T33a | — | — | no | — |
 
 ## Task details
+
+**Split.** T33 is split along its brief's own "Split line": T33a backend (Build items 1–6, backend criteria), then T33b frontend (items 7–14, frontend criteria). Each is reviewed and committed on its own; T33 is ready when both are.
 
 ### T23 Mini App backend and shell — ready, merged to `main` in 934c930
 
