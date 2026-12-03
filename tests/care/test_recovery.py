@@ -1,0 +1,520 @@
+"""Recovery episodes: rescue, staged plans, repot rule, upgrades, stall, weekly photo (section 6)."""
+
+from __future__ import annotations
+
+import io
+from datetime import date, timedelta
+
+import pytest
+from PIL import Image
+
+from plantnurse.care.handlers import Handlers
+from plantnurse.care.wording import REPOT_HELD
+from plantnurse.domain.actor import SYSTEM
+from plantnurse.domain.enums import (
+    ComparisonOutcome,
+    DiagnosisAction,
+    Drainage,
+    IssueKey,
+    ObservationKind,
+    PhotoSource,
+    PlanKind,
+    PlantStatus,
+    PositiveSign,
+    RescueState,
+    SymptomKind,
+    TaskKind,
+    TaskResponse,
+    TaskState,
+)
+from plantnurse.domain.ids import AttachmentId, PlantId
+from plantnurse.domain.services import CompletionInput, DiagnosisActionItem, Photos, UndoTarget
+from tests.care.conftest import DAY, CareWorld
+from tests.care.stubs import plan_of
+
+A = DiagnosisAction
+MAY = date(2027, 5, 3)
+
+
+async def jobs(w: CareWorld) -> None:
+    """The two jobs that act on episodes, after the outbox has settled."""
+    h = Handlers(w.advisor)
+    await w.drain()
+    await h.job_daily(w.clock.now())
+    await h.job_ai_requests(w.clock.now())
+    await w.drain()
+
+
+async def open_of(w: CareWorld, pid: PlantId, kind: TaskKind) -> list:  # type: ignore[type-arg]
+    return [o for o in await w.tasks.open_for_plant(pid) if o.kind is kind]
+
+
+def stages(*days: int):  # type: ignore[no-untyped-def]
+    return plan_of(*[(d, A.observe, f"Check on day {d}", ObservationKind.better) for d in days])
+
+
+# -- rescue -----------------------------------------------------------------------------------
+
+
+async def test_critical_asks_for_exactly_one_rescue_plan_per_episode(world: CareWorld) -> None:
+    w = world
+    w.ai.rescue_script = stages(0, 3, 7)
+    pid = await w.plant(status=PlantStatus.critical)
+    await jobs(w)
+    await jobs(w)
+    assert len(w.ai.rescue_calls) == 1
+    episode = await w.advisor.recovery_episode(pid)
+    assert episode is not None and episode.rescue is RescueState.received
+    assert w.ai.rescue_calls[0][1] == episode.episode_id
+    # stressed and back to critical in the same episode: no second request
+    await w.set_status(pid, PlantStatus.stressed)
+    await w.set_status(pid, PlantStatus.critical)
+    await jobs(w)
+    assert len(w.ai.rescue_calls) == 1
+    # healthy ends the episode; the next decline is a new one
+    await w.set_status(pid, PlantStatus.stressed)
+    await w.set_status(pid, PlantStatus.healthy)
+    await w.drain()
+    assert await w.advisor.recovery_episode(pid) is None
+    await w.set_status(pid, PlantStatus.stressed)
+    await w.set_status(pid, PlantStatus.critical)
+    await jobs(w)
+    assert len(w.ai.rescue_calls) == 2
+
+
+async def test_a_rescue_that_is_unavailable_is_retried_by_the_daily_job_up_to_three_times(
+    world: CareWorld,
+) -> None:
+    w = world
+    w.ai.rescue_script = stages(0)
+    w.ai.unavailable = True
+    pid = await w.plant(status=PlantStatus.critical)
+    for _ in range(5):
+        await jobs(w)
+    assert len(w.ai.rescue_calls) == 3
+    episode = await w.advisor.recovery_episode(pid)
+    assert episode is not None and episode.rescue is RescueState.unavailable
+
+
+async def test_a_refused_rescue_is_unavailable_too_and_a_refused_opinion_is_asked_again(
+    world: CareWorld,
+) -> None:
+    w = world
+    w.ai.refuses = True  # the model answered, with "unavailable": nothing is raised
+    pid = await w.plant(status=PlantStatus.critical)
+    for _ in range(5):
+        await jobs(w)
+    assert len(w.ai.rescue_calls) == 3  # retried by the daily job, three attempts in all
+    episode = await w.advisor.recovery_episode(pid)
+    assert episode is not None and episode.rescue is RescueState.unavailable
+    assert await open_of(w, pid, TaskKind.rescue_checkpoint) == []
+    w.ai.refuses = False
+    w.ai.rescue_script = stages(0)
+    w.set_today(MAY)  # a stall, with the opinion refused: no request is recorded
+    w.ai.refuses = True
+    await w.set_status(pid, PlantStatus.stressed)
+    await jobs(w)
+    w.set_today(MAY + 60 * DAY)
+    await jobs(w)
+    again = await w.advisor.recovery_episode(pid)
+    assert w.ai.opinion_calls and again is not None and again.second_opinion_requested_at is None
+
+
+async def test_a_rescue_plan_becomes_dated_checkpoints_and_a_replacement_supersedes_them(
+    world: CareWorld,
+) -> None:
+    w = world
+    w.ai.rescue_script = stages(0, 3, 7)
+    pid = await w.plant(status=PlantStatus.critical)
+    await jobs(w)
+    first = await open_of(w, pid, TaskKind.rescue_checkpoint)
+    start = w.today
+    assert [o.due_on for o in first] == [start, start + 3 * DAY, start + 7 * DAY]
+    assert all(
+        o.origin.value == "rescue_checkpoint" and o.observation is ObservationKind.better
+        for o in first
+    )
+    view = await w.advisor.current_plan(pid)
+    assert view is not None and [s.day_offset for s in view.steps] == [0, 3, 7]
+    assert [s.occurrence_id for s in view.steps] == [o.id for o in first]
+    again = await w.advisor.current_plan(pid)
+    assert again == view
+    await jobs(w)  # the same plan again creates nothing new
+    assert [o.id for o in await open_of(w, pid, TaskKind.rescue_checkpoint)] == [
+        o.id for o in first
+    ]
+    episode = await w.advisor.recovery_episode(pid)
+    assert episode is not None
+    await w.health.record_plan(
+        SYSTEM, pid, PlanKind.rescue, stages(2, 9), protocol_id=episode.episode_id
+    )
+    await w.drain()
+    assert {(await w.tasks.get(o.id)).state for o in first} == {TaskState.superseded}
+    assert [o.due_on for o in await open_of(w, pid, TaskKind.rescue_checkpoint)] == [
+        start + 2 * DAY,
+        start + 9 * DAY,
+    ]
+
+
+async def test_a_stressed_diagnosis_with_two_typed_actions_makes_fixes_and_two_checkpoints(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid = await w.plant(status=PlantStatus.stressed)
+    await w.drain()
+    await w.diagnose(
+        pid,
+        issue_key=IssueKey.low_light,
+        actions=(
+            DiagnosisActionItem(action=A.prune, wording="Cut the brown leaves."),
+            DiagnosisActionItem(action=A.adjust_humidity, wording="Mist twice a week."),
+            DiagnosisActionItem(
+                action=A.water, wording="Water it."
+            ),  # no occurrence: care owns watering
+        ),
+    )
+    await w.drain()
+    found = sorted(
+        await open_of(w, pid, TaskKind.rescue_checkpoint), key=lambda o: (o.due_on, o.id)
+    )
+    today = w.today
+    assert [(o.due_on, (o.payload or {})["action"]) for o in found] == [
+        (today, "prune"),
+        (today, "adjust_humidity"),
+        (today + 7 * DAY, "observe"),
+        (today + 14 * DAY, "observe"),
+    ]
+    assert [o.observation for o in found] == [
+        None,
+        None,
+        ObservationKind.new_growth,
+        ObservationKind.new_growth,
+    ]
+
+
+async def test_a_healthy_plant_with_a_diagnosis_gets_no_plan_occurrences(world: CareWorld) -> None:
+    w = world
+    pid = await w.plant()
+    await w.diagnose(
+        pid,
+        issue_key=IssueKey.other,
+        actions=(DiagnosisActionItem(action=A.prune, wording="Cut."),),
+    )
+    await w.drain()
+    assert await open_of(w, pid, TaskKind.rescue_checkpoint) == []
+
+
+# -- the repot rule ---------------------------------------------------------------------------
+
+
+async def repot_step(w: CareWorld, pid: PlantId, issue: IssueKey):  # type: ignore[no-untyped-def]
+    await w.advisor.evaluate_risks(pid)
+    await w.diagnose(
+        pid, issue_key=issue, actions=(DiagnosisActionItem(action=A.repot, wording="Repot it."),)
+    )
+    await w.drain()
+    view = await w.advisor.current_plan(pid)
+    assert view is not None
+    return next(s for s in view.steps if s.action is A.repot)
+
+
+async def test_repot_is_kept_for_root_rot_no_drainage_and_a_pot_far_too_large(
+    world: CareWorld,
+) -> None:
+    w = world
+    rot = await w.plant(status=PlantStatus.stressed)
+    await w.health.record_symptom(w.admin, rot, SymptomKind.soft_stem)
+    assert not (await repot_step(w, rot, IssueKey.overwatering_or_root_rot)).held
+    bare = await w.plant(status=PlantStatus.stressed, drainage=Drainage.no)
+    assert not (await repot_step(w, bare, IssueKey.other)).held
+    big = await w.plant(status=PlantStatus.stressed, pot_diameter_cm=30, canopy_width_m=0.12)
+    assert not (await repot_step(w, big, IssueKey.other)).held
+    bound = await w.plant(status=PlantStatus.stressed)
+    assert not (await repot_step(w, bound, IssueKey.root_bound)).held
+    assert (
+        len(
+            [
+                o
+                for o in await open_of(w, big, TaskKind.rescue_checkpoint)
+                if (o.payload or {})["action"] == "repot"
+            ]
+        )
+        == 1
+    )
+
+
+async def test_repot_is_held_with_a_reason_otherwise(world: CareWorld) -> None:
+    w = world
+    for issue in (IssueKey.other, IssueKey.overwatering_or_root_rot, IssueKey.low_light):
+        pid = await w.plant(status=PlantStatus.stressed)
+        step = await repot_step(w, pid, issue)
+        assert step.held and step.held_reason == REPOT_HELD and step.wording == REPOT_HELD
+        assert step.occurrence_id is None
+        assert [
+            o
+            for o in await open_of(w, pid, TaskKind.rescue_checkpoint)
+            if (o.payload or {})["action"] == "repot"
+        ] == []
+
+
+# -- upgrades ---------------------------------------------------------------------------------
+
+
+async def test_growth_and_two_clean_weeks_suggest_one_level_up_never_to_healthy(
+    world: CareWorld,
+) -> None:
+    w = world
+    w.ai.rescue_script = stages(0)
+    pid = await w.plant(status=PlantStatus.critical)
+    await jobs(w)
+    w.advance(days=1)
+    await w.health.record_growth(w.admin, pid)
+    w.advance(days=9)
+    await jobs(w)
+    assert await w.advisor.upgrade_suggestion(pid) is None  # not 14 clean days yet
+    w.advance(days=5)
+    await jobs(w)
+    suggestion = await w.advisor.upgrade_suggestion(pid)
+    assert suggestion is not None
+    assert (suggestion.from_status, suggestion.to_status) == (
+        PlantStatus.critical,
+        PlantStatus.stressed,
+    )
+    assert suggestion.positive_sign is PositiveSign.growth and suggestion.key == "upgrade.stressed"
+    assert suggestion.text.startswith("New growth on ") and "14 days" in suggestion.text
+    assert await w.advisor.upgrade_suggestion(pid) == suggestion  # one suggestion, kept
+    await w.drain()
+    # from stressed the next suggestion points to healthy
+    await w.set_status(pid, PlantStatus.stressed)
+    await w.drain()
+    assert await w.advisor.upgrade_suggestion(pid) is None
+
+
+async def test_a_symptom_on_day_ten_prevents_the_suggestion(world: CareWorld) -> None:
+    w = world
+    w.ai.rescue_script = stages(0)
+    pid = await w.plant(status=PlantStatus.critical)
+    await jobs(w)
+    w.advance(days=1)
+    await w.health.record_growth(w.admin, pid)
+    w.advance(days=9)
+    await w.health.record_symptom(w.admin, pid, SymptomKind.drooping)
+    w.advance(days=5)  # 15 days after the start, 5 after the symptom
+    await jobs(w)
+    assert await w.advisor.upgrade_suggestion(pid) is None
+
+
+async def test_a_better_photo_comparison_counts_as_a_positive_sign(world: CareWorld) -> None:
+    w = world
+    w.ai.rescue_script = stages(0)
+    pid = await w.plant(status=PlantStatus.critical)
+    await jobs(w)
+    photos = w.container.get(Photos)
+
+    async def photo(name: str) -> AttachmentId:
+        buffer = io.BytesIO()
+        Image.new("RGB", (64, 64), name).save(buffer, "PNG")
+        added = await photos.add(
+            w.admin, pid, buffer.getvalue(), source=PhotoSource.timeline, operation_id=f"p-{name}"
+        )
+        return AttachmentId(added.id)
+
+    before, after = await photo("green"), await photo("red")
+    w.advance(days=1)
+    await w.health.record_photo_comparison(
+        SYSTEM, pid, before, after, ComparisonOutcome.better, "Fuller."
+    )
+    w.advance(days=15)
+    await jobs(w)
+    suggestion = await w.advisor.upgrade_suggestion(pid)
+    assert suggestion is not None and suggestion.positive_sign is PositiveSign.photo_better
+    assert suggestion.text.startswith("A better photo on ")
+
+
+async def test_voiding_the_growth_entry_removes_its_effect(world: CareWorld) -> None:
+    w = world
+    pid = await w.plant(status=PlantStatus.stressed)
+    await jobs(w)
+    w.advance(days=1)
+    entry = await w.health.record_growth(w.admin, pid)
+    with_growth = await w.advisor.recovery_episode(pid)
+    await w.care.void(w.admin, UndoTarget(kind="growth", id=entry.id))
+    without = await w.advisor.recovery_episode(pid)
+    assert with_growth is not None and without is not None
+    clock_with, clock_without = with_growth.stall_clock_from, without.stall_clock_from
+    assert clock_with > clock_without
+
+
+# -- stall ------------------------------------------------------------------------------------
+
+
+async def test_four_weeks_without_progress_in_the_growing_season_asks_one_second_opinion(
+    world: CareWorld,
+) -> None:
+    w = world
+    w.set_today(MAY)
+    pid = await w.plant(status=PlantStatus.stressed)
+    await jobs(w)
+    episode = await w.advisor.recovery_episode(pid)
+    assert episode is not None and episode.stall_due_on == MAY + 28 * DAY
+    w.set_today(MAY + timedelta(days=27))
+    await jobs(w)
+    assert w.ai.opinion_calls == []
+    w.set_today(MAY + timedelta(days=28))
+    await jobs(w)
+    await jobs(w)
+    assert [reason.value for _, reason in w.ai.opinion_calls] == ["stalled_recovery"]
+    w.set_today(MAY + timedelta(days=60))
+    await jobs(w)
+    assert len(w.ai.opinion_calls) == 1  # one per stall: the clock restarted when it was asked
+    again = await w.advisor.recovery_episode(pid)
+    assert again is not None and again.second_opinion_requested_at is not None
+
+
+async def test_in_a_dark_month_the_stall_takes_eight_weeks(world: CareWorld) -> None:
+    w = world
+    w.set_today(date(2026, 12, 1))
+    pid = await w.plant(status=PlantStatus.stressed)
+    await jobs(w)
+    for days in (28, 40, 55):
+        w.set_today(date(2026, 12, 1) + timedelta(days=days))
+        await jobs(w)
+        assert w.ai.opinion_calls == [], days
+    episode = await w.advisor.recovery_episode(pid)
+    assert episode is not None and episode.stall_due_on == date(2026, 12, 1) + 56 * DAY
+    w.set_today(date(2026, 12, 1) + timedelta(days=56))
+    await jobs(w)
+    assert len(w.ai.opinion_calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("start", "due_after"),
+    [
+        (date(2027, 9, 25), 56),  # light month now, but the four weeks end on 23 October: dark
+        (date(2027, 3, 25), 28),  # dark month now, but the four weeks end on 22 April: light
+        (date(2027, 9, 1), 28),
+    ],
+)
+async def test_the_stall_is_longer_when_the_day_it_would_end_is_in_a_dark_month(
+    world: CareWorld, start: date, due_after: int
+) -> None:
+    w = world
+    w.set_today(start)
+    pid = await w.plant(status=PlantStatus.stressed)
+    await jobs(w)
+    episode = await w.advisor.recovery_episode(pid)
+    assert episode is not None and episode.stall_due_on == start + due_after * DAY
+    w.set_today(start + timedelta(days=due_after - 1))
+    await jobs(w)
+    assert w.ai.opinion_calls == []
+    w.set_today(start + timedelta(days=due_after))
+    await jobs(w)
+    assert len(w.ai.opinion_calls) == 1
+
+
+async def test_a_better_checkpoint_answer_restarts_the_stall_clock_but_same_does_not(
+    world: CareWorld,
+) -> None:
+    w = world
+    w.set_today(MAY)
+    pid = await w.plant(status=PlantStatus.stressed)
+    await w.drain()
+    await w.diagnose(pid, issue_key=IssueKey.other)
+    await w.drain()
+    week1, week2 = sorted(await open_of(w, pid, TaskKind.rescue_checkpoint), key=lambda o: o.due_on)
+    w.set_today(MAY + timedelta(days=8))
+    await w.tasks.complete(
+        w.admin,
+        week1.id,
+        0,
+        CompletionInput(response=TaskResponse.observed, observation=ObservationKind.better),
+        operation_id="week1",
+    )
+    episode = await w.advisor.recovery_episode(pid)
+    assert episode is not None and episode.stall_due_on == MAY + (8 + 28) * DAY
+    w.set_today(MAY + timedelta(days=15))
+    await w.tasks.complete(
+        w.admin,
+        week2.id,
+        0,
+        CompletionInput(response=TaskResponse.observed, observation=ObservationKind.same),
+        operation_id="week2",
+    )
+    again = await w.advisor.recovery_episode(pid)
+    assert again is not None and again.stall_due_on == MAY + (8 + 28) * DAY
+    w.set_today(MAY + timedelta(days=28))  # the original four weeks pass: nothing is asked
+    await jobs(w)
+    assert w.ai.opinion_calls == []
+    w.set_today(MAY + timedelta(days=36))
+    await jobs(w)
+    assert len(w.ai.opinion_calls) == 1
+
+
+async def test_a_symptom_gone_answer_restarts_the_stall_clock(world: CareWorld) -> None:
+    w = world
+    w.set_today(MAY)
+    pid = await w.plant(status=PlantStatus.stressed)
+    await w.health.record_symptom(w.admin, pid, SymptomKind.drooping)
+    await w.diagnose(pid, issue_key=IssueKey.other)
+    await w.drain()
+    week1 = min(await open_of(w, pid, TaskKind.rescue_checkpoint), key=lambda o: o.due_on)
+    w.set_today(MAY + timedelta(days=8))
+    await w.tasks.complete(
+        w.admin,
+        week1.id,
+        0,
+        CompletionInput(response=TaskResponse.observed, observation=ObservationKind.symptom_gone),
+        operation_id="gone",
+    )
+    episode = await w.advisor.recovery_episode(pid)
+    assert episode is not None and episode.stall_due_on == MAY + (8 + 28) * DAY
+    w.set_today(MAY + timedelta(days=28))  # the original four weeks pass: nothing is asked
+    await jobs(w)
+    assert w.ai.opinion_calls == []
+    w.set_today(MAY + timedelta(days=36))
+    await jobs(w)
+    assert len(w.ai.opinion_calls) == 1
+
+
+async def test_a_growth_entry_at_week_three_restarts_the_clock(world: CareWorld) -> None:
+    w = world
+    w.set_today(MAY)
+    pid = await w.plant(status=PlantStatus.stressed)
+    await jobs(w)
+    w.set_today(MAY + timedelta(days=21))
+    await w.health.record_growth(w.admin, pid)
+    w.set_today(MAY + timedelta(days=28))
+    await jobs(w)
+    assert w.ai.opinion_calls == []
+    w.set_today(MAY + timedelta(days=49))
+    await jobs(w)
+    assert len(w.ai.opinion_calls) == 1
+
+
+# -- weekly photo -----------------------------------------------------------------------------
+
+
+async def test_a_photo_is_asked_every_seven_days_while_stressed_and_never_once_healthy(
+    world: CareWorld,
+) -> None:
+    w = world
+    w.set_today(MAY)
+    pid = await w.plant(status=PlantStatus.stressed)
+    await jobs(w)
+    assert await open_of(w, pid, TaskKind.photo_request) == []
+    due: set[date] = set()
+    for offset in range(1, 23):
+        w.set_today(MAY + timedelta(days=offset))
+        await jobs(w)
+        due |= {o.due_on for o in await open_of(w, pid, TaskKind.photo_request)}
+    assert sorted(due) == [MAY + 7 * DAY, MAY + 14 * DAY, MAY + 21 * DAY]
+    assert all(
+        (o.payload or {})["view_type"] == "whole_plant"
+        for o in await open_of(w, pid, TaskKind.photo_request)
+    )
+    await w.set_status(pid, PlantStatus.healthy)
+    await w.drain()
+    assert await open_of(w, pid, TaskKind.photo_request) == []
+    w.set_today(MAY + timedelta(days=40))
+    await jobs(w)
+    assert await open_of(w, pid, TaskKind.photo_request) == []

@@ -1,0 +1,105 @@
+"""CareAdvisorConformance (tests/contracts/care_advisor.py) against the real CareAdvisor on real services."""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from plantnurse.domain.actor import Actor, member_actor
+from plantnurse.domain.care_advisor import CareAdvisor
+from plantnurse.domain.enums import (
+    Drainage,
+    GrowingMedium,
+    IssueKey,
+    PestType,
+    PlantStatus,
+    PotSize,
+    Role,
+    WateringSensitivity,
+)
+from plantnurse.domain.ids import DiagnosisId, PlantId
+from plantnurse.domain.services import Users
+from tests.care.conftest import CareWorld
+from tests.contracts.care_advisor import CareAdvisorConformance
+from tests.contracts.subject import Subject
+
+
+class Arrange:
+    """CareAdvisorArrange on the real services; `settle` delivers the outbox to the advisor's subscribers."""
+
+    def __init__(self, world: CareWorld) -> None:
+        self.w = world
+        self._helpers = 0
+
+    async def plant(
+        self,
+        *,
+        medium: GrowingMedium = GrowingMedium.soil,
+        sensitivity: WateringSensitivity | None = WateringSensitivity.average,
+        pot_size: PotSize = PotSize.medium,
+        pot_diameter_cm: float | None = None,
+        drainage: Drainage = Drainage.yes,
+        saucer: bool | None = None,
+        canopy_width_m: float | None = None,
+        crown_rot_prone: bool = False,
+        water_quality_sensitive: bool = False,
+        species_known: bool = True,
+        new_to_home_on: date | None = None,
+        status: PlantStatus = PlantStatus.healthy,
+        outdoor: bool = False,
+    ) -> PlantId:
+        return await self.w.plant(
+            medium=medium, sensitivity=sensitivity, pot_size=pot_size, pot_diameter_cm=pot_diameter_cm,
+            drainage=drainage, saucer=saucer, canopy_width_m=canopy_width_m,
+            crown_rot_prone=crown_rot_prone, water_quality_sensitive=water_quality_sensitive,
+            species_known=species_known, new_to_home_on=new_to_home_on, status=status, outdoor=outdoor,
+        )  # fmt: skip
+
+    async def update_facts(self, plant_id: PlantId, **facts: object) -> None:
+        from plantnurse.domain.ids import SpeciesKey
+        from plantnurse.domain.services import PlantFactsUpdate
+
+        if "species_key" in facts:
+            key = facts.pop("species_key")
+            assert isinstance(key, str)
+            await self.w.inventory.set_species(self.w.admin, plant_id, SpeciesKey(key), key, None)
+        if facts:
+            await self.w.inventory.update_facts(self.w.admin, plant_id, PlantFactsUpdate(**facts))
+
+    async def set_status(self, plant_id: PlantId, status: PlantStatus) -> None:
+        await self.w.set_status(plant_id, status)
+
+    async def diagnose(
+        self, plant_id: PlantId, *, issue_key: IssueKey, pest_type: PestType | None = None
+    ) -> DiagnosisId:
+        return await self.w.diagnose(plant_id, issue_key=issue_key, pest_type=pest_type)
+
+    async def member(self, role: Role) -> Actor:
+        if role is Role.admin:
+            return self.w.admin
+        users = self.w.container.get(Users)
+        invite = await users.create_invite(self.w.admin)
+        self._helpers += 1
+        m = await users.redeem_invite(
+            invite.code, 300000 + self._helpers, f"Helper {self._helpers}"
+        )
+        return member_actor(m.id, m.role)
+
+    async def archive(self, plant_id: PlantId) -> None:
+        await self.w.inventory.archive(self.w.admin, plant_id)
+
+    async def settle(self) -> None:
+        await self.w.drain()
+
+    def set_today(self, local_date: date) -> None:
+        self.w.set_today(local_date)
+
+    def ai_calls(self) -> int:
+        return self.w.ai.calls
+
+
+class TestCareAdvisor(CareAdvisorConformance):
+    @pytest.fixture
+    def subject(self, world: CareWorld) -> Subject[CareAdvisor]:
+        return Subject(impl=world.advisor, clock=world.clock, arrange=Arrange(world))
