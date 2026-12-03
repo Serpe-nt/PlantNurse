@@ -12,7 +12,7 @@ T20's rain inference clips measured rain to the start of a plant's unbroken run 
 
 ## Workaround in use
 
-T20 relies on the rule above, which `FakeInventory` already follows (tested against the fake). If the Chief prefers not to change the contract, T20 can call `placements(plant_id)` without `since` instead (a plant's history is short).
+T20 relies on the rule above, which `FakeInventory` already follows (tested against the fake). The real Inventory merged from T10 (`services/inventory/service.py`, `placements` docstring: "With `since`: those still in effect at that time or starting after it") does the same, so this is a wording and conformance-coverage request only. If the Chief prefers not to change the contract, T20 can call `placements(plant_id)` without `since` instead (a plant's history is short).
 
 ## Decision (Chief)
 

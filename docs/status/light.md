@@ -4,6 +4,8 @@ Track Lead session in `../plantnurse-light` on `track/light`. Owns `light/`, `we
 
 Order: T11 → T15 and T20 together → T27 → T32 and T43 together.
 
+Main merged into `track/light` before T27 (main 899cbb5): Chief merged T11, T11 follow-up and T15; contract change for light-001 in.
+
 ## Tasks
 
 | Task | Dev agent | Dispatched | Report | Review | Ready to merge | Integrated against |
@@ -11,6 +13,7 @@ Order: T11 → T15 and T20 together → T27 → T32 and T43 together.
 | T11 Light geometry | dev-sun (a31410c618cd29af5) | 2026-12-03 12:45 UTC | 2026-12-03 13:00 UTC; fix round 1 13:04 UTC | PASS (after 1 round: comment, `window_from_spec` test, total window sort key) | **yes**, commits 0b2583f, f934833 (register stub test fix after T15 added `light.integration`) | none: pure functions; reuses `plantnurse.domain` frame helpers, validators, presets, `WindowSpec` |
 | T15 Light integration | dev-sun (a6ab31c5ace82363e) | 2026-12-03 13:06 UTC | 2026-12-03 13:18 UTC | PASS (first round) | **yes**, commit 495b2ac | T11 real code; `config.DEFAULTS`; no fakes |
 | T20 Weather | dev-sun (a9756b5b982196db6) | 2026-12-03 13:06 UTC | 2026-12-03 13:27 UTC | PASS after 2 rounds (round 1: rain clipped to placement, archive holes ≤ 1% stored as gaps, retry backoff 15 min → 24 h; round 2: clip to the start of the unbroken outdoor run) | **yes**, commit 14c9c26 | Household, Inventory, Care: fakes; T11 real; foundation DB, events, state real |
+| T27 Light pipeline | dev-sun (adcc1b144f1c5ae27) | 2026-12-03 13:45 UTC | pending | — | no | — |
 
 ## Manifests
 
@@ -173,5 +176,5 @@ None.
 
 | Request | Subject | Workaround | Status |
 |---|---|---|---|
-| [light-001](../requests/light-001.md) | Contract wording: integration constants bump `INTEGRATION_VERSION`; `model_key()` joins three versions | T15 follows its brief; `light.integration.constants.model_key()` keys daily, monthly, heatmaps | open |
-| [light-002](../requests/light-002.md) | Contract: `Inventory.placements(since=)` returns the placement current at `since` (as `room_placements`) | T20 relies on the fake's behaviour, which already does this | open |
+| [light-001](../requests/light-001.md) | Contract wording: integration constants bump `INTEGRATION_VERSION`; `model_key()` joins three versions | T15 follows its brief; `light.integration.constants.model_key()` keys daily, monthly, heatmaps | accepted by Chief (e368fbe) |
+| [light-002](../requests/light-002.md) | Contract: `Inventory.placements(since=)` returns the placement current at `since` (as `room_placements`) | T20 relies on this rule; the fake and the real T10 Inventory both follow it | open (wording only) |
