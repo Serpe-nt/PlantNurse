@@ -85,10 +85,11 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
 
 - Dev agent: dev-bot, agent a3491c3e9dba7cc3e
 - Dispatched: 2026-12-03 19:01 UTC, after merging `main` into `track/bot`. Also carries the bot-006 hash alignment (`"tgh:" + sha256[:60]`) in the three `op_id` helpers.
-- Report received: —
-- Review verdict: —
+- Report received: 2026-12-03 19:36 UTC (45 paths incl. small edits to nudges/handlers.py, nudges/sink.py, plants/common.py, chat/photos.py, flows/join.py, tests/bot/nudges/test_wiring.py; 514 tests)
+- Review verdict: round 1 FAIL (2026-12-03 19:47): rich sends retried on 429 and had no delivery timeout (sink rule); `mark_seen` in `render`; `set_bot_profile.py` mypy errors; snapshots cover only T50 and a few core screens; wording audit not done for T22/T26/T40/T44; no working state on Render calls; one assertion that cannot fail. Sent back.
+- Lead rulings: additive `retry_after`/timeout arguments on `TelegramOut.call` (bot-007); report marked seen by a "Got it" button, not on render (bot-008); T50 fixes T13's card-action opening to use the screen's own params model.
 - Ready to merge: no
-- Split: dispatched whole; the dev may stop at the brief's split line (steps 1–3, 12–15 / 4–11).
+- Split: none needed; built whole.
 
 ## Requests
 
@@ -100,3 +101,5 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
 | `docs/requests/bot-004.md` | Today annotation lines are plain text, escaped by Today | accepted (e368fbe); T13 already matched |
 | `docs/requests/bot-005.md` | List the `onboarding` destiny of `fsm_state` in contract §11 | accepted (a5bd92e); T22 already matched |
 | `docs/requests/bot-006.md` | Operation IDs with an action suffix on nudge and sheet buttons (§5 rule 4) | accepted (c1f3a46); hash form aligned in T50 |
+| `docs/requests/bot-007.md` | `TelegramOut.call` with no-retry and delivery-timeout options | open; added in T50 |
+| `docs/requests/bot-008.md` | An on-open hook for screens | open; "Got it" button in use |
