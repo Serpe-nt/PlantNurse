@@ -11,6 +11,7 @@ from decimal import Decimal
 
 import httpx
 import pytest
+from PIL import Image
 
 from plantnurse.art import constants as C
 from plantnurse.art.prompts import prompt_for, prompt_hash
@@ -355,6 +356,21 @@ async def test_bad_results_are_retried_once_then_failed_and_a_lettered_image_lan
     lettered = report.generated[1]  # the lettered image passed the check
     assert lettered.state is ArtState.pending
     assert await world.service.get(lettered.key) is None  # and it waits for the admin
+
+
+async def test_a_too_small_result_is_rejected_and_a_large_one_is_stored_as_a_png_at_size(
+    world: ArtWorld,
+) -> None:
+    world.arrange.script_provider("small", "small", "large")
+    report = await world.service.generate_missing(world.admin)
+    assert len(report.failed) == 1  # small twice: failed after the one retry
+    assert report.failed[0] != report.generated[0].key
+    large = report.generated[0]  # the third call was "large"
+    path = next(p.path for p in await world.service.pending() if p.asset.asset_id == large.asset_id)
+    with Image.open(path) as image:
+        assert image.format == "PNG"
+        assert image.size == ART_SIZES[large.kind]
+    assert large.sha256 == hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 # -- files, prompts recorded --------------------------------------------------------------------

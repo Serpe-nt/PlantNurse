@@ -40,8 +40,10 @@ def drive[T](coro: Coroutine[Any, Any, T]) -> T:
 class ScriptedProvider:
     """ArtProvider double. Results are consumed one per call, then "good" for ever.
 
-    "good", "empty", "wrong_size", "uniform", "error", "lettered" (drawn letters), "same" (identical
-    bytes every time, of the requested size).
+    "good", "empty", "uniform", "error", "lettered" (drawn letters), "same" (identical bytes every time,
+    of the requested size), "wrong_size" (twice as wide: a wrong aspect ratio, for every kind), "small"
+    (right ratio, half the size: too small) and "large" (right ratio within 1 %, a little more than
+    twice the size, identical bytes every time: accepted, resized to a PNG of the requested size).
     """
 
     queue: list[str] = field(default_factory=list)
@@ -61,7 +63,11 @@ class ScriptedProvider:
         if result == "empty":
             return b""
         if result == "wrong_size":
-            return images.good((64, 64), str(self.calls))
+            return images.good((size[0] * 2, size[1]), str(self.calls))
+        if result == "small":
+            return images.good((size[0] // 2, size[1] // 2), str(self.calls))
+        if result == "large":
+            return images.good((size[0] * 2 + 4, size[1] * 2), "large")
         if result == "uniform":
             return images.uniform(size)
         if result == "lettered":

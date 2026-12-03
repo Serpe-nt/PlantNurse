@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from plantnurse.art import constants as C
 from plantnurse.art.files import hash_file, relative_name, sha256_hex, write_atomic
-from plantnurse.art.imagecheck import check_image
+from plantnurse.art.imagecheck import check_image, fit_to_size
 from plantnurse.art.prompts import prompt_for, prompt_hash
 from plantnurse.art.provider import ArtProvider, ProviderError
 from plantnurse.clock import Clock
@@ -363,7 +363,11 @@ class ArtService:
                 break
             checked = check_image(candidate, size)
             if checked is not None:
-                data, extension = candidate, checked.extension
+                if (checked.width, checked.height) == size:  # rule 12: the provider's own bytes
+                    data, extension = candidate, checked.extension
+                else:
+                    data = await asyncio.to_thread(fit_to_size, candidate, size)
+                    extension = "png"
                 break
         sha = path = None
         if data is not None:

@@ -87,6 +87,9 @@ RETRY_AFTER_CAP_S: Final = 60.0  # never wait longer than this for one retry
 
 PROVIDER_FAILURE_STOP: Final = 3  # consecutive failed keys before a run stops (art.md rule 7)
 MIN_LUMINANCE_STDEV: Final = 4.0  # 0-255 scale; below this a result counts as nearly uniform
+ASPECT_TOLERANCE: Final = (
+    0.01  # a result whose aspect ratio is off by more than 1 % is rejected (rule 11)
+)
 ART_FILE_MODE: Final = 0o600  # data directory rule: a hard link in a backup shares this mode
 ART_DIR_MODE: Final = 0o700
 EXTENSIONS: Final = {"PNG": "png", "JPEG": "jpg", "WEBP": "webp"}  # accepted formats by detection

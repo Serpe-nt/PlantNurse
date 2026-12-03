@@ -7,7 +7,7 @@ import io
 import pytest
 from PIL import Image, features
 
-from plantnurse.art.imagecheck import check_image
+from plantnurse.art.imagecheck import check_image, fit_to_size
 from tests.art import images
 
 SIZE = (256, 320)
@@ -36,9 +36,42 @@ def test_an_empty_or_undecodable_result_is_rejected(data: bytes) -> None:
     assert check_image(data, SIZE) is None
 
 
-def test_a_wrong_size_is_rejected() -> None:
+def test_a_wrong_ratio_or_a_smaller_picture_is_rejected() -> None:
     assert check_image(images.good((64, 64), "a"), SIZE) is None
-    assert check_image(images.good((320, 256), "a"), SIZE) is None
+    assert check_image(images.good((320, 256), "a"), SIZE) is None  # wrong ratio
+    assert check_image(images.good((128, 160), "a"), SIZE) is None  # right ratio, too small
+    assert check_image(images.good((256, 319), "a"), SIZE) is None  # one dimension too small
+
+
+def test_a_larger_picture_passes_within_one_percent_of_the_ratio() -> None:
+    assert check_image(images.good((512, 640), "a"), SIZE) is not None  # exact ratio
+    assert check_image(images.good((512, 645), "a"), SIZE) is not None  # 0.8 % off
+    assert check_image(images.good((512, 650), "a"), SIZE) is None  # 1.6 % off
+    assert check_image(images.good((512, 630), "a"), SIZE) is None  # 1.6 % off the other way
+
+
+def _png(data: bytes) -> Image.Image:
+    return Image.open(io.BytesIO(data))
+
+
+def test_fit_to_size_gives_a_png_of_exactly_the_size_and_is_deterministic() -> None:
+    for source in ((512, 645), (519, 640), (256, 320), (1024, 1280)):
+        data = images.good(source, "fit", "JPEG")
+        out = fit_to_size(data, SIZE)
+        assert _png(out).format == "PNG"
+        assert _png(out).size == SIZE
+        assert fit_to_size(data, SIZE) == out
+
+
+def test_fit_to_size_crops_the_centre_before_resizing() -> None:
+    wide = Image.new("RGB", (400, 320), (0, 0, 255))  # 80 px of red either side of a blue centre
+    wide.paste((255, 0, 0), (0, 0, 72, 320))
+    wide.paste((255, 0, 0), (328, 0, 400, 320))
+    out = io.BytesIO()
+    wide.save(out, format="PNG")
+    result = _png(fit_to_size(out.getvalue(), (256, 320))).convert("RGB")  # centre 256 x 320
+    assert result.getpixel((0, 160)) == (0, 0, 255)
+    assert result.getpixel((255, 160)) == (0, 0, 255)
 
 
 def test_a_nearly_uniform_picture_is_rejected_at_the_documented_threshold() -> None:
