@@ -1,0 +1,39 @@
+# web-ops status
+
+Track Lead for web-ops. Worktree `../plantnurse-web`, branch `track/web`. Tasks in order: T23, then T24, then T33; T41 runs alongside.
+
+## Tasks
+
+| Task | Dev | Agent ID | Dispatched | Report | Review | Ready | Commit |
+|---|---|---|---|---|---|---|---|
+| T23 Mini App backend and shell | dev-web | af60c78cbd3788106 | 2026-12-03 12:46 UTC | 12:59 UTC | PASS after one round of fixes (13:04 UTC) | yes | 265ab6a |
+| T41 Deployment package | dev-ops | a00f9b548d53a20d0 | 2026-12-03 12:46 UTC | 13:00 UTC; container checks 13:08 UTC | PASS (13:11 UTC); follow-up PASS (13:14 UTC) | yes | 04e49bd, 7df0b27 |
+| T24 Mini App room editor | dev-web | aac00c8546d23a85f | 2026-12-03 13:05 UTC | pending | — | no | — |
+| T33 Mini App screens II | dev-web | — | — | — | — | no | — |
+
+## Task details
+
+### T23 Mini App backend and shell — ready, merged to `main` in 934c930
+
+- Dev `dev-web` (agent af60c78cbd3788106); reviewer agent ac3a1b1c852e53ed0. Round 1 review FAIL: a non-ASCII `hash` gave 500 instead of 401; `/api/` authentication was per router, not structural. Both fixed with tests; round 2 PASS.
+- Commit `265ab6a`. Manifest: 63 files, all inside T23's owned paths plus the two the contract assigns: `src/plantnurse/web/` (15), `tests/web/` (11), `webapp/` (37). Exact list: `git show --stat 265ab6a`.
+- Integrated against: fakes for Users, Household, Inventory, Tasks, Photos, Engine and CareAdvisor; real foundation code for heartbeats, clock and `/healthz`.
+- Accepted deviations: no `web/health.py`, because `app.md` §6 and `web-api.md` §1.4 give `/healthz` to the foundation; `web/constants.py` and `web/models.py` added, as `web-api.md` assigns them to T23; `provide()` and `clock()` take a `Request` (used the same way under `Depends`).
+- Starting values: npm packages pinned exactly (Vite 8.4.1, TypeScript 7.0.2, Preact 11.2.0, Vitest 5.1.2). Gzipped bundle 11.55 KB.
+- Notes for the Chief: rate-limit state is in-process and resets on restart; a 403 `not_a_member` does not count toward the failed-auth limit; a route added with `add_api_route` outside `web/api/` discovery would not get the structural authentication.
+
+### T41 Deployment package — ready
+
+- Dev `dev-ops` (agent a00f9b548d53a20d0); reviewer agent a4190c79407239662. Review PASS; then a follow-up for the Chief's answer to web-ops-001 (the two strict-xfail backup tests became ordinary tests, `compose.yaml` tag default `latest`, doctor refuses a non-https Mini App URL and reports redirects), review PASS.
+- Commits `04e49bd` and `7df0b27`. Manifest (16 files): `Dockerfile`, `.dockerignore`, `compose.yaml`, `deploy/nginx/plantnurse.built2spark.com.conf`, `deploy/verify_nginx.sh`, `deploy/verify_container.sh`, `scripts/backup.py`, `scripts/restore.py`, `scripts/doctor.py`, `docs/RUNBOOK.md`, `tests/deploy/` (`__init__.py`, `conftest.py`, `test_backup.py`, `test_restore.py`, `test_doctor.py`, `test_files.py`).
+- Integrated against: the real foundation backup, restore and migration-status functions (including 9953961); the real web package (T23, 265ab6a) inside the image; a stub `Photos` in tests (stores not registered yet, so `restore.py` skips the reference check); `httpx` mock transport for Telegram, Anthropic, Open-Meteo and the public URL.
+- Docker: the Lead reran both verifiers from `git archive 265ab6a` plus the T41 files: container checks 32/32 PASS (build, UID 10001, no Node, offline healthy, supervisor exit and restart, production hook 404, second-instance lock, scripts in the image, no secrets), Nginx checks 8/8 PASS (`nginx -t`, no `X-Frame-Options` even with a hostile http-level header, headers pass through, access log without query string). No leftovers.
+- Starting values: base images `python:3.13-slim` and `node:24-slim` (not pinned by digest), `uv` 0.13.12; healthcheck and logging values as the brief gives.
+- Deviations accepted: Meta key check is SKIP (no documented free call); doctor fails `TELEGRAM_OFFLINE=1` and a `starting` heartbeat in production; Anthropic lookup by plain `httpx`; two extra verifier scripts under `deploy/`.
+- Before release: rerun `deploy/verify_container.sh` on the final tree (T24 and T33 change the web app); run the doctor once on the server. Not verified locally: BotFather menu names, Cloudflare steps, the `age` and `rsync` off-site commands.
+
+## Requests
+
+| File | Subject | From | State |
+|---|---|---|---|
+| `docs/requests/web-ops-001.md` | Backup function gaps (sub-directory modes, vanishing file, blob mode), `PLANTNURSE_TAG` default | T41 | answered by the Chief in 9953961; T41 follow-up removes the two xfail markers and sets the tag default to `latest` |
