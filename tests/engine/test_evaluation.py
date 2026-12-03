@@ -46,8 +46,8 @@ async def progress(w: EngineWorld) -> dict[int, EvalState]:
 # -- the morning run ---------------------------------------------------------------------------
 
 
-async def test_morning_decides_every_plant_and_completes_once(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_morning_decides_every_plant_and_completes_once(bare_world: EngineWorld) -> None:
+    w = bare_world
     plants = await three_plants(w)
     await w.jobs.run_morning(w.clock.now())
     for pid in plants:
@@ -64,9 +64,9 @@ async def test_morning_decides_every_plant_and_completes_once(engine_world: Engi
 
 
 async def test_no_advisor_call_for_an_unchanged_plant_with_a_future_review(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     quiet, touched, due = await three_plants(w)
     w.advisor.reply = lambda s: proposal(s, review_in_days=1 if s.plant_id == due else 7)
     await w.jobs.run_morning(w.clock.now())
@@ -83,9 +83,9 @@ async def test_no_advisor_call_for_an_unchanged_plant_with_a_future_review(
 
 
 async def test_the_first_call_finishes_first_and_four_run_together_at_most(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     for _ in range(12):
         await past_calibration(w)
     finished_at_start: list[int] = []
@@ -107,9 +107,9 @@ async def test_the_first_call_finishes_first_and_four_run_together_at_most(
 
 @pytest.mark.parametrize("culture", [False, True])
 async def test_a_plant_whose_state_builder_fails_gets_a_flagged_default(
-    engine_world: EngineWorld, monkeypatch: pytest.MonkeyPatch, culture: bool
+    bare_world: EngineWorld, monkeypatch: pytest.MonkeyPatch, culture: bool
 ) -> None:
-    w = engine_world
+    w = bare_world
     good = await three_plants(w)
     bad = (
         await w.new_plant(medium=GrowingMedium.water_culture)
@@ -138,8 +138,8 @@ async def test_a_plant_whose_state_builder_fails_gets_a_flagged_default(
     assert (await progress(w))[int(bad)] is EvalState.failed
 
 
-async def test_an_advisor_that_raises_uses_the_estimator(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_an_advisor_that_raises_uses_the_estimator(bare_world: EngineWorld) -> None:
+    w = bare_world
     pid = await past_calibration(w, earlier=(70, 60, 50), last_hours_ago=20 * 24)
     w.advisor.unavailable = True
     decision = await w.engine.evaluate_now(pid)
@@ -148,8 +148,8 @@ async def test_an_advisor_that_raises_uses_the_estimator(engine_world: EngineWor
     assert "estimate" in decision.reason
 
 
-async def test_a_restart_evaluates_only_the_remaining_plants(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_a_restart_evaluates_only_the_remaining_plants(bare_world: EngineWorld) -> None:
+    w = bare_world
     plants = [await past_calibration(w) for _ in range(6)]
     for pid in plants[:3]:  # the process died after half of them
         await w.engine.evaluate_plant(pid)
@@ -165,8 +165,8 @@ async def test_a_restart_evaluates_only_the_remaining_plants(engine_world: Engin
 # -- clamping ----------------------------------------------------------------------------------
 
 
-async def test_out_of_range_answers_are_clamped_and_counted(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_out_of_range_answers_are_clamped_and_counted(bare_world: EngineWorld) -> None:
+    w = bare_world
     pid = await w.new_plant(sensitivity=AVG, status=PlantStatus.critical)
     await read_ago(w, pid, FD, ReadingLevel.dry, 30 * MIN)
     w.advisor.reply = lambda s: proposal(
@@ -185,8 +185,8 @@ async def test_out_of_range_answers_are_clamped_and_counted(engine_world: Engine
     assert all(counts[name] == 1 for name in ("reason", "review_in_days", "confidence"))
 
 
-async def test_a_stressed_plant_review_is_capped_at_three_days(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_a_stressed_plant_review_is_capped_at_three_days(bare_world: EngineWorld) -> None:
+    w = bare_world
     pid = await w.new_plant(status=PlantStatus.stressed)
     w.advisor.reply = lambda s: proposal(s, review_in_days=10)
     decision = await w.engine.evaluate_now(pid)
@@ -194,8 +194,8 @@ async def test_a_stressed_plant_review_is_capped_at_three_days(engine_world: Eng
     assert "review_in_days" in decision.clamped_fields
 
 
-async def test_extra_tasks_and_question_are_limited(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_extra_tasks_and_question_are_limited(bare_world: EngineWorld) -> None:
+    w = bare_world
     pid = await past_calibration(w)
     from plantnurse.domain.engine import ExtraTask
 
@@ -211,9 +211,9 @@ async def test_extra_tasks_and_question_are_limited(engine_world: EngineWorld) -
 
 
 async def test_a_late_result_for_a_plant_that_changed_is_history_and_requeues(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await past_calibration(w)
 
     async def during(_: object) -> None:
@@ -234,9 +234,9 @@ async def test_a_late_result_for_a_plant_that_changed_is_history_and_requeues(
 
 
 async def test_a_plant_created_after_the_morning_run_is_decided_at_once(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     await three_plants(w)
     await w.jobs.run_morning(w.clock.now())
     w.clock.set(w.clock.now() + 9 * HOUR)  # 15:00 local
@@ -248,8 +248,8 @@ async def test_a_plant_created_after_the_morning_run_is_decided_at_once(
     assert decision.made_at - created < timedelta(minutes=1)
 
 
-async def test_readings_collapse_into_two_runs(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_readings_collapse_into_two_runs(bare_world: EngineWorld) -> None:
+    w = bare_world
     pid = await past_calibration(w)
     w.clock.set(w.clock.now() + 4 * HOUR)  # 10:00 local
     ten = w.clock.now()
@@ -267,9 +267,9 @@ async def test_readings_collapse_into_two_runs(engine_world: EngineWorld) -> Non
 
 
 async def test_a_snooze_and_a_claim_cause_no_evaluation(
-    engine_world: EngineWorld, monkeypatch: pytest.MonkeyPatch
+    bare_world: EngineWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await past_calibration(w)
     claimed = await w.occurrence(pid, TaskKind.water, w.today)
     snoozed = await w.occurrence(pid, TaskKind.check, w.today)
@@ -289,8 +289,8 @@ async def test_a_snooze_and_a_claim_cause_no_evaluation(
 # -- the engine writes only its own records ----------------------------------------------------
 
 
-async def test_the_engine_creates_no_care_reading_or_occurrence(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_the_engine_creates_no_care_reading_or_occurrence(bare_world: EngineWorld) -> None:
+    w = bare_world
     plants = await three_plants(w)
     before = (
         [len(await w.care.entries(p)) for p in plants],
@@ -311,8 +311,8 @@ async def test_the_engine_creates_no_care_reading_or_occurrence(engine_world: En
 # -- completion waits for the morning run -------------------------------------------------------
 
 
-async def test_no_completion_before_the_morning_run_of_that_date(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_no_completion_before_the_morning_run_of_that_date(bare_world: EngineWorld) -> None:
+    w = bare_world
     plants = await three_plants(w)
     await w.jobs.run_morning(w.clock.now())  # 06:00, day one
     assert len(await completed(w)) == 1
@@ -329,9 +329,9 @@ async def test_no_completion_before_the_morning_run_of_that_date(engine_world: E
 
 
 async def test_a_morning_run_with_no_active_plants_still_completes(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     await w.jobs.run_morning(w.clock.now())
     done = await completed(w)
     assert len(done) == 1 and done[0].plants == 0
@@ -340,8 +340,8 @@ async def test_a_morning_run_with_no_active_plants_still_completes(
 # -- cleanup and attribution -------------------------------------------------------------------
 
 
-async def test_purging_a_plant_removes_its_reevaluation_key(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_purging_a_plant_removes_its_reevaluation_key(bare_world: EngineWorld) -> None:
+    w = bare_world
     pid = await past_calibration(w)
     state = w.container.state_for("engine")
     await w.engine.reeval.queue(pid, w.clock.now())
@@ -353,10 +353,10 @@ async def test_purging_a_plant_removes_its_reevaluation_key(engine_world: Engine
 
 
 async def test_the_engine_calls_no_service_that_takes_an_actor(
-    engine_world: EngineWorld, monkeypatch: pytest.MonkeyPatch
+    bare_world: EngineWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Every mutating service method takes an actor; the engine's writes are its own tables."""
-    w = engine_world
+    w = bare_world
     plants = await three_plants(w)
     seen: list[str] = []
 

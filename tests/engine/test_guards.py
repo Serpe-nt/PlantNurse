@@ -66,9 +66,9 @@ SEVEN_CASES = {
 
 @pytest.mark.parametrize(("case", "expected"), [(1, True)] + [(n, False) for n in range(2, 8)])
 async def test_the_seven_cases_for_a_critical_soil_plant(
-    engine_world: EngineWorld, case: int, expected: bool
+    bare_world: EngineWorld, case: int, expected: bool
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await w.new_plant(sensitivity=AVG, status=PlantStatus.critical)
     base = w.clock.now()
     for step in SEVEN_CASES[case]:
@@ -109,22 +109,22 @@ async def test_the_seven_cases_for_a_critical_soil_plant(
     ],
 )
 async def test_a_two_hour_old_reading_by_class_and_medium(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
     medium: GrowingMedium,
     sensitivity: WateringSensitivity,
     kind: CheckKind,
     level: ReadingLevel,
     expected: bool,
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await w.new_plant(medium=medium, sensitivity=sensitivity, status=PlantStatus.stressed)
     assert (await w.engine.guarded_advice(pid)).check_kind is kind
     await read_ago(w, pid, kind, level, 2 * HOUR)
     assert await allowed(w, pid) is expected
 
 
-async def test_a_fine_reservoir_blocks_for_24_hours_only(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_a_fine_reservoir_blocks_for_24_hours_only(bare_world: EngineWorld) -> None:
+    w = bare_world
     pid = await past_calibration(w, medium=GrowingMedium.clay_pebbles_reservoir)
     await read_ago(w, pid, CheckKind.reservoir, ReadingLevel.fine, 2 * HOUR)
     assert not await allowed(w, pid)
@@ -133,9 +133,9 @@ async def test_a_fine_reservoir_blocks_for_24_hours_only(engine_world: EngineWor
 
 
 async def test_water_culture_gets_a_change_every_seven_days_and_no_check(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     now = w.clock.now()
     due = await w.new_plant(medium=GrowingMedium.water_culture, sensitivity=AVG)
     await w.watering(due, happened_at=now - 8 * DAY, recorded_at=now - 8 * DAY)
@@ -156,9 +156,9 @@ async def test_water_culture_gets_a_change_every_seven_days_and_no_check(
 
 
 async def test_a_ready_reading_25_hours_old_is_not_enough_for_a_critical_plant(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await w.new_plant(sensitivity=AVG, status=PlantStatus.critical)
     await read_ago(w, pid, FD, ReadingLevel.dry, 25 * HOUR)
     assert (await w.engine.guarded_advice(pid)).action is DecisionAction.check_first
@@ -167,8 +167,8 @@ async def test_a_ready_reading_25_hours_old_is_not_enough_for_a_critical_plant(
     assert await allowed(w, fresh)
 
 
-async def test_a_wet_reading_23_hours_old_blocks_a_healthy_plant(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_a_wet_reading_23_hours_old_blocks_a_healthy_plant(bare_world: EngineWorld) -> None:
+    w = bare_world
     pid = await past_calibration(w)
     await read_ago(w, pid, FD, ReadingLevel.wet, 23 * HOUR)
     assert not await allowed(w, pid)
@@ -178,9 +178,9 @@ async def test_a_wet_reading_23_hours_old_blocks_a_healthy_plant(engine_world: E
 
 
 async def test_a_not_ready_reading_2_hours_old_blocks_a_healthy_plant_past_calibration(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await past_calibration(w)
     assert await allowed(w, pid)  # no reading at all
     await read_ago(w, pid, FD, ReadingLevel.moist, 2 * HOUR)
@@ -191,9 +191,9 @@ async def test_a_not_ready_reading_2_hours_old_blocks_a_healthy_plant_past_calib
 
 @pytest.mark.parametrize(("hours", "expected"), [(11, False), (13, True)])
 async def test_twelve_hours_after_a_watering(
-    engine_world: EngineWorld, hours: int, expected: bool
+    bare_world: EngineWorld, hours: int, expected: bool
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await past_calibration(w, last_hours_ago=hours)
     assert await allowed(w, pid) is expected
 
@@ -202,9 +202,9 @@ async def test_twelve_hours_after_a_watering(
 
 
 async def test_a_new_plant_with_no_advisor_and_no_location_is_check_first(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     w.advisor.unavailable = True
     pid = await w.new_plant(sensitivity=None)
     decision = await w.engine.evaluate_now(pid)
@@ -214,9 +214,9 @@ async def test_a_new_plant_with_no_advisor_and_no_location_is_check_first(
 
 
 async def test_an_upgraded_plant_stays_check_first_until_its_second_watering(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await past_calibration(w, last_hours_ago=6 * 24)
     await w.health.set_status(
         w.admin, pid, PlantStatus.stressed, reason="arranged", source=StatusSource.admin
@@ -237,8 +237,8 @@ async def test_an_upgraded_plant_stays_check_first_until_its_second_watering(
 # -- feeding -----------------------------------------------------------------------------------
 
 
-async def test_feeding_rules(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_feeding_rules(bare_world: EngineWorld) -> None:
+    w = bare_world
     healthy = await w.new_plant()
     assert (await w.engine.guarded_advice(healthy)).feed is FeedAdvice.full
     crit = await w.new_plant(status=PlantStatus.critical)
@@ -325,9 +325,9 @@ GUARD_CASES = [
     ("arrange", "guard", "action"), GUARD_CASES, ids=[g for _, g, _ in GUARD_CASES]
 )
 async def test_each_guard_overrides_an_advisor_that_says_water(
-    engine_world: EngineWorld, arrange: object, guard: str, action: DecisionAction
+    bare_world: EngineWorld, arrange: object, guard: str, action: DecisionAction
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await arrange(w)  # type: ignore[operator]
     w.advisor.reply = lambda s: proposal(s, action=DecisionAction.water)
     decision = await w.engine.evaluate_now(pid)
@@ -350,9 +350,9 @@ async def test_each_guard_overrides_an_advisor_that_says_water(
 
 @pytest.mark.parametrize("fallback", [False, True])
 async def test_a_wet_reading_in_flight_never_ends_in_water(
-    engine_world: EngineWorld, fallback: bool
+    bare_world: EngineWorld, fallback: bool
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await past_calibration(w)
 
     async def during(_: object) -> None:
@@ -367,8 +367,8 @@ async def test_a_wet_reading_in_flight_never_ends_in_water(
 # -- can_complete through the real services ----------------------------------------------------
 
 
-async def test_can_complete_after_a_not_ready_reading(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_can_complete_after_a_not_ready_reading(bare_world: EngineWorld) -> None:
+    w = bare_world
     pid = await past_calibration(w)
     water = await w.occurrence(pid, TaskKind.water, w.today)
     rotate = await w.occurrence(pid, TaskKind.rotate, w.today)
@@ -385,8 +385,8 @@ async def test_can_complete_after_a_not_ready_reading(engine_world: EngineWorld)
     assert done.by == who
 
 
-async def test_real_tasks_complete_through_the_real_guard(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_real_tasks_complete_through_the_real_guard(bare_world: EngineWorld) -> None:
+    w = bare_world
     pid = await w.new_plant(sensitivity=AVG, status=PlantStatus.critical)
     at = w.clock.now() - 30 * MIN
     await w.reading(pid, FD, ReadingLevel.dry, happened_at=at, recorded_at=at)

@@ -115,8 +115,8 @@ def test_rounding_is_half_up() -> None:
     assert [round_half_up(x) for x in (0.5, 1.5, 2.5, 2.4)] == [1, 2, 3, 2]
 
 
-async def test_next_check_in_days_on_the_engine(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_next_check_in_days_on_the_engine(bare_world: EngineWorld) -> None:
+    w = bare_world
     pid = await w.new_plant(sensitivity=AVG)
     assert await w.engine.next_check_in_days(pid, ReadingMeaning.not_ready) >= 1
     assert await w.engine.next_check_in_days(pid, ReadingMeaning.veto) >= 2
@@ -127,9 +127,9 @@ async def _unlearned(w: EngineWorld, pid: int) -> float:
 
 
 async def test_the_learned_factor_moves_down_after_an_early_ready_reading(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await w.new_plant(sensitivity=AVG)
     start = w.clock.now() - 20 * DAY
     await w.watering(pid, happened_at=start, recorded_at=start)
@@ -141,9 +141,9 @@ async def test_the_learned_factor_moves_down_after_an_early_ready_reading(
 
 
 async def test_the_learned_factor_moves_up_after_a_late_not_ready_reading(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await w.new_plant(sensitivity=AVG)
     start = w.clock.now() - 20 * DAY
     await w.watering(pid, happened_at=start, recorded_at=start)
@@ -156,9 +156,9 @@ async def test_the_learned_factor_moves_up_after_a_late_not_ready_reading(
 
 
 async def test_voiding_the_reading_restores_the_previous_value_exactly(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await w.new_plant(sensitivity=AVG)
     start = w.clock.now() - 30 * DAY
     await w.watering(pid, happened_at=start, recorded_at=start)
@@ -178,8 +178,8 @@ async def test_voiding_the_reading_restores_the_previous_value_exactly(
     assert restored.interval_days == before.interval_days
 
 
-async def test_the_learned_factor_stays_within_its_bounds(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_the_learned_factor_stays_within_its_bounds(bare_world: EngineWorld) -> None:
+    w = bare_world
     low = await w.new_plant(sensitivity=AVG)
     for n in range(10):  # ready an hour after watering: far below any estimate
         at = w.clock.now() - (11 - n) * DAY
@@ -197,9 +197,9 @@ async def test_the_learned_factor_stays_within_its_bounds(engine_world: EngineWo
 
 
 async def test_calibration_count_reaches_three_after_three_completed_cycles(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await w.new_plant(sensitivity=AVG)
     counts = []
     for back in (30, 22, 14, 6):
@@ -210,9 +210,9 @@ async def test_calibration_count_reaches_three_after_three_completed_cycles(
 
 
 async def test_inferred_rain_postpones_an_outdoor_watering_and_teaches_nothing(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await past_calibration(w, outdoor=True, rain_exposed=True)
     before = await w.engine.estimate(pid)
     assert await _allowed(w, pid)
@@ -242,9 +242,9 @@ async def _allowed(w: EngineWorld, pid: int) -> bool:
 
 
 async def test_an_old_not_ready_reading_is_not_a_veto_and_ready_needs_no_status(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await past_calibration(w, status=PlantStatus.healthy)
     await read_ago(w, pid, FD, ReadingLevel.moist, 30 * HOUR)
     assert await _allowed(w, pid)

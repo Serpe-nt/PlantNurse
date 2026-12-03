@@ -14,6 +14,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
@@ -22,6 +23,7 @@ from aiogram import Bot, Dispatcher
 from fastapi import FastAPI
 from sqlalchemy import select
 
+import plantnurse.engine as engine_package
 from plantnurse.clock import ManualClock
 from plantnurse.config import Settings
 from plantnurse.container import (
@@ -511,10 +513,7 @@ def build_container(settings: Settings, clock: ManualClock, db: Database) -> Con
     return container
 
 
-@pytest.fixture
-async def engine_world(
-    tmp_path: Path, template_db: Path, manual_clock: ManualClock
-) -> AsyncIterator[EngineWorld]:
+async def build_world(tmp_path: Path, template_db: Path, manual_clock: ManualClock) -> EngineWorld:
     data = tmp_path / "data"
     data.mkdir()
     settings = make_settings(data)
@@ -536,7 +535,7 @@ async def engine_world(
     invite = await users.create_invite(admin)
     anna = await users.redeem_invite(invite.code, 100002, "Anna")
     engine = cast(EngineImpl, container.get(Engine))
-    world = EngineWorld(
+    return EngineWorld(
         settings=settings,
         clock=manual_clock,
         db=db,
@@ -553,5 +552,41 @@ async def engine_world(
         health=container.get(Health),
         tasks=container.get(Tasks),
     )
+
+
+def fake_importlib(present: tuple[str, ...], registered: list[tuple[str, Container]]) -> Any:
+    """Stands in for the importlib that engine.register uses to find its sub-packages: exactly the
+    names in `present` exist, whatever is on disk."""
+
+    def find_spec(name: str) -> object | None:
+        return object() if name in present else None
+
+    def import_module(name: str) -> object:
+        return SimpleNamespace(register=lambda container: registered.append((name, container)))
+
+    return SimpleNamespace(util=SimpleNamespace(find_spec=find_spec), import_module=import_module)
+
+
+@pytest.fixture
+async def engine_world(
+    tmp_path: Path, template_db: Path, manual_clock: ManualClock
+) -> AsyncIterator[EngineWorld]:
+    """The engine with whatever sub-packages exist on disk (T35, T37): their tests build on this."""
+    world = await build_world(tmp_path, template_db, manual_clock)
     yield world
-    await db.close()
+    await world.db.close()
+
+
+@pytest.fixture
+async def bare_world(
+    tmp_path: Path,
+    template_db: Path,
+    manual_clock: ManualClock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> AsyncIterator[EngineWorld]:
+    """The engine alone: engine.care_windows and engine.nudge_planning hidden from discovery, so
+    T30's own pipeline is tested whichever sub-packages exist."""
+    monkeypatch.setattr(engine_package, "importlib", fake_importlib((), []))
+    world = await build_world(tmp_path, template_db, manual_clock)
+    yield world
+    await world.db.close()
