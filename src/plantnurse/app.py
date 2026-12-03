@@ -41,7 +41,7 @@ from plantnurse.health import install_health
 logger = logging.getLogger(__name__)
 
 # The ordered package list (app.md section 2). The Chief adds a package when it is merged.
-PACKAGES: list[str] = []
+PACKAGES: list[str] = ["plantnurse.web"]
 
 LOOP_NAMES = ("polling", "scheduler", "web")  # also the shutdown order
 BACKUP_AT = time(3, 30)  # foundation.backup runs Daily at this household-local time
