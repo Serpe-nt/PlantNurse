@@ -10,6 +10,8 @@ Order: T12 → T21 → T25 → T31 and T36 together → T51.
 |---|---|---|---|---|---|---|
 | T12 AI gateway, cache policy, ledger | ace11228d142b8f9a (dev-ai) | 2026-12-03T12:41:57Z | 2026-12-03T12:59Z; fixes 13:09Z, 13:15Z | PASS (round 3) | **yes** | aabe826 |
 | T21 Intelligence I: identification, species knowledge | aa8dea7e4f967f48a (dev-ai) | 2026-12-03T13:20:14Z | 2026-12-03T13:41Z | PASS (round 1) | **yes** | 91153cc |
+| T25 Intelligence II: diagnosis, rescue, dossier | aa7373633499fa0df (dev-ai) | 2026-12-03T13:46:59Z | — | — | no | — |
+| T12 follow-up (ai-002, ai-003 answers) | ace11228d142b8f9a (dev-ai) | 2026-12-03T13:46:59Z | 2026-12-03T13:48Z | PASS (round 1) | **yes** | 23d23a8 |
 
 ## T12
 
@@ -43,13 +45,26 @@ Order: T12 → T21 → T25 → T31 and T36 together → T51.
 - Live tests written, not run: identify on a canned photo about $0.05; Monstera profile about $0.04; Sansevieria synonym profile about $0.04.
 - Follow-ups: wire snapshots mask image bytes to their length, which depends on the Pillow/libjpeg build (may break on another machine); two identical concurrent identify requests both call the API (no single-flight; contract allows); the live profile test's docstring says "medium effort" but the route runs at high.
 
+## T25
+
+- Started after merging `main` (899cbb5: Chief integration pass with T12 merged, requests ai-001 to ai-003 answered, `AiErrorKind` gains `transport` and `malformed_response`, `FakeClaudeClient` gains `diagnostics` and `finish_batch`). ai scoped check green after the merge (334 passed).
+- Builds against the real T12 and T21 code on this branch, and the services, light and weather, and engine fakes.
+
+## T12 follow-up
+
+- From the Chief's answers: ai-003 accepted (set `error_kind` `transport` / `malformed_response` in `gateway.py`, `diagnostics` back to cache data only); ai-002 items 2 and 3 accepted (use `finish_batch(order=...)` in the batch test); ai-001 declined (keep `routes.with_overrides`, do not wire it; T51 may add a keyword-only effort to its replay).
+- Sent to the T12 dev in parallel with T25; the two touch disjoint files.
+- Manifest: `src/plantnurse/ai/gateway.py`, `tests/ai/test_wire_failures.py`, `tests/ai/test_gateway_batch.py`, `tests/ai/test_gateway_calls.py`. Review PASS; scoped check 334 passed.
+- Decision recorded: `anthropic.APITimeoutError` stays `unavailable`; a mid-stream `httpx2.ReadTimeout` records `transport`. Any other non-SDK failure records `malformed_response` (catch-all). T51 to decide whether Stats groups timeouts.
+- Follow-up for T51: no test asserts the error kind on a failed batch item (`_read_entry`).
+
 ## Requests
 
-| File | Need | Workaround |
+| File | Need | State |
 |---|---|---|
-| `docs/requests/ai-001.md` | Settings fields for per-route model and effort overrides (at least `daily_decision` effort) | `routes.with_overrides` exists; defaults from the brief are used |
-| `docs/requests/ai-003.md` | `AiErrorKind` values `transport` and `malformed_response` | kind `unavailable`, detail in the row's `diagnostics` |
+| `docs/requests/ai-001.md` | Settings fields for per-route model and effort overrides (at least `daily_decision` effort) | declined by the Chief: effort stays a code constant; keep `with_overrides` unwired |
+| `docs/requests/ai-003.md` | `AiErrorKind` values `transport` and `malformed_response` | accepted (e368fbe); done in 23d23a8 |
 | `docs/requests/ai-004.md` | Anchor `data/` in `.gitignore` so `ai/data/*.csv` is tracked and ships in the wheel (needed before release) | CSVs force-added with `git add -f` |
-| `docs/requests/ai-002.md` | Shared fake Claude client: raw-body capture, `diagnostics`, ordered batch results | `ai/fake_client.py` wire fake over a mock transport |
+| `docs/requests/ai-002.md` | Shared fake Claude client: raw-body capture, `diagnostics`, ordered batch results | items 2 and 3 accepted (e368fbe), item 1 declined; done in 23d23a8 |
 
 Checked and not needed: `ai/prompts/*.md` already ships in the wheel (hatchling includes it; verified with `uv build --wheel`).

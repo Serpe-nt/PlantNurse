@@ -2,9 +2,9 @@
 
 The real SDK runs over the mock transport (ai/fake_client.py), so these are the exceptions it really
 raises: a dropped connection mid-stream, a 200 with a body that is not JSON, malformed event data, a body of
-the wrong shape. Each gives AIUnavailable and one error row whose `diagnostics` tells a transport failure
-from a malformed response (AiErrorKind has one kind, "unavailable", for both). Cancellation and an early
-stop must still propagate untouched.
+the wrong shape. Each gives AIUnavailable and one error row whose `error_kind` is "transport" (a dropped
+connection) or "malformed_response" (a body that does not parse); `diagnostics` stays empty, it is for
+cache data only. Cancellation and an early stop must still propagate untouched.
 """
 
 from __future__ import annotations
@@ -41,30 +41,28 @@ def first_chunks(after: str) -> Raw:
     return Raw(body, SSE, after="drop" if after == "drop" else "hang")
 
 
-CASES: list[tuple[str, Route, Raw, str, str]] = [
-    ("drop mid-stream", Route.chat, first_chunks("drop"), "transport", "ReadError"),
-    ("not json", Route.diagnose, Raw(b"this is not json"), "malformed", "JSONDecodeError"),
+CASES: list[tuple[str, Route, Raw, str]] = [
+    ("drop mid-stream", Route.chat, first_chunks("drop"), "transport"),
+    ("not json", Route.diagnose, Raw(b"this is not json"), "malformed_response"),
     (
         "bad event data",
         Route.chat,
         Raw(b"event: message_start\ndata: {not json\n\n", SSE),
-        "malformed",
-        "JSONDecodeError",
+        "malformed_response",
     ),
-    ("wrong shape streamed", Route.chat, Raw(b'{"foo": 1}'), "malformed", "AssertionError"),
+    ("wrong shape streamed", Route.chat, Raw(b'{"foo": 1}'), "malformed_response"),
 ]
 
 
-@pytest.mark.parametrize(("label", "route", "answer", "failure", "error_type"), CASES)
-async def test_a_foreign_failure_is_unavailable_with_one_row(
+@pytest.mark.parametrize(("label", "route", "answer", "kind"), CASES)
+async def test_a_foreign_failure_is_unavailable_with_its_own_error_kind(
     ledger: Ledger,
     manual_clock: ManualClock,
     db: Database,
     label: str,
     route: Route,
     answer: Raw,
-    failure: str,
-    error_type: str,
+    kind: str,
 ) -> None:
     gateway, _ = gateway_for(ledger, manual_clock, answer)
     with pytest.raises(AIUnavailable):
@@ -72,8 +70,8 @@ async def test_a_foreign_failure_is_unavailable_with_one_row(
             i async for i in gateway.stream(route, stubs.parts(route), binding=stubs.binding(route))
         ]
     (row,) = await call_rows(db)
-    assert row.error_kind == "unavailable" and row.served_model is None
-    assert row.diagnostics == {"failure": failure, "error_type": error_type}, label
+    assert row.error_kind == kind and row.served_model is None, label
+    assert row.diagnostics is None
 
 
 async def test_a_non_streamed_body_of_the_wrong_shape_is_a_typed_result(

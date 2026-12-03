@@ -40,7 +40,14 @@ from plantnurse.ai.routes import (
 from plantnurse.ai.structured import check_schema, schema_hash, wire_schema
 from plantnurse.clock import Clock
 from plantnurse.domain import ai as domain_ai
-from plantnurse.domain.ai import AiCallRecord, AttemptUsage, FallbackNotice, RouteSpec, TextDelta
+from plantnurse.domain.ai import (
+    AiCallRecord,
+    AiErrorKind,
+    AttemptUsage,
+    FallbackNotice,
+    RouteSpec,
+    TextDelta,
+)
 from plantnurse.domain.enums import CachePolicy, Route
 from plantnurse.domain.errors import AIError, AIRequestRejected, AIUnavailable
 from plantnurse.domain.ids import AiCallId, ConversationId, MemberId, PlantId
@@ -122,17 +129,16 @@ def _schema(model: type[BaseModel]) -> tuple[dict[str, Any], str]:
     return schema, schema_hash(schema)
 
 
-def _failure(exc: Exception) -> str:
-    """ "transport" for a failed or dropped connection, else "malformed" (a body or stream that does not parse)."""
-    return "transport" if isinstance(exc, httpx2.TransportError) else "malformed"
-
-
-def _failure_note(exc: Exception) -> Mapping[str, Any] | None:
-    """The ledger's `diagnostics` of an error row that no SDK error explains (AiErrorKind has one kind,
-    "unavailable", for both; this note tells a transport failure from a malformed response)."""
+def _error_kind(exc: Exception) -> AiErrorKind:
+    """The ledger kind of a failed call: "transport" for a dropped or failed connection (a timeout stays
+    "unavailable"), "malformed_response" for a body or stream that does not parse, else the SDK's own class."""
+    if isinstance(exc, anthropic.APITimeoutError):
+        return "unavailable"
+    if isinstance(exc, anthropic.APIConnectionError | httpx2.TransportError):
+        return "transport"
     if isinstance(exc, anthropic.AnthropicError):
-        return None
-    return {"failure": _failure(exc), "error_type": type(exc).__name__}
+        return "rejected" if _classify(exc) == "rejected" else "unavailable"
+    return "malformed_response"
 
 
 def _classify(exc: anthropic.AnthropicError) -> Literal["unavailable", "rejected"]:
@@ -327,11 +333,11 @@ class Gateway:
                 "ai call failed",
                 extra={
                     "route": None if route is None else route.value,
-                    "failure": _failure(exc),
+                    "error_kind": _error_kind(exc),
                     "error_type": type(exc).__name__,
                 },
             )
-            return AIUnavailable(f"api unavailable ({_failure(exc)})")
+            return AIUnavailable(f"api unavailable ({_error_kind(exc)})")
         if _classify(exc) == "rejected":
             logger.error(
                 "ai request rejected",
@@ -541,7 +547,7 @@ class Gateway:
                     self._record(
                         spec, binding, digest, item.ctx, started_at,
                         is_batch=True, batch_custom_id=entry.custom_id,
-                        error_kind="unavailable", diagnostics=_failure_note(exc),
+                        error_kind=_error_kind(exc),
                     )
                 )  # fmt: skip
                 return error
@@ -681,8 +687,7 @@ class Gateway:
         await self._write(
             self._record(
                 spec, bound, digest, ctx, started_at,
-                latency_ms=latency_ms, ttft_ms=ttft_ms, diagnostics=_failure_note(exc),
-                error_kind="rejected" if isinstance(error, AIRequestRejected) else "unavailable",
+                latency_ms=latency_ms, ttft_ms=ttft_ms, error_kind=_error_kind(exc),
             )
         )  # fmt: skip
         return error
