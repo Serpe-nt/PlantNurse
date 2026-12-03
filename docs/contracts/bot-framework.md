@@ -710,6 +710,7 @@ Data only through protocols; no business rule in a handler or a screen.
 | Flow state and data | `fsm_state`, destiny `default` | aiogram `FSMContext`; strategy user-in-chat; `SqliteStorage` installed with `container.set_fsm_storage` |
 | Screen record and back stack | `fsm_state`, destiny `nav`, data `{"message_id", "photo", "sent_at", "screen": {"name", "params"}, "stack": [...]}` | survives restart |
 | TelegramOut record | `fsm_state`, destiny `out`, data `{"latest_message_id", "keyboards": [{"message_id", "sent_at", "photo"}]}` | not removed by `clear_chat` |
+| Admin onboarding progress | `fsm_state`, destiny `onboarding`, through `SqliteStorage` | not cleared by plain `/start`; removed by `clear_chat` |
 | Each member's active plant | `package_state` (`bot`, `active_plant:<member_id>`) = `{"plant_id": int}` | T44 reads and writes it; `clear_chat` deletes it |
 | Plant card first opened | `package_state` (`bot`, `card_opened:<plant_id>`) = `{"opened_at": <UTC ISO>}` | core plant card |
 | Stranger refusal day, a stranger's observed message IDs | process memory only | nothing stored about strangers (§7.3, §7.6) |

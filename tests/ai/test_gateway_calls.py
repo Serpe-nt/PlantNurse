@@ -254,15 +254,18 @@ async def test_a_mid_stream_fallback_passes_text_through_and_records_it(
 
 
 @pytest.mark.parametrize(
-    ("answer", "expected"),
+    ("answer", "expected", "kind"),
     [
-        (cc.connection_error(), AIUnavailable),
-        (cc.timeout(), AIUnavailable),
-        (cc.rate_limit(), AIUnavailable),
-        (cc.server_error(500), AIUnavailable),
-        (cc.server_error(503), AIUnavailable),
-        (cc.Raises("status", 529), AIUnavailable),
-        *[(cc.rejected(code), AIRequestRejected) for code in (400, 401, 403, 404, 409, 422)],
+        (cc.connection_error(), AIUnavailable, "transport"),  # a dropped connection
+        (cc.timeout(), AIUnavailable, "unavailable"),
+        (cc.rate_limit(), AIUnavailable, "unavailable"),
+        (cc.server_error(500), AIUnavailable, "unavailable"),
+        (cc.server_error(503), AIUnavailable, "unavailable"),
+        (cc.Raises("status", 529), AIUnavailable, "unavailable"),
+        *[
+            (cc.rejected(code), AIRequestRejected, "rejected")
+            for code in (400, 401, 403, 404, 409, 422)
+        ],
     ],
 )
 @pytest.mark.parametrize("route", [Route.diagnose, Route.chat])
@@ -273,13 +276,13 @@ async def test_sdk_errors_become_typed_errors_and_a_row(
     route: Route,
     answer: cc.Raises,
     expected: type[AIError],
+    kind: str,
 ) -> None:
     fake.script(route.value, answer)
     with pytest.raises(AIError) as caught:
         await stream_all(gateway, route)
     assert type(caught.value) is expected
     (row,) = await call_rows(db)
-    kind = "unavailable" if expected is AIUnavailable else "rejected"
     assert (row.error_kind, row.input_tokens, row.served_model) == (kind, 0, None)
 
 

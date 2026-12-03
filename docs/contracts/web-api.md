@@ -425,7 +425,7 @@ class PlacementIn(BaseModel):
     plant_id: PlantId
     x_m: float
     y_m: float
-    height_preset: HeightPreset
+    height_preset: HeightPreset | None = None   # None keeps the plant's current height and its source (an estimate stays an estimate)
     canopy_height_m: float | None = None   # required iff height_preset == exact; > 0
     canopy_width_m: float | None = None    # > 0 when given
 
@@ -468,7 +468,7 @@ class OutdoorSpotIn(BaseModel):
     expected_room_revision: int
     facing_deg: float                  # 0 <= f < 360
     distance_m: float                  # > 0
-    canopy_height_m: float             # > 0
+    canopy_height_m: float | None = None   # > 0 when given; None keeps the current height and its source
     slab_above: bool
     slab_height_m: float | None = None
     slab_depth_m: float | None = None
@@ -479,7 +479,7 @@ class OutdoorSpotIn(BaseModel):
 
 Rules:
 1. The plant's current placement must be in a room of kind `outdoor`; otherwise 404 `{"entity": "outdoor_spot", "id": <plant_id>}`.
-2. PUT validates everything first: the outdoor field rules of §10.8, then `validate_position(room frame with the new geometry, x, distance_m, canopy_height_m)` with x = the current x or `width_m / 2`. Its `ValidationFailed` is reported against the request fields: on `y_m` as 422 `distance_m`, `outside_floor`; on canopy height as 422 `canopy_height_m`, `exceeds_ceiling`. The same mapping applies when `Inventory.place` raises it. Then:
+2. PUT validates everything first: the outdoor field rules of §10.8, then `validate_position(room frame with the new geometry, x, distance_m, h)` with x = the current x or `width_m / 2` and h = `canopy_height_m`, or the current canopy height when it is None. Its `ValidationFailed` is reported against the request fields: on `y_m` as 422 `distance_m`, `outside_floor`; on canopy height as 422 `canopy_height_m`, `exceeds_ceiling`. The same mapping applies when `Inventory.place` raises it. Then:
    - if facing, slab or railing fields differ from the room: `Inventory.save_room(actor, room_id, expected_room_revision, RoomGeometry)` with `rotation_deg = facing_deg`, `outdoor` (`OutdoorSetup`) replaced and everything else unchanged; a stale revision is 409 `conflict` with `current: OutdoorSpotOut`;
    - if `distance_m` or `canopy_height_m` differ from the placement: `Inventory.place(actor, plant_id, PlacementInput(room_id, x_m = current x or width_m / 2, y_m = distance_m, height_preset = exact, canopy_height_m, canopy_width_m = current))`;
    - when nothing differs, nothing is written and the revision is not checked.
@@ -627,7 +627,7 @@ class PlantDetailOut(BaseModel):
     light: LightVerdictOut
     standing_risks: tuple[StandingRisk, ...]         # care-advisor.md's DTO, as is, in its words
     best_spot: BestSpotAdvice                        # care-advisor.md's DTO, as is
-    advice: AdviceOut
+    advice: AdviceOut | None                         # null for an archived plant (Engine.guarded_advice raises NotFound for it)
     items: tuple[OccurrenceItem, ...]                # Tasks.open_for_plant, §11, ordered as §10.11 rule 2
     recent_care: tuple[CareEntryOut, ...]            # last 20 non-voided, newest first
     recent_readings: tuple[ReadingOut, ...]          # last 20 non-voided, newest first
@@ -636,7 +636,7 @@ class PlantDetailOut(BaseModel):
     quick_care: tuple[CareKind, ...]                 # (water, feed, mist, rotate, clean_leaves)
     alerts: tuple[AlertOut, ...]                     # this plant's open urgent alerts
 ```
-Calls: `Inventory.plant`, `Inventory.room`, `Photos.attachments(plant_id, limit=1)`, `SpeciesKnowledge.get(species_key)` (null key or null profile gives `light.state = species_unknown`), `Light.light_verdict(plant_id, light_class, sun_tolerance)` (`NotAvailable` gives `not_available`; thresholds from `LightVerdict.thresholds`), `CareAdvisor.standing_risks(plant_id)`, `CareAdvisor.best_spot(plant_id)`, `CareAdvisor.check_wording(plant_id)`, `Engine.guarded_advice`, `Tasks.open_for_plant`, `Care.entries(plant_id, limit=RECENT_LIMIT)`, `Care.readings(plant_id, limit=RECENT_LIMIT)`, `DecisionStore.current(plant_id, today)` (else `DecisionStore.history(plant_id, limit=1)` with `is_current = false`), `NudgeStore.open_alerts(today, plant_id)`, `Users.member`. Read: any member, archived plants included. 200; 404 `plant`; 401; 403.
+Calls: `Inventory.plant`, `Inventory.room`, `Photos.attachments(plant_id, limit=1)`, `SpeciesKnowledge.get(species_key)` (null key or null profile gives `light.state = species_unknown`), `Light.light_verdict(plant_id, light_class, sun_tolerance)` (`NotAvailable` gives `not_available`; thresholds from `LightVerdict.thresholds`), `CareAdvisor.standing_risks(plant_id)`, `CareAdvisor.best_spot(plant_id)`, `CareAdvisor.check_wording(plant_id)`, `Engine.guarded_advice` (active plants only; `advice` is null for an archived plant), `Tasks.open_for_plant`, `Care.entries(plant_id, limit=RECENT_LIMIT)`, `Care.readings(plant_id, limit=RECENT_LIMIT)`, `DecisionStore.current(plant_id, today)` (else `DecisionStore.history(plant_id, limit=1)` with `is_current = false`), `NudgeStore.open_alerts(today, plant_id)`, `Users.member`. Read: any member, archived plants included. 200; 404 `plant`; 401; 403.
 
 The frontend shows the verdict in words (Too dark, Low, Good, Very bright; Scorch risk as a separate flag) with the numbers behind it, and the note that low light is judged on the mean of the six brightest months, so winter alone never makes a plant "too dark". For an outdoor plant `best_spot` has outcome `not_available` with `unavailable_reason = outdoor`, and the frontend shows its `text` ("Spot comparison is for indoor plants.").
 

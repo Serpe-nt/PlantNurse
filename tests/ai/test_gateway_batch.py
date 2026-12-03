@@ -43,8 +43,7 @@ async def test_results_are_matched_by_custom_id_not_position(
     fake.script_batch("wr-1-2026W49", cc.ok(stubs.stub_out(answer="one"), USAGE))
     fake.script_batch("wr-2-2026W49", cc.refusal("general_harms"))
     fake.script_batch("wr-3-2026W49", cc.ok(stubs.stub_out(answer="three"), USAGE))
-    fake.finish_batch(batch_id)
-    fake._batches[batch_id]["results"].reverse()  # results arrive in any order
+    fake.finish_batch(batch_id, order=list(reversed(list(items))))  # results arrive in any order
     assert await gateway.batch_ended(batch_id)
 
     results = await gateway.read_batch(ROUTE, batch_id, items)

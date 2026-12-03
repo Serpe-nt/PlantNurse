@@ -213,7 +213,7 @@ cache_key = content_hash({
 | `photo_compare` | `{"plant_id", "plant_revision"}` | revision |
 | `weekly_review` | `{"plant_id", "plant_revision", "week"}` (ISO week of the household-local run date, `YYYY-Www`) | revision |
 
-- `facts_hash = content_hash({"dossier": dossier inputs_hash, "symptoms": sorted symptom values, "note": the note or None, "readings": ids of non-voided readings in the 14-day window, "care": ids of non-voided care entries in the window, "advice": guarded action and holds})`. Dates are not part of it, so an unchanged plant hashes the same on another day; a new reading changes it.
+- `facts_hash = content_hash({"dossier": dossier inputs_hash computed without `open_issues` (recording a diagnosis adds its issue key there, so the full hash would make a repeat of the same request always miss), "symptoms": sorted symptom values, "note": the note or None, "readings": ids of non-voided readings in the 14-day window, "care": ids of non-voided care entries in the window, "advice": guarded action and holds})`. Dates are not part of it, so an unchanged plant hashes the same on another day; a new reading changes it.
 - `history_hash = content_hash` of the second-opinion input text block.
 - `species_profile`, `daily_decision`, the chat routes, `guard_check`, `router` and `summarise` do not use the analyses cache.
 
@@ -1160,7 +1160,7 @@ Diagnoses, plans, reviews and comparisons are recorded through Health, which emi
 
 | Subscriber | Events | Does | Task |
 |---|---|---|---|
-| `ai.dossier` | `plant_created`, `plant_facts_changed`, `species_set`, `placement_changed`, `status_changed`, `diagnosis_recorded`, `plan_recorded`, `note_added`, `care_logged`, `species_profile_changed` (every plant of that key) | rebuilds the dossier when its inputs hash changed (§6) | T25 |
+| `ai.dossier.<event_type>` (one subscriber per event) | `plant_created`, `plant_facts_changed`, `species_set`, `placement_changed`, `status_changed`, `diagnosis_recorded`, `plan_recorded`, `note_added`, `care_logged`, `species_profile_changed` (every plant of that key) | rebuilds the dossier when its inputs hash changed (§6) | T25 |
 | `ai.pregenerate_profile` | `species_set` with a non-null key | `SpeciesKnowledge.get_or_create` for the key; an outage stores nothing | T21 |
 | `ai.discard_photo` | `photo_deleted` | deletes analyses on those hashes (§5.2) | T25 |
 | `ai.chat_photo_deleted` | `photo_deleted` | ends (and summarises) the live sessions that sent that attachment (Chat rule 11) | T31 |

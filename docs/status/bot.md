@@ -11,11 +11,38 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
 - Report received: 2026-12-03 13:10 UTC (55 files, 140 tests; scoped check passes)
 - Manifest: `src/plantnurse/bot/**` and `tests/bot/**`, as listed in the dev report
 - Review verdict: round 1 FAIL (2026-12-03 13:15): answer-first test cannot fail; Light line untested and harness species book wrong; "Coming up" instead of Upcoming; Today annotation lines unescaped. Sent back to the same dev. Round 2 **PASS** (2026-12-03 13:22, reviewer re-ran its mutations: answer-after-handler and missing middleware reorder now each fail a test). 147 tests.
-- Ready to merge: **yes**
+- Ready to merge: **yes** (commit 51fb889)
 - Integrated against: fakes for all 23 protocols (services, engine, decisions, nudge store, care advisor, light, weather, AI routes, ledger, render, art); `RecordingSession`; real foundation (`build_app`, polling, container, `fsm_state`). Real `BotRegistry`, `BotExtensions`, `BotDrain` pass their conformance suites.
 - Starting values chosen: none beyond the contract's constants (`bot/ui/constants.py`).
 - Deviations: polling, heartbeat and 409 stay with the foundation (contract §1 wins over brief step 1). An unavailable button with `TG_BUTTON_STYLES` on is `disabled` with no callback (bot-001). Edits wait the 1 s coalescing window as the contract says (bot-002). The error boundary is moved to index 0 of aiogram's private outer-middleware list, pinned by a test, so an aiogram upgrade must re-check it. Today annotation lines are plain text escaped by Today (Lead decision, bot-004); T40's providers return plain text.
 - Split: dispatched whole; the dev may stop at the brief's split line (steps 1–7 / 8–9) if its session runs short.
+
+### T22 Bot flows I: onboarding, members, settings
+
+- Dev agent: dev-bot, agent a24de2399960fe497
+- Dispatched: 2026-12-03 13:24 UTC, together with T26, after merging `main` (2a1f194) into `track/bot`. Builds on T13 from this branch (committed 51fb889, not yet on `main`).
+- Report received: 2026-12-03 13:44 UTC (17 files; 190 tests in flows, framework and screens)
+- Manifest: `src/plantnurse/bot/flows/**`, `tests/bot/flows/**`, as listed in the dev report
+- Review verdict: round 1 FAIL (2026-12-03 13:50): a repeated "member removed" calls `end_member_sessions` again; helper's crafted entry callbacks set flow state before the role check; two assertions that cannot fail. Sent back to the same dev. Round 2 **PASS** (2026-12-03 14:01). `make check-scope PKG=bot` 271 passed with T26's files in the tree.
+- Ready to merge: **yes**
+- Integrated against: fakes for Users, Household, Inventory, Weather (geocoding), Chat; real EventBus and outbox; real `package_state`; `RecordingSession`. Onboarding's hand-off to T26's `add_plant` is not covered by T22's tests (they register only `flows`).
+- Starting values chosen: none.
+- Deviations: invite payload `inv_<code>` per contract §6 (brief said `<code>`); onboarding progress in `fsm_state` destiny `onboarding` (bot-005); typed inputs start from a button; the invite link is a separate pushed message with the Copy button; display names cut to 64 characters (`MEMBER_DISPLAY_NAME`) before `redeem_invite`; "member removed" is handled once per event ID via `package_state` key `member_removed_done:<event_id>`.
+
+### T26 Bot flows II: plants
+
+- Dev agent: dev-bot, agent afd7edc063bdf3e8f
+- Dispatched: 2026-12-03 13:24 UTC, together with T22, same base as T22.
+- Report received: 2026-12-03 13:51 UTC (22 files; 207 tests in plants, framework and screens; 250 across the package)
+- Manifest: `src/plantnurse/bot/plants/**`, `tests/bot/plants/**`, as listed in the dev report
+- Review verdict: round 1 FAIL (2026-12-03 13:58): a second "New growth" from one screen replays the first (operation ID unchanged); `IqCb` lacks `rev`; criteria without tests (Undo expiry and repeat, Cancel per flow, rights after 24 h and crafted callbacks, lazy-fact details, triage statuses, held feed, `ReadOccCb`); small fixes. Sent back to the same dev. Dev hit the usage limit mid-round (14:05); resumed 17:31; round-2 report 17:41 (25 files, 332 tests across the package).
+- Lead rulings: no draughty or outdoor flag edit (services: `outdoor` follows the room kind; draughty is not a plant field); Move admin-only per the services role matrix; no Undo for "symptom gone"; Home-menu Add plant kept at order 40.
+- Round 2 **PASS** (2026-12-03 17:47). `make check-scope PKG=bot` 332 passed.
+- Ready to merge: **yes**
+- Integrated against: fakes for Inventory, Care, Health, Tasks, Photos, MessageMap, Users, Household, Engine, CareAdvisor, PlantIntelligence, SpeciesKnowledge; `RecordingSession`. No real implementations.
+- Starting values chosen (`bot/plants/constants.py` and screens): identification takes at most 3 photos (`IDENTIFY_MAX_PHOTOS`), diagnosis at most 3 (`DIAGNOSIS_MAX_PHOTOS`); "Earlier today" = 3 h ago but not before local midnight, "Yesterday" = 24 h ago; soil walk pages at 3,000 rendered units or 8 plants; Photos screen 1 photo per page from the 50 newest; triage list 8 per page; photo fallback priority 50 (T44's chat uses 10); Home menu Add plant 40, Triage 50; checklist order 20; card actions Check soil 20, Log care 30, Diagnose 40, New photo 50, Photos 60, Edit 70, Second opinion 80; card line order 10; Soil walk order 10 on room and Today; held-feed copy "Hold off feeding for now".
+- Split: none needed; the whole brief was built in one session (resumed once after the usage limit).
+- Notes: handlers hide admin-only edit acts through a local `ADMIN_ACTS` set mirroring the services role matrix (move, room, archive, restore, purge); revisit if that matrix changes. Move on a plant with no placement shows a notice; no test (the fake cannot make such a plant).
 
 ## Requests
 
@@ -25,3 +52,4 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
 | `docs/requests/bot-002.md` | Leading-edge edit coalescing: no 1 s wait on a lone edit | open; contract behaviour in place |
 | `docs/requests/bot-003.md` | Public test hooks: `RecordingSession` queue empty; `FakeLightArrange.plant(plant_id=)` | open; private-attribute workaround |
 | `docs/requests/bot-004.md` | Today annotation lines are plain text, escaped by Today | open; workaround in place |
+| `docs/requests/bot-005.md` | List the `onboarding` destiny of `fsm_state` in contract §11 | open; workaround in place |

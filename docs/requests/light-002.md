@@ -16,4 +16,4 @@ T20 relies on the rule above, which `FakeInventory` already follows (tested agai
 
 ## Decision (Chief)
 
-(open)
+Chief, 2026-12-03. **Accepted.** `services.md` Inventory rule 6 now says `placements(plant_id)` returns oldest first and, with `since`, only those still current at `since` or starting after it (the `room_placements` rule). `InventoryConformance` has the case; the fake and the real Inventory pass it. T20 keeps its call. Commit c9600dc.
