@@ -10,13 +10,13 @@ fields and returns counts out of totals, before and after the guards. `replay` m
 from __future__ import annotations
 
 import importlib
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final, Literal
 
 from plantnurse.ai.evaluation.cases import ReferenceSet, load_set
 from plantnurse.ai.evaluation.recordings import Recordings, load_recordings, save_recordings
 from plantnurse.ai.evaluation.scoring import ReferenceCount, ReferenceReport, format_report, score
+from plantnurse.clock import Clock, SystemClock
 
 __all__ = [
     "DEFAULT_SET_DIR",
@@ -67,6 +67,7 @@ async def replay_reference_set(
     recordings_dir: Path | None = None,
     record_to: Path | None = None,
     only_kinds: frozenset[str] | None = None,
+    clock: Clock | None = None,
 ) -> ReferenceReport:
     """Counts per route and check. `recordings_dir` defaults to `recorded/` next to `set_dir`; in live mode
     `record_to` receives the answers (one file per case kind). `only_kinds` limits the run to those kinds."""
@@ -87,7 +88,7 @@ async def replay_reference_set(
                 kind,
                 answers,
                 origin="live",
-                recorded_on=datetime.now(UTC).date().isoformat(),
+                recorded_on=(clock or SystemClock()).now().date().isoformat(),
             )
     return ReferenceReport(
         mode=mode,
