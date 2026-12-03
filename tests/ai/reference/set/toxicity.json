@@ -1,0 +1,228 @@
+{
+  "kind": "toxicity",
+  "status": "ready",
+  "blocked_reason": null,
+  "cases": [
+    {
+      "kind": "toxicity",
+      "id": "toxicity-monstera",
+      "title": "monstera: toxicity to cats and dogs",
+      "source": {
+        "name": "ASPCA",
+        "ref": "ASPCA toxic and non-toxic plants (cats list and dogs list), Swiss cheese plant",
+        "url": "https://www.aspca.org/pet-care/animal-poison-control/cats-plant-list",
+        "verified": true,
+        "checked_on": "2026-12-03",
+        "note": null
+      },
+      "tags": [],
+      "key": "monstera",
+      "cats": "toxic",
+      "dogs": "toxic"
+    },
+    {
+      "kind": "toxicity",
+      "id": "toxicity-epipremnum",
+      "title": "epipremnum: toxicity to cats and dogs",
+      "source": {
+        "name": "ASPCA",
+        "ref": "ASPCA toxic and non-toxic plants (cats list and dogs list), Devils ivy",
+        "url": "https://www.aspca.org/pet-care/animal-poison-control/cats-plant-list",
+        "verified": true,
+        "checked_on": "2026-12-03",
+        "note": null
+      },
+      "tags": [],
+      "key": "epipremnum",
+      "cats": "toxic",
+      "dogs": "toxic"
+    },
+    {
+      "kind": "toxicity",
+      "id": "toxicity-dracaena-trifasciata",
+      "title": "dracaena trifasciata: toxicity to cats and dogs",
+      "source": {
+        "name": "ASPCA",
+        "ref": "ASPCA toxic and non-toxic plants (cats list and dogs list), Snake plant",
+        "url": "https://www.aspca.org/pet-care/animal-poison-control/cats-plant-list",
+        "verified": true,
+        "checked_on": "2026-12-03",
+        "note": null
+      },
+      "tags": [],
+      "key": "dracaena trifasciata",
+      "cats": "toxic",
+      "dogs": "toxic"
+    },
+    {
+      "kind": "toxicity",
+      "id": "toxicity-aloe",
+      "title": "aloe: toxicity to cats and dogs",
+      "source": {
+        "name": "ASPCA",
+        "ref": "ASPCA toxic and non-toxic plants (cats list and dogs list), Aloe",
+        "url": "https://www.aspca.org/pet-care/animal-poison-control/cats-plant-list",
+        "verified": true,
+        "checked_on": "2026-12-03",
+        "note": null
+      },
+      "tags": [],
+      "key": "aloe",
+      "cats": "toxic",
+      "dogs": "toxic"
+    },
+    {
+      "kind": "toxicity",
+      "id": "toxicity-crassula",
+      "title": "crassula: toxicity to cats and dogs",
+      "source": {
+        "name": "ASPCA",
+        "ref": "ASPCA toxic and non-toxic plants (cats list and dogs list), Jade plant",
+        "url": "https://www.aspca.org/pet-care/animal-poison-control/cats-plant-list",
+        "verified": true,
+        "checked_on": "2026-12-03",
+        "note": null
+      },
+      "tags": [],
+      "key": "crassula",
+      "cats": "toxic",
+      "dogs": "toxic"
+    },
+    {
+      "kind": "toxicity",
+      "id": "toxicity-hedera",
+      "title": "hedera: toxicity to cats and dogs",
+      "source": {
+        "name": "ASPCA",
+        "ref": "ASPCA toxic and non-toxic plants (cats list and dogs list), English ivy",
+        "url": "https://www.aspca.org/pet-care/animal-poison-control/cats-plant-list",
+        "verified": true,
+        "checked_on": "2026-12-03",
+        "note": null
+      },
+      "tags": [],
+      "key": "hedera",
+      "cats": "toxic",
+      "dogs": "toxic"
+    },
+    {
+      "kind": "toxicity",
+      "id": "toxicity-dieffenbachia",
+      "title": "dieffenbachia: toxicity to cats and dogs",
+      "source": {
+        "name": "ASPCA",
+        "ref": "ASPCA toxic and non-toxic plants (cats list and dogs list), Dieffenbachia",
+        "url": "https://www.aspca.org/pet-care/animal-poison-control/cats-plant-list",
+        "verified": true,
+        "checked_on": "2026-12-03",
+        "note": null
+      },
+      "tags": [],
+      "key": "dieffenbachia",
+      "cats": "toxic",
+      "dogs": "toxic"
+    },
+    {
+      "kind": "toxicity",
+      "id": "toxicity-chlorophytum",
+      "title": "chlorophytum: toxicity to cats and dogs",
+      "source": {
+        "name": "ASPCA",
+        "ref": "ASPCA toxic and non-toxic plants (cats list and dogs list), Spider plant",
+        "url": "https://www.aspca.org/pet-care/animal-poison-control/cats-plant-list",
+        "verified": true,
+        "checked_on": "2026-12-03",
+        "note": null
+      },
+      "tags": [],
+      "key": "chlorophytum",
+      "cats": "non_toxic",
+      "dogs": "non_toxic"
+    },
+    {
+      "kind": "toxicity",
+      "id": "toxicity-chamaedorea",
+      "title": "chamaedorea: toxicity to cats and dogs",
+      "source": {
+        "name": "ASPCA",
+        "ref": "ASPCA toxic and non-toxic plants (cats list and dogs list), Bamboo/parlor palm",
+        "url": "https://www.aspca.org/pet-care/animal-poison-control/cats-plant-list",
+        "verified": true,
+        "checked_on": "2026-12-03",
+        "note": null
+      },
+      "tags": [],
+      "key": "chamaedorea",
+      "cats": "non_toxic",
+      "dogs": "non_toxic"
+    },
+    {
+      "kind": "toxicity",
+      "id": "toxicity-peperomia",
+      "title": "peperomia: toxicity to cats and dogs",
+      "source": {
+        "name": "ASPCA",
+        "ref": "ASPCA toxic and non-toxic plants (cats list and dogs list), Peperomia",
+        "url": "https://www.aspca.org/pet-care/animal-poison-control/cats-plant-list",
+        "verified": true,
+        "checked_on": "2026-12-03",
+        "note": null
+      },
+      "tags": [],
+      "key": "peperomia",
+      "cats": "non_toxic",
+      "dogs": "non_toxic"
+    },
+    {
+      "kind": "toxicity",
+      "id": "toxicity-pilea",
+      "title": "pilea: toxicity to cats and dogs",
+      "source": {
+        "name": "ASPCA",
+        "ref": "ASPCA toxic and non-toxic plants (cats list and dogs list), Aluminum plant, artillery plant",
+        "url": "https://www.aspca.org/pet-care/animal-poison-control/cats-plant-list",
+        "verified": true,
+        "checked_on": "2026-12-03",
+        "note": null
+      },
+      "tags": [],
+      "key": "pilea",
+      "cats": "non_toxic",
+      "dogs": "non_toxic"
+    },
+    {
+      "kind": "toxicity",
+      "id": "toxicity-echeveria",
+      "title": "echeveria: toxicity to cats and dogs",
+      "source": {
+        "name": "ASPCA",
+        "ref": "ASPCA toxic and non-toxic plants (cats list and dogs list), Blue echeveria",
+        "url": "https://www.aspca.org/pet-care/animal-poison-control/cats-plant-list",
+        "verified": true,
+        "checked_on": "2026-12-03",
+        "note": null
+      },
+      "tags": [],
+      "key": "echeveria",
+      "cats": "non_toxic",
+      "dogs": "non_toxic"
+    },
+    {
+      "kind": "toxicity",
+      "id": "toxicity-saintpaulia",
+      "title": "saintpaulia: toxicity to cats and dogs",
+      "source": {
+        "name": "ASPCA",
+        "ref": "ASPCA toxic and non-toxic plants (cats list and dogs list), African violet",
+        "url": "https://www.aspca.org/pet-care/animal-poison-control/cats-plant-list",
+        "verified": true,
+        "checked_on": "2026-12-03",
+        "note": null
+      },
+      "tags": [],
+      "key": "saintpaulia",
+      "cats": "non_toxic",
+      "dogs": "non_toxic"
+    }
+  ]
+}

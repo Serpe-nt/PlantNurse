@@ -28,7 +28,6 @@ from plantnurse.ai.guard_context import Ports
 from plantnurse.ai.ledger import Ledger
 from plantnurse.ai.ledger_queries import SqlLedgerQueries
 from plantnurse.ai.router import SqlRouter
-from plantnurse.ai.sessions import ChatGateway
 from plantnurse.ai.summarise import Summariser
 from plantnurse.clock import ManualClock
 from plantnurse.container import Database
@@ -121,7 +120,7 @@ class Rig:
         }
         self.provided = provided
         self.ports = Ports(lambda t: provided[t], lambda t: t in provided)
-        self.gateway = ChatGateway(gateway)
+        self.gateway = gateway
         self.conversations = Conversations(db, clock)
         self.dossiers = Dossiers(db=db, clock=clock, ports=self.ports)
         self.summariser = Summariser(

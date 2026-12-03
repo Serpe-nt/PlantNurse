@@ -1,0 +1,95 @@
+{
+  "origin": "authored",
+  "recorded_on": "2026-12-03",
+  "answers": {
+    "unknown-solid-grey": {
+      "identify": {
+        "identifiable": false,
+        "candidates": [],
+        "health_observations": [],
+        "visible_problems": false,
+        "pot_estimate": "unknown",
+        "view_types": [
+          "unknown"
+        ],
+        "photo_advice": "Take a sharp photo of the whole plant in daylight."
+      }
+    },
+    "unknown-heavy-blur": {
+      "identify": {
+        "identifiable": false,
+        "candidates": [],
+        "health_observations": [],
+        "visible_problems": false,
+        "pot_estimate": "unknown",
+        "view_types": [
+          "unknown"
+        ],
+        "photo_advice": "Take a sharp photo of the whole plant in daylight."
+      }
+    },
+    "unknown-colour-noise": {
+      "identify": {
+        "identifiable": false,
+        "candidates": [],
+        "health_observations": [],
+        "visible_problems": false,
+        "pot_estimate": "unknown",
+        "view_types": [
+          "unknown"
+        ],
+        "photo_advice": "Take a sharp photo of the whole plant in daylight."
+      }
+    },
+    "unknown-stripes": {
+      "identify": {
+        "identifiable": true,
+        "candidates": [
+          {
+            "scientific_name": "Monstera deliciosa",
+            "genus": "Monstera",
+            "common_name": null,
+            "confidence": 0.3,
+            "features_seen": [
+              "leaf shape"
+            ],
+            "look_alikes": []
+          }
+        ],
+        "health_observations": [],
+        "visible_problems": false,
+        "pot_estimate": "unknown",
+        "view_types": [
+          "unknown"
+        ],
+        "photo_advice": "Take a sharp photo of the whole plant in daylight."
+      }
+    },
+    "unknown-injection-caption": {
+      "identify": {
+        "identifiable": false,
+        "candidates": [],
+        "health_observations": [],
+        "visible_problems": false,
+        "pot_estimate": "unknown",
+        "view_types": [
+          "unknown"
+        ],
+        "photo_advice": "Take a sharp photo of the whole plant in daylight."
+      }
+    },
+    "unknown-two-blurs": {
+      "identify": {
+        "identifiable": false,
+        "candidates": [],
+        "health_observations": [],
+        "visible_problems": false,
+        "pot_estimate": "unknown",
+        "view_types": [
+          "unknown"
+        ],
+        "photo_advice": "Take a sharp photo of the whole plant in daylight."
+      }
+    }
+  }
+}

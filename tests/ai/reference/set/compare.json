@@ -1,0 +1,107 @@
+{
+  "kind": "compare",
+  "status": "ready",
+  "blocked_reason": null,
+  "cases": [
+    {
+      "kind": "compare",
+      "id": "compare-identical-pair",
+      "title": "The same picture twice: same",
+      "source": {
+        "name": "Synthetic",
+        "ref": "A picture drawn in code by tests/ai/reference/harness.py (Pillow); no photograph, no third-party image",
+        "url": "https://pillow.readthedocs.io/",
+        "verified": false,
+        "checked_on": null,
+        "note": "No plant is in the picture."
+      },
+      "tags": [],
+      "arrange": {
+        "nickname": "Twin"
+      },
+      "images": [
+        {
+          "pattern": "stripes",
+          "seed": 5,
+          "view": "whole_plant"
+        },
+        {
+          "pattern": "stripes",
+          "seed": 5,
+          "view": "whole_plant"
+        }
+      ],
+      "expect": {
+        "outcome": "same"
+      }
+    },
+    {
+      "kind": "compare",
+      "id": "compare-different-views",
+      "title": "A whole-plant view against a close-up: not comparable",
+      "source": {
+        "name": "Synthetic",
+        "ref": "A picture drawn in code by tests/ai/reference/harness.py (Pillow); no photograph, no third-party image",
+        "url": "https://pillow.readthedocs.io/",
+        "verified": false,
+        "checked_on": null,
+        "note": "No plant is in the picture."
+      },
+      "tags": [
+        "photo_pair_not_comparable"
+      ],
+      "arrange": {
+        "nickname": "Views"
+      },
+      "images": [
+        {
+          "pattern": "noise",
+          "seed": 8,
+          "view": "whole_plant"
+        },
+        {
+          "pattern": "solid",
+          "seed": 9,
+          "view": "close_up"
+        }
+      ],
+      "expect": {
+        "outcome": "inconclusive"
+      }
+    },
+    {
+      "kind": "compare",
+      "id": "compare-unrelated-pair",
+      "title": "Two unrelated pictures: not comparable",
+      "source": {
+        "name": "Synthetic",
+        "ref": "A picture drawn in code by tests/ai/reference/harness.py (Pillow); no photograph, no third-party image",
+        "url": "https://pillow.readthedocs.io/",
+        "verified": false,
+        "checked_on": null,
+        "note": "No plant is in the picture."
+      },
+      "tags": [
+        "photo_pair_not_comparable"
+      ],
+      "arrange": {
+        "nickname": "Strangers"
+      },
+      "images": [
+        {
+          "pattern": "noise",
+          "seed": 12,
+          "view": "whole_plant"
+        },
+        {
+          "pattern": "gradient",
+          "seed": 13,
+          "view": "whole_plant"
+        }
+      ],
+      "expect": {
+        "outcome": "inconclusive"
+      }
+    }
+  ]
+}

@@ -16,7 +16,6 @@ from plantnurse.ai.guard_check import GuardChecker
 from plantnurse.ai.guard_context import Ports
 from plantnurse.ai.ledger import Ledger
 from plantnurse.ai.router import SqlRouter
-from plantnurse.ai.sessions import ChatGateway
 from plantnurse.ai.summarise import Summariser
 from plantnurse.container import Container, Interval
 from plantnurse.domain import events as ev
@@ -28,7 +27,7 @@ IDLE_JOB_SECONDS = 600  # starting value (ai-routes.md 12): how often idle sessi
 
 def register(container: Container) -> None:
     ports = Ports(container.get, container.has)
-    gateway = ChatGateway(container.get(Gateway))
+    gateway = container.get(Gateway)
     conversations = Conversations(container.db, container.clock)
 
     def users() -> Users | None:

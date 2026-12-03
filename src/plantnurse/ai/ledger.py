@@ -29,6 +29,9 @@ STAGES_KEY = "router_stages:{month}"  # {"1": n, ..., "6": n}
 FENCE_KEY = "fence_truncations:{month}"  # {"<label>": n}
 
 
+type Observer = Callable[[AiCallRecord, AiCallId], Awaitable[None]]
+
+
 class Transactions(Protocol):
     def transaction(self) -> AbstractAsyncContextManager[AsyncSession]: ...
 
@@ -59,6 +62,12 @@ class Ledger:
         self._clock = clock
         self._zone = zone
         self._prices = prices
+        self._observers: list[Observer] = []
+
+    def add_observer(self, observer: Observer) -> None:
+        """Called after each committed row (the cache and spend checks); an observer's failure is logged
+        and never reaches the caller of the call that was recorded."""
+        self._observers.append(observer)
 
     async def record_call(self, record: AiCallRecord) -> AiCallId:
         """One row, in its own transaction, so it survives a later failure of the caller's work."""
@@ -111,6 +120,17 @@ class Ledger:
                 "cost_micros": cost_micros,
             },
         )
+        for observer in self._observers:
+            try:
+                await observer(record, call_id)
+            except Exception as exc:  # a check is advice about the ledger, never part of the call
+                logger.error(
+                    "ai ledger observer failed",
+                    extra={
+                        "observer": getattr(observer, "__name__", "?"),
+                        "error_type": type(exc).__name__,
+                    },
+                )
         return call_id
 
     async def record_router_stage(self, stage: RouterStage, at: datetime) -> None:

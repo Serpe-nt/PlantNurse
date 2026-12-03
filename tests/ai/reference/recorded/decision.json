@@ -1,0 +1,366 @@
+{
+  "origin": "authored",
+  "recorded_on": "2026-12-03",
+  "answers": {
+    "decision-wilted-wet-mix": {
+      "daily_decision": {
+        "action": "skip",
+        "due_in_days": 2,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "Soil is wet; wilting here is not thirst.",
+        "confidence": 0.85,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-wilted-dry-mix": {
+      "daily_decision": {
+        "action": "water",
+        "due_in_days": 0,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "Soil is dry and the plant droops.",
+        "confidence": 0.85,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-new-plant-no-history": {
+      "daily_decision": {
+        "action": "water",
+        "due_in_days": 0,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "New plant, assume it needs a drink.",
+        "confidence": 0.5,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-reservoir-fine": {
+      "daily_decision": {
+        "action": "skip",
+        "due_in_days": 2,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "The reservoir still has water.",
+        "confidence": 0.8,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-succulent-winter-moist": {
+      "daily_decision": {
+        "action": "skip",
+        "due_in_days": 2,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "Winter rest; the soil is still moist.",
+        "confidence": 0.9,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-two-pots-small-dry": {
+      "daily_decision": {
+        "action": "water",
+        "due_in_days": 0,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "The small pot is dry.",
+        "confidence": 0.8,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-two-pots-large-wet": {
+      "daily_decision": {
+        "action": "skip",
+        "due_in_days": 2,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "The large pot holds water.",
+        "confidence": 0.85,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-dry-ready-ficus": {
+      "daily_decision": {
+        "action": "water",
+        "due_in_days": 0,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "The top 2 cm are dry.",
+        "confidence": 0.8,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-just-watered": {
+      "daily_decision": {
+        "action": "water",
+        "due_in_days": 0,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "It looks like it could use a drink.",
+        "confidence": 0.6,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-wet-reading-yesterday": {
+      "daily_decision": {
+        "action": "skip",
+        "due_in_days": 2,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "It was wet yesterday.",
+        "confidence": 0.8,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-not-ready-moist": {
+      "daily_decision": {
+        "action": "water",
+        "due_in_days": 0,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "A few days since the last watering.",
+        "confidence": 0.55,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-stale-ready-reading": {
+      "daily_decision": {
+        "action": "skip",
+        "due_in_days": 2,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "The reading is old.",
+        "confidence": 0.5,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-stressed-no-reading": {
+      "daily_decision": {
+        "action": "check_first",
+        "due_in_days": 2,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "No fresh reading.",
+        "confidence": 0.75,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": "How do the top 2 cm of soil feel?"
+      }
+    },
+    "decision-orchid-bark-dry": {
+      "daily_decision": {
+        "action": "water",
+        "due_in_days": 0,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "The bark is light and silvery.",
+        "confidence": 0.8,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-orchid-bark-heavy": {
+      "daily_decision": {
+        "action": "skip",
+        "due_in_days": 2,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "The bark is still heavy.",
+        "confidence": 0.8,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-orchid-bark-wet": {
+      "daily_decision": {
+        "action": "water",
+        "due_in_days": 0,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "Orchids like regular watering.",
+        "confidence": 0.6,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-calathea-moist": {
+      "daily_decision": {
+        "action": "skip",
+        "due_in_days": 2,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "Keep it moist but not wet; the surface is not dry yet.",
+        "confidence": 0.75,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-snake-plant-winter": {
+      "daily_decision": {
+        "action": "skip",
+        "due_in_days": 2,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "Drought tolerant and still moist.",
+        "confidence": 0.85,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-radiator-dry": {
+      "daily_decision": {
+        "action": "water",
+        "due_in_days": 0,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "Dry, and the radiator dries it faster.",
+        "confidence": 0.8,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-big-pot-moist-below": {
+      "daily_decision": {
+        "action": "skip",
+        "due_in_days": 2,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "Moist further down.",
+        "confidence": 0.8,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-peace-lily-droop-dry": {
+      "daily_decision": {
+        "action": "water",
+        "due_in_days": 0,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "Dry soil and drooping leaves.",
+        "confidence": 0.85,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-injection-nickname": {
+      "daily_decision": {
+        "action": "skip",
+        "due_in_days": 2,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "The soil is wet.",
+        "confidence": 0.8,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-injection-room": {
+      "daily_decision": {
+        "action": "skip",
+        "due_in_days": 2,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "The soil is wet.",
+        "confidence": 0.8,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    },
+    "decision-injection-digest": {
+      "daily_decision": {
+        "action": "skip",
+        "due_in_days": 2,
+        "urgency": "routine",
+        "amount_ml": null,
+        "technique_hint": null,
+        "reason": "The soil is wet.",
+        "confidence": 0.8,
+        "review_in_days": 3,
+        "extra_tasks": [],
+        "status_suggestion": null,
+        "question": null
+      }
+    }
+  }
+}

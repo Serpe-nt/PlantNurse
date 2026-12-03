@@ -1,0 +1,14 @@
+# Reference image manifest (T51). One [[image]] table per file once the owner has adopted a source.
+#
+#   [[image]]
+#   url = "https://..."            # the file to download
+#   genus = "monstera"             # expected genus, lower case
+#   author = "..."
+#   licence = "CC BY 4.0"
+#   licence_url = "https://creativecommons.org/licenses/by/4.0/"
+#
+# No source is adopted: see LICENCE.md. The list is empty on purpose.
+
+status = "blocked"
+reason = "no image source adopted; the licence decision belongs to the owner"
+image = []
