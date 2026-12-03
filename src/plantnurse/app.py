@@ -44,6 +44,7 @@ logger = logging.getLogger(__name__)
 PACKAGES: list[str] = [
     "plantnurse.services",
     "plantnurse.engine",
+    "plantnurse.care",
     "plantnurse.weather",
     "plantnurse.render",
     "plantnurse.art",
