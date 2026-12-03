@@ -1,0 +1,8 @@
+{
+  "error": {
+    "message": "Invalid API key provided.",
+    "type": "authentication_error",
+    "param": null,
+    "code": null
+  }
+}

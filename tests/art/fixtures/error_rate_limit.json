@@ -1,0 +1,8 @@
+{
+  "error": {
+    "message": "Rate limit exceeded for team.",
+    "type": "rate_limit_error",
+    "param": null,
+    "code": null
+  }
+}
