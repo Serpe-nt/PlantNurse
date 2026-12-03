@@ -1,0 +1,243 @@
+/* Theme: Telegram's variables (--tg-*, set by shell/theme.ts) win; the fallbacks below serve a plain browser. */
+:root {
+  --fb-bg: #ffffff;
+  --fb-secondary-bg: #f1f1f4;
+  --fb-text: #111111;
+  --fb-hint: #6b7075;
+  --fb-link: #1f78c1;
+  --fb-button: #2481cc;
+  --fb-button-text: #ffffff;
+  --fb-destructive: #c62828;
+  --fb-border: rgba(0, 0, 0, 0.14);
+}
+:root[data-theme='dark'] {
+  --fb-bg: #17212b;
+  --fb-secondary-bg: #0e1621;
+  --fb-text: #f5f5f5;
+  --fb-hint: #8b98a5;
+  --fb-link: #6ab3f3;
+  --fb-button: #5288c1;
+  --fb-button-text: #ffffff;
+  --fb-destructive: #ef5350;
+  --fb-border: rgba(255, 255, 255, 0.16);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --fb-bg: #17212b;
+    --fb-secondary-bg: #0e1621;
+    --fb-text: #f5f5f5;
+    --fb-hint: #8b98a5;
+    --fb-link: #6ab3f3;
+    --fb-button: #5288c1;
+    --fb-button-text: #ffffff;
+    --fb-destructive: #ef5350;
+    --fb-border: rgba(255, 255, 255, 0.16);
+  }
+}
+:root {
+  --page: var(--tg-secondary-bg-color, var(--fb-secondary-bg));
+  --card: var(--tg-section-bg-color, var(--tg-bg-color, var(--fb-bg)));
+  --text: var(--tg-text-color, var(--fb-text));
+  --hint: var(--tg-hint-color, var(--fb-hint));
+  --link: var(--tg-link-color, var(--fb-link));
+  --accent: var(--tg-button-color, var(--fb-button));
+  --on-accent: var(--tg-button-text-color, var(--fb-button-text));
+  --danger: var(--tg-destructive-text-color, var(--fb-destructive));
+  --border: var(--fb-border);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --tap: 44px;
+  color-scheme: light dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 16px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+#app {
+  min-height: 100vh;
+  padding: calc(var(--safe-top) + 12px) calc(var(--safe-right) + 16px) calc(var(--safe-bottom) + 16px)
+    calc(var(--safe-left) + 16px);
+  max-width: 720px;
+  margin: 0 auto;
+}
+h1 {
+  font-size: 1.4rem;
+  margin: 4px 0 12px;
+}
+h2 {
+  font-size: 1rem;
+  margin: 0;
+}
+a {
+  color: var(--link);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.button,
+.icon-button {
+  min-height: var(--tap);
+  min-width: var(--tap);
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  cursor: pointer;
+}
+.button {
+  padding: 0 16px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.icon-button {
+  background: transparent;
+  color: var(--link);
+  font-size: 1.4rem;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.list {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--tap);
+  width: 100%;
+  padding: 8px 14px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+.row:last-child {
+  border-bottom: 0;
+}
+a.row,
+button.row {
+  cursor: pointer;
+}
+.row-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.row-subtitle,
+.state-hint,
+.field-unit {
+  color: var(--hint);
+  font-size: 0.875rem;
+}
+.row-trailing {
+  color: var(--hint);
+}
+
+.state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 32px 16px;
+  text-align: center;
+}
+.state-title {
+  margin: 0;
+  font-weight: 600;
+}
+.state-hint {
+  margin: 0;
+}
+.spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 3s;
+  }
+}
+
+.field {
+  display: block;
+}
+.field-label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.875rem;
+  color: var(--hint);
+}
+.field-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.field-input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+}
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 10;
+}
+.sheet {
+  width: 100%;
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 8px 16px calc(var(--safe-bottom) + 16px);
+  background: var(--card);
+  border-radius: 16px 16px 0 0;
+}
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sheet-title {
+  font-size: 1.1rem;
+}
