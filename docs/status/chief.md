@@ -40,6 +40,7 @@ The full `make check` passes on the `foundation` commit.
 | 2026-12-03 | light T32 (b17e91e; light track complete), bot T44 (5e1b88f) | `plantnurse.render` added to `PACKAGES`; core's T30 test commit (30dc3ca) not yet marked ready; web-ops T33a still held for T33b; light-005 and bot-006 answered (c1f3a46) | green (3592 passed) |
 | 2026-12-03 | core T30 test follow-up (30dc3ca) and T35 (35804a8), bot T40 (4aa5abc) | hashed operation ID form set to T40's (2bb00be); web-ops T33a still held for T33b | green (3774 passed) |
 | 2026-12-03 | ai T51 (d09d167; ai track complete) | first full check failed: `ai/reference.py` read the system clock (`test_only_clock_py_reads_the_system_clock`); fixed on `main` with an injected clock (3b24fcc); web-ops T33a still held for T33b | green after the fix (3888 passed) |
+| 2026-12-03 | nothing ready (core T34, T37 and bot T50 in progress; web-ops T33a held for T33b) | bot-007 and bot-008 answered (7855f39); core-002 put to the owner | not run: no merge; for 7855f39 ruff, mypy on `src/` and `tests/foundation`, `tests/domain`, `tests/bot` green (1088 passed) |
 
 ## Contract changes
 
@@ -73,6 +74,8 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `light-weather.md` `LightArrange`: `room()` and `plant()` deliver no creation events; a real wiring stores `monthly_dli` as the plant's profile (446c670). | light |
 | `art.md` rules 11, 12: results accepted by aspect ratio (1 %) and minimum size, resized to `ART_SIZES[kind]` as PNG unless already at size (54b6723). | light (art changed on `main`) |
 | `render.md` rule 3: `LIBRARY_VERSIONS` = Pillow, FreeType, raqm (c1f3a46). | light (changed on `main`) |
+| `bot-framework.md` §9.2: `TelegramOut.call(..., *, retry_after=True, timed=False)`; rule 8 and §13 rule 2 say how the nudge sink uses them (7855f39). | bot (T50 matches) |
+| `bot-framework.md` §3, §8 rule 13: optional `Screen.on_open`, awaited once when `open` or `home` moves to a screen from another; default added to `domain/bot_framework.py` (7855f39). | bot (navigator, T50) |
 | `bot-framework.md` §5 rule 4: suffixed operation IDs for several writes on one message; past 64 characters `"tg:" + sha256[:40]` (c1f3a46, form amended 2bb00be). | bot (T40 matches) |
 
 ## Notes for tracks
@@ -128,4 +131,7 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `docs/requests/light-004.md` (Meta size is aspect only) | option (b) accepted (54b6723); live check not run (needs the owner's approval) |
 | `docs/requests/light-005.md` (render key libraries) | accepted with FreeType and raqm (c1f3a46) |
 | `docs/requests/bot-006.md` (suffixed operation IDs) | accepted (c1f3a46); hash form amended to T40's (2bb00be) |
+| `docs/requests/bot-007.md` (call send rules) | accepted with T50's names `retry_after`, `timed` (7855f39); decision goes into the file when track/bot merges |
+| `docs/requests/bot-008.md` (screen on-open hook) | accepted (7855f39); the navigator calls `on_open` per §8 rule 13; decision goes into the file when track/bot merges |
+| `docs/requests/core-002.md` (observed answers in the health rules) | asked the owner 2026-12-03 (PLAN 13.7: changes when a second opinion or an upgrade is suggested); T34 keeps its reading meanwhile |
 | `docs/requests/web-ops-003.md` (on `track/web`, not yet on `main`) | decided (a5bd92e): 1 accepted, `advice` null for archived plants; 2 accepted, light fake `room_id=` and `height_source=` (drop `mirror_into_light`); 3 declined, `value_error` with the field path stays. The Chief writes this into the file when T33 merges |
