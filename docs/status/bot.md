@@ -60,15 +60,21 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
 - Report received: —
 - Review verdict: —
 - Ready to merge: no
-- Split: dispatched whole; the dev may stop at the brief's split line (steps 1–4 / 5–10).
+- Split: none needed; built whole.
+- Report received: 2026-12-03 18:34 UTC (22 files; 421 tests across the package)
+- Review verdict: round 1 FAIL (2026-12-03 18:41): chrome row on pushed messages (§8 rule 12); "Topped up" not in care-rules §8; photo-wait priority below T44's chat; weak tests for per-kind responses, observation, evidence line, handled-by notice, snooze, stranger tap; subscriber wiring untested; unbounded test wait. Sent back.
+- Lead rulings: remove the chrome row; keep the suffixed operation ID pending bot-006; drop "Topped up"; photo-request fallback priority 5 so an explicit "Send photo" wait beats T44's chat (10); an active claim reads "Anna is on it" everywhere, "claimed by Anna, not confirmed" only after expiry.
 
 ### T44 Plant chat
 
 - Dev agent: dev-bot, agent a49ad12e77f669e13
 - Dispatched: 2026-12-03 17:52 UTC, together with T40, same base.
-- Report received: —
-- Review verdict: —
-- Ready to merge: no
+- Report received: 2026-12-03 18:23 UTC (19 files; 374 tests outside `tests/bot/nudges`). A hung unscoped `pytest tests/bot` run the dev left behind was killed by the Lead (18 min, test process only).
+- Review verdict: round 1 FAIL (2026-12-03 18:31): a removed member's question text and photo data kept in `package_state`; uncaught `Refused` on a status suggestion; Health paths untested. Sent back. Round 2 **PASS** (2026-12-03 18:45). `make check-scope PKG=bot` 434 passed (with T40's round-1 files).
+- Ready to merge: **yes**
+- Integrated against: fakes for Chat, Router, MessageMap, NudgeStore, Notes, Inventory, Care, Health, Photos; `RecordingSession`; T26's real `triage` screen.
+- Starting values chosen: draft updates at most every 0.7 s (brief); drafts clipped to 4,000 units plus "…" (brief); chat text and photo fallbacks priority 10 (brief); a waiting pick question or chat photo expires after `DEFAULTS.ai_session_idle` (30 min).
+- Deviations: active plant in `package_state` `active_plant:<member_id>` per contract §11 (brief said flow storage); extra keys `chat_pending:<member>` and `chat_photo:<member>`, deleted by subscribers `bot.chat.member_removed` and `bot.chat.plant_purged` and when read stale; a chat photo is attached through Photos only when Diagnose or Ask is tapped; albums: Ask uses the first photo, Diagnose attaches up to three and opens triage with the first; "About the Fern:" uses the stored nickname.
 
 ## Requests
 
@@ -79,3 +85,4 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
 | `docs/requests/bot-003.md` | Public test hooks: `RecordingSession` queue empty; `FakeLightArrange.plant(plant_id=)` | accepted (e368fbe); done in the T13 follow-up |
 | `docs/requests/bot-004.md` | Today annotation lines are plain text, escaped by Today | accepted (e368fbe); T13 already matched |
 | `docs/requests/bot-005.md` | List the `onboarding` destiny of `fsm_state` in contract §11 | open; workaround in place |
+| `docs/requests/bot-006.md` | Operation IDs with an action suffix on nudge and sheet buttons (§5 rule 4) | open; suffixed form in use |
