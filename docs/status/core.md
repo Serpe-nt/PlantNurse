@@ -10,6 +10,8 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 | T14 Services II | dev-core `a8745fc1187447a77` | 2026-12-03T13:12:14Z | 2026-12-03T13:33Z | FAIL, then PASS after one fix round (reviewer `adf55b8c1809ba0e4`) | **yes** | `1fd105c` |
 | T30 Evaluation engine | dev-core `aa68dfae77be0612c` | 2026-12-03T13:50:53Z | 2026-12-03T17:40Z (after one resume: dev stopped by a usage limit at about 14:00, resumed 17:31 from its partial files) | FAIL, then PASS after round 1, PASS after round 2 (reviewer `a92f4457e135bd2e8`) | **yes** | `17ffc9e`, `30dc3ca` |
 | T35 Care windows and occurrences | dev-core `af7daecea6d30469b` | 2026-12-03T18:12:18Z | 2026-12-03T18:34Z | FAIL, then PASS after round 1; round 2 test verified by the Lead (reviewer `ab2b321e881753aa7`) | **yes** | `35804a8` |
+| T37 Nudge planning | dev-core `a45ce396ae07586ad` | 2026-12-03T19:01:36Z | — | — | no | — |
+| T34 Plant-health rules | dev-core `aa557a9ce026f5694` | 2026-12-03T19:01:36Z | — | — | no | — |
 
 ## T10 — Services I
 
@@ -68,6 +70,14 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 - Review: round 1 FAIL — the 4-day cap of the drying forecast and snooze refusal for three kinds were untested. Fixed; also the intake cadence change and a morning integration test (`test_morning.py`). Re-review PASS. Round 2: test that the gap counts from the resolution day; Lead verified it fails when counted from creation. `make check-scope PKG=engine` 291 passed; `make test PKG=services` 397 passed.
 - Known, not failures: overdue items are not re-dated each morning (escalation counts from the original day); `part.upcoming`'s `drought_waterings` set is unused (row 4 already starts on the due day); same-day archive and restore can delay a chore chain one day.
 - Other tracks' requests touching core, now answered on `main`: `web-ops-002` (`height_preset` None keeps the estimate) and `light-002` (`placements(since=)` rule) — Chief changed Inventory on `main`; merged here.
+
+## T37 and T34 — together
+
+- Merged `main` before start: T30 on `main`; light T32, T43; ai T31; bot T44; render and art contract changes. Nothing in services or engine changed on `main`.
+- Run together in this worktree on disjoint folders (`engine/nudge_planning/` and `care/`). Each dev isolates its tests from the other's half-written package: T34 hides `engine.nudge_planning` from discovery when it builds the real engine; T37 does not import `plantnurse.care` and uses a care-advisor fake or stub.
+- T34 is not split up front. The dev builds sections 1, 2, 5 first, then 3, 4, 6 (the brief's split line), and stops there if context runs low.
+- T37 Lead notes: job names and schedules from `engine.md` §5; planning calls `reconcile_occurrences(today)` first; release must not crash without a nudge sink; T30 and T35 tests must stay green with `nudge_planning` present (report any that are not); check the suite's retry and quiet-hour details against the contracts.
+- T34 Lead notes: real services and engine (`window_for`, `guarded_advice`); observed answers from `payload["observed"]` feed the health rules where the contract says so; the daily risk job is `care.risks` (`engine.md` §3 rule 1).
 
 ## Requests filed
 
