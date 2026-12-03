@@ -61,9 +61,9 @@ def recorder(name: str, calls: list[tuple[str, datetime]]) -> JobFn:
 
 
 async def test_a_restart_at_half_past_eleven_runs_the_missed_morning_evaluation(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await past_calibration(w)
     runner = runner_for(w, w.container.jobs)  # the process was down since 05:00 UTC
     await runner.run_due(local(DAY1, 11, 30))
@@ -89,8 +89,8 @@ async def _with_light(w: EngineWorld, at: time | None, order: list[str]) -> JobR
     return runner_for(w, w.container.jobs)
 
 
-async def test_evaluation_waits_for_the_light_job_it_runs_after(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_evaluation_waits_for_the_light_job_it_runs_after(bare_world: EngineWorld) -> None:
+    w = bare_world
     await past_calibration(w)
     order: list[str] = []
     runner = await _with_light(w, time(6, 10), order)
@@ -101,9 +101,9 @@ async def test_evaluation_waits_for_the_light_job_it_runs_after(engine_world: En
 
 
 async def test_evaluation_runs_at_six_when_the_light_job_was_never_registered(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     await past_calibration(w)
     order: list[str] = []
     runner = await _with_light(w, None, order)
@@ -112,9 +112,9 @@ async def test_evaluation_runs_at_six_when_the_light_job_was_never_registered(
 
 
 async def test_evaluation_runs_at_half_past_six_and_logs_why_when_light_did_not_run(
-    engine_world: EngineWorld, caplog: pytest.LogCaptureFixture
+    bare_world: EngineWorld, caplog: pytest.LogCaptureFixture
 ) -> None:
-    w = engine_world
+    w = bare_world
     await past_calibration(w)
     order: list[str] = []
     runner = await _with_light(w, time(9, 0), order)  # registered, but not due yet
@@ -132,9 +132,9 @@ async def test_evaluation_runs_at_half_past_six_and_logs_why_when_light_did_not_
 
 
 async def test_a_failing_job_is_recorded_and_the_next_call_runs_the_others(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     registry = JobRegistry()
     calls: list[tuple[str, datetime]] = []
 
@@ -154,8 +154,8 @@ async def test_a_failing_job_is_recorded_and_the_next_call_runs_the_others(
     assert len(calls) == 2
 
 
-async def test_an_interrupted_run_is_retried_once(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_an_interrupted_run_is_retried_once(bare_world: EngineWorld) -> None:
+    w = bare_world
     registry = JobRegistry()
     calls: list[tuple[str, datetime]] = []
     registry.add("daily", Daily(time(6, 0)), (), recorder("daily", calls))
@@ -178,8 +178,8 @@ async def test_an_interrupted_run_is_retried_once(engine_world: EngineWorld) -> 
     assert len(calls) == 1
 
 
-async def test_a_run_that_died_twice_is_not_retried_again(engine_world: EngineWorld) -> None:
-    w = engine_world
+async def test_a_run_that_died_twice_is_not_retried_again(bare_world: EngineWorld) -> None:
+    w = bare_world
     registry = JobRegistry()
     calls: list[tuple[str, datetime]] = []
     registry.add("daily", Daily(time(6, 0)), (), recorder("daily", calls))
@@ -214,9 +214,9 @@ async def _run_across(
 
 
 async def test_a_lisbon_job_at_half_past_one_runs_once_on_each_change_day(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     await JobArrange(w, JobRegistry()).set_time_zone("Europe/Lisbon")
     registry = JobRegistry()
     calls: list[tuple[str, datetime]] = []
@@ -233,9 +233,9 @@ async def test_a_lisbon_job_at_half_past_one_runs_once_on_each_change_day(
 
 
 async def test_each_local_date_runs_exactly_once_across_three_restarts(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     registry = JobRegistry()
     calls: list[tuple[str, datetime]] = []
     registry.add("morning", Daily(time(6, 0)), (), recorder("morning", calls))
@@ -291,9 +291,9 @@ def short_budget(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize(("fail", "outcome"), [(False, JobOutcome.ok), (True, JobOutcome.failed)])
 async def test_a_job_past_the_budget_goes_on_in_the_background(
-    engine_world: EngineWorld, short_budget: None, fail: bool, outcome: JobOutcome
+    bare_world: EngineWorld, short_budget: None, fail: bool, outcome: JobOutcome
 ) -> None:
-    w = engine_world
+    w = bare_world
     registry, slow = JobRegistry(), SlowJob(fail)
     registry.add("slow", Daily(time(6, 0)), (), slow)
     runner = runner_for(w, registry)
@@ -311,9 +311,9 @@ async def test_a_job_past_the_budget_goes_on_in_the_background(
 
 
 async def test_run_now_waits_for_a_run_in_flight_instead_of_starting_another(
-    engine_world: EngineWorld, short_budget: None
+    bare_world: EngineWorld, short_budget: None
 ) -> None:
-    w = engine_world
+    w = bare_world
     registry, slow = JobRegistry(), SlowJob()
     registry.add("slow", Daily(time(6, 0)), (), slow)
     runner = runner_for(w, registry)
@@ -329,9 +329,9 @@ async def test_run_now_waits_for_a_run_in_flight_instead_of_starting_another(
 
 
 async def test_a_shutdown_mid_run_is_retried_once_and_a_second_death_is_final(
-    engine_world: EngineWorld, short_budget: None
+    bare_world: EngineWorld, short_budget: None
 ) -> None:
-    w = engine_world
+    w = bare_world
     registry, slow = JobRegistry(), SlowJob()
     registry.add("slow", Daily(time(6, 0)), (), slow)
     key = "slow:2026-12-01"
@@ -359,9 +359,9 @@ async def test_a_shutdown_mid_run_is_retried_once_and_a_second_death_is_final(
 
 
 async def test_a_retry_that_finishes_keeps_the_note_of_the_first_death(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
 ) -> None:
-    w = engine_world
+    w = bare_world
     registry = JobRegistry()
     calls: list[tuple[str, datetime]] = []
     registry.add("daily", Daily(time(6, 0)), (), recorder("daily", calls))
@@ -384,9 +384,9 @@ async def test_a_retry_that_finishes_keeps_the_note_of_the_first_death(
 
 
 async def test_a_tick_while_the_outcome_is_being_written_does_not_rerun_the_job(
-    engine_world: EngineWorld, short_budget: None, monkeypatch: pytest.MonkeyPatch
+    bare_world: EngineWorld, short_budget: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    w = engine_world
+    w = bare_world
     registry = JobRegistry()
     calls: list[tuple[str, datetime]] = []
     registry.add("daily", Daily(time(6, 0)), (), recorder("daily", calls))
@@ -408,9 +408,9 @@ async def test_a_tick_while_the_outcome_is_being_written_does_not_rerun_the_job(
 
 
 async def test_run_now_rechecks_for_a_run_a_tick_started_while_it_waited_for_the_lock(
-    engine_world: EngineWorld, short_budget: None, monkeypatch: pytest.MonkeyPatch
+    bare_world: EngineWorld, short_budget: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    w = engine_world
+    w = bare_world
     registry, slow = JobRegistry(), SlowJob()
     registry.add("slow", Daily(time(6, 0)), (), slow)
     runner = runner_for(w, registry)

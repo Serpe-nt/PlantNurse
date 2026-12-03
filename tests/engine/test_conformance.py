@@ -20,45 +20,43 @@ from tests.engine.conftest import Arrange, EngineWorld, JobArrange
 
 class TestEngineGuards(EngineGuardsConformance):
     @pytest.fixture
-    def subject(self, engine_world: EngineWorld) -> Subject[Engine]:
-        return Subject(
-            impl=engine_world.engine, clock=engine_world.clock, arrange=Arrange(engine_world)
-        )
+    def subject(self, bare_world: EngineWorld) -> Subject[Engine]:
+        return Subject(impl=bare_world.engine, clock=bare_world.clock, arrange=Arrange(bare_world))
 
 
 class TestCareGuard(CareGuardConformance):
     @pytest.fixture
-    def subject(self, engine_world: EngineWorld) -> Subject[CareGuard]:
-        guard = engine_world.container.get(CareGuard)
-        return Subject(impl=guard, clock=engine_world.clock, arrange=Arrange(engine_world))
+    def subject(self, bare_world: EngineWorld) -> Subject[CareGuard]:
+        guard = bare_world.container.get(CareGuard)
+        return Subject(impl=guard, clock=bare_world.clock, arrange=Arrange(bare_world))
 
 
 class TestDecisionStore(DecisionStoreConformance):
     @pytest.fixture
-    def subject(self, engine_world: EngineWorld) -> Subject[DecisionStore]:
-        store = engine_world.container.get(DecisionStore)
-        return Subject(impl=store, clock=engine_world.clock, arrange=Arrange(engine_world))
+    def subject(self, bare_world: EngineWorld) -> Subject[DecisionStore]:
+        store = bare_world.container.get(DecisionStore)
+        return Subject(impl=store, clock=bare_world.clock, arrange=Arrange(bare_world))
 
 
 class TestJobRunner(JobRunnerConformance):
     """A runner of its own on an empty registry (the container's holds the packages' jobs)."""
 
     @pytest.fixture
-    def subject(self, engine_world: EngineWorld) -> Subject[JobRunner]:
+    def subject(self, bare_world: EngineWorld) -> Subject[JobRunner]:
         registry = JobRegistry()
-        engine = engine_world.engine
-        household = engine_world.container.get(Household)
+        engine = bare_world.engine
+        household = bare_world.container.get(Household)
 
         async def settings() -> object:
             return await household.settings()
 
         runner = JobRunnerImpl(
-            db=engine_world.db,
-            clock=engine_world.clock,
+            db=bare_world.db,
+            clock=bare_world.clock,
             registry=registry,
             zone=engine.deps.zone,
             settings=settings,  # type: ignore[arg-type]
         )
         return Subject(
-            impl=runner, clock=engine_world.clock, arrange=JobArrange(engine_world, registry)
+            impl=runner, clock=bare_world.clock, arrange=JobArrange(bare_world, registry)
         )

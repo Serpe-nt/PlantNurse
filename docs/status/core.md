@@ -8,8 +8,10 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 |---|---|---|---|---|---|---|
 | T10 Services I | dev-core `a0d350508765e711c` | 2026-12-03T12:40:49Z | 2026-12-03T13:00Z | PASS, then PASS on one fix round (reviewer `a392bb591b407f2b4`) | **yes** | `f38b3cb`, `a40d321` |
 | T14 Services II | dev-core `a8745fc1187447a77` | 2026-12-03T13:12:14Z | 2026-12-03T13:33Z | FAIL, then PASS after one fix round (reviewer `adf55b8c1809ba0e4`) | **yes** | `1fd105c` |
-| T30 Evaluation engine | dev-core `aa68dfae77be0612c` | 2026-12-03T13:50:53Z | 2026-12-03T17:40Z (after one resume: dev stopped by a usage limit at about 14:00, resumed 17:31 from its partial files) | FAIL, then PASS after round 1, PASS after round 2 (reviewer `a92f4457e135bd2e8`) | **yes** | `17ffc9e` |
-| T35 Care windows and occurrences | dev-core `af7daecea6d30469b` | 2026-12-03T18:12:18Z | — | — | no | — |
+| T30 Evaluation engine | dev-core `aa68dfae77be0612c` | 2026-12-03T13:50:53Z | 2026-12-03T17:40Z (after one resume: dev stopped by a usage limit at about 14:00, resumed 17:31 from its partial files) | FAIL, then PASS after round 1, PASS after round 2 (reviewer `a92f4457e135bd2e8`) | **yes** | `17ffc9e`, `30dc3ca` |
+| T35 Care windows and occurrences | dev-core `af7daecea6d30469b` | 2026-12-03T18:12:18Z | 2026-12-03T18:34Z | FAIL, then PASS after round 1; round 2 test verified by the Lead (reviewer `ab2b321e881753aa7`) | **yes** | `35804a8` |
+| T37 Nudge planning | dev-core `a45ce396ae07586ad` | 2026-12-03T19:01:36Z | — | — | no | — |
+| T34 Plant-health rules | dev-core `aa557a9ce026f5694` | 2026-12-03T19:01:36Z | — | — | no | — |
 
 ## T10 — Services I
 
@@ -52,14 +54,30 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 - Deviations: a job past the 20 s foreground budget continues in the background under its run key (tick and heartbeat do not stall); `run_now` waits for an in-flight run; a retry records the first death in `job_runs.note`. Lead decision (beyond the brief, within `engine.md` §3): `evaluation_completed` for a date is written only once that date's `engine.evaluate` run has started, so a midnight re-evaluation cannot trigger planning before `light.yesterday` and `care.risks`.
 - Review: round 1 FAIL — `run_now` could start a running key a second time; background continuation, Weather/Light/CareAdvisor paths, amount clamp, purge cleanup and the root-rot-with-unknown-roots case untested. Fixed with tests; re-review PASS. Round 2 (after PASS): run key left `_active` before the outcome was written (a tick in that window re-ran the job); fixed with a test, and the in-lock re-check of `run_now` now tested. Re-review PASS. Lead checks: `make check-scope PKG=engine` 170 passed; `make test PKG=services` 389 passed.
 - Known, not failures: the heating factor also applies to outdoor plants (as the brief's text says); bus subscribers run a plant's evaluation inline; missed `Interval` slots are not replayed; the concurrency test uses about 2 s of real sleeps.
+- Follow-up `30dc3ca` (after T35 landed in the tree): six T30 tests assumed `engine.care_windows` absent. Test-only fix by the T30 dev: a `bare_world` fixture hides both optional sub-packages, so T30's tests hold with or without T35 and T37; register tests' fake `find_spec` no longer falls back to the real lookup. Reviewer PASS (mutations still caught). `make check-scope PKG=engine` 285 passed with T35's files present.
 - For T35: provide `CareWindowsPart`; run `EngineWindowsConformance` against the real Engine with `engine.care_windows` registered.
 
 ## T35 — Care windows and occurrences
 
 - Merged `main` before start: Chief's later passes (T14 on `main`; core-001 answer with `care_tasks` edits; `PlacementInput.height_preset` None and the `placements(since=)` rule in Inventory, both changed on `main`; ai T25, T36; bot T22, T26; light T27). After the merge: `make check-scope PKG=services` 397 passed, `PKG=engine` 170 passed.
 - Lead notes in the dispatch (the contracts are wider than the brief): snooze also not offered for checks, reservoir checks, photo requests, intake questions (`care-rules.md` §9.4); a preferred day pulls only watering, check and reservoir items (§7.1); T35 creates intake questions (§10, `engine.md` §4); provide all four `CareWindowsPart` methods including `attention`, plus `reconcile_occurrences(local_date)` and the pure `care_days`; job `engine.first_chores` at 05:45; `EngineWindowsConformance` against the real Engine; decide the snooze allowance base so repeated snoozes stay bounded; one end-to-end snooze through real `Tasks`; keep existing payload keys such as `observed`.
-- Manifest, integrated against, starting values: pending.
+- Manifest: 16 files under `src/plantnurse/engine/care_windows/` and `tests/engine/care_windows/`. No other engine file edited (T30's tests were adjusted by T30's own follow-up `30dc3ca`).
+- Integrated against: real Inventory, Care, Health, Tasks, Household, Users; real Engine, CareGuard, DecisionStore (T30); event bus and outbox. Fakes: `ProfileBook`, T30's advisor stub, `FakeWeather` (heating season). `NudgeStore` and `CareAdvisor` counts in `attention()` untested (no criterion depends on them; T37 and T34 should cover them).
+- Exports for T37: `reconcile_occurrences(container, local_date)` and `care_days(items, preferred_days, from_date, days, drought_waterings=...)` from `plantnurse.engine.care_windows`.
+- Starting values (`engine/care_windows/constants.py`): calibration window 0/+1; mist and humidity ±3; first check 0/+1; risk fix, seasonal advice, photo request 0/+6; calibration check at 60% of the interval, at least 1 day out; chore intervals rotate 14, clean leaves 30, feed 14, mist 7, humidity 7, pest check 30, repot 365, water change 7, flush 30 days; troubled next check capped at 4 days; intake re-ask gap 14 days.
+- Deviations, following the contracts: snooze also refused for checks, reservoir checks, photo requests, intake questions (§9.4); a preferred day counts watering, check and reservoir items plus `water_change` (the fake does not count `water_change`); services open and cancel the ready-reading must-do (T14), T35 only keeps the decision's item out of the way; intake questions and `water_change` / `flush` recurrences created though the brief omits them; chores wait for a species class except medium-tied ones; snooze limit counted from `original_latest_on` so repeated snoozes stay bounded; the chore chain also reads `care_logged.resolved_occurrence_ids`; reading floor dates in `package_state` (`engine` / `cw:`).
+- Lead decision: after an intake question is answered, the next missing fact is asked at once; the 14-day gap applies only after "not now", a cancel or no answer, counted from the resolution day (`care-rules.md` §10 says only "one question per plant at a time").
+- Review: round 1 FAIL — the 4-day cap of the drying forecast and snooze refusal for three kinds were untested. Fixed; also the intake cadence change and a morning integration test (`test_morning.py`). Re-review PASS. Round 2: test that the gap counts from the resolution day; Lead verified it fails when counted from creation. `make check-scope PKG=engine` 291 passed; `make test PKG=services` 397 passed.
+- Known, not failures: overdue items are not re-dated each morning (escalation counts from the original day); `part.upcoming`'s `drought_waterings` set is unused (row 4 already starts on the due day); same-day archive and restore can delay a chore chain one day.
 - Other tracks' requests touching core, now answered on `main`: `web-ops-002` (`height_preset` None keeps the estimate) and `light-002` (`placements(since=)` rule) — Chief changed Inventory on `main`; merged here.
+
+## T37 and T34 — together
+
+- Merged `main` before start: T30 on `main`; light T32, T43; ai T31; bot T44; render and art contract changes. Nothing in services or engine changed on `main`.
+- Run together in this worktree on disjoint folders (`engine/nudge_planning/` and `care/`). Each dev isolates its tests from the other's half-written package: T34 hides `engine.nudge_planning` from discovery when it builds the real engine; T37 does not import `plantnurse.care` and uses a care-advisor fake or stub.
+- T34 is not split up front. The dev builds sections 1, 2, 5 first, then 3, 4, 6 (the brief's split line), and stops there if context runs low.
+- T37 Lead notes: job names and schedules from `engine.md` §5; planning calls `reconcile_occurrences(today)` first; release must not crash without a nudge sink; T30 and T35 tests must stay green with `nudge_planning` present (report any that are not); check the suite's retry and quiet-hour details against the contracts.
+- T34 Lead notes: real services and engine (`window_for`, `guarded_advice`); observed answers from `payload["observed"]` feed the health rules where the contract says so; the daily risk job is `care.risks` (`engine.md` §3 rule 1).
 
 ## Requests filed
 

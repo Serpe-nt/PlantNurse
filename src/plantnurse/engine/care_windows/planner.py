@@ -1,0 +1,629 @@
+"""Occurrences from decisions, readings, plants, diagnoses and recurrence (care-rules.md sections 7, 10).
+
+Every method is safe to run twice: occurrences carry idempotency keys, and what is re-dated is re-dated
+only when it differs from what the rules now say.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections import Counter
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Literal
+
+from plantnurse.clock import local_date
+from plantnurse.config import DEFAULTS
+from plantnurse.container import Container
+from plantnurse.domain import events as ev
+from plantnurse.domain.actor import SYSTEM
+from plantnurse.domain.engine import DecisionStore, Engine, EvaluationState
+from plantnurse.domain.enums import (
+    CareKind,
+    CareOrigin,
+    DecisionAction,
+    FeedAdvice,
+    GrowingMedium,
+    PlantStatus,
+    ReadingMeaning,
+    TaskKind,
+    TaskOrigin,
+    TaskResponse,
+    TaskState,
+)
+from plantnurse.domain.errors import Conflict, NotFound
+from plantnurse.domain.ids import OccurrenceId, PlantId
+from plantnurse.domain.services import (
+    Care,
+    CareEntry,
+    Inventory,
+    NewOccurrence,
+    Occurrence,
+    Plant,
+    Tasks,
+)
+from plantnurse.engine.care_windows import constants as k
+from plantnurse.engine.care_windows.calibration import assign_days
+from plantnurse.engine.care_windows.part import CareWindowsImpl
+from plantnurse.engine.estimator.model import round_half_up
+from plantnurse.engine.guards.facts import load_facts
+from plantnurse.state import JsonValue
+
+logger = logging.getLogger(__name__)
+
+DECISION_KINDS = (TaskKind.water, TaskKind.refill, TaskKind.check, TaskKind.reservoir_check)
+WATERING_CARE = (CareKind.water, CareKind.refill, CareKind.water_change)
+OPEN_STATES = (TaskState.open, TaskState.snoozed)
+CHORE_KINDS = tuple(k.CHORE_INTERVAL_DAYS)
+
+
+@dataclass(frozen=True)
+class _Want:
+    """The one watering or check occurrence a plant should have from its decision."""
+
+    kind: TaskKind
+    due: date
+    key: str | None  # None: only an existing occurrence is re-dated
+    source_ref: str | None = None
+
+
+class Planner:
+    def __init__(self, container: Container, part: CareWindowsImpl) -> None:
+        self.c = container
+        self.part = part
+        self.deps = part.deps
+        self.state = container.state_for(k.PACKAGE)
+
+    # -- small helpers --------------------------------------------------------------------------
+
+    async def _get(self, key: str) -> JsonValue | None:
+        async with self.c.db.session() as session:
+            return await self.state.get(session, key)
+
+    async def _set(self, key: str, value: JsonValue) -> None:
+        async with self.c.db.transaction() as session:
+            await self.state.set(session, key, value)
+
+    async def _del(self, key: str) -> None:
+        async with self.c.db.transaction() as session:
+            await self.state.delete(session, key)
+
+    async def _plant(self, plant_id: PlantId) -> Plant | None:
+        """The plant when it exists and is active: the engine creates nothing for any other."""
+        try:
+            plant = await self.deps.get(Inventory).plant(plant_id)
+        except NotFound:
+            return None
+        return None if plant.archived_at is not None else plant
+
+    async def _active(self) -> tuple[Plant, ...]:
+        return tuple(sorted(await self.deps.get(Inventory).plants(), key=lambda p: p.id))
+
+    async def _supersede(self, occ: Occurrence, by: OccurrenceId | None = None) -> None:
+        try:
+            await self.deps.get(Tasks).supersede(SYSTEM, occ.id, by=by)
+        except Conflict:  # resolved meanwhile: nothing to do
+            return
+
+    @staticmethod
+    def _check_kind(plant: Plant) -> TaskKind:
+        reservoir = plant.medium is GrowingMedium.clay_pebbles_reservoir
+        return TaskKind.reservoir_check if reservoir else TaskKind.check
+
+    @staticmethod
+    def _watering_kind(plant: Plant) -> TaskKind:
+        reservoir = plant.medium is GrowingMedium.clay_pebbles_reservoir
+        return TaskKind.refill if reservoir else TaskKind.water
+
+    async def _troubled(self, plant_id: PlantId) -> bool:
+        """Stressed, critical, new or calibrating: such a plant needs a ready reading before water."""
+        facts = await load_facts(self.deps, plant_id)
+        return (
+            facts.plant.status is not PlantStatus.healthy
+            or facts.start is None
+            or facts.completed_cycles < DEFAULTS.calibration_cycles
+        )
+
+    # -- the watering or check occurrence of a plant (decision origin) ----------------------------
+
+    def _floor_key(self, plant_id: PlantId) -> str:
+        return f"{k.STATE_PREFIX}recheck:{plant_id}"
+
+    async def _floor(self, plant_id: PlantId, today: date) -> tuple[date, int] | None:
+        """The earliest day of the next check after a not-ready or wet reading; None once it has passed."""
+        raw = await self._get(self._floor_key(plant_id))
+        if not isinstance(raw, dict):
+            return None
+        not_before, reading_id = raw.get("not_before"), raw.get("reading_id")
+        if not isinstance(not_before, str) or not isinstance(reading_id, int):
+            return None
+        day = date.fromisoformat(not_before)
+        return (day, reading_id) if day >= today else None
+
+    async def _wanted(
+        self,
+        plant: Plant,
+        today: date,
+        mine: list[Occurrence],
+    ) -> _Want | Literal["drop"] | None:
+        decision = await self.deps.get(DecisionStore).current(plant.id, today)
+        floor = await self._floor(plant.id, today)
+        watering, check = self._watering_kind(plant), self._check_kind(plant)
+        if floor is not None and await self._troubled(plant.id):
+            due = floor[0]
+            if decision is not None and decision.action is DecisionAction.check_first:
+                due = max(due, decision.due_on)
+            return _Want(
+                check, due, f"engine:recheck:{floor[1]}:{check.value}", f"reading:{floor[1]}"
+            )
+        want: _Want | None = None
+        if decision is not None:
+            kinds = {DecisionAction.water: watering, DecisionAction.check_first: check}
+            if decision.action not in kinds:
+                return "drop"  # skip or alert: no watering or check task
+            kind = kinds[decision.action]
+            want = _Want(
+                kind,
+                decision.due_on,
+                f"engine:decision:{decision.id}:{kind.value}",
+                f"decision:{decision.id}",
+            )
+        elif floor is not None and mine:  # a healthy plant's open item, after "Not yet"
+            want = _Want(mine[0].kind, mine[0].due_on, None)
+        if want is not None and floor is not None and floor[0] > want.due:
+            want = _Want(
+                want.kind,
+                floor[0],
+                f"engine:recheck:{floor[1]}:{want.kind.value}",
+                f"reading:{floor[1]}",  # undoing the reading cancels the item made from it
+            )
+        return want
+
+    async def sync_plant(self, plant_id: PlantId, today: date | None = None) -> None:
+        """Bring the plant's watering or check occurrence in line with its current decision."""
+        plant = await self._plant(plant_id)
+        if plant is None or plant.medium is GrowingMedium.water_culture:
+            return  # water culture has no checks; its water change is a recurrence
+        today = today or await self.deps.today()
+        tasks = self.deps.get(Tasks)
+        open_ = await tasks.open_for_plant(plant_id)
+        mine = [o for o in open_ if o.origin is TaskOrigin.decision and o.kind in DECISION_KINDS]
+        if any(o.origin in (TaskOrigin.first_check, TaskOrigin.ready_reading) for o in open_):
+            for (
+                occ
+            ) in mine:  # a first check or a must-do watering stands in for the decision's item
+                await self._supersede(occ)
+            return
+        want = await self._wanted(plant, today, mine)
+        if want is None:
+            return  # no decision yet: leave what is there
+        if want == "drop":
+            for occ in mine:
+                await self._supersede(occ)
+            return
+        cur = next((o for o in mine if o.kind is want.kind), None)
+        win = await self.part.window_for(want.kind, TaskOrigin.decision, plant_id, want.due)
+        if cur is None:  # nothing of this kind: what is there is replaced
+            if want.key is None:
+                return
+            new = await tasks.create(
+                SYSTEM,
+                NewOccurrence(
+                    plant_id=plant_id,
+                    kind=want.kind,
+                    origin=TaskOrigin.decision,
+                    due_on=want.due,
+                    earliest_on=win.earliest_on,
+                    latest_on=win.latest_on,
+                    idempotency_key=want.key,
+                    source_ref=want.source_ref,
+                ),
+            )
+            if new.state in OPEN_STATES:
+                for old in mine:
+                    await self._supersede(old, by=new.id)
+            return
+        same_window = (cur.earliest_on, cur.latest_on) == (win.earliest_on, win.latest_on)
+        if cur.due_on == want.due and (same_window or cur.state is TaskState.snoozed):
+            return
+        if cur.latest_on < today and want.due <= today:
+            return  # overdue stays overdue: the decision still says "now"
+        try:
+            await tasks.redate(
+                SYSTEM,
+                cur.id,
+                due_on=want.due,
+                earliest_on=win.earliest_on,
+                latest_on=win.latest_on,
+                reset_original=cur.due_on != want.due or win.latest_on < cur.original_latest_on,
+            )
+        except Conflict:
+            return
+
+    async def on_reading(self, event: ev.ReadingRecordedEvent) -> None:
+        """A not-ready or wet reading sets the earliest day of the next check (care-rules.md 7.3)."""
+        plant = await self._plant(event.plant_id)
+        if plant is None:
+            return
+        if event.meaning is ReadingMeaning.ready:
+            await self._del(self._floor_key(plant.id))
+        else:
+            days = await self.deps.get(Engine).next_check_in_days(plant.id, event.meaning)
+            if await self._troubled(plant.id):
+                days = min(k.TROUBLE_NEXT_CHECK_CAP_DAYS, days)
+            base = local_date(event.occurred_at, await self.deps.zone())
+            await self._set(
+                self._floor_key(plant.id),
+                {
+                    "not_before": (base + timedelta(days=days)).isoformat(),
+                    "reading_id": int(event.reading_id),
+                },
+            )
+        await self.sync_plant(plant.id)
+
+    async def on_voided(self, event: ev.VoidedEvent) -> None:
+        for plant_id in event.plant_ids:
+            raw = await self._get(self._floor_key(plant_id))
+            if (
+                event.target_kind == "reading"
+                and isinstance(raw, dict)
+                and raw.get("reading_id") in {int(r) for r in event.record_ids}
+            ):
+                await self._del(self._floor_key(plant_id))  # undoing a reading undoes its effect
+            await self.sync_plant(plant_id)
+
+    # -- first check -------------------------------------------------------------------------------
+
+    async def ensure_first_check(self, plant: Plant) -> None:
+        """A new plant (no cycle) gets one first check, due the day after it was created."""
+        if plant.medium is GrowingMedium.water_culture:
+            return
+        if (await self.deps.get(Care).care_cycle(plant.id)).started_by is not None:
+            return
+        kind = self._check_kind(plant)
+        due = local_date(plant.added_at, await self.deps.zone()) + timedelta(
+            days=k.FIRST_CHECK_DELAY_DAYS
+        )
+        win = await self.part.window_for(kind, TaskOrigin.first_check, plant.id, due)
+        await self.deps.get(Tasks).create(
+            SYSTEM,
+            NewOccurrence(
+                plant_id=plant.id,
+                kind=kind,
+                origin=TaskOrigin.first_check,
+                due_on=due,
+                earliest_on=win.earliest_on,
+                latest_on=win.latest_on,
+                idempotency_key=f"engine:first_check:{plant.id}",
+            ),
+        )
+
+    # -- calibration -------------------------------------------------------------------------------
+
+    async def reconcile_calibration(self, today: date) -> None:
+        """One extra check in each of a plant's first three cycles, at most five due per day."""
+        care, tasks = self.deps.get(Care), self.deps.get(Tasks)
+        zone = await self.deps.zone()
+        by_ref = {
+            o.source_ref: o
+            for o in await tasks.open_all()
+            if o.origin is TaskOrigin.calibration and o.source_ref is not None
+        }
+        movable: list[tuple[date, PlantId, tuple[Plant, CareEntry, Occurrence | None]]] = []
+        pinned: set[OccurrenceId] = set()
+        for plant in await self._active():
+            if plant.medium is GrowingMedium.water_culture:
+                continue
+            cycles = await care.cycles(plant.id, limit=1000)
+            if not cycles or len(cycles) > DEFAULTS.calibration_cycles:
+                continue
+            entry = cycles[0].watering
+            occ = by_ref.get(f"care:{entry.id}")
+            if occ is not None and occ.due_on > today:
+                payload = occ.payload or {}
+                ideal = date.fromisoformat(str(payload.get("ideal_on", occ.due_on.isoformat())))
+                movable.append((ideal, plant.id, (plant, entry, occ)))
+                pinned.add(occ.id)
+            elif occ is None and not await self._calibration_asked(plant.id, entry.id):
+                interval = (await self.deps.get(Engine).estimate(plant.id)).interval_days
+                share = max(k.CALIBRATION_MIN_DAYS, round_half_up(k.CALIBRATION_SHARE * interval))
+                ideal = local_date(entry.happened_at, zone) + timedelta(days=share)
+                movable.append((ideal, plant.id, (plant, entry, None)))
+        fixed = Counter(o.due_on for o in by_ref.values() if o.id not in pinned)
+        slots = assign_days(
+            fixed,
+            [(ideal, pid, i) for i, (ideal, pid, _) in enumerate(movable)],
+            today,
+            DEFAULTS.calibration_checks_per_day,
+        )
+        for i, (ideal, _pid, (plant, entry, occ)) in enumerate(movable):
+            day, kind = slots[i], self._check_kind(plant)
+            win = await self.part.window_for(kind, TaskOrigin.calibration, plant.id, day)
+            if occ is None:
+                await tasks.create(
+                    SYSTEM,
+                    NewOccurrence(
+                        plant_id=plant.id,
+                        kind=kind,
+                        origin=TaskOrigin.calibration,
+                        due_on=day,
+                        earliest_on=win.earliest_on,
+                        latest_on=win.latest_on,
+                        idempotency_key=f"engine:calibration:{entry.id}",
+                        source_ref=f"care:{entry.id}",  # undoing the watering cancels it
+                        payload={"ideal_on": ideal.isoformat()},
+                    ),
+                )
+                await self._calibration_asked(plant.id, entry.id, mark=True)
+            elif day != occ.due_on:
+                try:
+                    await tasks.redate(
+                        SYSTEM,
+                        occ.id,
+                        due_on=day,
+                        earliest_on=win.earliest_on,
+                        latest_on=win.latest_on,
+                        reset_original=True,
+                    )
+                except Conflict:
+                    continue
+
+    async def _calibration_asked(
+        self, plant_id: PlantId, entry_id: int, *, mark: bool = False
+    ) -> bool:
+        """Whether this cycle's calibration check was ever created (so a done one is not asked again)."""
+        key = f"{k.STATE_PREFIX}calib:{plant_id}"
+        raw = await self._get(key)
+        asked = [int(x) for x in raw if isinstance(x, int)] if isinstance(raw, list) else []
+        if mark and entry_id not in asked:
+            await self._set(key, [*asked, int(entry_id)])
+        return int(entry_id) in asked
+
+    async def on_care_logged(self, event: ev.CareLoggedEvent) -> None:
+        for occurrence_id in event.resolved_occurrence_ids:  # chores that logged care resolved
+            await self._after_resolved(event.plant_id, occurrence_id)
+        if (
+            event.kind in WATERING_CARE
+            and event.origin is not CareOrigin.intake
+            and not event.approximate
+        ):
+            await self.reconcile_calibration(await self.deps.today())
+        if event.origin is CareOrigin.intake and event.resolved_occurrence_ids:
+            await self.on_intake_answered(event)
+
+    async def on_intake_answered(
+        self,
+        event: ev.FactStateChangedEvent
+        | ev.PlantFactsChangedEvent
+        | ev.PlacementChangedEvent
+        | ev.CareLoggedEvent,
+    ) -> None:
+        """An answer resolved an intake question: the next missing fact may be asked at once."""
+        plant = await self._plant(event.plant_id)
+        if plant is not None and event.resolved_occurrence_ids:
+            await self.ensure_intake(plant, await self.deps.today())
+
+    # -- diagnosis follow-ups -----------------------------------------------------------------------
+
+    async def on_diagnosis(self, event: ev.DiagnosisRecordedEvent) -> None:
+        """A follow-up exists the moment the diagnosis does; nobody has to accept it."""
+        if event.follow_up_due_on is None or await self._plant(event.plant_id) is None:
+            return
+        win = await self.part.window_for(
+            TaskKind.follow_up,
+            TaskOrigin.diagnosis_follow_up,
+            event.plant_id,
+            event.follow_up_due_on,
+        )
+        await self.deps.get(Tasks).create(
+            SYSTEM,
+            NewOccurrence(
+                plant_id=event.plant_id,
+                kind=TaskKind.follow_up,
+                origin=TaskOrigin.diagnosis_follow_up,
+                due_on=event.follow_up_due_on,
+                earliest_on=win.earliest_on,
+                latest_on=win.latest_on,
+                idempotency_key=f"engine:follow_up:{event.diagnosis_id}",
+                source_ref=f"diagnosis:{event.diagnosis_id}",
+                observation=event.follow_up_observation,
+                issue_key=event.issue_key,
+            ),
+        )
+
+    # -- chores --------------------------------------------------------------------------------------
+
+    def _chore_key(self, plant_id: PlantId, kind: TaskKind) -> str:
+        return f"{k.STATE_PREFIX}chore:{plant_id}:{kind.value}"
+
+    @staticmethod
+    def _chore_applies(kind: TaskKind, plant: Plant, st: EvaluationState, due: date) -> bool:
+        if kind is TaskKind.water_change:
+            return plant.medium is GrowingMedium.water_culture
+        if kind is TaskKind.flush:
+            return plant.medium is GrowingMedium.clay_pebbles_reservoir
+        if st.watering_sensitivity is None:  # chores wait for a species class
+            return False
+        if kind is TaskKind.mist:
+            return bool(st.misting_helps)
+        if kind is TaskKind.humidity_care:
+            return bool(st.heating_season)
+        if kind is TaskKind.feed:
+            return due.month in st.feeding_months and st.guards.feed is not FeedAdvice.held
+        return True
+
+    async def _chore_step(
+        self, plant: Plant, st: EvaluationState, kind: TaskKind, today: date, *, catch_up: bool
+    ) -> None:
+        interval = k.CHORE_INTERVAL_DAYS[kind]
+        saved = await self._get(self._chore_key(plant.id, kind))
+        prev: OccurrenceId | None = None
+        rec = ""
+        if isinstance(saved, dict) and isinstance(saved.get("anchor"), str):
+            due = date.fromisoformat(str(saved["anchor"])) + timedelta(days=interval)
+            due = max(due, today) if catch_up else due
+            rec = str(saved.get("rec", ""))
+            prev_id = saved.get("prev")
+            prev = OccurrenceId(prev_id) if isinstance(prev_id, int) else None
+        else:
+            due = today + timedelta(days=int(plant.id) % interval)
+        if not self._chore_applies(kind, plant, st, due):
+            return
+        win = await self.part.window_for(kind, TaskOrigin.recurrence, plant.id, due)
+        await self.deps.get(Tasks).create(
+            SYSTEM,
+            NewOccurrence(
+                plant_id=plant.id,
+                kind=kind,
+                origin=TaskOrigin.recurrence,
+                due_on=due,
+                earliest_on=win.earliest_on,
+                latest_on=win.latest_on,
+                idempotency_key=f"engine:chore:{plant.id}:{kind.value}:{due.isoformat()}:{rec}",
+                predecessor_id=prev,
+            ),
+        )
+
+    async def ensure_chores(self, plant: Plant, today: date) -> None:
+        """Create every chore the plant has none open for (first ones, or ones a season held back)."""
+        open_ = await self.deps.get(Tasks).open_for_plant(plant.id)
+        missing = [
+            kind
+            for kind in CHORE_KINDS
+            if not any(o.kind is kind and o.origin is TaskOrigin.recurrence for o in open_)
+        ]
+        if not missing:
+            return
+        st = await self.deps.get(Engine).evaluation_state(plant.id)
+        for kind in missing:
+            await self._chore_step(plant, st, kind, today, catch_up=True)
+
+    async def _care_date(
+        self, plant_id: PlantId, record_ref: str | None, fallback: datetime
+    ) -> date:
+        zone = await self.deps.zone()
+        if record_ref is not None and record_ref.startswith("care:"):
+            wanted = int(record_ref.removeprefix("care:"))
+            entries = await self.deps.get(Care).entries(plant_id, limit=200, include_voided=True)
+            for entry in entries:
+                if int(entry.id) == wanted:
+                    return local_date(entry.happened_at, zone)
+        return local_date(fallback, zone)
+
+    async def on_resolved(self, event: ev.OccurrenceResolvedEvent) -> None:
+        await self._after_resolved(event.plant_id, event.occurrence_id)
+
+    async def _after_resolved(self, plant_id: PlantId, occurrence_id: OccurrenceId) -> None:
+        """A chore resolved starts the next one; a resolved check or watering lets the decision's item
+        come back. Read from the stored occurrence, so a repeated event changes nothing."""
+        plant = await self._plant(plant_id)
+        if plant is None:
+            return
+        occ = await self.deps.get(Tasks).get(occurrence_id)
+        # a member's cancel counts as a skip, the system's (an archive) does not
+        chore_done = occ.state is TaskState.done or (
+            occ.state is TaskState.cancelled and occ.cancelled_by is not None
+        )
+        if occ.origin is TaskOrigin.recurrence and occ.kind in k.CHORE_INTERVAL_DAYS and chore_done:
+            assert occ.resolved_at is not None
+            anchor = await self._care_date(plant.id, occ.resolved_record, occ.resolved_at)
+            await self._set(
+                self._chore_key(plant.id, occ.kind),
+                {
+                    "anchor": anchor.isoformat(),
+                    "rec": occ.resolved_record or occ.resolved_at.isoformat(),
+                    "prev": int(occ.id),
+                },
+            )
+            st = await self.deps.get(Engine).evaluation_state(plant.id)
+            await self._chore_step(plant, st, occ.kind, await self.deps.today(), catch_up=False)
+        if occ.kind in DECISION_KINDS:
+            await self.sync_plant(plant.id)
+
+    # -- intake questions ----------------------------------------------------------------------------
+
+    async def ensure_intake(self, plant: Plant, today: date) -> None:
+        """One lazy-fact question per plant at a time. After an answer the next missing fact is asked
+        at once; after "not now", a cancel or anything else unanswered, only after a gap."""
+        tasks = self.deps.get(Tasks)
+        if any(o.kind is TaskKind.intake_question for o in await tasks.open_for_plant(plant.id)):
+            return
+        key = f"{k.STATE_PREFIX}intake:{plant.id}"
+        raw = await self._get(key)
+        if isinstance(raw, dict) and isinstance(raw.get("last"), str):
+            since = date.fromisoformat(str(raw["last"]))
+            prev_id = raw.get("id")
+            if isinstance(prev_id, int):
+                prev = await tasks.get(OccurrenceId(prev_id))
+                if prev.state is TaskState.done and prev.response is TaskResponse.answered:
+                    since = today - timedelta(days=k.INTAKE_ASK_GAP_DAYS)  # answered: no wait
+                elif prev.resolved_at is not None:
+                    since = local_date(prev.resolved_at, await self.deps.zone())
+            if today - since < timedelta(days=k.INTAKE_ASK_GAP_DAYS):
+                return
+        fact = await self.deps.get(Inventory).next_missing_fact(plant.id)
+        if fact is None:
+            return
+        win = await self.part.window_for(
+            TaskKind.intake_question, TaskOrigin.intake_question, plant.id, today
+        )
+        asked = await tasks.create(
+            SYSTEM,
+            NewOccurrence(
+                plant_id=plant.id,
+                kind=TaskKind.intake_question,
+                origin=TaskOrigin.intake_question,
+                due_on=today,
+                earliest_on=win.earliest_on,
+                latest_on=win.latest_on,
+                idempotency_key=f"engine:intake:{plant.id}:{fact.value}:{today.isoformat()}",
+                payload={"fact": fact.value},
+            ),
+        )
+        await self._set(key, {"last": today.isoformat(), "id": int(asked.id)})
+
+    # -- whole-plant and whole-household passes ------------------------------------------------------
+
+    async def plant_pass(self, plant_id: PlantId, today: date | None = None) -> None:
+        """Everything a plant should have: first check, decision item, chores, intake question."""
+        plant = await self._plant(plant_id)
+        if plant is None:
+            return
+        today = today or await self.deps.today()
+        await self.ensure_first_check(plant)
+        await self.sync_plant(plant_id, today)
+        await self.ensure_chores(plant, today)
+        await self.ensure_intake(plant, today)
+
+    async def reconcile_occurrences(self, local_day: date) -> None:
+        """Idempotent: first checks, each plant's decision item and the calibration spread, so that
+        planning never depends on the order events were delivered in (engine.md section 4 rule 2)."""
+        for plant in await self._active():
+            await self.ensure_first_check(plant)
+            await self.sync_plant(plant.id, local_day)
+        await self.reconcile_calibration(local_day)
+
+    async def run_first_chores(self, now: datetime) -> None:
+        """Job engine.first_chores: create the chores, first checks and intake questions still missing."""
+        today = local_date(now, await self.deps.zone())
+        for plant in await self._active():
+            try:
+                await self.ensure_first_check(plant)
+                await self.ensure_chores(plant, today)
+                await self.ensure_intake(plant, today)
+            except Exception as exc:  # one plant never blocks the others
+                logger.error(
+                    "first chores failed",
+                    extra={"plant_id": int(plant.id), "error_type": type(exc).__name__},
+                )
+
+    async def on_purged(self, event: ev.PlantPurgedEvent) -> None:
+        pid = event.plant_id
+        keys = [
+            self._floor_key(pid),
+            f"{k.STATE_PREFIX}intake:{pid}",
+            f"{k.STATE_PREFIX}calib:{pid}",
+        ]
+        keys += list(await self.state.list(f"{k.STATE_PREFIX}chore:{pid}:"))
+        for key in keys:
+            await self._del(key)

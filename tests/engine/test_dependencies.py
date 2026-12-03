@@ -32,8 +32,8 @@ FD = CheckKind.finger_depth
 
 
 @pytest.fixture
-async def weather(engine_world: EngineWorld) -> FakeWeather:
-    w = engine_world
+async def weather(bare_world: EngineWorld) -> FakeWeather:
+    w = bare_world
     fake = FakeWeather(w.clock)
     await fake.arrange.set_location(LAT, LON, ELEV, ZONE)
     await fake.arrange.archive_ready()
@@ -42,10 +42,10 @@ async def weather(engine_world: EngineWorld) -> FakeWeather:
 
 
 @pytest.fixture
-async def light(engine_world: EngineWorld, weather: FakeWeather) -> FakeLight:
-    fake = FakeLight(engine_world.clock, weather)
+async def light(bare_world: EngineWorld, weather: FakeWeather) -> FakeLight:
+    fake = FakeLight(bare_world.clock, weather)
     await fake.arrange.weather_ready()
-    engine_world.container.provide(Light, cast(Any, fake))
+    bare_world.container.provide(Light, cast(Any, fake))
     return fake
 
 
@@ -53,9 +53,9 @@ async def light(engine_world: EngineWorld, weather: FakeWeather) -> FakeLight:
 
 
 async def test_dark_months_decide_the_season_interval(
-    engine_world: EngineWorld, weather: FakeWeather
+    bare_world: EngineWorld, weather: FakeWeather
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await w.new_plant(sensitivity=AVG)
     weather.set_dark_months((12,))  # the clock is in December
     rest = await w.engine.estimate(pid)
@@ -67,9 +67,9 @@ async def test_dark_months_decide_the_season_interval(
 
 
 async def test_heating_and_outdoor_factors_apply_with_weather(
-    engine_world: EngineWorld, weather: FakeWeather
+    bare_world: EngineWorld, weather: FakeWeather
 ) -> None:
-    w = engine_world
+    w = bare_world
     weather.set_dark_months((6,))
     indoor = await w.new_plant(sensitivity=AVG)
     radiator = await w.new_plant(sensitivity=AVG, near_radiator=True)
@@ -112,14 +112,14 @@ async def _lit(
     [(0.1, LightBand.too_dark, 1.3), (200.0, LightBand.very_bright, 0.85)],
 )
 async def test_a_light_verdict_fills_the_summary_and_moves_the_estimate(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
     weather: FakeWeather,
     light: FakeLight,
     dli: float,
     band: LightBand,
     factor: float,
 ) -> None:
-    w = engine_world
+    w = bare_world
     weather.set_dark_months((6,))
     pid = await w.new_plant(sensitivity=AVG)
     await _lit(w, light, pid, dli=dli)
@@ -134,9 +134,9 @@ async def test_a_light_verdict_fills_the_summary_and_moves_the_estimate(
 
 
 async def test_no_light_verdict_means_no_light_factor_and_a_flag(
-    engine_world: EngineWorld, weather: FakeWeather, light: FakeLight
+    bare_world: EngineWorld, weather: FakeWeather, light: FakeLight
 ) -> None:
-    w = engine_world
+    w = bare_world
     weather.set_dark_months((6,))
     pid = await w.new_plant(sensitivity=AVG)
     await _lit(w, light, pid, dli=None, placed=False)  # not placed: nothing to compute
@@ -179,16 +179,16 @@ class StubCareAdvisor:
 
 
 @pytest.fixture
-def care_advisor(engine_world: EngineWorld) -> StubCareAdvisor:
+def care_advisor(bare_world: EngineWorld) -> StubCareAdvisor:
     stub = StubCareAdvisor()
-    engine_world.container.provide(CareAdvisor, cast(Any, stub))
+    bare_world.container.provide(CareAdvisor, cast(Any, stub))
     return stub
 
 
 async def test_a_pest_alert_stands_beside_check_first_with_technique_and_range(
-    engine_world: EngineWorld, care_advisor: StubCareAdvisor
+    bare_world: EngineWorld, care_advisor: StubCareAdvisor
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await w.new_plant(sensitivity=AVG, status=PlantStatus.critical)
     quiet = await w.engine.guarded_advice(pid)
     assert quiet.alerts == ()
@@ -220,13 +220,13 @@ async def test_a_pest_alert_stands_beside_check_first_with_technique_and_range(
     [(100, 200, True), (2000, 975, True), (500, 500, False), (200, 200, False), (975, 975, False)],
 )
 async def test_the_amount_is_clamped_to_half_to_one_and_a_half_times_the_range(
-    engine_world: EngineWorld,
+    bare_world: EngineWorld,
     care_advisor: StubCareAdvisor,
     asked: int,
     stored: int,
     clamped: bool,
 ) -> None:
-    w = engine_world
+    w = bare_world
     pid = await w.new_plant(sensitivity=AVG, status=PlantStatus.critical)
     await read_ago(w, pid, FD, ReadingLevel.dry, 30 * MIN)
     w.advisor.reply = lambda s: proposal(s, action=DecisionAction.water, amount_ml=asked)
