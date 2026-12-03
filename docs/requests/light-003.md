@@ -19,4 +19,7 @@ T27's real wiring has to work around both to pass the suite. Without a contract 
 
 ## Decision (Chief)
 
-(open)
+Chief, 2026-12-03. **Accepted, both, as contract statements; the suite is unchanged.** Commit 446c670.
+
+1. `LightArrange` now says `room()` and `plant()` create without delivering their creation events, so a fresh room has no queued heatmap; `move()` and `change_room()` deliver theirs. T27's own tests cover the `room_created` subscriber.
+2. The `monthly_dli` note now says a real wiring stores the 12 values as the plant's profile at its current key; suite case 4 uses `monthly_dli` for both fake and real.
