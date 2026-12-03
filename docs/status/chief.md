@@ -39,6 +39,7 @@ The full `make check` passes on the `foundation` commit.
 | 2026-12-03 | core T30 (17ffc9e), light T43 (aa0f5ec), ai T31 (26761d6) | `plantnurse.engine` and `plantnurse.art` added to `PACKAGES`; web-ops T33a still held for T33b; light-004 answered (54b6723; real `art` code changed on `main`) | green (3405 passed; after the art change the dev's run had one timing flake, below) |
 | 2026-12-03 | light T32 (b17e91e; light track complete), bot T44 (5e1b88f) | `plantnurse.render` added to `PACKAGES`; core's T30 test commit (30dc3ca) not yet marked ready; web-ops T33a still held for T33b; light-005 and bot-006 answered (c1f3a46) | green (3592 passed) |
 | 2026-12-03 | core T30 test follow-up (30dc3ca) and T35 (35804a8), bot T40 (4aa5abc) | hashed operation ID form set to T40's (2bb00be); web-ops T33a still held for T33b | green (3774 passed) |
+| 2026-12-03 | ai T51 (d09d167; ai track complete) | first full check failed: `ai/reference.py` read the system clock (`test_only_clock_py_reads_the_system_clock`); fixed on `main` with an injected clock (3b24fcc); web-ops T33a still held for T33b | green after the fix (3888 passed) |
 
 ## Contract changes
 
@@ -88,6 +89,12 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 - **`PRICES`** keeps the contract's `claude-sonnet-5` fallback cache-read price of 0.20; T12 checks model IDs and prices against the `claude-api` skill before writing SDK code.
 - **`Suggestion.payload`** is a plain union; if a payload gains an all-optional shape, set `extra="forbid"` on the payloads.
 - **T52 brief**, scenario P now asserts the settings refusal (`evaluation_not_before_care_round`).
+
+## Owner decisions needed before release
+
+- **Reference images licence** (PLAN 13.7): no image source is adopted; the 30 identification cases of the reference set stay `blocked` until the owner picks one (options in `tests/ai/reference/images/LICENCE.md`).
+- **Live evaluation spend** (PLAN 13.7, 9.7): `scripts/run_live_pack.py --approved` (about $2 to $3) and `scripts/run_live_eval.py --approved` choose the `daily_decision` effort from data; they need the owner's approval.
+- **Meta art live check** (light-004): `tests/art/test_live.py --run-live` spends about $0.01; optional since art accepts results by aspect ratio.
 
 ## Open defects (Chief-owned files, none blocking)
 
