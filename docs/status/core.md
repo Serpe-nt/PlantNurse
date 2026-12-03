@@ -9,6 +9,7 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 | T10 Services I | dev-core `a0d350508765e711c` | 2026-12-03T12:40:49Z | 2026-12-03T13:00Z | PASS, then PASS on one fix round (reviewer `a392bb591b407f2b4`) | **yes** | `f38b3cb`, `a40d321` |
 | T14 Services II | dev-core `a8745fc1187447a77` | 2026-12-03T13:12:14Z | 2026-12-03T13:33Z | FAIL, then PASS after one fix round (reviewer `adf55b8c1809ba0e4`) | **yes** | `1fd105c` |
 | T30 Evaluation engine | dev-core `aa68dfae77be0612c` | 2026-12-03T13:50:53Z | 2026-12-03T17:40Z (after one resume: dev stopped by a usage limit at about 14:00, resumed 17:31 from its partial files) | FAIL, then PASS after round 1, PASS after round 2 (reviewer `a92f4457e135bd2e8`) | **yes** | `17ffc9e` |
+| T35 Care windows and occurrences | dev-core `af7daecea6d30469b` | 2026-12-03T18:12:18Z | — | — | no | — |
 
 ## T10 — Services I
 
@@ -53,8 +54,15 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 - Known, not failures: the heating factor also applies to outdoor plants (as the brief's text says); bus subscribers run a plant's evaluation inline; missed `Interval` slots are not replayed; the concurrency test uses about 2 s of real sleeps.
 - For T35: provide `CareWindowsPart`; run `EngineWindowsConformance` against the real Engine with `engine.care_windows` registered.
 
+## T35 — Care windows and occurrences
+
+- Merged `main` before start: Chief's later passes (T14 on `main`; core-001 answer with `care_tasks` edits; `PlacementInput.height_preset` None and the `placements(since=)` rule in Inventory, both changed on `main`; ai T25, T36; bot T22, T26; light T27). After the merge: `make check-scope PKG=services` 397 passed, `PKG=engine` 170 passed.
+- Lead notes in the dispatch (the contracts are wider than the brief): snooze also not offered for checks, reservoir checks, photo requests, intake questions (`care-rules.md` §9.4); a preferred day pulls only watering, check and reservoir items (§7.1); T35 creates intake questions (§10, `engine.md` §4); provide all four `CareWindowsPart` methods including `attention`, plus `reconcile_occurrences(local_date)` and the pure `care_days`; job `engine.first_chores` at 05:45; `EngineWindowsConformance` against the real Engine; decide the snooze allowance base so repeated snoozes stay bounded; one end-to-end snooze through real `Tasks`; keep existing payload keys such as `observed`.
+- Manifest, integrated against, starting values: pending.
+- Other tracks' requests touching core, now answered on `main`: `web-ops-002` (`height_preset` None keeps the estimate) and `light-002` (`placements(since=)` rule) — Chief changed Inventory on `main`; merged here.
+
 ## Requests filed
 
 | Request | Filed | Subject | Workaround | Answer |
 |---|---|---|---|---|
-| `core-001` | 2026-12-03, with T14 | Observed answer of a follow-up has no column; T14/T10 brief wordings vs contract | Answer kept in services `package_state`; T34 treats it as unreadable | open |
+| `core-001` | 2026-12-03, with T14 | Observed answer of a follow-up has no column; T14/T10 brief wordings vs contract | Answer kept in services `package_state` | Answered (a5bd92e): answer stored in occurrence `payload["observed"]`; Chief changed `care_tasks` on `main` and removed the workaround; briefs aligned. T34 reads `payload["observed"]`. |
