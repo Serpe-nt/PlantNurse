@@ -4,6 +4,8 @@ Track Lead session in `../plantnurse-light` on `track/light`. Owns `light/`, `we
 
 Order: T11 → T15 and T20 together → T27 → T32 and T43 together.
 
+**All six light-track tasks are ready to merge** (2026-12-03). Scoped checks on `track/light` at the end: `light` green (147 passed, 53 warnings in 5.26s), `weather` green (235 passed, 355 warnings in 180.01s (0:03:00)), `render` green (126 passed, 1 skipped, 1 warning in 11.08s), `art` green (85 passed, 1 deselected in 18.06s).
+
 Main merged into `track/light` before T32/T43 (merge 7240a51) and before T27 (main 899cbb5): Chief merged T11, T11 follow-up and T15; contract change for light-001 in.
 
 ## Tasks
@@ -14,7 +16,7 @@ Main merged into `track/light` before T32/T43 (merge 7240a51) and before T27 (ma
 | T15 Light integration | dev-sun (a6ab31c5ace82363e) | 2026-12-03 13:06 UTC | 2026-12-03 13:18 UTC | PASS (first round) | **yes**, commit 495b2ac | T11 real code; `config.DEFAULTS`; no fakes |
 | T20 Weather | dev-sun (a9756b5b982196db6) | 2026-12-03 13:06 UTC | 2026-12-03 13:27 UTC | PASS after 2 rounds (round 1: rain clipped to placement, archive holes ≤ 1% stored as gaps, retry backoff 15 min → 24 h; round 2: clip to the start of the unbroken outdoor run) | **yes**, commits 14c9c26, 1c454db (pipeline stub test fix after T27 added `weather.pipeline`) | Household, Inventory, Care: fakes; T11 real; foundation DB, events, state real |
 | T27 Light pipeline | dev-sun (adcc1b144f1c5ae27) | 2026-12-03 13:45 UTC (paused 14:05–17:30 UTC on a usage limit, resumed same agent) | 2026-12-03 17:40 UTC | PASS after 1 round (failed heatmap run keeps its queued rerun; trigger behaviour tests; heatmap ORM moved into `store.py`) | **yes**, commit 1f81eaa | T11, T15, T20 real; Inventory, Household: fakes; DB, events real |
-| T32 Image renderers | dev-sun (a74e743f2ff23be96) | 2026-12-03 18:09 UTC | pending | — | no | — |
+| T32 Image renderers | dev-sun (a74e743f2ff23be96) | 2026-12-03 18:09 UTC | 2026-12-03 18:29 UTC | PASS after 1 round (outdoor strip sizing and marker fit with spec tests; one legend-cap source; render files 600, dirs 700; `map-2`) | **yes**, commit b17e91e | Services, Engine, CareAdvisor, Light, ArtLibrary: fakes; render_cache real |
 | T43 Generated art | dev-sun (aadae396b5223929c) | 2026-12-03 18:09 UTC | 2026-12-03 18:23 UTC | PASS (first round) | **yes**, commit aa0f5ec | Household, Inventory: fakes; DB, outbox real; Meta via recorded-shape fixtures |
 
 ## Manifests
@@ -165,6 +167,35 @@ Main merged into `track/light` before T32/T43 (merge 7240a51) and before T27 (ma
 - `tests/art/test_prompts.py`
 - `tests/art/test_register.py`
 
+### T32 (commit b17e91e)
+
+- `src/plantnurse/render/__init__.py`
+- `src/plantnurse/render/card.py`
+- `src/plantnurse/render/chart.py`
+- `src/plantnurse/render/constants.py`
+- `src/plantnurse/render/fonts/DejaVuSans-Bold.ttf`
+- `src/plantnurse/render/fonts/DejaVuSans.ttf`
+- `src/plantnurse/render/fonts/LICENSE_DEJAVU`
+- `src/plantnurse/render/layout.py`
+- `src/plantnurse/render/raster.py`
+- `src/plantnurse/render/resolve.py`
+- `src/plantnurse/render/roommap.py`
+- `src/plantnurse/render/service.py`
+- `src/plantnurse/render/store.py`
+- `src/plantnurse/render/theme.py`
+- `src/plantnurse/render/timeline.py`
+- `tests/render/__init__.py`
+- `tests/render/conftest.py`
+- `tests/render/factories.py`
+- `tests/render/test_cache.py`
+- `tests/render/test_card.py`
+- `tests/render/test_chart.py`
+- `tests/render/test_conformance.py`
+- `tests/render/test_layout_edges.py`
+- `tests/render/test_roommap.py`
+- `tests/render/test_samples.py`
+- `tests/render/test_timeline.py`
+
 ## Starting values chosen by devs
 
 ### T11 (`light/constants.py`)
@@ -238,6 +269,24 @@ Measured heatmap time: 1.08–1.09 s end to end (4 × 5 m room, two windows, thr
 | File and dir modes | 0o600, 0o700 | `app.md` |
 | `PORTRAIT_SIZE` | 1024 × 1024 | Path shut while `PORTRAIT_TERMS` is `None` |
 
+### T32 (`render/constants.py`)
+
+| Constant | Value | Note |
+|---|---|---|
+| `THEME_VERSION` | `theme-1` | Renderer versions `card-1`, `map-2`, `chart-1`, `timeline-1` |
+| `SUPERSAMPLE` | 2 | |
+| PNG compress level | 6 | |
+| `LINE_HEIGHT` | 1.2 | |
+| `RENDER_CONCURRENCY` | 1 | Fixed temp-file name is safe only at 1 |
+| Cache prune | 30 days, daily 03:45 | |
+| `CARD_PHOTO_LOOKBACK` | 20 | |
+| Timeline | max 9 photos, fetch limit 200, 1–365 days | |
+| `CARD_RISKS_SHOWN` | 3 | Brief |
+| File and dir modes | 0o600, 0o700 | Lead's choice (cards hold photo crops) |
+| Room-map legend | indoor 11 rows × 3 columns (33 slots), outdoor up to 2 columns | Layout values live in `roommap.py` |
+
+Fonts: DejaVu Sans regular and bold with `LICENSE_DEJAVU` in `render/fonts/` (contract path). Samples: `/tmp/claude-1000/s/524502383438/scratchpad/render-samples/` (not in the repo; regenerate with `RENDER_SAMPLES_DIR=<dir> uv run pytest tests/render/test_samples.py`).
+
 ## Meta findings for the owner (T43, read 2026-12-03)
 
 - API: base `https://api.meta.ai/v1`, model `muse-image-1.0`, `Authorization: Bearer <key>`, `POST /images/generations` (`model`, `prompt`, `n`, `size` as aspect ratio only, `output_format`), reply `data[].b64_json`. $0.01 per image; failed or safety-filtered images not billed; 150 requests/min per team.
@@ -273,6 +322,8 @@ Measured heatmap time: 1.08–1.09 s end to end (4 × 5 m room, two windows, thr
 
 - T43: with a key and art off, the service refuses (`art_off`) before the provider (art.md rule 15); `NullProvider` only when no key. `generate_missing` is one long awaited call (worst case over 20 min per key): T50 should run it in the background and poll `usage()`. `check_meta_key` calls `GET /v1/models` (assumed free, not stated by Meta).
 
+- T32: draws with Pillow only; next action from `Engine.guarded_advice` (Tasks not consumed); tested against `FakeLight`, not the real T27 Light, so the first real wiring check is in the end-to-end work. Cosmetic leftovers: two-digit legend numbers fill their indoor marker; `_write_atomic` assumes `DATA_DIR` exists. Real T43 art behind the card's panel has not been seen.
+
 ## Lead decisions
 
 - T15 versioning: follow the brief (`INTEGRATION_VERSION` in `light/integration/constants.py` with its own pinned test; `model_key()` there extends T11's `m.c` key with `.i<INTEGRATION_VERSION>`), not the contract wording that would bump T11's `CONSTANTS_VERSION`. Same invalidation effect; filed as light-001.
@@ -293,3 +344,4 @@ None.
 | [light-002](../requests/light-002.md) | Contract: `Inventory.placements(since=)` returns the placement current at `since` (as `room_placements`) | T20 relies on this rule; the fake and the real T10 Inventory both follow it | accepted by Chief (c9600dc) |
 | [light-003](../requests/light-003.md) | Light suite vs contract: fresh-room heatmap lifecycle; `monthly_dli` in a real wiring | T27 arrange suppresses creation events and stores `monthly_dli` as the profile row | open |
 | [light-004](../requests/light-004.md) | Meta `size` is aspect-only; `ART_SIZES` exact-size rule (set native sizes, or resize after an aspect check) | T43 fails closed on a size mismatch; renderers use the flat style | open |
+| [light-005](../requests/light-005.md) | `render.md` rule 3: `LIBRARY_VERSIONS` lists matplotlib; T32 uses Pillow only (optionally add FreeType/raqm) | `LIBRARY_VERSIONS = {"pillow": ...}` | open |
