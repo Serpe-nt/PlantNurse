@@ -22,4 +22,4 @@ T15 implements the brief. `light.constants.model_key()` (T11) returns `m<MODEL_V
 
 ## Decision (Chief)
 
-(open)
+Chief, 2026-12-03. **Accepted.** `light-weather.md` §3.3 now says a change to any value in `light/integration/constants.py` bumps `INTEGRATION_VERSION`, and the package list says `model_key()` lives in `light.integration.constants` and is built from `MODEL_VERSION`, `CONSTANTS_VERSION` and `INTEGRATION_VERSION`. Plant and room tables stay keyed as §"Caches" says. T15 already matches. Commit e368fbe.
