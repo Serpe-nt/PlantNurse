@@ -1,0 +1,77 @@
+{
+ "results": [
+  {
+   "id": 2950159,
+   "name": "Berlin",
+   "latitude": 52.52437,
+   "longitude": 13.41053,
+   "elevation": 74.0,
+   "feature_code": "PPLC",
+   "country_code": "DE",
+   "admin1_id": 2950157,
+   "timezone": "Europe/Berlin",
+   "population": 3426354,
+   "country_id": 2921044,
+   "country": "Germany",
+   "admin1": "Berlin"
+  },
+  {
+   "id": 5083330,
+   "name": "Berlin",
+   "latitude": 44.46867,
+   "longitude": -71.18508,
+   "elevation": 283.0,
+   "feature_code": "PPL",
+   "country_code": "US",
+   "admin1_id": 5090174,
+   "timezone": "America/New_York",
+   "population": 9425,
+   "country_id": 6252001,
+   "country": "United States",
+   "admin1": "New Hampshire"
+  },
+  {
+   "id": 4347778,
+   "name": "Berlin",
+   "latitude": 38.32262,
+   "longitude": -75.21769,
+   "elevation": 14.0,
+   "feature_code": "PPL",
+   "country_code": "US",
+   "admin1_id": 4361885,
+   "timezone": "America/New_York",
+   "population": 4562,
+   "country_id": 6252001,
+   "country": "United States",
+   "admin1": "Maryland"
+  },
+  {
+   "id": 5245497,
+   "name": "Berlin",
+   "latitude": 43.96805,
+   "longitude": -88.94344,
+   "elevation": 233.0,
+   "feature_code": "PPL",
+   "country_code": "US",
+   "admin1_id": 5279468,
+   "timezone": "America/Chicago",
+   "population": 5524,
+   "country_id": 6252001,
+   "country": "United States",
+   "admin1": "Wisconsin"
+  },
+  {
+   "id": 6350420,
+   "name": "Berlin",
+   "latitude": -34.0,
+   "longitude": 18.5,
+   "feature_code": "PPL",
+   "country_code": "ZA",
+   "admin1_id": 1085594,
+   "timezone": "Africa/Johannesburg",
+   "country_id": 953987,
+   "country": "South Africa"
+  }
+ ],
+ "generationtime_ms": 0.6
+}
