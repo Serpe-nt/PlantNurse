@@ -1,0 +1,10 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "muse-image-1.0",
+      "object": "model",
+      "owned_by": "meta"
+    }
+  ]
+}
