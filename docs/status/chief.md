@@ -32,6 +32,9 @@ The full `make check` passes on the `foundation` commit.
 |---|---|---|---|
 | 2026-12-03 | light T11 (0b2583f), web-ops T23 (265ab6a) | `plantnurse.web` added to `PACKAGES`; backup fix 9953961 for web-ops-001 | green |
 | 2026-12-03 | core T10 (f38b3cb, a40d321), light T11 follow-up and T15 (f934833, 495b2ac), ai T12 (aabe826), bot T13 (51fb889), web-ops T41 (04e49bd, 7df0b27) | `plantnurse.services`, `plantnurse.ai`, `plantnurse.bot` added to `PACKAGES` (9207e34); `build_app` with the full list builds; eight requests answered (e368fbe) | green (2139 passed) |
+| 2026-12-03 | light T20 (14c9c26), ai T21 (91153cc), web-ops T24 (bf9f4ef) and T23 test fix (ef332bc) | `plantnurse.weather` added to `PACKAGES` and `/data/` anchored in `.gitignore` (fb9750c); placement change c9600dc, which also edits the core track's `services/inventory/service.py` on `main` | green (2462 passed) |
+| 2026-12-03 | core T14 (1fd105c), ai T12 follow-up (23d23a8), bot T22 (ad35f9c) | web-ops T33a held: its Lead merges it together with T33b; request changes a5bd92e (real `care_tasks` code changed on `main`) | green (2720 passed) |
+| 2026-12-03 | ai T25 (41248e0), bot T26 (b6b911b) | web-ops T33a still held for T33b; light's T20 test follow-up (1c454db) not yet marked ready; ai-005 answered (d2970ca) | green (2915 passed) |
 
 ## Contract changes
 
@@ -55,6 +58,13 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `bot-framework.md` §9.2 rule 2: leading-edge edit coalescing; ten edits in one window give at most two edits (e368fbe). | bot; e2e (T42, T52) must not count exactly one edit |
 | `bot-framework.md` §16: `RecordingSession.pending_updates()`; the light fake's `arrange.plant` takes `plant_id` (e368fbe). | bot, and anyone using the fakes |
 | `bot-framework.md`: `TodayAnnotationsEntry` lines are plain text; Today escapes them (e368fbe). | bot (T13, T40) |
+| `services.md`: `PlacementInput.height_preset` may be None, which keeps the current height, preset and source; `placements(plant_id, since=)` follows the `room_placements` rule, oldest first (c9600dc). | core (Inventory, changed on `main`), web-ops, bot, light |
+| `web-api.md` §10.9, §10.10: `PlacementIn.height_preset` and `OutdoorSpotIn.canopy_height_m` optional; None keeps the current height and source (c9600dc). | web-ops |
+| `services.md` Tasks rule 4: an `observed` completion stores its answer in `payload["observed"]`; undo removes it (a5bd92e). | core (Tasks, changed on `main`; T34), bot, web-ops |
+| `bot-framework.md` §11: admin onboarding progress in `fsm_state` destiny `onboarding` (a5bd92e). | bot |
+| `web-api.md` §10.12: `PlantDetailOut.advice` is null for an archived plant (a5bd92e). | web-ops |
+| Light fake: `FakeLightArrange.room(room_id=)` and `plant(height_source=)` (a5bd92e). | web-ops, bot |
+| `ai-routes.md` §5: the `diagnose` `facts_hash` uses the dossier inputs hash without `open_issues`; dossier subscribers are `ai.dossier.<event_type>` (d2970ca). | ai |
 
 ## Notes for tracks
 
@@ -75,6 +85,8 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 
 - T01: the minimal runner retries a failing nightly backup every tick (needs a retry gap); the outbox is never pruned and replay rescans it all; the supervisor takes the lock before logging is configured, so an unwritable `DATA_DIR` exits 1 unlogged; missing tests for `allowed_updates` after registration, a non-`getUpdates` 409 and a skipped local time; a `free_port` race in the subprocess tests.
 - T02: no test asserts the required indexes by name; some plant-keyed tables (photo_attachments, notes, health_log, growth_entries) have no plant index (fine at household size); no `SpeciesKey` normaliser.
+- The full `make check` now takes about 6 minutes (2915 tests).
+- `FakeInventory.place` does not carry over `canopy_width_m` when the input gives none; the real `Inventory.place` does.
 - Tests: `tests/conftest.py` loads `plugin_edges` after import, so pytest warns it cannot rewrite its asserts.
 
 ## Requests
@@ -90,3 +102,10 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `docs/requests/bot-002.md` (leading-edge coalescing) | accepted (e368fbe); bot track changes `TelegramOut` |
 | `docs/requests/bot-003.md` (fake test hooks) | accepted (e368fbe) |
 | `docs/requests/bot-004.md` (annotation lines plain text) | accepted (e368fbe) |
+| `docs/requests/light-002.md` (`placements` since) | accepted (c9600dc) |
+| `docs/requests/ai-004.md` (`.gitignore` hides `ai/data`) | accepted (fb9750c); wheel checked |
+| `docs/requests/web-ops-002.md` (keep an estimated height) | accepted (c9600dc); web-ops sends `height_preset` only when the member changed it |
+| `docs/requests/core-001.md` (observed answer; brief wordings) | accepted, payload variant (a5bd92e); briefs aligned |
+| `docs/requests/bot-005.md` (onboarding destiny) | accepted (a5bd92e) |
+| `docs/requests/ai-005.md` (diagnose key, dossier subscriber names) | accepted (d2970ca) |
+| `docs/requests/web-ops-003.md` (on `track/web`, not yet on `main`) | decided (a5bd92e): 1 accepted, `advice` null for archived plants; 2 accepted, light fake `room_id=` and `height_source=` (drop `mirror_into_light`); 3 declined, `value_error` with the field path stays. The Chief writes this into the file when T33 merges |

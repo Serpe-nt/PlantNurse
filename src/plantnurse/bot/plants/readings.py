@@ -1,0 +1,608 @@
+"""Soil readings: the check screen, the per-room soil walk, Watered and Undo (brief steps 3 and 4).
+
+The question and the three answers come from the care advisor's check wording; nothing here words a
+check. A reading records only a reading. A ready reading that opens a watering gets a separate Watered.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from aiogram import Router
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery
+
+from plantnurse.bot.plants.callbacks import (
+    AnotherCb,
+    CheckCb,
+    ReadCb,
+    ReadOccCb,
+    UndoCb,
+    WateredCb,
+    WateredTooCb,
+)
+from plantnurse.bot.plants.common import (
+    FlowStore,
+    advice_lines,
+    drop_markers,
+    markers,
+    member_name,
+    message_id_of,
+    op_id,
+    set_marker,
+)
+from plantnurse.bot.plants.constants import NOT_CHECKED_LINE, TOO_LATE_UNDO_LINE
+from plantnurse.bot.ui.callbacks import screen_button, screen_callback
+from plantnurse.bot.ui.nav import Navigator
+from plantnurse.bot.ui.paging import Page, page_row
+from plantnurse.bot.ui.text import esc, rendered_length
+from plantnurse.bot.ui.theme import fmt_time
+from plantnurse.config import DEFAULTS
+from plantnurse.container import Container
+from plantnurse.domain.actor import Actor
+from plantnurse.domain.bot_framework import (
+    BotDeps,
+    Button,
+    ButtonIntent,
+    CheckSoilParams,
+    Screen,
+    ScreenContext,
+    SoilWalkParams,
+    View,
+)
+from plantnurse.domain.care_advisor import CheckWording
+from plantnurse.domain.enums import (
+    CareKind,
+    ReadingLevel,
+    TaskKind,
+    TaskOrigin,
+    TaskResponse,
+    TaskState,
+)
+from plantnurse.domain.errors import Refused
+from plantnurse.domain.services import (
+    AdviceChanged,
+    AlreadyResolved,
+    CareInput,
+    Completed,
+    CompletionInput,
+    Occurrence,
+    Plant,
+    Reading,
+    ReadingInput,
+    UndoTarget,
+)
+
+logger = logging.getLogger(__name__)
+OPEN = (TaskState.open, TaskState.snoozed)
+WATERINGS = (TaskKind.water, TaskKind.refill)
+
+
+@dataclass
+class Recorded:
+    """What a plant's marker says was just recorded, checked against the services."""
+
+    reading: Reading | None
+    label: str
+    can_undo: bool
+    watering: Occurrence | None  # the must-do watering a ready reading opened, while still open
+    care_id: int | None  # the watering recorded from here
+    can_undo_care: bool
+    stale: dict[str, Any] | None
+
+
+def marker_value(ctx: ScreenContext, **fields: Any) -> dict[str, Any]:
+    """A marker: what was recorded and when, so it lapses with the undo window."""
+    return {
+        "at": ctx.now.isoformat(),
+        "reading_id": None,
+        "watering_id": None,
+        "care_id": None,
+        "stale": None,
+        **fields,
+    }
+
+
+async def recorded(
+    ctx: ScreenContext, plant: Plant, wording: CheckWording, marker: dict[str, Any] | None
+) -> Recorded | None:
+    """The marker while it is live: inside the undo window and not undone."""
+    if not marker or ctx.now - datetime.fromisoformat(marker["at"]) >= DEFAULTS.undo_window:
+        return None
+    deps = ctx.deps
+    reading: Reading | None = None
+    label = ""
+    undo = False
+    if marker.get("reading_id") is not None:
+        recent = await deps.care.readings(plant.id, limit=5)
+        reading = next((r for r in recent if r.id == marker["reading_id"]), None)
+        if reading is None:
+            return None
+        label = next(
+            (a.label for a in wording.answers if a.level is reading.level), reading.level.value
+        )
+        undo = await deps.care.can_undo(ctx.actor, UndoTarget(kind="reading", id=int(reading.id)))
+    watering: Occurrence | None = None
+    if marker.get("watering_id") is not None:
+        found = await deps.tasks.get(marker["watering_id"])
+        watering = found if found.state in OPEN else None
+    care_id = marker.get("care_id")
+    undo_care = False
+    if care_id is not None:
+        undo_care = await deps.care.can_undo(ctx.actor, UndoTarget(kind="care", id=int(care_id)))
+    return Recorded(reading, label, undo, watering, care_id, undo_care, marker.get("stale"))
+
+
+def reading_buttons(wording: CheckWording, make: Any, *, prefix: str = "") -> tuple[Button, ...]:
+    """The three answers as buttons; make(level) packs the callback."""
+    return tuple(
+        Button(label=f"{prefix}{answer.label}", callback_data=make(answer.level))
+        for answer in wording.answers
+    )
+
+
+def recorded_rows(rec: Recorded, plant: Plant, *, prefix: str = "") -> list[tuple[Button, ...]]:
+    """Watered, I-watered-it-too and the Undo buttons of a recorded reading."""
+    rows: list[tuple[Button, ...]] = []
+    if rec.stale is not None:
+        if rec.stale.get("kind") == "already" and rec.stale.get("care_kind"):
+            rows.append(
+                (
+                    Button(
+                        label=f"{prefix}💧 I watered it too",
+                        callback_data=WateredTooCb(
+                            plant_id=plant.id,
+                            kind=CareKind(rec.stale["care_kind"]),
+                            rev=plant.care_state_revision,
+                        ).pack(),
+                    ),
+                )
+            )
+        elif rec.stale.get("kind") == "changed":
+            rows.append(
+                (
+                    Button(
+                        label=f"{prefix}💧 I already watered it",
+                        callback_data=WateredCb(
+                            occurrence_id=rec.stale["occurrence_id"],
+                            rev=plant.care_state_revision,
+                            force=True,
+                        ).pack(),
+                    ),
+                )
+            )
+    elif rec.watering is not None:
+        rows.append(
+            (
+                Button(
+                    label=f"{prefix}💧 Watered",
+                    intent=ButtonIntent.done,
+                    callback_data=WateredCb(
+                        occurrence_id=rec.watering.id, rev=plant.care_state_revision
+                    ).pack(),
+                ),
+            )
+        )
+    undo: list[Button] = []
+    if rec.can_undo_care and rec.care_id is not None:
+        undo.append(
+            Button(
+                label=f"{prefix}↩ Undo watering",
+                callback_data=UndoCb(kind="care", target_id=rec.care_id).pack(),
+            )
+        )
+    if rec.can_undo and rec.reading is not None:
+        undo.append(
+            Button(
+                label=f"{prefix}↩ Undo reading",
+                callback_data=UndoCb(kind="reading", target_id=int(rec.reading.id)).pack(),
+            )
+        )
+    if undo:
+        rows.append(tuple(undo))
+    return rows
+
+
+async def recorded_lines(ctx: ScreenContext, plant: Plant, rec: Recorded, zone: str) -> list[str]:
+    lines: list[str] = []
+    if rec.reading is not None:
+        who = await member_name(ctx.deps, rec.reading.member_id)
+        lines.append(
+            f"✅ Recorded: {esc(rec.label)} · {fmt_time(rec.reading.happened_at, zone)} by {esc(who)}"
+        )
+    if rec.stale is not None:
+        lines.append(esc(rec.stale["text"]))
+    elif rec.care_id is not None:
+        lines.append("💧 Watered. Thank you.")
+    elif rec.watering is not None:
+        lines.append("💧 A watering is due today. Tap Watered once you have done it.")
+    return lines
+
+
+class CheckSoilScreen(Screen[CheckSoilParams]):
+    name = "check_soil"
+    code = "pk"
+    params_model = CheckSoilParams
+
+    def __init__(self, container: Container) -> None:
+        self._c = container
+        self._flows = FlowStore(container)
+
+    async def render(self, ctx: ScreenContext, params: CheckSoilParams) -> View:
+        deps = ctx.deps
+        plant = await deps.inventory.plant(params.plant_id)
+        wording = await deps.care_advisor.check_wording(plant.id)
+        head = f"👆 <b>{esc(plant.nickname)}</b>"
+        if wording is None:
+            return View(text=f"{head}\n{NOT_CHECKED_LINE}")
+        zone = await deps.household.time_zone()
+        data = await self._flows.data(ctx.chat_id)
+        rec = await recorded(ctx, plant, wording, markers(data, "rd").get(str(plant.id)))
+        rows: list[tuple[Button, ...]] = []
+        if rec is not None:
+            lines = [head, *await recorded_lines(ctx, plant, rec, zone)]
+            advice = await deps.engine.guarded_advice(plant.id)
+            lines += ["", *advice_lines(advice)]
+            rows += recorded_rows(rec, plant)
+            rows.append(
+                (
+                    Button(
+                        label="👆 Another reading",
+                        callback_data=AnotherCb(plant_id=plant.id).pack(),
+                    ),
+                )
+            )
+            return View(text="\n".join(lines), rows=tuple(rows))
+        lines = [head, esc(wording.question), esc(wording.method_hint)]
+        if wording.note:
+            lines.append(f"⚠️ {esc(wording.note)}")
+        rev = plant.care_state_revision
+        if params.occurrence_id is not None:
+            occurrence = params.occurrence_id
+
+            def make(level: ReadingLevel) -> str:
+                return ReadOccCb(occurrence_id=occurrence, level=level, rev=rev).pack()
+        else:
+
+            def make(level: ReadingLevel) -> str:
+                return ReadCb(plant_id=plant.id, level=level, rev=rev).pack()
+
+        rows.append(reading_buttons(wording, make))
+        return View(text="\n".join(lines), rows=tuple(rows))
+
+
+@dataclass
+class _Block:
+    lines: list[str]
+    rows: list[tuple[Button, ...]]
+
+
+class SoilWalkScreen(Screen[SoilWalkParams]):
+    name = "soil_walk"
+    code = "pw"
+    params_model = SoilWalkParams
+
+    def __init__(self, container: Container) -> None:
+        self._c = container
+        self._flows = FlowStore(container)
+
+    async def render(self, ctx: ScreenContext, params: SoilWalkParams) -> View:
+        from plantnurse.bot.plants.constants import WALK_PAGE_CHARS, WALK_PAGE_PLANTS
+        from plantnurse.bot.registry import registry_of
+
+        deps = ctx.deps
+        reg = registry_of(self._c)
+        if params.room_id is None:
+            rooms = await deps.inventory.rooms()
+            picks = tuple(
+                (screen_button(reg, room.name, "soil_walk", SoilWalkParams(room_id=room.id)),)
+                for room in rooms
+            )
+            return View(text="🧭 <b>Soil walk</b>\nWhich room are you walking through?", rows=picks)
+        room = await deps.inventory.room(params.room_id)
+        plants = await deps.inventory.plants_in_room(room.id)
+        zone = await deps.household.time_zone()
+        data = await self._flows.data(ctx.chat_id)
+        marks = markers(data, "rd")
+        blocks: list[_Block] = []
+        for number, plant in enumerate(plants, start=1):
+            blocks.append(await self._block(ctx, plant, number, marks, zone))
+        head = [
+            f"🧭 <b>Soil walk · {esc(room.name)}</b>",
+            "One tap per plant: each is its own reading.",
+        ]
+        if not blocks:
+            return View(text="\n".join([*head, "", "No plants in this room yet."]))
+        chunks: list[list[_Block]] = [[]]
+        used = rendered_length("\n".join(head))
+        for block in blocks:
+            size = rendered_length("\n".join(block.lines)) + 2
+            if chunks[-1] and (
+                len(chunks[-1]) >= WALK_PAGE_PLANTS or used + size > WALK_PAGE_CHARS
+            ):
+                chunks.append([])
+                used = rendered_length("\n".join(head))
+            chunks[-1].append(block)
+            used += size
+        index = min(max(params.page, 0), len(chunks) - 1)
+        page = Page(tuple(chunks[index]), index, len(chunks), len(blocks))
+        lines = list(head)
+        rows: list[tuple[Button, ...]] = []
+        for block in page.items:
+            lines += ["", *block.lines]
+            rows += block.rows
+        room_id = room.id
+        nav_row = page_row(
+            page,
+            lambda n: screen_callback(reg, "soil_walk", SoilWalkParams(room_id=room_id, page=n)),
+        )
+        if nav_row:
+            rows.append(nav_row)
+        return View(text="\n".join(lines), rows=tuple(rows))
+
+    async def _block(
+        self, ctx: ScreenContext, plant: Plant, number: int, marks: dict[str, Any], zone: str
+    ) -> _Block:
+        deps = ctx.deps
+        wording = await deps.care_advisor.check_wording(plant.id)
+        name = f"{number}. <b>{esc(plant.nickname)}</b>"
+        if wording is None:
+            return _Block([f"{name} · not checked (water change or top-up)"], [])
+        rec = await recorded(ctx, plant, wording, marks.get(str(plant.id)))
+        if rec is None:
+            rev = plant.care_state_revision
+            return _Block(
+                [f"{name} · {esc(wording.short)}"],
+                [
+                    reading_buttons(
+                        wording,
+                        lambda level, plant=plant, rev=rev: ReadCb(
+                            plant_id=plant.id, level=level, rev=rev
+                        ).pack(),
+                        prefix=f"{number} · ",
+                    )
+                ],
+            )
+        lines = [name]
+        if rec.reading is not None:
+            lines[0] = f"{name} · ✅ {esc(rec.label)} · {fmt_time(rec.reading.happened_at, zone)}"
+        if rec.stale is not None:
+            lines.append(esc(rec.stale["text"]))
+        elif rec.care_id is not None:
+            lines.append("💧 Watered.")
+        return _Block(lines, recorded_rows(rec, plant, prefix=f"{number} · "))
+
+
+def _record_ref_id(ref: str | None) -> int | None:
+    return int(ref.split(":", 1)[1]) if ref and ":" in ref else None
+
+
+async def _stale_marker(
+    deps: BotDeps, result: AlreadyResolved | AdviceChanged, occurrence: Occurrence
+) -> dict[str, Any]:
+    if isinstance(result, AlreadyResolved):
+        zone = await deps.household.time_zone()
+        who = await member_name(deps, result.by)
+        if result.state is TaskState.done:
+            text = f"{who} already did this at {fmt_time(result.at, zone)}."
+        else:
+            text = f"This was already closed ({result.state.value})."
+        return {
+            "kind": "already",
+            "text": text,
+            "care_kind": occurrence.kind.value if occurrence.kind in WATERINGS else None,
+        }
+    evidence = result.evidence[0].summary if result.evidence else "newer information came in"
+    return {
+        "kind": "changed",
+        "text": f"The advice has changed: {evidence}",
+        "occurrence_id": int(occurrence.id),
+    }
+
+
+def build_router() -> Router:
+    router = Router(name="plants_readings")
+
+    @router.callback_query(CheckCb.filter())
+    async def on_check(
+        query: CallbackQuery, callback_data: CheckCb, nav: Navigator, state: FSMContext
+    ) -> None:
+        await set_marker(state, "rd", str(callback_data.plant_id), None)
+        await nav.open("check_soil", CheckSoilParams(plant_id=callback_data.plant_id))
+
+    @router.callback_query(AnotherCb.filter())
+    async def on_another(
+        query: CallbackQuery, callback_data: AnotherCb, nav: Navigator, state: FSMContext
+    ) -> None:
+        await set_marker(state, "rd", str(callback_data.plant_id), None)
+        await nav.refresh()
+
+    @router.callback_query(ReadCb.filter())
+    async def on_read(
+        query: CallbackQuery,
+        callback_data: ReadCb,
+        actor: Actor,
+        ctx: ScreenContext,
+        deps: BotDeps,
+        nav: Navigator,
+        state: FSMContext,
+    ) -> None:
+        plant_id = callback_data.plant_id
+        wording = await deps.care_advisor.check_wording(plant_id)
+        if wording is None:
+            await nav.refresh(notice=NOT_CHECKED_LINE)
+            return
+        result = await deps.care.record_reading(
+            actor,
+            plant_id,
+            ReadingInput(check_kind=wording.check_kind, level=callback_data.level),
+            operation_id=op_id(
+                "tg", query.from_user.id, message_id_of(query), plant_id, callback_data.rev
+            ),
+        )
+        opened = result.opened_watering_id
+        await set_marker(
+            state,
+            "rd",
+            str(plant_id),
+            marker_value(
+                ctx,
+                reading_id=int(result.reading.id),
+                watering_id=None if opened is None else int(opened),
+            ),
+        )
+        await nav.refresh()
+
+    @router.callback_query(ReadOccCb.filter())
+    async def on_read_occurrence(
+        query: CallbackQuery,
+        callback_data: ReadOccCb,
+        actor: Actor,
+        ctx: ScreenContext,
+        deps: BotDeps,
+        nav: Navigator,
+        state: FSMContext,
+    ) -> None:
+        occurrence = await deps.tasks.get(callback_data.occurrence_id)
+        wording = await deps.care_advisor.check_wording(occurrence.plant_id)
+        if wording is None:
+            await nav.refresh(notice=NOT_CHECKED_LINE)
+            return
+        result = await deps.tasks.complete(
+            actor,
+            occurrence.id,
+            callback_data.rev,
+            CompletionInput(
+                response=TaskResponse.reading,
+                check_kind=wording.check_kind,
+                level=callback_data.level,
+            ),
+            operation_id=op_id(
+                "tg",
+                query.from_user.id,
+                message_id_of(query),
+                occurrence.id,
+                callback_data.rev,
+            ),
+        )
+        key = str(occurrence.plant_id)
+        if isinstance(result, Completed):
+            reading_id = _record_ref_id(result.record_ref)
+            watering = next(
+                (
+                    o
+                    for o in await deps.tasks.open_for_plant(occurrence.plant_id)
+                    if o.origin is TaskOrigin.ready_reading
+                    and o.kind in (TaskKind.water, TaskKind.refill)
+                ),
+                None,
+            )
+            await set_marker(
+                state,
+                "rd",
+                key,
+                marker_value(
+                    ctx,
+                    reading_id=reading_id,
+                    watering_id=None if watering is None else int(watering.id),
+                ),
+            )
+            await nav.refresh()
+            return
+        stale = await _stale_marker(deps, result, occurrence)
+        await set_marker(state, "rd", key, marker_value(ctx, stale=stale))
+        await nav.refresh()
+
+    @router.callback_query(WateredCb.filter())
+    async def on_watered(
+        query: CallbackQuery,
+        callback_data: WateredCb,
+        actor: Actor,
+        ctx: ScreenContext,
+        deps: BotDeps,
+        nav: Navigator,
+        state: FSMContext,
+    ) -> None:
+        occurrence = await deps.tasks.get(callback_data.occurrence_id)
+        result = await deps.tasks.complete(
+            actor,
+            occurrence.id,
+            callback_data.rev,
+            CompletionInput(response=TaskResponse.watered),
+            operation_id=op_id(
+                "tg",
+                query.from_user.id,
+                message_id_of(query),
+                occurrence.id,
+                callback_data.rev,
+                int(callback_data.force),
+            ),
+            override_stale=callback_data.force,
+        )
+        key = str(occurrence.plant_id)
+        data = await state.get_data()
+        marker = dict(markers(data, "rd").get(key) or marker_value(ctx))
+        if isinstance(result, Completed):
+            marker.update(care_id=_record_ref_id(result.record_ref), stale=None)
+        else:
+            marker["stale"] = await _stale_marker(deps, result, occurrence)
+        await set_marker(state, "rd", key, marker)
+        await nav.refresh()
+
+    @router.callback_query(WateredTooCb.filter())
+    async def on_watered_too(
+        query: CallbackQuery,
+        callback_data: WateredTooCb,
+        actor: Actor,
+        ctx: ScreenContext,
+        deps: BotDeps,
+        nav: Navigator,
+        state: FSMContext,
+    ) -> None:
+        logged = await deps.care.log_care(
+            actor,
+            callback_data.plant_id,
+            CareInput(kind=callback_data.kind),
+            operation_id=op_id(
+                "tg",
+                query.from_user.id,
+                message_id_of(query),
+                callback_data.plant_id,
+                "too",
+                callback_data.rev,
+            ),
+        )
+        key = str(callback_data.plant_id)
+        data = await state.get_data()
+        marker = dict(markers(data, "rd").get(key) or marker_value(ctx))
+        marker.update(care_id=int(logged.entry.id), stale=None)
+        await set_marker(state, "rd", key, marker)
+        await nav.refresh()
+
+    @router.callback_query(UndoCb.filter())
+    async def on_undo(
+        query: CallbackQuery,
+        callback_data: UndoCb,
+        actor: Actor,
+        deps: BotDeps,
+        nav: Navigator,
+        state: FSMContext,
+    ) -> None:
+        kind: Any = callback_data.kind
+        try:
+            result = await deps.care.undo(actor, UndoTarget(kind=kind, id=callback_data.target_id))
+        except Refused as exc:
+            if exc.code != "undo_expired":
+                raise
+            await nav.refresh(notice=TOO_LATE_UNDO_LINE)
+            return
+        await drop_markers(state, tuple(int(p) for p in result.plant_ids))
+        await nav.refresh(notice=None if result.undone else "That was already undone.")
+
+    return router
+
+
+__all__ = ["CheckSoilScreen", "SoilWalkScreen", "build_router"]

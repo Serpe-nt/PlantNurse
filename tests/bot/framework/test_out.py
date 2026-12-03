@@ -24,29 +24,70 @@ async def settle() -> None:
     await asyncio.sleep(0.1)
 
 
-async def test_ten_edits_in_a_second_make_one_request_with_the_last_state(
+async def test_a_lone_edit_goes_out_without_waiting(harness: Harness) -> None:
+    h, out = harness, out_of(harness)
+    sent = await out.send(ADMIN, View(text="start"))
+    assert sent.message_id is not None
+    # the clock is not advanced: the first edit of a message is sent at once
+    assert await asyncio.wait_for(out.edit(ADMIN, sent.message_id, View(text="now")), 5) is (
+        EditOutcome.edited
+    )
+    assert [e.text for e in h.calls_of(EditMessageText)] == ["now"]
+
+
+async def test_ten_edits_in_a_window_make_at_most_two_requests_with_the_last_state(
     harness: Harness,
 ) -> None:
     h, out = harness, out_of(harness)
     sent = await out.send(ADMIN, View(text="start"))
     assert sent.state is SendState.sent and sent.message_id is not None
-    futures = [out.edit(ADMIN, sent.message_id, View(text=f"state {n}")) for n in range(10)]
+    first = out.edit(ADMIN, sent.message_id, View(text="state 0"))
+    await asyncio.wait_for(first, 5)  # leading edge: out at once
+    futures = [out.edit(ADMIN, sent.message_id, View(text=f"state {n}")) for n in range(1, 10)]
+    await settle()
+    # inside the window: exactly one request so far, and the pending edit is held
+    assert [e.text for e in h.calls_of(EditMessageText)] == ["state 0"]
+    assert not futures[-1].done()
     h.clock.advance(timedelta(seconds=1))
-    outcomes = await asyncio.gather(*futures)
+    outcomes = await asyncio.wait_for(asyncio.gather(*futures), 5)
     assert outcomes.count(EditOutcome.edited) == 1
-    assert outcomes.count(EditOutcome.superseded) == 9
+    assert outcomes.count(EditOutcome.superseded) == 8
     edits = h.calls_of(EditMessageText)
-    assert [e.text for e in edits] == ["state 9"]
+    assert [e.text for e in edits] == ["state 0", "state 9"]
     assert h.screen(ADMIN).text == "state 9"
+
+
+async def test_an_edit_after_a_trailing_send_waits_for_that_sends_window(harness: Harness) -> None:
+    h, out = harness, out_of(harness)
+    sent = await out.send(ADMIN, View(text="start"))
+    assert sent.message_id is not None
+    await asyncio.wait_for(out.edit(ADMIN, sent.message_id, View(text="a")), 5)  # t=0
+    held = out.edit(ADMIN, sent.message_id, View(text="b"))
+    await settle()
+    h.clock.advance(timedelta(seconds=1))  # t=1: the trailing send
+    await asyncio.wait_for(held, 5)
+    h.clock.advance(timedelta(seconds=0.5))  # t=1.5
+    late = out.edit(ADMIN, sent.message_id, View(text="c"))
+    await settle()
+    assert not late.done()
+    h.clock.advance(timedelta(seconds=0.4))  # t=1.9: window of the send at t=1 still open
+    await settle()
+    assert not late.done()
+    assert [e.text for e in h.calls_of(EditMessageText)] == ["a", "b"]
+    h.clock.advance(timedelta(seconds=0.1))  # t=2
+    assert await asyncio.wait_for(late, 5) is EditOutcome.edited
+    assert [e.text for e in h.calls_of(EditMessageText)] == ["a", "b", "c"]
 
 
 async def test_a_drain_counts_the_coalescing_window_as_elapsed(harness: Harness) -> None:
     h, out = harness, out_of(harness)
     sent = await out.send(ADMIN, View(text="start"))
     assert sent.message_id is not None
-    future = out.edit(ADMIN, sent.message_id, View(text="later"))
-    await h.drain.drain()
-    assert future.done() and future.result() is EditOutcome.edited
+    await asyncio.wait_for(out.edit(ADMIN, sent.message_id, View(text="a")), 5)
+    second = out.edit(ADMIN, sent.message_id, View(text="b"))  # clock not advanced: held
+    await asyncio.wait_for(h.drain.drain(), 5)
+    assert second.done() and second.result() is EditOutcome.edited
+    assert [e.text for e in h.calls_of(EditMessageText)] == ["a", "b"]
 
 
 async def test_retry_after_pauses_only_that_chat(harness: Harness) -> None:

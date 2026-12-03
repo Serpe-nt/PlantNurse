@@ -28,10 +28,13 @@ from plantnurse.domain.enums import (
     Compass8,
     EnvironmentKind,
     FactState,
+    HeightPreset,
+    HeightSource,
     IssueKey,
     LastWateringBand,
     LazyFact,
     NudgeSwitch,
+    ObservationKind,
     ObstructionPreset,
     PhotoSize,
     PhotoSource,
@@ -79,6 +82,7 @@ from plantnurse.domain.services import (
     NewPlant,
     Notes,
     Photos,
+    PlacementInput,
     PlantFactsUpdate,
     ReadingInput,
     ServicesBundle,
@@ -89,6 +93,7 @@ from plantnurse.domain.services import (
 )
 from tests.contracts.engine import today_of
 from tests.contracts.subject import Subject
+from tests.fakes.factories import room as room_geometry
 from tests.fakes.household import LOCATION
 
 MIN = timedelta(minutes=1)
@@ -504,6 +509,94 @@ class InventoryConformance:
         subject.clock.advance(3 * HOUR)
         assert await arr.bundle.tasks.expire_claims(subject.clock.now()) == (claimed,)
         assert await revision() == start + 4
+
+    async def test_place_without_a_preset_keeps_height_preset_and_source(
+        self, subject: Subject[Inventory]
+    ) -> None:
+        arr = arr_of(subject)
+        inv = subject.impl
+        bedroom, living = RoomId(arr.ids["bedroom"]), RoomId(arr.ids["living_room"])
+        plant = await self._helper_plant(subject)
+        first = await inv.placement_at(plant, subject.clock.now())
+        assert first is not None and first.height_source is HeightSource.default
+        subject.clock.advance(MIN)
+        moved = await inv.place(
+            arr.admin, plant, PlacementInput(room_id=living, x_m=None, y_m=None)
+        )
+        assert moved.room_id == living
+        assert (moved.canopy_height_m, moved.height_preset, moved.height_source) == (
+            first.canopy_height_m,
+            first.height_preset,
+            HeightSource.default,
+        )
+        subject.clock.advance(MIN)
+        shelf = await inv.place(
+            arr.admin,
+            plant,
+            PlacementInput(room_id=bedroom, x_m=None, y_m=None, height_preset=HeightPreset.shelf),
+        )
+        assert shelf.height_source is HeightSource.preset
+        subject.clock.advance(MIN)
+        kept = await inv.place(arr.admin, plant, PlacementInput(room_id=living, x_m=None, y_m=None))
+        assert (kept.canopy_height_m, kept.height_preset, kept.height_source) == (
+            shelf.canopy_height_m,
+            HeightPreset.shelf,
+            HeightSource.preset,
+        )
+
+    async def test_a_kept_height_is_validated_in_the_new_room(
+        self, subject: Subject[Inventory]
+    ) -> None:
+        arr = arr_of(subject)
+        inv = subject.impl
+        plant = await self._helper_plant(subject)
+        current = await inv.placement_at(plant, subject.clock.now())
+        assert current is not None
+        low = await inv.create_room(arr.admin, room_geometry("Cellar", height_m=0.5, windows=()))
+        subject.clock.advance(MIN)
+        with pytest.raises(ValidationFailed) as given:
+            await inv.place(
+                arr.admin,
+                plant,
+                PlacementInput(
+                    room_id=low.id,
+                    x_m=1.0,
+                    y_m=1.0,
+                    height_preset=HeightPreset.exact,
+                    canopy_height_m=current.canopy_height_m,
+                ),
+            )
+        with pytest.raises(ValidationFailed) as kept:
+            await inv.place(arr.admin, plant, PlacementInput(room_id=low.id, x_m=1.0, y_m=1.0))
+        assert (kept.value.field, kept.value.reason) == (given.value.field, given.value.reason)
+        assert kept.value.reason == "exceeds_ceiling"
+        assert (await inv.placement_at(plant, subject.clock.now())) == current
+
+    async def test_placements_since_keeps_the_current_one_and_later_ones(
+        self, subject: Subject[Inventory]
+    ) -> None:
+        arr = arr_of(subject)
+        inv = subject.impl
+        living = RoomId(arr.ids["living_room"])
+        plant = await self._helper_plant(subject)
+        first = await inv.placement_at(plant, subject.clock.now())
+        assert first is not None
+        subject.clock.advance(HOUR)
+        second = await inv.place(
+            arr.admin, plant, PlacementInput(room_id=living, x_m=None, y_m=None)
+        )
+        subject.clock.advance(HOUR)
+        third = await inv.place(
+            arr.admin, plant, PlacementInput(room_id=first.room_id, x_m=None, y_m=None)
+        )
+
+        async def ids(since: Any) -> set[int]:
+            return {p.id for p in await inv.placements(plant, since=since)}
+
+        assert await ids(None) == {first.id, second.id, third.id}
+        assert await ids(first.effective_from) == {first.id, second.id, third.id}
+        assert await ids(second.effective_from + 30 * MIN) == {second.id, third.id}
+        assert await ids(third.effective_from + MIN) == {third.id}
 
     async def test_plant_order_and_lookup(self, subject: Subject[Inventory]) -> None:
         arr = arr_of(subject)
@@ -1503,6 +1596,53 @@ class TasksConformance:
         assert (
             len(await subject.impl.open_for_plant(pid(arr, "monstera"))) == 1
         )  # the same one, no second
+
+    async def _follow_up(self, subject: Subject[Tasks]) -> OccurrenceId:
+        return await occurrence(
+            arr_of(subject),
+            subject,
+            "monstera",
+            TaskKind.follow_up,
+            key="fu-observed",
+            origin=TaskOrigin.diagnosis_follow_up,
+            issue_key=IssueKey.pests,
+            earliest=0,
+            latest=1,
+            payload={"keep": "me"},
+        )
+
+    async def test_an_observed_completion_stores_the_answer_in_the_payload(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        arr = arr_of(subject)
+        occ = await self._follow_up(subject)
+        assert (await subject.impl.get(occ)).payload == {"keep": "me"}
+        answer = CompletionInput(response=TaskResponse.observed, observation=ObservationKind.better)
+        done = await subject.impl.complete(arr.helper, occ, 0, answer, operation_id=op(1))
+        assert isinstance(done, Completed)
+        expected = {"keep": "me", "observed": "better"}
+        assert (await subject.impl.get(occ)).payload == expected
+        assert done.occurrence.payload == expected
+        day = today(subject)
+        assert [o.payload for o in await subject.impl.resolved_between(day, day)] == [expected]
+
+    async def test_undoing_an_observed_completion_removes_the_answer(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        # Only new_growth leaves a record to undo (care-rules.md section 8); the other answers have none.
+        arr = arr_of(subject)
+        occ = await self._follow_up(subject)
+        answer = CompletionInput(
+            response=TaskResponse.observed, observation=ObservationKind.new_growth
+        )
+        done = await subject.impl.complete(arr.helper, occ, 0, answer, operation_id=op(1))
+        assert isinstance(done, Completed) and done.record_ref is not None
+        assert (await subject.impl.get(occ)).payload == {"keep": "me", "observed": "new_growth"}
+        growth_id = int(done.record_ref.split(":")[1])
+        result = await arr.bundle.care.undo(arr.helper, UndoTarget(kind="growth", id=growth_id))
+        assert result.reopened_occurrence_ids == (occ,)
+        reopened = await subject.impl.get(occ)
+        assert reopened.state is TaskState.open and reopened.payload == {"keep": "me"}
 
     async def test_the_response_must_suit_the_kind(self, subject: Subject[Tasks]) -> None:
         arr = arr_of(subject)

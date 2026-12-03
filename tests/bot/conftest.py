@@ -99,7 +99,7 @@ class Harness:
     async def pump(self) -> None:
         """Let the polling loop pick up every queued update, then run the bot's buffers to idle."""
         for _ in range(3):
-            while self.session._queue:  # noqa: ASYNC110 - the polling loop fetches in the background
+            while self.session.pending_updates():  # noqa: ASYNC110 - no event to wait on in the fake
                 await asyncio.sleep(0.002)
             await asyncio.sleep(0.03)
             await self.drain.drain()
@@ -148,7 +148,7 @@ class Harness:
     async def arrange_light(self, plant_key: str) -> None:
         """Give the Light fake a located, placed plant under the canonical plant's ID.
 
-        The fake numbers its own plants; setting its counter makes the IDs agree (test-only coupling).
+        The fake takes the plant's ID as a keyword so both fakes agree.
         """
         arrange = self.light.arrange
         await arrange.set_location(52.52, 13.41, 34.0, "Europe/Berlin")
@@ -156,8 +156,7 @@ class Harness:
             RoomFrame(width_m=3.0, depth_m=4.0, height_m=2.5, rotation_deg=0.0),
             [WindowFrame(wall=Wall.A, offset_m=1.0, width_m=1.2, height_m=1.4, sill_m=0.9)],
         )
-        self.light._next_id = self.ids[plant_key] - 1
-        assert await arrange.plant(room, 1.5, 2.0, 0.6) == self.ids[plant_key]
+        await arrange.plant(room, 1.5, 2.0, 0.6, plant_id=PlantId(self.ids[plant_key]))
         await arrange.weather_ready()
 
     async def add_plants(self, names: list[str]) -> None:

@@ -10,4 +10,8 @@ Filed by the web-ops Track Lead on 2026-12-03, from the T24 dev report.
 
 ## Answer
 
-(Chief)
+Chief, 2026-12-03. **Accepted.** Settled by CLAUDE.md ("label estimates as estimates") and PLAN.md 5.3, so no owner question is needed. Commit c9600dc:
+- `services.md`: `PlacementInput.height_preset: HeightPreset | None = None`; `place` with None keeps the current canopy height, preset and `height_source`, and validates the kept height like a given one.
+- `web-api.md` §10.9: `PlacementIn.height_preset` is optional with the same meaning. §10.10: `OutdoorSpotIn.canopy_height_m: float | None = None`; None keeps the current height and source, and validation uses the current height.
+- The domain type, the fake, `InventoryConformance` and the real `Inventory.place` are updated on `main`.
+- Web-ops: after merging `main`, send `height_preset` only when the member changed the height, and make the outdoor form's height optional the same way.

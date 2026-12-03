@@ -140,17 +140,25 @@ async def test_with_a_pipeline_stub_its_register_is_called_once_with_the_contain
     (pkg / "__init__.py").write_text(
         "calls = []\n\ndef register(container):\n    calls.append(container)\n"
     )
-    monkeypatch.setattr(weather, "__path__", [*weather.__path__, str(tmp_path)])
+    # Stub folder first, so it wins whether or not a real weather.pipeline exists; the real module
+    # and the package attribute are set aside (monkeypatch restores both) while the stub runs.
+    monkeypatch.setattr(weather, "__path__", [str(tmp_path), *weather.__path__])
     monkeypatch.delitem(sys.modules, weather.PIPELINE, raising=False)
+    monkeypatch.delattr(weather, "pipeline", raising=False)
+    importlib.invalidate_caches()
     container = FakeContainer(manual_clock)
     try:
         weather.register(cast(Container, container))
-        assert sys.modules[weather.PIPELINE].calls == [container]
+        stub = sys.modules[weather.PIPELINE]
+        assert Path(stub.__file__ or "").parent == pkg  # the stub, not a real pipeline
+        assert stub.calls == [container]
         assert Weather in container.provided  # Weather is bound before the pipeline runs
         await container.shutdown[0]()
     finally:
         sys.modules.pop(weather.PIPELINE, None)
-        monkeypatch.undo()
+        if hasattr(weather, "pipeline"):
+            delattr(weather, "pipeline")
+        monkeypatch.undo()  # puts back the real module and attribute, if there were any
         importlib.invalidate_caches()
 
 

@@ -60,12 +60,12 @@ from plantnurse.services.care_tasks.constants import (
     CANCEL_UNDONE,
     CYCLE_ORIGINS,
     INTAKE_BAND_DAYS,
+    OBSERVED_KEY,
     READY_KEY_PREFIX,
     WATERING_KINDS,
 )
 from plantnurse.services.care_tasks.deps import Deps
 from plantnurse.services.care_tasks.intake import IntakeQuestions
-from plantnurse.services.care_tasks.observations import forget
 from plantnurse.services.care_tasks.ops import (
     add_care_entry,
     add_reading,
@@ -472,7 +472,8 @@ class CareService:
             occ.response = occ.resolved_record = occ.batch_id = None
             occ.claimant_id = occ.claimed_at = occ.claim_expires_at = occ.claim_state = None
             await tx.session.flush()
-            await forget(self._d.state, tx.session, OccurrenceId(occ.id))
+            if occ.payload and OBSERVED_KEY in occ.payload:
+                occ.payload = {k: v for k, v in occ.payload.items() if k != OBSERVED_KEY} or None
             await bump_care_state_revision(tx, PlantId(occ.plant_id))
             reopened.append(OccurrenceId(occ.id))
         ready_key = f"{READY_KEY_PREFIX}{rec.row.id}" if rec.kind == "reading" else None
