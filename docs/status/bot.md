@@ -35,19 +35,47 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
 - Dispatched: 2026-12-03 13:24 UTC, together with T22, same base as T22.
 - Report received: 2026-12-03 13:51 UTC (22 files; 207 tests in plants, framework and screens; 250 across the package)
 - Manifest: `src/plantnurse/bot/plants/**`, `tests/bot/plants/**`, as listed in the dev report
-- Review verdict: round 1 FAIL (2026-12-03 13:58): a second "New growth" from one screen replays the first (operation ID unchanged); `IqCb` lacks `rev`; criteria without tests (Undo expiry and repeat, Cancel per flow, rights after 24 h and crafted callbacks, lazy-fact details, triage statuses, held feed, `ReadOccCb`); small fixes. Sent back to the same dev.
+- Review verdict: round 1 FAIL (2026-12-03 13:58): a second "New growth" from one screen replays the first (operation ID unchanged); `IqCb` lacks `rev`; criteria without tests (Undo expiry and repeat, Cancel per flow, rights after 24 h and crafted callbacks, lazy-fact details, triage statuses, held feed, `ReadOccCb`); small fixes. Sent back to the same dev. Dev hit the usage limit mid-round (14:05); resumed 17:31; round-2 report 17:41 (25 files, 332 tests across the package).
 - Lead rulings: no draughty or outdoor flag edit (services: `outdoor` follows the room kind; draughty is not a plant field); Move admin-only per the services role matrix; no Undo for "symptom gone"; Home-menu Add plant kept at order 40.
+- Round 2 **PASS** (2026-12-03 17:47). `make check-scope PKG=bot` 332 passed.
+- Ready to merge: **yes**
+- Integrated against: fakes for Inventory, Care, Health, Tasks, Photos, MessageMap, Users, Household, Engine, CareAdvisor, PlantIntelligence, SpeciesKnowledge; `RecordingSession`. No real implementations.
+- Starting values chosen (`bot/plants/constants.py` and screens): identification takes at most 3 photos (`IDENTIFY_MAX_PHOTOS`), diagnosis at most 3 (`DIAGNOSIS_MAX_PHOTOS`); "Earlier today" = 3 h ago but not before local midnight, "Yesterday" = 24 h ago; soil walk pages at 3,000 rendered units or 8 plants; Photos screen 1 photo per page from the 50 newest; triage list 8 per page; photo fallback priority 50 (T44's chat uses 10); Home menu Add plant 40, Triage 50; checklist order 20; card actions Check soil 20, Log care 30, Diagnose 40, New photo 50, Photos 60, Edit 70, Second opinion 80; card line order 10; Soil walk order 10 on room and Today; held-feed copy "Hold off feeding for now".
+- Split: none needed; the whole brief was built in one session (resumed once after the usage limit).
+- Notes: handlers hide admin-only edit acts through a local `ADMIN_ACTS` set mirroring the services role matrix (move, room, archive, restore, purge); revisit if that matrix changes. Move on a plant with no placement shows a notice; no test (the fake cannot make such a plant).
+
+### T13 follow-up: bot-002 and bot-003
+
+- Dev agent: dev-bot, agent acadba542fd63fc1e
+- Chief accepted bot-001 to bot-004 (e368fbe). This follow-up makes edit coalescing leading-edge (bot-002) and replaces the private-attribute workarounds with `RecordingSession.pending_updates()` and the Light fake's `plant_id=` (bot-003).
+- Report received: 2026-12-03 17:51 UTC (3 files: `src/plantnurse/bot/ui/out.py`, `tests/bot/conftest.py`, `tests/bot/framework/test_out.py`; 333 tests)
+- Review verdict: round 1 FAIL (tests only: drain test vacuous after the change; no check that an edit inside the window is held). Round 2 **PASS** (2026-12-03 18:01). 334 tests.
+- Ready to merge: **yes**
+- Notes: the window is measured from the last edit sent, so an edit 1.5 s after a trailing send at t=1 waits until t=2. Existing quirk, not from this change: edit, delete, edit of one message merge into the first edit, which then runs before the delete.
+
+### T40 Nudge delivery and care messages
+
+- Dev agent: dev-bot, agent a5c7d259dd6632dbe
+- Dispatched: 2026-12-03 17:52 UTC, together with T44, after merging `main` into `track/bot`. Builds on T13, T22, T26 from this branch.
+- Report received: —
+- Review verdict: —
 - Ready to merge: no
-- Integrated against: —
-- Starting values chosen: —
 - Split: dispatched whole; the dev may stop at the brief's split line (steps 1–4 / 5–10).
+
+### T44 Plant chat
+
+- Dev agent: dev-bot, agent a49ad12e77f669e13
+- Dispatched: 2026-12-03 17:52 UTC, together with T40, same base.
+- Report received: —
+- Review verdict: —
+- Ready to merge: no
 
 ## Requests
 
 | File | Subject | Status |
 |---|---|---|
-| `docs/requests/bot-001.md` | Unavailable button with styles on: `disabled` only, no callback (contract §8.7, §12) | open; workaround in place |
-| `docs/requests/bot-002.md` | Leading-edge edit coalescing: no 1 s wait on a lone edit | open; contract behaviour in place |
-| `docs/requests/bot-003.md` | Public test hooks: `RecordingSession` queue empty; `FakeLightArrange.plant(plant_id=)` | open; private-attribute workaround |
-| `docs/requests/bot-004.md` | Today annotation lines are plain text, escaped by Today | open; workaround in place |
+| `docs/requests/bot-001.md` | Unavailable button with styles on: `disabled` only, no callback (contract §8.7, §12) | accepted (e368fbe); T13 already matched |
+| `docs/requests/bot-002.md` | Leading-edge edit coalescing: no 1 s wait on a lone edit | accepted (e368fbe); done in the T13 follow-up |
+| `docs/requests/bot-003.md` | Public test hooks: `RecordingSession` queue empty; `FakeLightArrange.plant(plant_id=)` | accepted (e368fbe); done in the T13 follow-up |
+| `docs/requests/bot-004.md` | Today annotation lines are plain text, escaped by Today | accepted (e368fbe); T13 already matched |
 | `docs/requests/bot-005.md` | List the `onboarding` destiny of `fsm_state` in contract §11 | open; workaround in place |

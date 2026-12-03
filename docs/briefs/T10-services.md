@@ -61,7 +61,7 @@ You do not edit `app.py`, `config.py`, `db/**`, `domain/**`, `tests/fakes/**`, `
 - **"Same as the last plant":** the room, pot and medium of the last plant this member added.
 - **Dated placements.** Every move adds a placement row with the time it took effect; earlier rows are never rewritten. Queries: placement in effect at a given time; placement history of a plant since a time; all placements in a room since a time; plants whose current position is within a given distance of a plant in the same room.
 - **Geometry hash** per plant: SHA-256 of canonical JSON (sorted keys) of its room, the room's windows and its placement.
-- **Plant revision** increases on a change of species, status, room or position, and archived state, and on nothing else.
+- **Plant revision** increases on a change of species, status, placement (room, position or canopy), archive and restore, and on nothing else (`services.md` Inventory rule 5).
 - **Archive** hides the plant and runs the archived hooks (T14 cancels its open occurrences) in the same transaction. Restore reopens nothing.
 - **Purge** (admin) runs the purged hooks (T14 deletes care, reading, health, note and task rows), deletes the plant's placements, attachments (releasing unreferenced blobs as in Photos) and message-map rows, then the plant, and writes one plant-purged event so other packages delete their own rows.
 
@@ -78,7 +78,7 @@ You do not edit `app.py`, `config.py`, `db/**`, `domain/**`, `tests/fakes/**`, `
 
 ### 7. Registration and conformance
 
-`services/__init__.py` exports `register(container)`. It builds your services with the clock and the database, then registers the optional sub-package `services.care_tasks` if it exists, using the sub-module discovery that `app.md` defines, so T14 adds its half without editing your files. It adds no jobs. Wire the conformance suites from `tests/contracts/` for Users, Household, Inventory, Photos and MessageMap against your real implementations from `tests/services/`.
+`services/__init__.py` exports `register(container)`. It builds your services with the clock and the database, then registers the optional sub-package `services.care_tasks` if it exists, using the sub-module discovery that `app.md` defines, so T14 adds its half without editing your files. Its one job is `services.photo_cleanup` (`app.md`, `services.md` Photos rule 4). Wire the conformance suites from `tests/contracts/` for Users, Household, Inventory, Photos and MessageMap against your real implementations from `tests/services/`.
 
 Starting values you choose that are not given here (for example the thumbnail size or JPEG quality) go in one constants module with a note, and each is listed in your report.
 

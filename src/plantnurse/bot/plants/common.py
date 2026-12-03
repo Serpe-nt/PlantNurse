@@ -1,0 +1,181 @@
+"""Helpers the plant flows share: flow data and markers, operation IDs, photos, advice lines."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from aiogram import BaseMiddleware, Router
+from aiogram.fsm.context import FSMContext
+from aiogram.methods import GetFile
+from aiogram.types import CallbackQuery, Message, TelegramObject
+
+from plantnurse.bot.plants.constants import EARLIER_TODAY_HOURS, MARKERS, YESTERDAY_HOURS
+from plantnurse.bot.plants.states import GROUP_SCREENS
+from plantnurse.bot.storage import SqliteStorage
+from plantnurse.bot.ui.nav import Navigator
+from plantnurse.bot.ui.out import TelegramOut
+from plantnurse.bot.ui.text import esc
+from plantnurse.bot.ui.theme import ACTION_WORD, TASK_MARK, fmt_date
+from plantnurse.container import Container
+from plantnurse.domain.bot_framework import BotDeps
+from plantnurse.domain.engine import GuardedAdvice
+from plantnurse.domain.enums import DecisionAction, TaskKind
+from plantnurse.domain.ids import MemberId
+
+
+class FlowStore:
+    """Read access to a chat's flow state and data, for screens (which cannot take an FSMContext)."""
+
+    def __init__(self, container: Container) -> None:
+        self._container = container
+
+    def _storage(self) -> SqliteStorage:
+        storage = self._container.dispatcher.fsm.storage
+        assert isinstance(storage, SqliteStorage)
+        return storage
+
+    async def state(self, chat_id: int) -> str | None:
+        storage = self._storage()
+        return await storage.get_state(storage.key(chat_id, "default"))
+
+    async def data(self, chat_id: int) -> dict[str, Any]:
+        storage = self._storage()
+        return await storage.get_data(storage.key(chat_id, "default"))
+
+    async def step(self, chat_id: int, group: str) -> tuple[str | None, dict[str, Any]]:
+        """The state's name inside its group ('cands' for 'AddStates:cands') and the flow data."""
+        raw = await self.state(chat_id)
+        data = await self.data(chat_id)
+        if raw is None or not raw.startswith(f"{group}:"):
+            return None, data
+        return raw.split(":", 1)[1], data
+
+
+def markers(data: dict[str, Any], name: str) -> dict[str, Any]:
+    """The markers of one kind: {key: value}."""
+    found = data.get(MARKERS, {}).get(name, {})
+    return found if isinstance(found, dict) else {}
+
+
+async def set_marker(state: FSMContext, name: str, key: str, value: Any | None) -> None:
+    """Remember (or, with None, forget) what was just recorded for one key (a plant ID)."""
+    data = await state.get_data()
+    all_markers: dict[str, Any] = dict(data.get(MARKERS, {}))
+    of_kind: dict[str, Any] = dict(all_markers.get(name, {}))
+    if value is None:
+        of_kind.pop(key, None)
+    else:
+        of_kind[key] = value
+    all_markers[name] = of_kind
+    await state.update_data({MARKERS: all_markers})
+
+
+async def drop_markers(state: FSMContext, plant_ids: tuple[int, ...]) -> None:
+    for name in ("rd", "cl", "np"):
+        for plant_id in plant_ids:
+            await set_marker(state, name, str(plant_id), None)
+
+
+def op_id(*parts: object) -> str:
+    """An operation ID (at most 64 characters, domain.md); a long one is hashed, still deterministic."""
+    raw = ":".join(str(p) for p in parts)
+    if len(raw) <= 64:
+        return raw
+    return "tg:" + hashlib.sha256(raw.encode()).hexdigest()[:40]
+
+
+def message_id_of(query: CallbackQuery) -> int:
+    assert query.message is not None
+    return query.message.message_id
+
+
+def when_to_time(code: str, now: datetime, zone: str) -> datetime | None:
+    """The instant a member means by now, earlier today or yesterday; None means now."""
+    if code == "now":
+        return None
+    if code == "earlier":
+        midnight = now.astimezone(ZoneInfo(zone)).replace(hour=0, minute=0, second=0, microsecond=0)
+        return max(now - timedelta(hours=EARLIER_TODAY_HOURS), midnight)
+    return now - timedelta(hours=YESTERDAY_HOURS)
+
+
+async def member_name(deps: BotDeps, member_id: MemberId | None) -> str:
+    if member_id is None:
+        return "the app"
+    return (await deps.users.member(member_id)).display_name
+
+
+def advice_lines(advice: GuardedAdvice) -> list[str]:
+    """The current advice in a few lines; every sentence comes from the engine or care advisor."""
+    head = f"{TASK_MARK[TaskKind.water]} <b>Now:</b> {ACTION_WORD[advice.action]}"
+    if advice.next_on is not None:
+        head += f" · {fmt_date(advice.next_on)} (estimate)"
+    lines = [head]
+    lines += [f"⏸ {esc(h.reason)}" for h in advice.holds]
+    lines += [f"⚠️ {esc(a.summary)}" for a in advice.alerts]
+    if advice.action is DecisionAction.water and advice.technique:
+        lines.append(f"How: {esc(advice.technique)}")
+    return lines
+
+
+def photo_part(message: Message) -> tuple[str, str] | None:
+    """(file ID, file unique ID) of a photo message or an image document."""
+    if message.photo:
+        largest = message.photo[-1]
+        return largest.file_id, largest.file_unique_id
+    document = message.document
+    if document is not None and (document.mime_type or "").startswith("image/"):
+        return document.file_id, document.file_unique_id
+    return None
+
+
+async def fetch_file(out: TelegramOut, message: Message, file_id: str) -> bytes:
+    """Download one file; the file lookup goes through the render queue."""
+    info = await out.call(message.chat.id, GetFile(file_id=file_id))
+    assert info.file_path is not None and message.bot is not None
+    buffer = io.BytesIO()
+    await message.bot.download_file(info.file_path, destination=buffer)
+    return buffer.getvalue()
+
+
+def photo_op_id(message: Message, unique_id: str) -> str:
+    """One photo part's operation ID: chat, Telegram message and file unique ID, so a redelivery adds nothing."""
+    return op_id("tg", message.chat.id, message.message_id, unique_id)
+
+
+class StaleFlowGuard(BaseMiddleware):
+    """Forget a flow state whose screen the member has left (outer middleware of the plants router).
+
+    The bottom row and Back do not clear flow state; without this, a photo sent from Home would be taken
+    by a flow the member walked away from.
+    """
+
+    async def __call__(
+        self,
+        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
+        event: TelegramObject,
+        data: dict[str, Any],
+    ) -> Any:
+        raw = data.get("raw_state")
+        group = raw.split(":", 1)[0] if isinstance(raw, str) else None
+        screens = GROUP_SCREENS.get(group) if group else None
+        nav: Navigator | None = data.get("nav")
+        state: FSMContext | None = data.get("state")
+        if screens is not None and nav is not None and state is not None:
+            current = await nav.current()
+            if current is None or current.name not in screens:
+                await state.set_state(None)
+                data["raw_state"] = None
+        return await handler(event, data)
+
+
+def make_router(name: str) -> Router:
+    """A router whose messages first drop a flow state the member has walked away from."""
+    router = Router(name=name)
+    router.message.outer_middleware(StaleFlowGuard())
+    return router
