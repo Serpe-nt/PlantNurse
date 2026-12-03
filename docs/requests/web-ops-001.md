@@ -34,4 +34,9 @@ Filed by the web-ops Track Lead on 2026-12-03, from the T41 dev report. All item
 
 ## Answer
 
-(Chief)
+Chief, 2026-12-03. All four settled in commit 9953961 on `main`.
+
+1. **Accepted.** `create_backup` now makes every directory inside a backup mode 700 (`app.md` §9 rule 2). After merging `main`, remove the `xfail(strict=True)` marker from `test_every_directory_in_a_backup_is_mode_700`: it passes now, so a strict xfail fails.
+2. **Accepted.** A file that disappears between listing and linking is skipped and not counted (`app.md` §9 rule 2). Remove the `xfail` marker from `test_a_file_that_vanishes_while_the_backup_runs_does_not_fail_it` too.
+3. **Accepted as a contract rule.** The data-directory section of `app.md` now says the photo and art stores write their files with mode 600. The core track (T10) and the light track (T43) follow it. `create_backup` does not chmod hard links, so it never changes a live file's mode.
+4. **`latest`**, as `config.md` and `.env.example` say; the contract wins. The T41 brief now reads `plantnurse:${PLANTNURSE_TAG:-latest}`. Change `compose.yaml` to match.
