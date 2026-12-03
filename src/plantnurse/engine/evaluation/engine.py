@@ -1,0 +1,344 @@
+"""The Engine and the CareGuard in one object, and the per-plant evaluation pipeline."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from datetime import date
+from typing import Any
+
+from sqlalchemy import select
+
+from plantnurse.clock import local_date
+from plantnurse.container import Container
+from plantnurse.db.models.engine import JobRunRow
+from plantnurse.domain.ai import AdvisorFailure, DecisionAdvisor, DecisionProposal
+from plantnurse.domain.engine import (
+    AttentionItem,
+    CareWindow,
+    CareWindowsPart,
+    CycleEstimate,
+    Decision,
+    EstimatorOutput,
+    EvaluationState,
+    GuardedAdvice,
+    Upcoming,
+)
+from plantnurse.domain.enums import (
+    DecisionAction,
+    DecisionSource,
+    GrowingMedium,
+    ReadingMeaning,
+    TaskKind,
+    TaskOrigin,
+    TaskState,
+)
+from plantnurse.domain.errors import AIError, NotFound
+from plantnurse.domain.events import EvaluationCompletedEvent
+from plantnurse.domain.ids import OccurrenceId, PlantId
+from plantnurse.domain.services import (
+    AdviceChanged,
+    AlreadyResolved,
+    CompletionCheck,
+    Evidence,
+    Fine,
+    Inventory,
+    Reading,
+    Tasks,
+)
+from plantnurse.engine import constants as k
+from plantnurse.engine.decisions.store import DecisionStoreImpl
+from plantnurse.engine.estimator.model import next_check_days
+from plantnurse.engine.estimator.service import EstimatorService
+from plantnurse.engine.evaluation.decide import (
+    Proposal,
+    build_decision,
+    failure_default,
+    fallback_proposal,
+)
+from plantnurse.engine.evaluation.reeval import ReevalQueue
+from plantnurse.engine.evaluation.state import core_state, make_state, state_hash
+from plantnurse.engine.guards.advice import build_advice
+from plantnurse.engine.guards.facts import Deps, Facts, load_facts
+from plantnurse.engine.guards.rules import WaterVerdict
+from plantnurse.events import emit
+from plantnurse.state import JsonValue
+
+logger = logging.getLogger(__name__)
+
+WATERING_TASKS = (TaskKind.water, TaskKind.refill)
+OPEN_STATES = (TaskState.open, TaskState.snoozed)
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """One consistent read of a plant: facts, estimate and the advice they give."""
+
+    facts: Facts
+    estimate: EstimatorOutput
+    advice: GuardedAdvice
+    verdict: WaterVerdict
+    core: dict[str, Any]
+
+
+def proposal_of(result: DecisionProposal) -> Proposal:
+    return Proposal(
+        source=DecisionSource.ai,
+        action=result.action,
+        due_in_days=result.due_in_days,
+        urgency=result.urgency,
+        amount_ml=result.amount_ml,
+        technique_hint=result.technique_hint,
+        reason=result.reason,
+        confidence=result.confidence,
+        review_in_days=result.review_in_days,
+        extra_tasks=result.extra_tasks,
+        status_suggestion=result.status_suggestion,
+        question=result.question,
+        advisor_clamps=result.clamped_fields,
+    )
+
+
+class EngineImpl:
+    """Engine (engine.md) and CareGuard: both read live, committed facts and write nothing, except
+    `evaluate_plant`, which stores a decision."""
+
+    def __init__(self, container: Container, store: DecisionStoreImpl) -> None:
+        self._c = container
+        self.deps = Deps(container)
+        self.store = store
+        self.estimator = EstimatorService(self.deps)
+        self.reeval = ReevalQueue(container)
+        store.hash_of = self.input_hash
+
+    # -- reading a plant -------------------------------------------------------------------------
+
+    async def _snapshot(self, plant_id: PlantId, extra: Reading | None = None) -> Snapshot:
+        facts = await load_facts(self.deps, plant_id, extra=extra)
+        light = await self.estimator.light_summary(facts)
+        estimate = await self.estimator.estimate(facts, light)
+        decision = await self.store.current(plant_id, facts.today)
+        advice, verdict = await build_advice(self.deps, facts, estimate, light, decision)
+        heating = await self.estimator.heating()
+        core = await core_state(self.deps, facts, estimate, light, heating)
+        return Snapshot(facts, estimate, advice, verdict, core)
+
+    async def input_hash(self, plant_id: PlantId) -> str:
+        """The plant's input hash now (no guards, so no decision lookup: no recursion)."""
+        facts = await load_facts(self.deps, plant_id)
+        light = await self.estimator.light_summary(facts)
+        estimate = await self.estimator.estimate(facts, light)
+        core = await core_state(self.deps, facts, estimate, light, await self.estimator.heating())
+        return state_hash(core)
+
+    # -- Engine ----------------------------------------------------------------------------------
+
+    async def guarded_advice(self, plant_id: PlantId) -> GuardedAdvice:
+        return (await self._snapshot(plant_id)).advice
+
+    async def water_allowed(
+        self, plant_id: PlantId, *, with_reading: Reading | None = None
+    ) -> bool:
+        return (await self._snapshot(plant_id, with_reading)).advice.action is DecisionAction.water
+
+    async def can_complete(
+        self, occurrence_id: OccurrenceId, seen_care_revision: int
+    ) -> CompletionCheck:
+        occ = await self.deps.get(Tasks).get(occurrence_id)
+        if occ.state not in OPEN_STATES:
+            assert occ.resolved_at is not None and occ.resolved_via is not None
+            return AlreadyResolved(
+                by=occ.resolved_by, at=occ.resolved_at, via=occ.resolved_via, state=occ.state
+            )
+        if occ.kind in WATERING_TASKS:
+            plant = await self.deps.get(Inventory).plant(occ.plant_id)
+            if plant.care_state_revision != seen_care_revision:
+                advice = await self.guarded_advice(occ.plant_id)
+                if advice.action is not DecisionAction.water:
+                    why = [e for h in advice.holds for e in h.evidence]
+                    evidence: dict[str, Evidence] = {}
+                    for e in (*why, *advice.evidence, *advice.estimates):
+                        evidence.setdefault(e.record_ref or e.summary, e)
+                    return AdviceChanged(
+                        current_action=advice.action, evidence=tuple(evidence.values())
+                    )
+        return Fine()
+
+    async def _part(self) -> CareWindowsPart:
+        return self._c.get(CareWindowsPart)  # LookupError until T35 provides it
+
+    async def window_for(
+        self, kind: TaskKind, origin: TaskOrigin, plant_id: PlantId, due_on: date
+    ) -> CareWindow:
+        return await (await self._part()).window_for(kind, origin, plant_id, due_on)
+
+    async def snooze_limit(self, occurrence_id: OccurrenceId) -> date | None:
+        return await (await self._part()).snooze_limit(occurrence_id)
+
+    async def upcoming(self, from_date: date, days: int = 14) -> Upcoming:
+        return await (await self._part()).upcoming(from_date, days)
+
+    async def attention(self) -> tuple[AttentionItem, ...]:
+        return await (await self._part()).attention()
+
+    async def estimate(self, plant_id: PlantId) -> EstimatorOutput:
+        return await self.estimator.estimate(await load_facts(self.deps, plant_id))
+
+    async def next_check_in_days(self, plant_id: PlantId, meaning: ReadingMeaning) -> int:
+        return next_check_days((await self.estimate(plant_id)).interval_days, meaning)
+
+    async def cycle_estimates(
+        self, plant_id: PlantId, *, limit: int = 6
+    ) -> tuple[CycleEstimate, ...]:
+        return await self.estimator.cycle_estimates(await load_facts(self.deps, plant_id), limit)
+
+    async def evaluation_state(self, plant_id: PlantId) -> EvaluationState:
+        snap = await self._snapshot(plant_id)
+        return make_state(snap.core, snap.advice)
+
+    async def evaluate_now(self, plant_id: PlantId) -> Decision:
+        return await self.evaluate_plant(plant_id)
+
+    # -- the evaluation pipeline -----------------------------------------------------------------
+
+    async def evaluate_plant(self, plant_id: PlantId) -> Decision:
+        """One plant, end to end: state, one advisor call, guards on the facts as they are when the
+        answer returns, clamps, store. Never raises for a plant that exists: a failure gives the
+        guarded default. An archived or unknown plant raises NotFound."""
+        now = self.deps.now()
+        await self.reeval.mark_started(plant_id, now)
+        try:
+            return await self._evaluate(plant_id)
+        except NotFound:
+            raise
+        except Exception as exc:
+            logger.error(
+                "plant evaluation failed",
+                extra={"plant_id": int(plant_id), "error_type": type(exc).__name__},
+            )
+            return await self._store_failure(plant_id, type(exc).__name__)
+
+    async def _store_failure(self, plant_id: PlantId, kind: str) -> Decision:
+        medium: GrowingMedium | None = None
+        plant_rev = care_rev = 0
+        try:
+            plant = await self.deps.get(Inventory).plant(plant_id)
+            medium, plant_rev, care_rev = plant.medium, plant.revision, plant.care_state_revision
+        except Exception as exc:  # the failure may be exactly this lookup
+            logger.error(
+                "failure default without the plant", extra={"error_type": type(exc).__name__}
+            )
+        now = self.deps.now()
+        decision = failure_default(
+            plant_id=plant_id,
+            medium=medium,
+            kind=kind,
+            today=local_date(now, await self.deps.zone()),
+            now=now,
+            plant_revision=plant_rev,
+            care_state_revision=care_rev,
+        )
+        stored = await self.store.add(decision)
+        await self.complete_if_covered(stored.local_date)
+        return stored
+
+    async def _evaluate(self, plant_id: PlantId) -> Decision:
+        before = await self._snapshot(plant_id)
+        state = make_state(before.core, before.advice)
+        advisor = self.deps.opt(DecisionAdvisor)
+        result: DecisionProposal | AdvisorFailure | None = None
+        if advisor is not None:
+            try:
+                result = await advisor.advise(state)
+            except AIError:
+                result = None  # advise never raises these; a fake or a bug may: use the estimator
+        proposal = (
+            proposal_of(result)
+            if isinstance(result, DecisionProposal)
+            else fallback_proposal(state)
+        )
+        input_hash = state_hash(before.core)
+        try:  # re-load the plant now that the answer is back
+            plant = await self.deps.get(Inventory).plant(plant_id)
+            moved = plant.archived_at is not None or plant.revision != state.plant_revision
+        except NotFound:
+            moved = True
+        if moved:  # the answer is history; the plant goes back in the queue
+            decision, _ = build_decision(
+                proposal=proposal,
+                advice=before.advice,
+                verdict=before.verdict,
+                status=before.facts.plant.status,
+                today=before.facts.today,
+                now=self.deps.now(),
+                input_hash=input_hash,
+            )
+            history = await self.store.add(decision, superseded=True)
+            await self.reeval.queue(plant_id, self.deps.now())
+            return history
+        now_snap = await self._snapshot(plant_id)
+        decision, clamps = build_decision(
+            proposal=proposal,
+            advice=now_snap.advice,
+            verdict=now_snap.verdict,
+            status=now_snap.facts.plant.status,
+            today=now_snap.facts.today,
+            now=self.deps.now(),
+            input_hash=input_hash,
+        )
+        stored = await self.store.add(decision)
+        await self._count_clamps(clamps, stored.local_date)
+        await self.complete_if_covered(stored.local_date)
+        return stored
+
+    async def _count_clamps(self, clamps: tuple[str, ...], on: date) -> None:
+        if not clamps:
+            return
+        handle = self._c.state_for(k.PACKAGE)
+        key = f"{k.CLAMP_KEY_PREFIX}{on:%Y-%m}"
+        async with self._c.db.transaction() as session:
+            stored = await handle.get(session, key)
+            counts: dict[str, JsonValue] = dict(stored) if isinstance(stored, dict) else {}
+            for name in clamps:
+                n = counts.get(name, 0)
+                counts[name] = (n if isinstance(n, int) else 0) + 1
+            await handle.set(session, key, counts)
+
+    async def mark_morning_started(self, on: date) -> None:
+        async with self._c.db.transaction() as session:
+            await self._c.state_for(k.PACKAGE).set_if_absent(
+                session, f"{k.STARTED_KEY_PREFIX}{on.isoformat()}", True
+            )
+
+    async def _morning_started(self, on: date) -> bool:
+        """The engine.evaluate run for `on` has begun (its marker or its job run exists)."""
+        stmt = select(JobRunRow.id).where(JobRunRow.run_key == f"{k.JOB_EVALUATE}:{on.isoformat()}")
+        async with self._c.db.session() as session:
+            if await self._c.state_for(k.PACKAGE).get(
+                session, f"{k.STARTED_KEY_PREFIX}{on.isoformat()}"
+            ):
+                return True
+            return (await session.execute(stmt)).first() is not None
+
+    async def complete_if_covered(self, on: date) -> bool:
+        """Write evaluation_completed once for `on`: the morning run for that date has started and
+        every active plant is covered. Re-evaluations and on-demand runs before that never write it,
+        so the nudge planner never plans before the light and risk jobs have run."""
+        if not await self._morning_started(on) or not await self.store.all_covered(on):
+            return False
+        plants, failed = await self.store.covered_counts(on)
+        handle = self._c.state_for(k.PACKAGE)
+        async with self._c.db.transaction() as session:
+            if not await handle.set_if_absent(
+                session,
+                f"{k.COMPLETED_KEY_PREFIX}{on.isoformat()}",
+                {"plants": plants, "failed": failed},
+            ):
+                return False
+            await emit(
+                session,
+                EvaluationCompletedEvent(
+                    occurred_at=self.deps.now(), local_date=on, plants=plants, failed=failed
+                ),
+            )
+        return True
