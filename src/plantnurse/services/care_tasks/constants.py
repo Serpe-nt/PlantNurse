@@ -104,6 +104,9 @@ READY_KEY_PREFIX = "ready:"  # idempotency key of the watering a ready reading o
 CANCEL_ARCHIVED = (
     "archived"  # cancel_reason when a plant is archived (services.md Inventory rule 7)
 )
+OBSERVED_KEY = (
+    "observed"  # occurrence payload key holding the ObservationKind of an observed completion
+)
 CANCEL_UNDONE = "undone"  # cancel_reason when an undo cancels what a record created
 OP_COMPLETE = "Tasks.complete"  # operations.method of a completion
 OP_COMPLETE_BULK = "Tasks.complete_bulk"  # operations.method of a bulk completion

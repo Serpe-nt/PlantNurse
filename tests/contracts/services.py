@@ -34,6 +34,7 @@ from plantnurse.domain.enums import (
     LastWateringBand,
     LazyFact,
     NudgeSwitch,
+    ObservationKind,
     ObstructionPreset,
     PhotoSize,
     PhotoSource,
@@ -1595,6 +1596,53 @@ class TasksConformance:
         assert (
             len(await subject.impl.open_for_plant(pid(arr, "monstera"))) == 1
         )  # the same one, no second
+
+    async def _follow_up(self, subject: Subject[Tasks]) -> OccurrenceId:
+        return await occurrence(
+            arr_of(subject),
+            subject,
+            "monstera",
+            TaskKind.follow_up,
+            key="fu-observed",
+            origin=TaskOrigin.diagnosis_follow_up,
+            issue_key=IssueKey.pests,
+            earliest=0,
+            latest=1,
+            payload={"keep": "me"},
+        )
+
+    async def test_an_observed_completion_stores_the_answer_in_the_payload(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        arr = arr_of(subject)
+        occ = await self._follow_up(subject)
+        assert (await subject.impl.get(occ)).payload == {"keep": "me"}
+        answer = CompletionInput(response=TaskResponse.observed, observation=ObservationKind.better)
+        done = await subject.impl.complete(arr.helper, occ, 0, answer, operation_id=op(1))
+        assert isinstance(done, Completed)
+        expected = {"keep": "me", "observed": "better"}
+        assert (await subject.impl.get(occ)).payload == expected
+        assert done.occurrence.payload == expected
+        day = today(subject)
+        assert [o.payload for o in await subject.impl.resolved_between(day, day)] == [expected]
+
+    async def test_undoing_an_observed_completion_removes_the_answer(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        # Only new_growth leaves a record to undo (care-rules.md section 8); the other answers have none.
+        arr = arr_of(subject)
+        occ = await self._follow_up(subject)
+        answer = CompletionInput(
+            response=TaskResponse.observed, observation=ObservationKind.new_growth
+        )
+        done = await subject.impl.complete(arr.helper, occ, 0, answer, operation_id=op(1))
+        assert isinstance(done, Completed) and done.record_ref is not None
+        assert (await subject.impl.get(occ)).payload == {"keep": "me", "observed": "new_growth"}
+        growth_id = int(done.record_ref.split(":")[1])
+        result = await arr.bundle.care.undo(arr.helper, UndoTarget(kind="growth", id=growth_id))
+        assert result.reopened_occurrence_ids == (occ,)
+        reopened = await subject.impl.get(occ)
+        assert reopened.state is TaskState.open and reopened.payload == {"keep": "me"}
 
     async def test_the_response_must_suit_the_kind(self, subject: Subject[Tasks]) -> None:
         arr = arr_of(subject)

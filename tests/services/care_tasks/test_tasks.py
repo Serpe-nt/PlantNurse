@@ -44,7 +44,6 @@ from plantnurse.domain.services import (
     DiagnosisContent,
     UndoTarget,
 )
-from plantnurse.services.care_tasks.observations import PACKAGE, observation_of
 from tests.services.care_tasks.conftest import CareWorld, build_container, bundle_of
 from tests.services.care_tasks.helpers import (
     DAY,
@@ -742,11 +741,10 @@ async def test_queries_by_batch_resolution_day_and_original_latest_day(
 
 
 @pytest.mark.parametrize("answer", list(ObservationKind))
-async def test_the_observed_answer_of_a_follow_up_is_stored_for_the_care_package(
+async def test_the_observed_answer_of_a_follow_up_is_kept_in_its_payload(
     care_world: CareWorld, answer: ObservationKind
 ) -> None:
     w = care_world
-    state = w.container.state_for(PACKAGE)
     occ = await new_occurrence(
         w,
         "fu",
@@ -755,14 +753,14 @@ async def test_the_observed_answer_of_a_follow_up_is_stored_for_the_care_package
         issue_key=IssueKey.pests,
         earliest=0,
     )
-    assert await observation_of(state, w.uow, occ) is None
+    assert (await w.bundle.tasks.get(occ)).payload is None
     done = CompletionInput(response=TaskResponse.observed, observation=answer)
     await w.bundle.tasks.complete(w.helper, occ, 0, done, operation_id="op-1")
-    assert await observation_of(state, w.uow, occ) is answer
+    assert (await w.bundle.tasks.get(occ)).payload == {"observed": answer.value}
     await w.bundle.tasks.complete(
         w.helper, occ, 0, done, operation_id="op-1"
     )  # a replay changes nothing
-    assert await observation_of(state, w.uow, occ) is answer
+    assert (await w.bundle.tasks.get(occ)).payload == {"observed": answer.value}
 
 
 async def test_undoing_a_ready_reading_cancels_the_must_do_watering_it_opened(
