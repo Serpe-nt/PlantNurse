@@ -1,6 +1,6 @@
 # Chief Lead status
 
-Updated 2026-12-02.
+Updated 2026-12-03.
 
 ## What may start
 
@@ -26,6 +26,12 @@ Before starting each task, a Track Lead merges `main` into its branch to pick up
 
 The full `make check` passes on the `foundation` commit.
 
+### Integration passes
+
+| Date | Merged | Also | `make check` on `main` |
+|---|---|---|---|
+| 2026-12-03 | light T11 (0b2583f), web-ops T23 (265ab6a) | `plantnurse.web` added to `PACKAGES`; backup fix 9953961 for web-ops-001 | green |
+
 ## Contract changes
 
 All are in `main` at the `foundation` tag, so tracks start with them.
@@ -39,6 +45,8 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `services.md` Notes: empty text is `ValidationFailed("text", "empty")`, over 2,000 characters `ValidationFailed("text", "too_long")`. | core (T10), bot |
 | `services.md` Tasks rule 6: a snooze `until` not after today is `ValidationFailed("until", "not_after_today")`. | core (T10), bot |
 | `bot-framework.md` BotRegistry rule 4: the post-finalize reason is `after_finalize`, matching §5 rule 1. | bot (T13) |
+| `app.md` §9 rule 2: every directory inside a backup is mode 700; a file that disappears between listing and linking is skipped (${fixHash}). | web-ops (T41) |
+| `app.md` data directory: the photo and art stores write their files with mode 600 (${fixHash}). | core (T10), light (T43) |
 
 ## Notes for tracks
 
@@ -57,10 +65,12 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 
 ## Open defects (Chief-owned files, none blocking)
 
-- T01: the minimal runner retries a failing nightly backup every tick (needs a retry gap); the outbox is never pruned and replay rescans it all; the supervisor takes the lock before logging is configured, so an unwritable `DATA_DIR` exits 1 unlogged; hard-linked backup files keep the source mode (contract says 600); missing tests for `allowed_updates` after registration, a non-`getUpdates` 409 and a skipped local time; a `free_port` race in the subprocess tests.
+- T01: the minimal runner retries a failing nightly backup every tick (needs a retry gap); the outbox is never pruned and replay rescans it all; the supervisor takes the lock before logging is configured, so an unwritable `DATA_DIR` exits 1 unlogged; missing tests for `allowed_updates` after registration, a non-`getUpdates` 409 and a skipped local time; a `free_port` race in the subprocess tests.
 - T02: no test asserts the required indexes by name; some plant-keyed tables (photo_attachments, notes, health_log, growth_entries) have no plant index (fine at household size); no `SpeciesKey` normaliser.
 - Tests: `tests/conftest.py` loads `plugin_edges` after import, so pytest warns it cannot rewrite its asserts.
 
-## Open requests
+## Requests
 
-None.
+| Request | State |
+|---|---|
+| `docs/requests/web-ops-001.md` (backup gaps, `PLANTNURSE_TAG`) | answered in 9953961; web-ops removes the two strict xfail markers and sets `compose.yaml` to `latest` |

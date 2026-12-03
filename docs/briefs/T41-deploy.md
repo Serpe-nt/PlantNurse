@@ -41,7 +41,7 @@ Other files under `scripts/` belong to other tasks (`seed_demo.py` to the integr
 
 2. **`.dockerignore`.** Excludes `.env`, `.env.*` except `.env.example`, `data/`, `.git/`, `node_modules/`, `webapp/dist/`, caches and test output.
 
-3. **`compose.yaml`.** One service; `restart: unless-stopped`; `init: true`; `env_file: .env`; ports `127.0.0.1:${APP_PORT:-8087}:8080`; volume `./data:/data`; healthcheck `python -c` fetching `http://127.0.0.1:8080/healthz` (interval 30 s, timeout 5 s, retries 3, start period 60 s); `stop_grace_period: 30s`; logging `json-file` with `max-size: 10m`, `max-file: "3"`; image tagged `plantnurse:${PLANTNURSE_TAG:-current}` so the previous image can be kept for rollback.
+3. **`compose.yaml`.** One service; `restart: unless-stopped`; `init: true`; `env_file: .env`; ports `127.0.0.1:${APP_PORT:-8087}:8080`; volume `./data:/data`; healthcheck `python -c` fetching `http://127.0.0.1:8080/healthz` (interval 30 s, timeout 5 s, retries 3, start period 60 s); `stop_grace_period: 30s`; logging `json-file` with `max-size: 10m`, `max-file: "3"`; image tagged `plantnurse:${PLANTNURSE_TAG:-latest}` (`config.md`) so the previous image can be kept for rollback.
 
 4. **Nginx site file** `deploy/nginx/plantnurse.built2spark.com.conf`, ready for `sites-available`:
    - `server_name plantnurse.built2spark.com`; a TLS listener whose certificate lines are clearly marked placeholders ("copy from an existing site on this server"); a comment to match the server's existing HTTP-to-HTTPS redirect convention.
