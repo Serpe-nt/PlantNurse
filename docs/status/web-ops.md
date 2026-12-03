@@ -8,9 +8,9 @@ Track Lead for web-ops. Worktree `../plantnurse-web`, branch `track/web`. Tasks 
 |---|---|---|---|---|---|---|---|
 | T23 Mini App backend and shell | dev-web | af60c78cbd3788106 | 2026-12-03 12:46 UTC | 12:59 UTC | PASS after one round of fixes (13:04 UTC) | yes | 265ab6a, ef332bc |
 | T41 Deployment package | dev-ops | a00f9b548d53a20d0 | 2026-12-03 12:46 UTC | 13:00 UTC; container checks 13:08 UTC | PASS (13:11 UTC); follow-up PASS (13:14 UTC) | yes | 04e49bd, 7df0b27 |
-| T24 Mini App room editor | dev-web | aac00c8546d23a85f | 2026-12-03 13:05 UTC | 13:26 UTC | PASS after one round of fixes (13:35 UTC) | yes | bf9f4ef |
+| T24 Mini App room editor | dev-web | aac00c8546d23a85f | 2026-12-03 13:05 UTC | 13:26 UTC | PASS after one round of fixes (13:35 UTC) | yes; follow-up for the web-ops-002 answer in progress | bf9f4ef |
 | T33a Mini App screens II, backend (split) | dev-web | a269fd13aa59bd108 | 2026-12-03 13:36 UTC | 13:54 UTC | PASS after one round of fixes (13:59 UTC) | yes, with T33b | a1393aa |
-| T33b Mini App screens II, frontend (split) | dev-web | — | after T33a | — | — | no | — |
+| T33b Mini App screens II, frontend (split) | dev-web | a0d70a4db9269ec87 | 2026-12-03 14:00 UTC | pending | — | no | — |
 
 ## Task details
 
@@ -58,5 +58,5 @@ Track Lead for web-ops. Worktree `../plantnurse-web`, branch `track/web`. Tasks 
 | File | Subject | From | State |
 |---|---|---|---|
 | `docs/requests/web-ops-001.md` | Backup function gaps (sub-directory modes, vanishing file, blob mode), `PLANTNURSE_TAG` default | T41 | answered by the Chief in 9953961; T41 follow-up removes the two xfail markers and sets the tag default to `latest` |
-| `docs/requests/web-ops-002.md` | Moving a plant turns an estimated canopy height into an entered one (`PlacementInput` cannot keep the height) | T24 | open; workaround: the editor sends the height it shows |
+| `docs/requests/web-ops-002.md` | Moving a plant turns an estimated canopy height into an entered one | T24 | answered by the Chief in c9600dc (`height_preset` and outdoor `canopy_height_m` optional); T24 follow-up adopts it |
 | `docs/requests/web-ops-003.md` | Archived plants' `advice` (web-api.md vs engine.md), FakeLight arrange hook, three unnamed reason codes | T33a, T24 | open; workarounds in the file |
