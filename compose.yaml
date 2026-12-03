@@ -5,7 +5,7 @@
 services:
   plantnurse:
     build: .
-    image: plantnurse:${PLANTNURSE_TAG:-current}
+    image: plantnurse:${PLANTNURSE_TAG:-latest}
     init: true
     restart: unless-stopped
     env_file: .env

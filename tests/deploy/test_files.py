@@ -56,7 +56,7 @@ def test_compose_has_the_agreed_shape() -> None:
         "driver: json-file",
         'max-size: "10m"',
         'max-file: "3"',
-        "image: plantnurse:${PLANTNURSE_TAG:-current}",
+        "image: plantnurse:${PLANTNURSE_TAG:-latest}",
         "http://127.0.0.1:8080/healthz",
     ):
         assert needle in compose, needle

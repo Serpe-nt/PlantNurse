@@ -273,6 +273,31 @@ def test_a_public_url_without_frame_ancestors_fails(
 
 
 @pytest.mark.usefixtures("good_env")
+def test_a_redirect_is_reported_as_a_redirect_and_not_followed(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.public_status = 301
+    world.public_headers = {"location": "https://other.example.com/app/?token=hunter2"}
+    code, out = run(world, capsys)
+    assert code == 1 and status_of(out, "public-url") == "FAIL"
+    assert "redirect to https://other.example.com/app/" in out
+    assert "hunter2" not in out  # the query string is not echoed
+    assert not any(r.startswith("other.example.com") for r in world.requests)  # not followed
+    assert "frame-ancestors" not in out  # no misleading CSP complaint
+
+
+@pytest.mark.usefixtures("good_env")
+def test_a_non_https_miniapp_url_is_refused_without_a_request(
+    world: World, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MINIAPP_URL", "http://plantnurse.built2spark.com/app/")
+    code, out = run(world, capsys)
+    assert code == 1 and status_of(out, "public-url") == "FAIL"
+    assert "not https" in out
+    assert not any(r.startswith("plantnurse.built2spark.com") for r in world.requests)
+
+
+@pytest.mark.usefixtures("good_env")
 def test_a_public_url_that_errors_fails(world: World, capsys: pytest.CaptureFixture[str]) -> None:
     world.public_status = 502
     code, out = run(world, capsys)

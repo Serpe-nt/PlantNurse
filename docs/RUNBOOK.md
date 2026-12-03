@@ -234,7 +234,7 @@ on `meta` is normal (no free key check exists, or the key is not set).
 | `anthropic` | The Claude key is wrong or lacks access to `claude-sonnet-5-5` or `claude-opus-5-5` (the line says which). |
 | `open-meteo` | The VPS cannot reach the weather service. Check the VPS's outgoing network. |
 | `meta` | Only ever `SKIP`. |
-| `public-url` | `https://plantnurse.built2spark.com/app/` does not answer (sections 3 and 4), or it sends `X-Frame-Options` (section 3, the header warning), or it lacks `frame-ancestors`. |
+| `public-url` | `https://plantnurse.built2spark.com/app/` does not answer (sections 3 and 4), or it answers with a redirect (the line shows where to; fix the Nginx or Cloudflare rule so the Mini App URL itself answers 200), or `MINIAPP_URL` is not an `https://` address, or it sends `X-Frame-Options` (section 3, the header warning), or it lacks `frame-ancestors`. |
 | `env` | `ENV=dev` while the public address answers. Set `ENV=production` in `.env` and recreate the container. |
 
 ---

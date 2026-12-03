@@ -19,6 +19,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -258,11 +259,29 @@ class Doctor:
             return skip
         assert self.settings is not None
         url = str(self.settings.miniapp_url)
+        scheme = urlsplit(url).scheme
+        if scheme != "https":
+            return Check(
+                "public-url",
+                FAIL,
+                f"MINIAPP_URL uses {scheme or 'no scheme'}://, not https; Telegram needs https "
+                "(nothing was requested)",
+            )
         try:
-            response = self.client.get(url)
+            response = self.client.get(url)  # redirects are never followed
         except httpx.HTTPError as exc:
             return Check("public-url", FAIL, f"{url} did not answer ({_error_kind(exc)})")
         self.public_answers = response.status_code < 400
+        if 300 <= response.status_code < 400:
+            target = response.headers.get("location", "")
+            parts = urlsplit(target)  # scheme, host and path only: a query could hold anything
+            shown = f"{parts.scheme + '://' if parts.scheme else ''}{parts.netloc}{parts.path}"
+            return Check(
+                "public-url",
+                FAIL,
+                f"{url} answered HTTP {response.status_code}, a redirect to {shown or 'no target'} "
+                "(not followed); the Mini App URL itself must answer 200",
+            )
         if not self.public_answers:
             return Check("public-url", FAIL, f"{url} answered HTTP {response.status_code}")
         if "x-frame-options" in response.headers:

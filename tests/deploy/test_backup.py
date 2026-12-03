@@ -113,12 +113,6 @@ def test_photo_committed_after_the_snapshot_is_absent_with_no_row(
     assert late["hash"] not in photo_rows(target)  # absent with no row
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="gap in plantnurse.db.backup.create_backup: a file that is renamed away between the "
-    "listing of photos/ and its hard link (a temporary file the photo store moves into place) "
-    "raises FileNotFoundError and fails the whole backup. Reported to the Chief as a request.",
-)
 def test_a_file_that_vanishes_while_the_backup_runs_does_not_fail_it(
     live: Settings, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -156,12 +150,6 @@ def test_unchanged_files_are_hard_links_and_modes_are_private(
     assert not (first / "photos" / "derived").exists()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="gap in plantnurse.db.backup.create_backup: mkdir(parents=True, mode=0o700) applies the "
-    "mode to the leaf only, so photos/ and art/ are 755. The backup directory itself is 700, so "
-    "nothing inside is reachable by other users; reported to the Chief as a request.",
-)
 def test_every_directory_in_a_backup_is_mode_700(live: Settings, clock: ManualClock) -> None:
     add_photo(live, 1)
     previous = os.umask(0o022)  # the usual default; a stricter umask would hide a gap
