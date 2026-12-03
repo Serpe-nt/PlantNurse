@@ -120,14 +120,22 @@ def create_backup(
         for tree in _FILE_TREES:
             for source in _tree_files(settings, tree):
                 target = directory / source.relative_to(settings.data_dir)
-                target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                parent = directory  # mkdir's mode reaches only the last directory, so go one by one
+                for part in target.parent.relative_to(directory).parts:
+                    parent = parent / part
+                    parent.mkdir(exist_ok=True, mode=0o700)
                 try:
-                    os.link(source, target)
-                    linked += 1
-                except OSError:
-                    shutil.copy2(source, target)
-                    os.chmod(target, 0o600)
-                    copied += 1
+                    try:
+                        os.link(source, target)
+                        linked += 1
+                    except FileNotFoundError:
+                        raise
+                    except OSError:
+                        shutil.copy2(source, target)
+                        os.chmod(target, 0o600)
+                        copied += 1
+                except FileNotFoundError:
+                    continue  # deleted after it was listed: nothing to back up
         manifest = {
             "created_at": now.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "database_sha256": _sha256(db_copy),
