@@ -1,0 +1,15 @@
+{
+  "created": 1784584435,
+  "data": [
+    {
+      "b64_json": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAKklEQVR4nGM8cWcfAymAiSTVdNHAgswpmdOBVVFPSgUdnTQiNTAOg7QEAOa5B+XcDnh0AAAAAElFTkSuQmCC"
+    }
+  ],
+  "output_format": "png",
+  "background": "opaque",
+  "usage": {
+    "input_tokens": 9831,
+    "output_tokens": 749,
+    "total_tokens": 10580
+  }
+}

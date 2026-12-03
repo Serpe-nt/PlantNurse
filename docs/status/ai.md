@@ -12,8 +12,9 @@ Order: T12 → T21 → T25 → T31 and T36 together → T51.
 | T21 Intelligence I: identification, species knowledge | aa8dea7e4f967f48a (dev-ai) | 2026-12-03T13:20:14Z | 2026-12-03T13:41Z | PASS (round 1) | **yes** | 91153cc |
 | T25 Intelligence II: diagnosis, rescue, dossier | aa7373633499fa0df (dev-ai) | 2026-12-03T13:46:59Z | 2026-12-03T17:33Z (after a usage-limit stop and resume) | round 1 PASS with defects, fixed; round 2 PASS | **yes** | 41248e0 |
 | T12 follow-up (ai-002, ai-003 answers) | ace11228d142b8f9a (dev-ai) | 2026-12-03T13:46:59Z | 2026-12-03T13:48Z | PASS (round 1) | **yes** | 23d23a8 |
-| T31 Chat: sessions, guard check, router, summaries | adf11cb0762e64155 (dev-ai) | 2026-12-03T17:43:10Z | — | — | no | — |
+| T31 Chat: sessions, guard check, router, summaries | adf11cb0762e64155 (dev-ai) | 2026-12-03T17:43:10Z | 2026-12-03T18:01Z | round 1 FAIL, fixed; round 2 PASS | **yes** | 26761d6 |
 | T36 Decisions and reviews | a772423ac6d7d4ff1 (dev-ai) | 2026-12-03T17:43:10Z | 2026-12-03T17:56Z | round 1 PASS; two small fixes done 18:03Z | **yes** | 6bc69b0 |
+| T51 AI hardening and the advice reference set | aef68f7cdaa0e729b (dev-ai) | 2026-12-03T18:18:54Z | — | — | no | — |
 
 ## T12
 
@@ -71,6 +72,19 @@ Order: T12 → T21 → T25 → T31 and T36 together → T51.
 - T36 decisions: extra tasks follow the contract (3, chore kinds only) over the brief (5); `AIRequestRejected` on `photo_compare` maps to inconclusive reason `unavailable`; the wiring builds its own `Analyses`, `Late` and `Dossiers` because `decisions` loads before `intelligence` (reviewer checked no shared lock is needed).
 - T36 live tests written, not run: decision about $0.01; photo comparison about $0.03; Batch weekly review about $0.02.
 - T36 follow-ups for T51: add `Gateway.cancel_batch` and drop `batch_canceller` in `wiring/decisions.py` (it calls the SDK directly today); a crash between storing and recording a weekly review loses that week (`Health.record_review` has no `analysis_id`); a fallback-served comparison is not cached, so a repeat makes a second record; a ledger-write failure gives `AiCallId(0)` on a proposal.
+- T31 review: round 1 FAIL (criterion 13, purge idempotence through the event path, untested; roster lines could overflow the 3,000-character cap; a reading logged during a stream was never told to the model; `answer_text` served non-replayable drafts; the change note carried the whole dossier). Round 2 PASS. Scoped check at commit: 592 passed, 17 live deselected; `Chat` and `Router` conformance suites (17 tests) pass against the real implementations.
+- T31 manifest (32 files): `src/plantnurse/ai/` — `html.py`, `conversations.py`, `summarise.py`, `guard_check.py`, `sessions.py`, `chat.py`, `router.py`, `schemas/chat.py`, `prompts/chat_v1.md`, `prompts/general_chat_v1.md`, `prompts/guard_check_v1.md`, `prompts/router_v1.md`, `prompts/summarise_v1.md`, `wiring/chat.py`; `tests/ai/chat/` — `__init__.py`, `conftest.py`, `test_conformance_chat.py`, `test_conformance_router.py`, `test_session_prefix.py`, `test_turns.py`, `test_router.py`, `test_conversations.py`, `test_html.py`, `test_wire_chat.py`, `test_wiring_chat.py`, `snapshots/wire_chat_turn1.json`, `snapshots/wire_chat_turn2.json`, `snapshots/wire_general_chat.json`, `snapshots/wire_guard_check.json`, `snapshots/wire_router.json`, `snapshots/wire_summarise.json`; `tests/ai/live/test_chat_live.py`.
+- T31 integrated against: real gateway, ledger, dossiers and event bus (`build_app`); services, engine, light and weather fakes; `FakeClaudeClient` and the wire fake.
+- T31 starting values (dev): fuzzy threshold 85.0, fuzzy minimum length 4, pick list 4, roster line 95 characters (30 lines fit 3,000), 3 summary attempts, idle-session job every 600 s, summary cut at 1,200 characters, at most 5 suggestions per summary.
+- T31 decisions: session state lives in the conversation's JSON `session` column (it exists in the schema); change notes are stored as `system` rows so replay stays byte-identical; the change note names only the changed dossier lines (fenced) plus the guarded advice, per Chat rule 4, and diffs against the session-start B, so a second change repeats the first note's lines.
+- T31 live tests written, not run: three chat turns about $0.05, guard-checked turn about $0.015, router call about $0.005, turn plus summary about $0.02 (about $0.09).
+- T31 follow-ups for T51: (1) the change note diffs raw lines, so a multi-line user note that changes partly can put an unfenced, escaped fragment into the system message; diff whole fenced entries instead; (2) add `images` to `layout.Turn` (T12 file) and drop the `ChatGateway._body` shim in `sessions.py`; (3) the live cache test asserts too little (record the 1 h write on turn 1 and reads above 0 later); (4) tune fuzzy matching on real names ("water" matches "Walter" at 90.9).
+
+## T51
+
+- Started after merging `main` (ai-005 accepted in d2970ca); ai scoped check green after the merge (592 passed).
+- Image set: `PLAN.md` §13.7 makes a labelled image set's licence the owner's decision. The dev only researches candidates and records them in `tests/ai/reference/images/LICENCE.md`; no source adopted, no image committed, identification cases blocked until the owner decides. The rest of the reference set goes ahead.
+- Includes the follow-ups collected from T12, T31 and T36 reviews: `Gateway.cancel_batch`; typed errors on `count_tokens` and `submit_batch`; `images` on `layout.Turn` and removal of the chat shim; fence-aware change-note diff; a stronger live chat cache test.
 
 ## T12 follow-up
 
@@ -87,7 +101,7 @@ Order: T12 → T21 → T25 → T31 and T36 together → T51.
 | `docs/requests/ai-001.md` | Settings fields for per-route model and effort overrides (at least `daily_decision` effort) | declined by the Chief: effort stays a code constant; keep `with_overrides` unwired |
 | `docs/requests/ai-003.md` | `AiErrorKind` values `transport` and `malformed_response` | accepted (e368fbe); done in 23d23a8 |
 | `docs/requests/ai-004.md` | Anchor `data/` in `.gitignore` so `ai/data/*.csv` is tracked and ships in the wheel (needed before release) | accepted (fb9750c); CSVs now tracked normally |
-| `docs/requests/ai-005.md` | `ai-routes.md` wording: diagnose facts hash without `open_issues`; per-event dossier subscriber names | code already behaves so |
+| `docs/requests/ai-005.md` | `ai-routes.md` wording: diagnose facts hash without `open_issues`; per-event dossier subscriber names | accepted (d2970ca) |
 | `docs/requests/ai-002.md` | Shared fake Claude client: raw-body capture, `diagnostics`, ordered batch results | items 2 and 3 accepted (e368fbe), item 1 declined; done in 23d23a8 |
 
 Checked and not needed: `ai/prompts/*.md` already ships in the wheel (hatchling includes it; verified with `uv build --wheel`).

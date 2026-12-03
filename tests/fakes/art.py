@@ -6,7 +6,11 @@ Like the real library, the fake's checks cannot see lettering or watermarks; app
 
 Arrange (`FakeArtArrange`): `actor(name)` for admin, helper, system; `art_on(on)`, `meta_key(on)`, `cap(n)`,
 `running(on)` (another generation call is "still running"), `script_provider(*results)` with results
-"good", "empty", "wrong_size", "uniform", "error" (consumed one per provider call, then "good" for ever),
+"good", "empty", "wrong_size", "uniform", "error", "small", "large" (consumed one per provider call, then "good"
+for ever). "wrong_size" is twice as wide as the kind (a wrong aspect ratio for every kind); "small" has the right
+ratio at half the size (too small); "large" has the right ratio within 1 % at a little over twice the size, with
+the same bytes for every call of a kind, and is stored resized to a PNG at `ART_SIZES`. Results at the size of the
+kind are stored as the provider's bytes,
 `provider_calls()`, `add_plant(species_key)`, `archive_plant(plant_id)`, `bump_style()`,
 `delete_file(asset_id)`, `events(event_type)`, `art_dir()`.
 Defaults: art on, key configured, cap 500. Nothing reads the system clock.
@@ -55,7 +59,8 @@ MIN_LUMINANCE_STDEV = 4.0  # art.md rule 11
 ADMIN = member_actor(MemberId(1), Role.admin)
 HELPER = member_actor(MemberId(2), Role.helper)
 
-ProviderResult = Literal["good", "empty", "wrong_size", "uniform", "error"]
+ProviderResult = Literal["good", "empty", "wrong_size", "uniform", "error", "small", "large"]
+ASPECT_TOLERANCE = 0.01  # art.md rule 11
 
 
 class _ProviderError(Exception):
@@ -88,8 +93,13 @@ class _Provider:
         if result == "empty":
             return b""
         if result == "wrong_size":
-            width, height = 64, 64
-        seed = hashlib.sha256(f"{key}|{version}|{self.calls}".encode()).digest()
+            width *= 2  # a wrong ratio, not merely another size
+        elif result == "small":
+            width, height = width // 2, height // 2
+        elif result == "large":
+            width, height = width * 2 + 4, height * 2
+        tag = f"large|{kind}" if result == "large" else f"{key}|{version}|{self.calls}"
+        seed = hashlib.sha256(tag.encode()).digest()
         image = Image.new("RGB", (width, height), (seed[0], seed[1], seed[2]))
         if result != "uniform":
             draw = ImageDraw.Draw(image)
@@ -105,7 +115,7 @@ class _Provider:
 
 
 def _check_output(data: bytes, kind: ArtKind) -> bool:
-    """art.md rule 11: decodes, has the kind's size, is not nearly uniform."""
+    """art.md rule 11: decodes, ratio within 1 % and not smaller than the kind's size, not nearly uniform."""
     if not data:
         return False
     try:
@@ -113,9 +123,29 @@ def _check_output(data: bytes, kind: ArtKind) -> bool:
         image.load()
     except (UnidentifiedImageError, OSError):
         return False
-    if image.size != ART_SIZES[kind]:
+    (width, height), (ew, eh) = image.size, ART_SIZES[kind]
+    if width < ew or height < eh or abs(width * eh - height * ew) > ASPECT_TOLERANCE * height * ew:
         return False
     return float(ImageStat.Stat(image.convert("L")).stddev[0]) >= MIN_LUMINANCE_STDEV
+
+
+def _fit(data: bytes, size: tuple[int, int]) -> bytes:
+    """art.md rule 12: bytes at the kind's size stay; others are centre-cropped to the ratio, resized, PNG."""
+    image = Image.open(io.BytesIO(data))
+    if image.size == size:
+        return data
+    (width, height), (ew, eh) = image.size, size
+    crop_w, crop_h = (
+        (round(height * ew / eh), height)
+        if width * eh > height * ew
+        else (width, round(width * eh / ew))
+    )
+    left, top = (width - crop_w) // 2, (height - crop_h) // 2
+    out = io.BytesIO()
+    image.convert("RGB").resize(
+        size, Image.Resampling.LANCZOS, box=(left, top, left + crop_w, top + crop_h)
+    ).save(out, format="PNG")
+    return out.getvalue()
 
 
 class FakeArtArrange:
@@ -281,6 +311,7 @@ class FakeArtLibrary:
             )
             self._rows.append(_Row(asset, None))
             return asset
+        data = _fit(data, ART_SIZES[kind])
         sha = hashlib.sha256(data).hexdigest()
         path = self._dir / "art" / sha[:2] / f"{sha}.png"
         path.parent.mkdir(parents=True, exist_ok=True)
