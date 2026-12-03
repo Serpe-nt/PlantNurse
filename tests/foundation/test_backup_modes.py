@@ -1,0 +1,63 @@
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import stat
+from pathlib import Path
+
+import pytest
+
+from plantnurse.clock import ManualClock
+from plantnurse.config import Settings
+from plantnurse.db.backup import create_backup
+
+
+def make_nested(settings: Settings) -> None:
+    data = settings.data_dir
+    (data / "photos" / "ab").mkdir(parents=True)
+    (data / "art" / "cd" / "ef").mkdir(parents=True)
+    (data / "photos" / "ab" / "one.jpg").write_bytes(b"1")
+    (data / "photos" / "two.jpg").write_bytes(b"2")
+    (data / "art" / "cd" / "ef" / "three.png").write_bytes(b"3")
+    sqlite3.connect(settings.db_path).close()
+
+
+def test_every_directory_in_a_backup_is_700(settings: Settings, clock: ManualClock) -> None:
+    settings.data_dir.mkdir(parents=True)
+    make_nested(settings)
+    old = os.umask(0o022)
+    try:
+        root = create_backup(settings, clock, "manual").path
+    finally:
+        os.umask(old)
+    dirs = [root, *(p for p in root.rglob("*") if p.is_dir())]
+    assert {p.relative_to(root).as_posix() for p in dirs} >= {
+        ".",
+        "photos",
+        "photos/ab",
+        "art",
+        "art/cd",
+        "art/cd/ef",
+    }
+    assert all(stat.S_IMODE(p.stat().st_mode) == 0o700 for p in dirs)
+
+
+def test_a_file_deleted_before_linking_is_skipped_and_not_counted(
+    settings: Settings, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings.data_dir.mkdir(parents=True)
+    make_nested(settings)
+    gone = settings.data_dir / "photos" / "two.jpg"
+    real_link = os.link
+
+    def link(src: str | Path, dst: str | Path, **kwargs: object) -> None:
+        if Path(src) == gone:
+            gone.unlink()
+        real_link(src, dst, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(os, "link", link)
+    result = create_backup(settings, clock, "manual")
+    assert result.files_linked == 2 and result.files_copied == 0
+    assert not (result.path / "photos" / "two.jpg").exists()
+    assert json.loads((result.path / "manifest.json").read_text())["file_count"] == 2
