@@ -35,12 +35,14 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
 - Dispatched: 2026-12-03 13:24 UTC, together with T22, same base as T22.
 - Report received: 2026-12-03 13:51 UTC (22 files; 207 tests in plants, framework and screens; 250 across the package)
 - Manifest: `src/plantnurse/bot/plants/**`, `tests/bot/plants/**`, as listed in the dev report
-- Review verdict: round 1 FAIL (2026-12-03 13:58): a second "New growth" from one screen replays the first (operation ID unchanged); `IqCb` lacks `rev`; criteria without tests (Undo expiry and repeat, Cancel per flow, rights after 24 h and crafted callbacks, lazy-fact details, triage statuses, held feed, `ReadOccCb`); small fixes. Sent back to the same dev.
+- Review verdict: round 1 FAIL (2026-12-03 13:58): a second "New growth" from one screen replays the first (operation ID unchanged); `IqCb` lacks `rev`; criteria without tests (Undo expiry and repeat, Cancel per flow, rights after 24 h and crafted callbacks, lazy-fact details, triage statuses, held feed, `ReadOccCb`); small fixes. Sent back to the same dev. Dev hit the usage limit mid-round (14:05); resumed 17:31; round-2 report 17:41 (25 files, 332 tests across the package).
 - Lead rulings: no draughty or outdoor flag edit (services: `outdoor` follows the room kind; draughty is not a plant field); Move admin-only per the services role matrix; no Undo for "symptom gone"; Home-menu Add plant kept at order 40.
-- Ready to merge: no
-- Integrated against: —
-- Starting values chosen: —
-- Split: dispatched whole; the dev may stop at the brief's split line (steps 1–4 / 5–10).
+- Round 2 **PASS** (2026-12-03 17:47). `make check-scope PKG=bot` 332 passed.
+- Ready to merge: **yes**
+- Integrated against: fakes for Inventory, Care, Health, Tasks, Photos, MessageMap, Users, Household, Engine, CareAdvisor, PlantIntelligence, SpeciesKnowledge; `RecordingSession`. No real implementations.
+- Starting values chosen (`bot/plants/constants.py` and screens): identification takes at most 3 photos (`IDENTIFY_MAX_PHOTOS`), diagnosis at most 3 (`DIAGNOSIS_MAX_PHOTOS`); "Earlier today" = 3 h ago but not before local midnight, "Yesterday" = 24 h ago; soil walk pages at 3,000 rendered units or 8 plants; Photos screen 1 photo per page from the 50 newest; triage list 8 per page; photo fallback priority 50 (T44's chat uses 10); Home menu Add plant 40, Triage 50; checklist order 20; card actions Check soil 20, Log care 30, Diagnose 40, New photo 50, Photos 60, Edit 70, Second opinion 80; card line order 10; Soil walk order 10 on room and Today; held-feed copy "Hold off feeding for now".
+- Split: none needed; the whole brief was built in one session (resumed once after the usage limit).
+- Notes: handlers hide admin-only edit acts through a local `ADMIN_ACTS` set mirroring the services role matrix (move, room, archive, restore, purge); revisit if that matrix changes. Move on a plant with no placement shows a notice; no test (the fake cannot make such a plant).
 
 ## Requests
 
