@@ -469,6 +469,10 @@ class RecordingSession(BaseSession):
     def enqueue(self, update: Update) -> None:
         self._queue.append(update)
 
+    def pending_updates(self) -> int:
+        """Enqueued updates that getUpdates has not served yet."""
+        return len(self._queue)
+
     def _incoming(self, user_id: int, rec: _Rec, extra: dict[str, Any] | None = None) -> Update:
         self._store(user_id, rec)
         update = Update.model_validate(
