@@ -4,7 +4,7 @@ Track Lead session in `../plantnurse-light` on `track/light`. Owns `light/`, `we
 
 Order: T11 → T15 and T20 together → T27 → T32 and T43 together.
 
-Main merged into `track/light` before T27 (main 899cbb5): Chief merged T11, T11 follow-up and T15; contract change for light-001 in.
+Main merged into `track/light` before T32/T43 (merge 7240a51) and before T27 (main 899cbb5): Chief merged T11, T11 follow-up and T15; contract change for light-001 in.
 
 ## Tasks
 
@@ -14,6 +14,8 @@ Main merged into `track/light` before T27 (main 899cbb5): Chief merged T11, T11 
 | T15 Light integration | dev-sun (a6ab31c5ace82363e) | 2026-12-03 13:06 UTC | 2026-12-03 13:18 UTC | PASS (first round) | **yes**, commit 495b2ac | T11 real code; `config.DEFAULTS`; no fakes |
 | T20 Weather | dev-sun (a9756b5b982196db6) | 2026-12-03 13:06 UTC | 2026-12-03 13:27 UTC | PASS after 2 rounds (round 1: rain clipped to placement, archive holes ≤ 1% stored as gaps, retry backoff 15 min → 24 h; round 2: clip to the start of the unbroken outdoor run) | **yes**, commits 14c9c26, 1c454db (pipeline stub test fix after T27 added `weather.pipeline`) | Household, Inventory, Care: fakes; T11 real; foundation DB, events, state real |
 | T27 Light pipeline | dev-sun (adcc1b144f1c5ae27) | 2026-12-03 13:45 UTC (paused 14:05–17:30 UTC on a usage limit, resumed same agent) | 2026-12-03 17:40 UTC | PASS after 1 round (failed heatmap run keeps its queued rerun; trigger behaviour tests; heatmap ORM moved into `store.py`) | **yes**, commit 1f81eaa | T11, T15, T20 real; Inventory, Household: fakes; DB, events real |
+| T32 Image renderers | dev-sun (a74e743f2ff23be96) | 2026-12-03 18:09 UTC | pending | — | no | — |
+| T43 Generated art | dev-sun (aadae396b5223929c) | 2026-12-03 18:09 UTC | pending | — | no | — |
 
 ## Manifests
 
@@ -220,6 +222,9 @@ Measured heatmap time: 1.08–1.09 s end to end (4 × 5 m room, two windows, thr
 - T15 versioning: follow the brief (`INTEGRATION_VERSION` in `light/integration/constants.py` with its own pinned test; `model_key()` there extends T11's `m.c` key with `.i<INTEGRATION_VERSION>`), not the contract wording that would bump T11's `CONSTANTS_VERSION`. Same invalidation effect; filed as light-001.
 - T20: devs read Open-Meteo docs but never call the live API; fixtures are hand-built in the documented shapes.
 
+- T32: font is DejaVu Sans copied from the pinned matplotlib package with `LICENSE_DEJAVU` (open licence, no download); sample renders go to the session scratchpad, not the repo.
+- T43: devs read Meta's docs but never call the live API or spend credit; `PORTRAIT_TERMS` stays `None` (owner's decision, PLAN §13.7).
+
 ## Splits
 
 None.
@@ -229,5 +234,5 @@ None.
 | Request | Subject | Workaround | Status |
 |---|---|---|---|
 | [light-001](../requests/light-001.md) | Contract wording: integration constants bump `INTEGRATION_VERSION`; `model_key()` joins three versions | T15 follows its brief; `light.integration.constants.model_key()` keys daily, monthly, heatmaps | accepted by Chief (e368fbe) |
-| [light-002](../requests/light-002.md) | Contract: `Inventory.placements(since=)` returns the placement current at `since` (as `room_placements`) | T20 relies on this rule; the fake and the real T10 Inventory both follow it | open (wording only) |
+| [light-002](../requests/light-002.md) | Contract: `Inventory.placements(since=)` returns the placement current at `since` (as `room_placements`) | T20 relies on this rule; the fake and the real T10 Inventory both follow it | accepted by Chief (c9600dc) |
 | [light-003](../requests/light-003.md) | Light suite vs contract: fresh-room heatmap lifecycle; `monthly_dli` in a real wiring | T27 arrange suppresses creation events and stores `monthly_dli` as the profile row | open |
