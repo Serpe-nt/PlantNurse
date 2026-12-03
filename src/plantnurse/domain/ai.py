@@ -88,7 +88,14 @@ InconclusiveReason = Literal[
     "unavailable",
 ]
 AiErrorKind = Literal[
-    "refused", "truncated", "invalid_output", "unavailable", "rejected", "date_guard"
+    "refused",
+    "truncated",
+    "invalid_output",
+    "unavailable",
+    "rejected",
+    "date_guard",
+    "transport",  # the connection dropped mid-request or mid-stream (reported as AIUnavailable)
+    "malformed_response",  # a 2xx whose body is not valid JSON or SSE (reported as AIUnavailable)
 ]
 
 

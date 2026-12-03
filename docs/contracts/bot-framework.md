@@ -361,6 +361,7 @@ class TodayAnnotationsEntry(BaseModel):
     key: str
     order: int
     annotate: Callable[[ScreenContext, tuple[Occurrence, ...]], Awaitable[Mapping[OccurrenceId, str]]]
+        # plain text, not HTML: the Today screen escapes each line
 
 class TodayAction(BaseModel):
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
@@ -481,7 +482,7 @@ Rules:
    |---|---|
    | `cgo:<code>[:<v>...]` | open the screen with that code; values are its params fields in declaration order; trailing fields equal to their defaults are omitted; built only by `screen_callback` (§9.3) |
    | `cbk` | back one entry on the back stack; `home` when the stack is empty |
-   | `cun:<key>` | an unavailable button (§8.7) |
+   | `cun:<key>` | an unavailable button with `TG_BUTTON_STYLES` off (§8.7) |
    | `cnp` | no-op (the page indicator) |
 
 8. **Stale or unknown data.** Data whose prefix no factory knows, that fails to parse, or a `cgo` code no screen has: the core fallback redraws the live screen with `STALE_BUTTON_LINE` (in `ENV` `dev` or `test` an unknown `cgo` code raises `NotFound(entity="screen", id=code)` instead).
@@ -533,7 +534,7 @@ Rules:
 4. Edit outcomes: "message is not modified" is success (no new message); "message to edit not found" sends exactly one new screen and retires nothing.
 5. A photo view whose caption exceeds 1,024 UTF-16 units is shown as a text screen without the photo.
 6. **Chrome.** To every screen view the navigator appends, in this order: a row with one Back button (`cbk`) when `view.back` is true and the back stack is non-empty; then the bottom row Home (`cgo:ch`), Today (`cgo:ct`), Add plant (`cgo:pa`, or unavailable with key `add_plant` and reason `UNAVAILABLE_LINE` while `add_plant` is not registered). The bottom row is the last row of every screen, Home included. No reply keyboard or `ForceReply` is ever sent, on any message.
-7. **Unavailable buttons.** Label prefixed with `LOCK_MARK` (unless it already starts with it) in both flag states; callback `cun:<key>`. With `TG_BUTTON_STYLES` on it also carries `disabled`. With it off, a tap on `cun:<key>` on the live screen re-renders the current screen and shows that button's `reason` as the notice; on any other message it does nothing.
+7. **Unavailable buttons.** Label prefixed with `LOCK_MARK` (unless it already starts with it) in both flag states. With `TG_BUTTON_STYLES` off: callback `cun:<key>`; a tap on it on the live screen re-renders the current screen and shows that button's `reason` as the notice; on any other message it does nothing. With it on: `disabled=DisabledButton()` and no callback data (in Bot API 10.5 `disabled` is the button's one action field), so a tap does nothing and the `reason` is not shown.
 8. **Back stack.** `open` pushes the current `ScreenRef` (at most `BACK_STACK_MAX` = 10 entries, oldest dropped) unless the target has the same name as the current screen (paging, filters, refresh replace it). Opening `home` empties the stack. `cbk` pops one entry.
 9. **Access.** Opening an `admin_only` screen as a helper opens `home` with `PERMISSION_LINE` and calls no service. A navigator whose actor is of kind `none` raises `PermissionDenied` on every method, so nothing is stored for a stranger. Admin-only entries and actions are hidden from helpers; services still refuse them.
 10. **Unknown screen names** in `open`: `NotFound(entity="screen", id=name)` in `ENV` `dev` and `test`; in production, logged and `home` opens.
@@ -598,7 +599,7 @@ class TelegramOut:
 ```
 
 1. One FIFO queue per chat; operations of one chat run in the order queued; chats run independently.
-2. **Coalescing.** An edit waits until `DEFAULTS.render_coalesce` (1 s) after the first pending edit of that message was queued; a later edit of the same message replaces the pending content, and the replaced edit's future resolves `superseded`. Ten edits of one message within the window produce one `editMessageText` with the last view. Every wait in the bot (coalescing, retry-after, album wait, working-state repeats) uses the injected clock's `sleep_until` (`app.md`), so a `ManualClock` drives it in tests.
+2. **Coalescing (leading edge).** When no edit of that message was sent within the last `DEFAULTS.render_coalesce` (1 s), an edit is sent at once. An edit that arrives inside the window waits until the window closes; a later edit of the same message replaces the pending content, and the replaced edit's future resolves `superseded`. Ten edits of one message within the window produce at most two `editMessageText` calls: the first view and the last. Every wait in the bot (coalescing, retry-after, album wait, working-state repeats) uses the injected clock's `sleep_until` (`app.md`), so a `ManualClock` drives it in tests.
 3. **Retry-after.** On `TelegramRetryAfter` the chat's queue pauses for `retry_after` seconds (injected clock) and retries the same operation, at most `RETRY_AFTER_MAX_ATTEMPTS` times, then fails it; other chats keep going. A `send` with `retry_after=False` is not retried: a 429 ends it at once with `SendResult(state=uncertain, error="retry_after")`, and the chat's queue still pauses for the operations after it.
 4. **Timeouts.** A send with no answer within `DEFAULTS.delivery_timeout` (10 s) is `SendState.uncertain`, never `failed`. `TelegramOut` never retries a send.
 5. **Errors.** A blocked bot (`TelegramForbiddenError`) is `failed` / `forbidden`; "chat not found" is `failed` / `chat_not_found`. "Message is not modified" is `not_modified`; "message to edit not found" is `not_found`; "message is too long" is `too_long`. `send` and `edit` never raise for Telegram errors; they raise only `ValidationFailed` before any request (§3 rule 4, §7.2).
@@ -723,7 +724,7 @@ Data only through protocols; no business rule in a handler or a screen.
 
 | Flag (env, `config.md`) | On | Off, or the call fails |
 |---|---|---|
-| `TG_BUTTON_STYLES` (default 1) | `main` → `style="primary"`, `done` → `"success"`, `destructive` → `"danger"`, `unavailable` → `disabled` true; `neutral` no style | no request carries `style` or `disabled`; unavailable per §8.7 |
+| `TG_BUTTON_STYLES` (default 1) | `main` → `style="primary"`, `done` → `"success"`, `destructive` → `"danger"`, `unavailable` → `disabled=DisabledButton()` with no callback (§8.7); `neutral` no style | no request carries `style` or `disabled`; unavailable per §8.7 |
 | `TG_MESSAGE_DRAFTS` (default 1) | T44 streams with `sendMessageDraft` through `TelegramOut.call` | no `sendMessageDraft` call; the `typing` action repeats until the final answer |
 | `TG_RICH_MESSAGES` (default 0) | T50 sends the rich care message and health report with `sendRichMessage` through `TelegramOut.call` | the HTML version; an API error on a rich send falls back to HTML for that send |
 
@@ -836,6 +837,7 @@ class RecordingSession(BaseSession):
     def messages(self, chat_id: int) -> tuple[RecordedMessage, ...]: ...   # ascending message_id; deleted messages absent
     def callback_answers(self, callback_query_id: str) -> tuple[AnswerCallbackQuery, ...]: ...
     def enqueue(self, update: Update) -> None: ...
+    def pending_updates(self) -> int: ...                  # enqueued updates getUpdates has not served yet
     def text(self, user_id: int, text: str) -> Update: ...
     def reply_to(self, user_id: int, message_id: int, text: str) -> Update: ...
     def photo(self, user_id: int, *, caption: str | None = None) -> Update: ...

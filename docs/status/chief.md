@@ -31,6 +31,7 @@ The full `make check` passes on the `foundation` commit.
 | Date | Merged | Also | `make check` on `main` |
 |---|---|---|---|
 | 2026-12-03 | light T11 (0b2583f), web-ops T23 (265ab6a) | `plantnurse.web` added to `PACKAGES`; backup fix 9953961 for web-ops-001 | green |
+| 2026-12-03 | core T10 (f38b3cb, a40d321), light T11 follow-up and T15 (f934833, 495b2ac), ai T12 (aabe826), bot T13 (51fb889), web-ops T41 (04e49bd, 7df0b27) | `plantnurse.services`, `plantnurse.ai`, `plantnurse.bot` added to `PACKAGES` (9207e34); `build_app` with the full list builds; eight requests answered (e368fbe) | green (2139 passed) |
 
 ## Contract changes
 
@@ -47,6 +48,13 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `bot-framework.md` BotRegistry rule 4: the post-finalize reason is `after_finalize`, matching §5 rule 1. | bot (T13) |
 | `app.md` §9 rule 2: every directory inside a backup is mode 700; a file that disappears between listing and linking is skipped (${fixHash}). | web-ops (T41) |
 | `app.md` data directory: the photo and art stores write their files with mode 600 (${fixHash}). | core (T10), light (T43) |
+| `light-weather.md` §3.3 and package list: integration constants bump `INTEGRATION_VERSION`; `model_key()` in `light.integration.constants` joins `MODEL_VERSION`, `CONSTANTS_VERSION`, `INTEGRATION_VERSION` (e368fbe). | light |
+| `ai-routes.md`: `AiErrorKind` gains `transport` and `malformed_response` (e368fbe). | ai |
+| `ai-routes.md` §13: `FakeClaudeClient` `ok(..., diagnostics=None)` and `finish_batch(batch_id, order=...)` (e368fbe). | ai, and anyone using the fake |
+| `bot-framework.md` §8.7, §12: with `TG_BUTTON_STYLES` on, an unavailable button is `disabled=DisabledButton()` with no callback (e368fbe). | bot |
+| `bot-framework.md` §9.2 rule 2: leading-edge edit coalescing; ten edits in one window give at most two edits (e368fbe). | bot; e2e (T42, T52) must not count exactly one edit |
+| `bot-framework.md` §16: `RecordingSession.pending_updates()`; the light fake's `arrange.plant` takes `plant_id` (e368fbe). | bot, and anyone using the fakes |
+| `bot-framework.md`: `TodayAnnotationsEntry` lines are plain text; Today escapes them (e368fbe). | bot (T13, T40) |
 
 ## Notes for tracks
 
@@ -73,4 +81,12 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 
 | Request | State |
 |---|---|
-| `docs/requests/web-ops-001.md` (backup gaps, `PLANTNURSE_TAG`) | answered in 9953961; web-ops removes the two strict xfail markers and sets `compose.yaml` to `latest` |
+| `docs/requests/web-ops-001.md` (backup gaps, `PLANTNURSE_TAG`) | answered (9953961); done in T41 |
+| `docs/requests/light-001.md` (integration version) | accepted (e368fbe) |
+| `docs/requests/ai-001.md` (effort override setting) | declined: effort is a code constant (`ai-routes.md` §3 rule 3); T51 may add a keyword-only effort to its replay |
+| `docs/requests/ai-002.md` (fake Claude client) | items 2 and 3 accepted (e368fbe); item 1 declined |
+| `docs/requests/ai-003.md` (error kinds) | accepted (e368fbe) |
+| `docs/requests/bot-001.md` (DisabledButton) | accepted (e368fbe) |
+| `docs/requests/bot-002.md` (leading-edge coalescing) | accepted (e368fbe); bot track changes `TelegramOut` |
+| `docs/requests/bot-003.md` (fake test hooks) | accepted (e368fbe) |
+| `docs/requests/bot-004.md` (annotation lines plain text) | accepted (e368fbe) |
