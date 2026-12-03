@@ -10,8 +10,8 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 | T14 Services II | dev-core `a8745fc1187447a77` | 2026-12-03T13:12:14Z | 2026-12-03T13:33Z | FAIL, then PASS after one fix round (reviewer `adf55b8c1809ba0e4`) | **yes** | `1fd105c` |
 | T30 Evaluation engine | dev-core `aa68dfae77be0612c` | 2026-12-03T13:50:53Z | 2026-12-03T17:40Z (after one resume: dev stopped by a usage limit at about 14:00, resumed 17:31 from its partial files) | FAIL, then PASS after round 1, PASS after round 2 (reviewer `a92f4457e135bd2e8`) | **yes** | `17ffc9e`, `30dc3ca` |
 | T35 Care windows and occurrences | dev-core `af7daecea6d30469b` | 2026-12-03T18:12:18Z | 2026-12-03T18:34Z | FAIL, then PASS after round 1; round 2 test verified by the Lead (reviewer `ab2b321e881753aa7`) | **yes** | `35804a8` |
-| T37 Nudge planning | dev-core `a45ce396ae07586ad` | 2026-12-03T19:01:36Z | — | — | no | — |
-| T34 Plant-health rules | dev-core `aa557a9ce026f5694` | 2026-12-03T19:01:36Z | — | — | no | — |
+| T37 Nudge planning | dev-core `a45ce396ae07586ad` | 2026-12-03T19:01:36Z | — (dev still running at 20:01Z) | — | no | — |
+| T34 Plant-health rules | dev-core `aa557a9ce026f5694` | 2026-12-03T19:01:36Z | 2026-12-03T19:27Z | FAIL, then PASS after round 1; round 2 test (reviewer `a3010a80bd9f1bb88`) | **yes** | `2c26032` |
 
 ## T10 — Services I
 
@@ -79,8 +79,13 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 - T37 Lead notes: job names and schedules from `engine.md` §5; planning calls `reconcile_occurrences(today)` first; release must not crash without a nudge sink; T30 and T35 tests must stay green with `nudge_planning` present (report any that are not); check the suite's retry and quiet-hour details against the contracts.
 - T34 Lead notes: real services and engine (`window_for`, `guarded_advice`); observed answers from `payload["observed"]` feed the health rules where the contract says so; the daily risk job is `care.risks` (`engine.md` §3 rule 1).
 
+- T34: 25 files under `src/plantnurse/care/` and `tests/care/`; `make check-scope PKG=care` 140 passed. Round 1 FAIL: pest watch's +14 inspection was silently resolved by services' kind reconciliation and the protocol could stick active; chronically-wet, neighbour, report and stall boundaries untested. Fixed: +14 created after +7 is answered, `Pests.sync()` reads tracked occurrence state on `occurrence_resolved`, `care_logged` and `care.daily`; boundary tests added. Re-review PASS (mutants killed). Round 2: `symptom_gone` stall test, isolate save. Stubs in `tests/care/stubs.py` replace the shared light, weather, intelligence and alert fakes (bound to FakeStore IDs). Jobs: `care.risks`, `care.daily`, `care.ai_requests`, `care.monthly_report`. Starting values in `care/constants.py`: pot ratio 2.0 and margin 10 cm; cold draught 1.0 m / 0 °C / 36 h; dries-fast 0.6 in 2 of 3 cycles; spot bands 0.75 and 1.25 m; hold in place 14 days; three rescue attempts. Chief: add `plantnurse.care` to `PACKAGES`.
+- T37: dev still running when the Lead stopped (usage limit). Next: its report, scoped check (`PKG=engine`, T30 and T35 tests must stay green), reviewer, commit.
+
 ## Requests filed
 
 | Request | Filed | Subject | Workaround | Answer |
 |---|---|---|---|---|
 | `core-001` | 2026-12-03, with T14 | Observed answer of a follow-up has no column; T14/T10 brief wordings vs contract | Answer kept in services `package_state` | Answered (a5bd92e): answer stored in occurrence `payload["observed"]`; Chief changed `care_tasks` on `main` and removed the workaround; briefs aligned. T34 reads `payload["observed"]`. |
+| `core-002` | 2026-12-03, with T34 | Do observed follow-up answers count in the health rules? | Upgrades use contract positive signs only; stall clock also counts observed better / new_growth / symptom_gone | open |
+| `core-003` | 2026-12-03, with T34 | `Tasks.complete` side-effect resolutions appear in no event | T34 `Pests.sync()` reads occurrence state | open |
