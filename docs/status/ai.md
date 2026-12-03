@@ -12,6 +12,8 @@ Order: T12 → T21 → T25 → T31 and T36 together → T51.
 | T21 Intelligence I: identification, species knowledge | aa8dea7e4f967f48a (dev-ai) | 2026-12-03T13:20:14Z | 2026-12-03T13:41Z | PASS (round 1) | **yes** | 91153cc |
 | T25 Intelligence II: diagnosis, rescue, dossier | aa7373633499fa0df (dev-ai) | 2026-12-03T13:46:59Z | 2026-12-03T17:33Z (after a usage-limit stop and resume) | round 1 PASS with defects, fixed; round 2 PASS | **yes** | 41248e0 |
 | T12 follow-up (ai-002, ai-003 answers) | ace11228d142b8f9a (dev-ai) | 2026-12-03T13:46:59Z | 2026-12-03T13:48Z | PASS (round 1) | **yes** | 23d23a8 |
+| T31 Chat: sessions, guard check, router, summaries | adf11cb0762e64155 (dev-ai) | 2026-12-03T17:43:10Z | — | — | no | — |
+| T36 Decisions and reviews | a772423ac6d7d4ff1 (dev-ai) | 2026-12-03T17:43:10Z | 2026-12-03T17:56Z | round 1 PASS; two small fixes done 18:03Z | **yes** | 6bc69b0 |
 
 ## T12
 
@@ -58,6 +60,18 @@ Order: T12 → T21 → T25 → T31 and T36 together → T51.
 - Live tests written, not run: diagnose about $0.06; rescue plan about $0.30; second opinion about $0.30 (about $0.70 in all).
 - Follow-ups: after a fallback-served first rescue, a repeat returns an empty `summary` (Health does not keep it; callers must tolerate it); `register()` resolves other packages' protocols lazily, so a missing one raises `LookupError` in a bus handler (fine once every package is registered); engine-written evidence in G is fenced as `source="user"`.
 
+## T31 and T36 (together)
+
+- Started after merging `main` (Chief pass: T21 merged; `.gitignore` anchored to `/data/`, ai-004 accepted in fb9750c; `PlacementInput.height_preset` optional, no ai impact). ai scoped check green after the merge (408 passed).
+- Two dev-ai agents in the same worktree on disjoint files, as the briefs' ownership lists allow. Both build on the real T12, T21 and T25 code and the services, engine and nudge fakes.
+- T36 review: round 1 PASS; two small fixes made before commit (a test covering every weekly-review input section with hostile text fenced, because an error there would silently skip a plant for the week; `batch_canceller` maps any exception to `AIUnavailable`). Scoped check at commit: 581 passed, 17 live deselected. `DecisionAdvisor` and `PhotoComparison` conformance suites pass against the real implementations.
+- T36 manifest (22 files): `src/plantnurse/ai/` — `decision.py`, `compare.py`, `review.py`, `schemas/decisions.py`, `wiring/decisions.py`, `prompts/decision_v1.md`, `prompts/compare_v1.md`, `prompts/review_v1.md`; `tests/ai/decisions/` — `__init__.py`, `conftest.py`, `test_conformance_advisor.py`, `test_conformance_photo_comparison.py`, `test_decision.py`, `test_compare.py`, `test_review.py`, `test_wire_decisions.py`, `test_wiring_decisions.py`, `snapshots/wire_daily_decision.json`, `snapshots/wire_photo_compare.json`, `snapshots/wire_weekly_review.json`, `snapshots/wire_weekly_review_batch.json`; `tests/ai/live/test_decisions_live.py`.
+- T36 integrated against: real gateway, ledger, layout and `Analyses`; T25's `Late`, `Dossiers`, guard context and image fetch; services, engine, light, weather and species fakes (`FakeWorld`); `FakeClaudeClient` and the wire fake.
+- T36 starting values (dev): reason 140 characters, question 200, due in 0–30 days, review in 1–14 days, amount 0–5,000 ml, at most 3 extra tasks due in 0–30 days, state note cap 500, model text cap 600, 200 earlier attachments searched for the automatic photo pair, weekly review mode `direct`, 7 days reviewed, batch cancelled after 24 h, weekly job Monday 05:00, collect job every 600 s.
+- T36 decisions: extra tasks follow the contract (3, chore kinds only) over the brief (5); `AIRequestRejected` on `photo_compare` maps to inconclusive reason `unavailable`; the wiring builds its own `Analyses`, `Late` and `Dossiers` because `decisions` loads before `intelligence` (reviewer checked no shared lock is needed).
+- T36 live tests written, not run: decision about $0.01; photo comparison about $0.03; Batch weekly review about $0.02.
+- T36 follow-ups for T51: add `Gateway.cancel_batch` and drop `batch_canceller` in `wiring/decisions.py` (it calls the SDK directly today); a crash between storing and recording a weekly review loses that week (`Health.record_review` has no `analysis_id`); a fallback-served comparison is not cached, so a repeat makes a second record; a ledger-write failure gives `AiCallId(0)` on a proposal.
+
 ## T12 follow-up
 
 - From the Chief's answers: ai-003 accepted (set `error_kind` `transport` / `malformed_response` in `gateway.py`, `diagnostics` back to cache data only); ai-002 items 2 and 3 accepted (use `finish_batch(order=...)` in the batch test); ai-001 declined (keep `routes.with_overrides`, do not wire it; T51 may add a keyword-only effort to its replay).
@@ -72,7 +86,7 @@ Order: T12 → T21 → T25 → T31 and T36 together → T51.
 |---|---|---|
 | `docs/requests/ai-001.md` | Settings fields for per-route model and effort overrides (at least `daily_decision` effort) | declined by the Chief: effort stays a code constant; keep `with_overrides` unwired |
 | `docs/requests/ai-003.md` | `AiErrorKind` values `transport` and `malformed_response` | accepted (e368fbe); done in 23d23a8 |
-| `docs/requests/ai-004.md` | Anchor `data/` in `.gitignore` so `ai/data/*.csv` is tracked and ships in the wheel (needed before release) | CSVs force-added with `git add -f` |
+| `docs/requests/ai-004.md` | Anchor `data/` in `.gitignore` so `ai/data/*.csv` is tracked and ships in the wheel (needed before release) | accepted (fb9750c); CSVs now tracked normally |
 | `docs/requests/ai-005.md` | `ai-routes.md` wording: diagnose facts hash without `open_issues`; per-event dossier subscriber names | code already behaves so |
 | `docs/requests/ai-002.md` | Shared fake Claude client: raw-body capture, `diagnostics`, ordered batch results | items 2 and 3 accepted (e368fbe), item 1 declined; done in 23d23a8 |
 
