@@ -9,7 +9,7 @@ Track Lead for web-ops. Worktree `../plantnurse-web`, branch `track/web`. Tasks 
 | T23 Mini App backend and shell | dev-web | af60c78cbd3788106 | 2026-12-03 12:46 UTC | 12:59 UTC | PASS after one round of fixes (13:04 UTC) | yes | 265ab6a, ef332bc |
 | T41 Deployment package | dev-ops | a00f9b548d53a20d0 | 2026-12-03 12:46 UTC | 13:00 UTC; container checks 13:08 UTC | PASS (13:11 UTC); follow-up PASS (13:14 UTC) | yes | 04e49bd, 7df0b27 |
 | T24 Mini App room editor | dev-web | aac00c8546d23a85f | 2026-12-03 13:05 UTC | 13:26 UTC | PASS after one round of fixes (13:35 UTC) | yes | bf9f4ef |
-| T33a Mini App screens II, backend (split) | dev-web | a269fd13aa59bd108 | 2026-12-03 13:36 UTC | pending | — | no | — |
+| T33a Mini App screens II, backend (split) | dev-web | a269fd13aa59bd108 | 2026-12-03 13:36 UTC | 13:54 UTC | PASS after one round of fixes (13:59 UTC) | yes, with T33b | a1393aa |
 | T33b Mini App screens II, frontend (split) | dev-web | — | after T33a | — | — | no | — |
 
 ## Task details
@@ -24,6 +24,14 @@ Track Lead for web-ops. Worktree `../plantnurse-web`, branch `track/web`. Tasks 
 - Accepted deviations: no `web/health.py`, because `app.md` §6 and `web-api.md` §1.4 give `/healthz` to the foundation; `web/constants.py` and `web/models.py` added, as `web-api.md` assigns them to T23; `provide()` and `clock()` take a `Request` (used the same way under `Depends`).
 - Starting values: npm packages pinned exactly (Vite 8.4.1, TypeScript 7.0.2, Preact 11.2.0, Vitest 5.1.2). Gzipped bundle 11.55 KB.
 - Notes for the Chief: rate-limit state is in-process and resets on restart; a 403 `not_a_member` does not count toward the failed-auth limit; a route added with `add_api_route` outside `web/api/` discovery would not get the structural authentication.
+
+### T33a Mini App screens II, backend — reviewed, merge with T33b
+
+- Dev `dev-web` (agent a269fd13aa59bd108); reviewer agent af0cc84963fcdbc8d. Round 1 review FAIL: archived plants returned null `best_spot` and `check` against `web-api.md` §10.12 and `care-advisor.md`; two tests weaker than their names. Fixed; round 2 PASS.
+- Commit `a1393aa`. Manifest (14 files): `src/plantnurse/web/screen_models.py`; `web/api/dashboard.py`, `plant_detail.py`, `light.py`, `heatmap.py`, `timeline.py`, `care.py`; `tests/web/screen_fixtures.py`, `test_dashboard_api.py`, `test_plant_detail_api.py`, `test_light_api.py`, `test_heatmap_api.py`, `test_timeline_api.py`, `test_care_api.py`.
+- Integrated against: fakes for every protocol (Inventory, Users, Photos, Care, Health, Tasks, Engine, CareAdvisor, DecisionStore, NudgeStore, SpeciesKnowledge, Light, Weather) through `tests/web/screen_fixtures.py`; real T10 services are merged but the web tests use the fakes as one consistent set.
+- Accepted deviations: `advice` null for an archived plant (request web-ops-003); a released claim shows as `claim: null`; monthly light returns thresholds whenever the species is known; snooze always targets tomorrow; test shortcuts `mirror_into_light` and two patched fake methods (request web-ops-003).
+- Risk for T33b: 5 writes per 10 s per member; screens must not fire writes in bursts.
 
 ### T24 Mini App room editor — ready
 
@@ -51,3 +59,4 @@ Track Lead for web-ops. Worktree `../plantnurse-web`, branch `track/web`. Tasks 
 |---|---|---|---|
 | `docs/requests/web-ops-001.md` | Backup function gaps (sub-directory modes, vanishing file, blob mode), `PLANTNURSE_TAG` default | T41 | answered by the Chief in 9953961; T41 follow-up removes the two xfail markers and sets the tag default to `latest` |
 | `docs/requests/web-ops-002.md` | Moving a plant turns an estimated canopy height into an entered one (`PlacementInput` cannot keep the height) | T24 | open; workaround: the editor sends the height it shows |
+| `docs/requests/web-ops-003.md` | Archived plants' `advice` (web-api.md vs engine.md), FakeLight arrange hook, three unnamed reason codes | T33a, T24 | open; workarounds in the file |
