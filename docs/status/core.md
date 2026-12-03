@@ -8,8 +8,8 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 |---|---|---|---|---|---|---|
 | T10 Services I | dev-core `a0d350508765e711c` | 2026-12-03T12:40:49Z | 2026-12-03T13:00Z | PASS, then PASS on one fix round (reviewer `a392bb591b407f2b4`) | **yes** | `f38b3cb`, `a40d321` |
 | T14 Services II | dev-core `a8745fc1187447a77` | 2026-12-03T13:12:14Z | 2026-12-03T13:33Z | FAIL, then PASS after one fix round (reviewer `adf55b8c1809ba0e4`) | **yes** | `1fd105c` |
-| T30 Evaluation engine | dev-core `aa68dfae77be0612c` | 2026-12-03T13:50:53Z | 2026-12-03T17:40Z (after one resume: dev stopped by a usage limit at about 14:00, resumed 17:31 from its partial files) | FAIL, then PASS after round 1, PASS after round 2 (reviewer `a92f4457e135bd2e8`) | **yes** | `17ffc9e` |
-| T35 Care windows and occurrences | dev-core `af7daecea6d30469b` | 2026-12-03T18:12:18Z | — | — | no | — |
+| T30 Evaluation engine | dev-core `aa68dfae77be0612c` | 2026-12-03T13:50:53Z | 2026-12-03T17:40Z (after one resume: dev stopped by a usage limit at about 14:00, resumed 17:31 from its partial files) | FAIL, then PASS after round 1, PASS after round 2 (reviewer `a92f4457e135bd2e8`) | **yes** | `17ffc9e`, `30dc3ca` |
+| T35 Care windows and occurrences | dev-core `af7daecea6d30469b` | 2026-12-03T18:12:18Z | 2026-12-03T18:34Z | round 1 FAIL, fixes in progress (reviewer `ab2b321e881753aa7`) | no | — |
 
 ## T10 — Services I
 
@@ -52,6 +52,7 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 - Deviations: a job past the 20 s foreground budget continues in the background under its run key (tick and heartbeat do not stall); `run_now` waits for an in-flight run; a retry records the first death in `job_runs.note`. Lead decision (beyond the brief, within `engine.md` §3): `evaluation_completed` for a date is written only once that date's `engine.evaluate` run has started, so a midnight re-evaluation cannot trigger planning before `light.yesterday` and `care.risks`.
 - Review: round 1 FAIL — `run_now` could start a running key a second time; background continuation, Weather/Light/CareAdvisor paths, amount clamp, purge cleanup and the root-rot-with-unknown-roots case untested. Fixed with tests; re-review PASS. Round 2 (after PASS): run key left `_active` before the outcome was written (a tick in that window re-ran the job); fixed with a test, and the in-lock re-check of `run_now` now tested. Re-review PASS. Lead checks: `make check-scope PKG=engine` 170 passed; `make test PKG=services` 389 passed.
 - Known, not failures: the heating factor also applies to outdoor plants (as the brief's text says); bus subscribers run a plant's evaluation inline; missed `Interval` slots are not replayed; the concurrency test uses about 2 s of real sleeps.
+- Follow-up `30dc3ca` (after T35 landed in the tree): six T30 tests assumed `engine.care_windows` absent. Test-only fix by the T30 dev: a `bare_world` fixture hides both optional sub-packages, so T30's tests hold with or without T35 and T37; register tests' fake `find_spec` no longer falls back to the real lookup. Reviewer PASS (mutations still caught). `make check-scope PKG=engine` 285 passed with T35's files present.
 - For T35: provide `CareWindowsPart`; run `EngineWindowsConformance` against the real Engine with `engine.care_windows` registered.
 
 ## T35 — Care windows and occurrences
