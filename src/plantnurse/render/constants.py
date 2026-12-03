@@ -8,6 +8,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
+from PIL import features
+
 from plantnurse.domain.enums import RenderKind
 
 THEME_VERSION: Final[str] = "theme-1"  # bump when palette, type scale, words or fonts change
@@ -19,8 +21,14 @@ RENDERER_VERSIONS = MappingProxyType(  # bump a kind when its layout or drawing 
         RenderKind.health_timeline: "timeline-1",
     }
 )
-# Pillow draws every image (matplotlib is not used), so only Pillow's version can change a pixel.
-LIBRARY_VERSIONS = MappingProxyType({"pillow": version("pillow")})
+# Pillow draws every image (matplotlib is not used); Pillow and the FreeType and raqm it uses can change a pixel.
+LIBRARY_VERSIONS = MappingProxyType(
+    {
+        "pillow": version("pillow"),
+        "freetype2": features.version("freetype2") or "none",
+        "raqm": features.version("raqm") or "none",
+    }
+)
 
 FONT_DIR: Final[Path] = Path(__file__).parent / "fonts"  # bundled DejaVu Sans, loaded by path only
 FONT_REGULAR: Final[Path] = FONT_DIR / "DejaVuSans.ttf"
