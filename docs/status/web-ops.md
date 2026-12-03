@@ -8,11 +8,15 @@ Track Lead for web-ops. Worktree `../plantnurse-web`, branch `track/web`. Tasks 
 |---|---|---|---|---|---|---|---|
 | T23 Mini App backend and shell | dev-web | af60c78cbd3788106 | 2026-12-03 12:46 UTC | 12:59 UTC | PASS after one round of fixes (13:04 UTC) | yes | 265ab6a, ef332bc |
 | T41 Deployment package | dev-ops | a00f9b548d53a20d0 | 2026-12-03 12:46 UTC | 13:00 UTC; container checks 13:08 UTC | PASS (13:11 UTC); follow-up PASS (13:14 UTC) | yes | 04e49bd, 7df0b27 |
-| T24 Mini App room editor | dev-web | aac00c8546d23a85f | 2026-12-03 13:05 UTC | 13:26 UTC | PASS after one round of fixes (13:35 UTC) | yes; follow-up for the web-ops-002 answer in progress | bf9f4ef |
+| T24 Mini App room editor | dev-web | aac00c8546d23a85f | 2026-12-03 13:05 UTC | 13:26 UTC | PASS after one round of fixes (13:35 UTC) | yes (bf9f4ef); follow-up for web-ops-002 done by the dev at 14:05 UTC (285 pytest, 159 vitest), uncommitted, needs review | bf9f4ef |
 | T33a Mini App screens II, backend (split) | dev-web | a269fd13aa59bd108 | 2026-12-03 13:36 UTC | 13:54 UTC | PASS after one round of fixes (13:59 UTC) | yes, with T33b | a1393aa |
-| T33b Mini App screens II, frontend (split) | dev-web | a0d70a4db9269ec87 | 2026-12-03 14:00 UTC | pending | — | no | — |
+| T33b Mini App screens II, frontend (split) | dev-web | a0d70a4db9269ec87 | 2026-12-03 14:00 UTC | stopped at 14:05 UTC (Lead session out of usage); partial files under its owned webapp/ paths, uncommitted | — | no | — |
 
 ## Task details
+
+**Resume here (2026-12-03 14:05 UTC).** The Lead session stopped because it ran out of usage. Uncommitted in the tree:
+1. The T24 follow-up for the web-ops-002 answer: 13 files (report at `/tmp/claude-1000/s/143955249545/scratchpad/T24-report-r2.md`, if that file still exists). Next: run the scoped checks, send it to a reviewer, then commit.
+2. Partial T33b frontend files under `webapp/src/screens/{dashboard,plant,sun-chart,heatmap,timeline}`, `webapp/src/care` and `webapp/src/charts`. Next: re-dispatch T33b with "continue from the existing files".
 
 **Split.** T33 is split along its brief's own "Split line": T33a backend (Build items 1–6, backend criteria), then T33b frontend (items 7–14, frontend criteria). Each is reviewed and committed on its own; T33 is ready when both are.
 
