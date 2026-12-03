@@ -8,8 +8,8 @@ Order: T11 → T15 and T20 together → T27 → T32 and T43 together.
 
 | Task | Dev agent | Dispatched | Report | Review | Ready to merge | Integrated against |
 |---|---|---|---|---|---|---|
-| T11 Light geometry | dev-sun (a31410c618cd29af5) | 2026-12-03 12:45 UTC | 2026-12-03 13:00 UTC; fix round 1 13:04 UTC | PASS (after 1 round: comment, `window_from_spec` test, total window sort key) | **yes**, commit 0b2583f | none: pure functions; reuses `plantnurse.domain` frame helpers, validators, presets, `WindowSpec` |
-| T15 Light integration | dev-sun (a6ab31c5ace82363e) | 2026-12-03 13:06 UTC | pending | — | no | — |
+| T11 Light geometry | dev-sun (a31410c618cd29af5) | 2026-12-03 12:45 UTC | 2026-12-03 13:00 UTC; fix round 1 13:04 UTC | PASS (after 1 round: comment, `window_from_spec` test, total window sort key) | **yes**, commits 0b2583f, f934833 (register stub test fix after T15 added `light.integration`) | none: pure functions; reuses `plantnurse.domain` frame helpers, validators, presets, `WindowSpec` |
+| T15 Light integration | dev-sun (a6ab31c5ace82363e) | 2026-12-03 13:06 UTC | 2026-12-03 13:18 UTC | PASS (first round) | **yes**, commit 495b2ac | T11 real code; `config.DEFAULTS`; no fakes |
 | T20 Weather | dev-sun (a9756b5b982196db6) | 2026-12-03 13:06 UTC | pending | — | no | — |
 
 ## Manifests
@@ -40,6 +40,29 @@ Order: T11 → T15 and T20 together → T27 → T32 and T43 together.
 - `tests/light/test_tables_keys.py`
 - `tests/light/test_register.py`
 
+### T11 follow-up (commit f934833)
+
+- `tests/light/test_register.py`
+
+### T15 (commit 495b2ac)
+
+- `src/plantnurse/light/integration/__init__.py`
+- `src/plantnurse/light/integration/constants.py`
+- `src/plantnurse/light/integration/radiation.py`
+- `src/plantnurse/light/integration/localtime.py`
+- `src/plantnurse/light/integration/daily.py`
+- `src/plantnurse/light/integration/verdict.py`
+- `src/plantnurse/light/integration/points.py`
+- `tests/light/integration/__init__.py`
+- `tests/light/integration/_data.py`
+- `tests/light/integration/_synth.py`
+- `tests/light/integration/test_constants.py`
+- `tests/light/integration/test_daily.py`
+- `tests/light/integration/test_points.py`
+- `tests/light/integration/test_radiation.py`
+- `tests/light/integration/test_sill.py`
+- `tests/light/integration/test_verdict.py`
+
 ## Starting values chosen by devs
 
 ### T11 (`light/constants.py`)
@@ -56,6 +79,21 @@ Order: T11 → T15 and T20 together → T27 → T32 and T43 together.
 | `CANOPY_SPREAD_DIVISOR` | 3.0 | Canopy samples at ±width/3 (brief) |
 | `OUTDOOR_QUADRATURE_STEP_DEG` | 1.0 | Outdoor hemisphere quadrature |
 
+### T15 (`light/integration/constants.py`)
+
+| Constant | Value | Note |
+|---|---|---|
+| Photon conversion | 2.0 beam, 2.35 diffuse µmol/J | PLAN §18 |
+| Anisotropy cut-off | 5° | Brief |
+| Sun-hour DNI | 120 W/m² | PLAN §18 |
+| Exceedance thresholds | 300, 500, 800 µmol/m²/s | PLAN §18 |
+| Scorch | ≥ 1.0 h/day; move ≤ 21 days; spring rise after < 0.5 h/day last month | PLAN §18 |
+| Growing season | 6 brightest months | PLAN §6 |
+| Flux classes per octave | 4 | Dev's choice: exceedance in `evaluate_points` approximate to about 10% in flux |
+| Chunk size | 96 points | Dev's choice: `evaluate_points` memory chunking |
+
+Class thresholds and the 3× very-bright factor are read from `config.DEFAULTS` (contract §3.4), not repeated in the constants module.
+
 ## Notes for the Chief and later tasks
 
 - T11: `model_key()` is in `light/constants.py` and returns `m<MODEL_VERSION>.c<CONSTANTS_VERSION>`; `table_key(geometry_hash)` returns `(geometry_hash, model_key)`.
@@ -64,6 +102,9 @@ Order: T11 → T15 and T20 together → T27 → T32 and T43 together.
 - T11: `point_irradiance` takes `sun_direction` as (compass azimuth, apparent elevation) in degrees; `room=None` for outdoor. The outdoor tilted plane equals the level plane.
 - T11: `Room` and `Window` can be built directly without validation; use `make_room`.
 - T15: the contract puts `SUN_HOUR_DNI_WM2` and other integration constants in `light.integration.constants` but they bump the shared `CONSTANTS_VERSION`; T15 needs its own pinned-fingerprint test.
+
+- T15 → T20/T27: `daily_light` returns edge days with `complete=False`; store only complete days. Duplicate or unsorted `hour_end` inputs are not validated and would double count; NaN input raises `ValueError`, so Open-Meteo nulls must become gaps before reaching T15. `build_month_bins(hours, sun_positions, tz)` takes the zone. Sun hours use `direct > 0` in the float16 table.
+- T15: a change to `config.DEFAULTS` light thresholds does not change `model_key()`; it only changes verdicts computed on read.
 
 ## Lead decisions
 
