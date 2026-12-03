@@ -9,6 +9,8 @@ Order: T11 → T15 and T20 together → T27 → T32 and T43 together.
 | Task | Dev agent | Dispatched | Report | Review | Ready to merge | Integrated against |
 |---|---|---|---|---|---|---|
 | T11 Light geometry | dev-sun (a31410c618cd29af5) | 2026-12-03 12:45 UTC | 2026-12-03 13:00 UTC; fix round 1 13:04 UTC | PASS (after 1 round: comment, `window_from_spec` test, total window sort key) | **yes**, commit 0b2583f | none: pure functions; reuses `plantnurse.domain` frame helpers, validators, presets, `WindowSpec` |
+| T15 Light integration | dev-sun (a6ab31c5ace82363e) | 2026-12-03 13:06 UTC | pending | — | no | — |
+| T20 Weather | dev-sun (a9756b5b982196db6) | 2026-12-03 13:06 UTC | pending | — | no | — |
 
 ## Manifests
 
@@ -63,10 +65,17 @@ Order: T11 → T15 and T20 together → T27 → T32 and T43 together.
 - T11: `Room` and `Window` can be built directly without validation; use `make_room`.
 - T15: the contract puts `SUN_HOUR_DNI_WM2` and other integration constants in `light.integration.constants` but they bump the shared `CONSTANTS_VERSION`; T15 needs its own pinned-fingerprint test.
 
+## Lead decisions
+
+- T15 versioning: follow the brief (`INTEGRATION_VERSION` in `light/integration/constants.py` with its own pinned test; `model_key()` there extends T11's `m.c` key with `.i<INTEGRATION_VERSION>`), not the contract wording that would bump T11's `CONSTANTS_VERSION`. Same invalidation effect; filed as light-001.
+- T20: devs read Open-Meteo docs but never call the live API; fixtures are hand-built in the documented shapes.
+
 ## Splits
 
 None.
 
 ## Requests filed
 
-None.
+| Request | Subject | Workaround | Status |
+|---|---|---|---|
+| [light-001](../requests/light-001.md) | Contract wording: integration constants bump `INTEGRATION_VERSION`; `model_key()` joins three versions | T15 follows its brief; `light.integration.constants.model_key()` keys daily, monthly, heatmaps | open |
