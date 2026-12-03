@@ -835,13 +835,22 @@ class InventoryService:
                 if placement.x_m is None or placement.y_m is None
                 else (placement.x_m, placement.y_m)
             )
-            height = geo.preset_height(
-                room,
-                placement.height_preset,
-                placement.canopy_height_m,
-                field="canopy_height_m",
-                position=position,
-            )
+            preset = placement.height_preset
+            if preset is None:  # keep the current height, preset and source (an estimate stays one)
+                height = current.canopy_height_m
+                preset = current.height_preset
+                source = current.height_source
+            else:
+                height = geo.preset_height(
+                    room,
+                    preset,
+                    placement.canopy_height_m,
+                    field="canopy_height_m",
+                    position=position,
+                )
+                source = (
+                    HeightSource.entered if preset is HeightPreset.exact else HeightSource.preset
+                )
             if position is not None:
                 validate_position(geo.frame_of(room), position[0], position[1], height)
             when = placement.effective_from or tx.now
@@ -855,10 +864,8 @@ class InventoryService:
                 x_m=placement.x_m,
                 y_m=placement.y_m,
                 canopy_height_m=height,
-                height_preset=placement.height_preset,
-                height_source=HeightSource.entered
-                if placement.height_preset is HeightPreset.exact
-                else HeightSource.preset,
+                height_preset=preset,
+                height_source=source,
                 # the width belongs to the plant: carried over when the caller gives none
                 canopy_width_m=placement.canopy_width_m
                 if placement.canopy_width_m is not None

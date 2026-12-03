@@ -1313,14 +1313,22 @@ class FakeLightArrange:
         canopy_width_m: float = 0.3,
         *,
         monthly_dli: Sequence[float] | None = None,
+        plant_id: PlantId | None = None,
     ) -> PlantId:
         room = self._l._room(room_id)
+        if plant_id is not None and plant_id in self._l._plants:
+            raise ValueError(f"plant id {plant_id} is taken")
         if x_m is not None and y_m is not None:
             validate_position(room.frame, x_m, y_m, canopy_height_m)
         if monthly_dli is not None and len(monthly_dli) != 12:
             raise ValueError("monthly_dli needs 12 values")
-        self._l._next_id += 1
-        pid = PlantId(self._l._next_id)
+        if plant_id is not None:
+            pid = plant_id
+        else:
+            self._l._next_id += 1
+            while PlantId(self._l._next_id) in self._l._plants:  # skip ids given by plant_id=
+                self._l._next_id += 1
+            pid = PlantId(self._l._next_id)
         self._l._plants[pid] = _Plant(
             room_id,
             x_m,
