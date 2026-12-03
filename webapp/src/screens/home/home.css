@@ -1,0 +1,46 @@
+.home-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.home-role {
+  color: var(--hint);
+  font-size: 0.875rem;
+}
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.home-figure {
+  display: block;
+  font-size: 1.8rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.home-label {
+  display: block;
+  margin-top: 2px;
+  color: var(--hint);
+  font-size: 0.875rem;
+}
+.home-detail {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.875rem;
+}
+.home-notes {
+  margin: 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.home-note {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  font-size: 0.9rem;
+}
