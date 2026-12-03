@@ -8,6 +8,7 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 |---|---|---|---|---|---|---|
 | T10 Services I | dev-core `a0d350508765e711c` | 2026-12-03T12:40:49Z | 2026-12-03T13:00Z | PASS, then PASS on one fix round (reviewer `a392bb591b407f2b4`) | **yes** | `f38b3cb`, `a40d321` |
 | T14 Services II | dev-core `a8745fc1187447a77` | 2026-12-03T13:12:14Z | 2026-12-03T13:33Z | FAIL, then PASS after one fix round (reviewer `adf55b8c1809ba0e4`) | **yes** | `1fd105c` |
+| T30 Evaluation engine | dev-core `aa68dfae77be0612c` | 2026-12-03T13:50:53Z | — | — | no | — |
 
 ## T10 — Services I
 
@@ -35,6 +36,13 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 - For T35: an undo reopens a snoozed occurrence (that reconciliation resolved) as plain open, losing its snooze; `RulesGuard.snooze_limit` counts from `original_latest_on` — check against `care-rules.md`.
 - For T34: the observed answer is readable only inside services until `core-001` is answered; T34 must not import `services.care_tasks` internals.
 - Known gaps (not failures): clearing a stored observation on undo is untested; `can_complete` runs before the completion transaction opens (only the occurrence state is re-checked inside).
+
+## T30 — Evaluation engine
+
+- Merged `main` before start: Chief's second integration pass (T10 on `main`; light T15, T20; ai T12, T21; bot T13; web-ops T24, T41; answered requests). Services check after the merge: 389 passed.
+- Not split up front. The dev builds sections 1 → 8 in order and stops at a section boundary if context runs low; the rest would go to a continuation (brief's split line: job runner and estimator / guards, evaluation, decision store).
+- Lead notes in the dispatch: real services for the seven cases, readings and `can_complete`; provide `CareGuard` and `Engine` for the services' lazy lookups and test them through real services; `window_for` and `snooze_limit` go through the `CareWindowsPart` seam as `engine.md` §4 says; suite details per chief notes.
+- Open requests from other tracks that touch core (Chief to answer): `web-ops-002` (keep an estimated height when a plant moves; `PlacementInput`), `light-002` (`Inventory.placements(since=)` wording; T10 already behaves as asked).
 
 ## Requests filed
 
