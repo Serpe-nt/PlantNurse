@@ -127,6 +127,7 @@ class _Chat:
     dirty: bool = False
     latest: int = 0
     keyboards: list[SentRecord] = field(default_factory=list)
+    edited_at: dict[int, datetime] = field(default_factory=dict)  # message_id -> last edit sent
 
 
 def _swallow(task: asyncio.Future[Any]) -> None:
@@ -272,13 +273,18 @@ class TelegramOut:
     async def _work(self, c: _Chat) -> None:
         while c.queue:
             op = c.queue[0]
-            if op.kind == "edit":
-                await self._wait_flushable(
-                    c, op.queued_at + timedelta(seconds=DEFAULTS.render_coalesce.total_seconds())
-                )
+            window = DEFAULTS.render_coalesce
+            last = c.edited_at.get(op.message_id) if op.kind == "edit" and op.message_id else None
+            # leading edge: wait only when an edit of this message just went out
+            if last is not None:
+                await self._wait_flushable(c, last + window)
             if c.pause_until is not None and c.pause_until > self._clock.now():
                 await self._clock.sleep_until(c.pause_until)
             c.queue.popleft()
+            if op.kind == "edit" and op.message_id is not None:
+                now = self._clock.now()
+                c.edited_at = {m: t for m, t in c.edited_at.items() if now - t < window}
+                c.edited_at[op.message_id] = now
             c.current = op
             try:
                 await self._perform(c, op)
