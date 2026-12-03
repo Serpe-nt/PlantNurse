@@ -63,6 +63,11 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
 - Split: none needed; built whole.
 - Report received: 2026-12-03 18:34 UTC (22 files; 421 tests across the package)
 - Review verdict: round 1 FAIL (2026-12-03 18:41): chrome row on pushed messages (§8 rule 12); "Topped up" not in care-rules §8; photo-wait priority below T44's chat; weak tests for per-kind responses, observation, evidence line, handled-by notice, snooze, stranger tap; subscriber wiring untested; unbounded test wait. Sent back.
+- Round 2 **PASS** (2026-12-03 19:00). `make check-scope PKG=bot` 448 passed. `NudgeSinkConformance` passes against the real `BotNudgeSink`.
+- Ready to merge: **yes**
+- Integrated against: fakes for NudgeStore, Engine, CareAdvisor, Tasks, Care, Users, Photos, MessageMap, PhotoComparison; real event bus and outbox for the wiring test; `RecordingSession`. The delivery state machine is the engine's release job (nudges.md), driven in tests by a test-side runner.
+- Starting values chosen: photo-request fallback priority 5; a photo wait lasts up to 15 minutes; first checks collapse into soil-walk lines above 5 (brief).
+- Notes: only three of the 16 subscribers are exercised through the real outbox; the rest relay by hand in tests. Open sheet, bulk preview, photo wait and the last notice per page live in memory (lost on restart).
 - Lead rulings: remove the chrome row; keep the suffixed operation ID pending bot-006; drop "Topped up"; photo-request fallback priority 5 so an explicit "Send photo" wait beats T44's chat (10); an active claim reads "Anna is on it" everywhere, "claimed by Anna, not confirmed" only after expiry.
 
 ### T44 Plant chat
