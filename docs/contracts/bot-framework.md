@@ -61,6 +61,9 @@ class Screen(ABC, Generic[P]):
     @abstractmethod
     async def render(self, ctx: ScreenContext, params: P) -> View: ...
 
+    async def on_open(self, ctx: ScreenContext, params: P) -> None:  # optional (§8 rule 13); the default does nothing
+        return None
+
 class ScreenRef(BaseModel):
     model_config = ConfigDict(frozen=True)
     name: str
@@ -211,7 +214,7 @@ Rules:
 2. **Button.** `intent=unavailable` requires `key` and `reason` and no action field (the framework sets the callback, §8.7). Every other button has exactly one of `callback_data`, `url`, `web_app`, `copy_text` and no `key` or `reason`. Violations raise `ValidationFailed(field="button", reason="action_fields")` when the model is built.
 3. **PhotoRef.** Exactly one of `file_id` and `data`. After an upload of `data`, `TelegramOut` awaits `remember(file_id)` once; an exception from it is logged and ignored.
 4. **View limits.** Each row holds 1 to 8 buttons; a keyboard holds at most 100 buttons including the framework's rows. `rendered_length(text)` is at most 4,096 without a photo and 1,024 with one. `TelegramOut` checks both before any request and raises `ValidationFailed(field="text" | "rows", reason="too_long")`; the navigator handles the caption case first (§8.5).
-5. **Screens render, they do not act.** `render` reads through protocols and returns a `View`; it records nothing, sends nothing and makes no AI call. The navigator adds Back and the bottom row (§8).
+5. **Screens render, they do not act.** `render` reads through protocols and returns a `View`; it records nothing, sends nothing and makes no AI call. The navigator adds Back and the bottom row (§8). The one place a screen may record is the optional `on_open` (§8 rule 13): it writes only through protocols, tolerates a repeat, sends nothing and makes no AI call.
 6. `BotDeps` is built once, on first use after `finalize`, by `plantnurse.bot.container.get_deps(container)` from `container.get(...)` of each protocol. A protocol missing from the container fails that build with the container's error naming it.
 
 ## 4. Screen names
@@ -540,6 +543,7 @@ Rules:
 10. **Unknown screen names** in `open`: `NotFound(entity="screen", id=name)` in `ENV` `dev` and `test`; in production, logged and `home` opens.
 11. **Notices.** A notice is one line of plain text shown above the screen text, escaped by the navigator, gone on the next render.
 12. **Pushed messages** (care messages, alerts, diagnosis cards, chat answers) are not screens: no chrome, no screen record. A `cgo` button on one opens the screen as the live screen by rules 2 and 3.
+13. **On open.** `open` awaits the target screen's `on_open(ctx, params)` once, before its render, when the target's name differs from the current screen's; `home` does the same unless Home is current. Paging, filters and `refresh` (same name), `back`, and a re-send after a failed edit never call it. Use it for "seen" markers such as a report badge; an exception from it follows the same path as one from `render`.
 
 ## 9. Framework helpers
 
@@ -592,7 +596,8 @@ class TelegramOut:
     def edit(self, chat_id: int, message_id: int, view: View) -> asyncio.Future[EditOutcome]: ...
     async def delete(self, chat_id: int, message_id: int) -> bool: ...
     async def chat_action(self, chat_id: int, action: Literal["typing", "upload_photo"]) -> None: ...
-    async def call(self, chat_id: int, method: TelegramMethod[T]) -> T: ...
+    async def call(self, chat_id: int, method: TelegramMethod[T], *, retry_after: bool = True,
+                   timed: bool = False) -> T: ...
     async def observe(self, chat_id: int, message_id: int) -> None: ...
     async def latest_message_id(self, chat_id: int) -> int | None: ...
     async def keyboard_messages(self, chat_id: int) -> tuple[SentRecord, ...]: ...
@@ -605,7 +610,7 @@ class TelegramOut:
 5. **Errors.** A blocked bot (`TelegramForbiddenError`) is `failed` / `forbidden`; "chat not found" is `failed` / `chat_not_found`. "Message is not modified" is `not_modified`; "message to edit not found" is `not_found`; "message is too long" is `too_long`. `send` and `edit` never raise for Telegram errors; they raise only `ValidationFailed` before any request (§3 rule 4, §7.2).
 6. **Rendering a View.** `parse_mode="HTML"` and link previews disabled on every request. `rows` become an inline keyboard only (§8.6). Button intents map per §12. `view.back` is ignored (chrome is the navigator's). `edit` on a photo message with `view.photo` unset edits the caption and keeps the photo; with `view.photo` set it uses `editMessageMedia`. A message `TelegramOut` has no record of is edited as text.
 7. **Records** (persisted, §11): per chat, the highest message ID seen (incoming via `observe` and its own sends) and every sent message that carries an inline keyboard (`SentRecord`), kept `KEYBOARD_RECORD_DAYS` (30) days and at most `KEYBOARD_RECORD_MAX` (500) per chat, oldest dropped. An edit that removes the keyboard, or a delete, drops the record. T22 stubs a removed member's messages from `keyboard_messages`. A `send` with `persist=False` writes no record (the stranger refusal, §7.6); nothing about a stranger's chat is persisted (§7.3).
-8. `call` sends any aiogram method object for that chat through the same queue with the same retry-after handling (used for `sendMessageDraft`, `sendRichMessage` and the like); Telegram exceptions propagate to the caller; a `Message` result is recorded like a send.
+8. `call` sends any aiogram method object for that chat through the same queue with the same retry-after handling (used for `sendMessageDraft`, `sendRichMessage` and the like); Telegram exceptions propagate to the caller; a `Message` result is recorded like a send. With `retry_after=False` a 429 is not retried: `TelegramRetryAfter` propagates at once and the chat's queue still pauses for the operations after it. With `timed=True` a call with no answer within `DEFAULTS.delivery_timeout` raises `TelegramNetworkError`. Together they make `call` behave like `send(retry_after=False)`; the caller treats either error as uncertain (rule 4).
 9. **Photos.** A `PhotoRef` with `file_id` is sent by file ID; with `data` it is uploaded and `remember(file_id)` awaited once (§3 rule 3).
 10. **Stored images.** A `RenderResult` (`render.md`) or an `ArtImage` (`art.md`) is sent as a `PhotoRef` with its `telegram_file_id` when set; otherwise with `data` read from its `path` and `remember` calling `Render.set_file_id(key, file_id)` or `ArtLibrary.set_file_id(asset_id, file_id)`. When Telegram rejects a stored file ID, the sender calls `Render.forget_file_id(key)` or `ArtLibrary.set_file_id(asset_id, None)` and sends again with `data`.
 
@@ -734,7 +739,7 @@ Colour is never the only signal: destructive labels name the action ("Delete pho
 ## 13. Messages about one plant, and the nudge sink
 
 1. **MessageMap.** Only messages about exactly one plant for their whole life are recorded with `MessageMap.record(chat_id, message_id, plant_id)`: diagnosis cards and second opinions (T26, sent as their own message), every part of a single-plant chat answer (T44), single-plant urgent alerts (T40). Never: the navigation screen, care messages, evening reminders, quiet-week notes, claim questions, admin notices, pick lists, general answers, kind or error messages.
-2. **NudgeSink.** Implemented by `plantnurse.bot.nudges` (T40) and provided with `ext.container.provide(NudgeSink, sink)`. Signature, outcomes, eligibility and retry rules: `nudges.md`. The sink sends only through `TelegramOut` with `retry_after=False` (timeout or 429 → uncertain), never retries, and makes no AI call; nothing it renders calls an AI protocol. It maps `SendResult.error` `forbidden` to `DeliveryFailed` with `DeliveryReason.blocked` and `chat_not_found` to `DeliveryFailed` with `DeliveryReason.chat_not_found` (`nudges.md` NudgeSink rule 3).
+2. **NudgeSink.** Implemented by `plantnurse.bot.nudges` (T40) and provided with `ext.container.provide(NudgeSink, sink)`. Signature, outcomes, eligibility and retry rules: `nudges.md`. The sink sends only through `TelegramOut` with `retry_after=False` (and `call` with `retry_after=False, timed=True`; timeout or 429 → uncertain), never retries, and makes no AI call; nothing it renders calls an AI protocol. It maps `SendResult.error` `forbidden` to `DeliveryFailed` with `DeliveryReason.blocked` and `chat_not_found` to `DeliveryFailed` with `DeliveryReason.chat_not_found` (`nudges.md` NudgeSink rule 3).
 
 ## 14. Constants
 

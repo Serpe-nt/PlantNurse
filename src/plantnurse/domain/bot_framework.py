@@ -99,6 +99,10 @@ class Screen(ABC, Generic[P]):  # noqa: UP046 - the contract writes the TypeVar 
     @abstractmethod
     async def render(self, ctx: ScreenContext, params: P) -> View: ...
 
+    async def on_open(self, ctx: ScreenContext, params: P) -> None:
+        """Awaited once when the navigator opens this screen from another one (section 8 rule 13)."""
+        return None
+
 
 class ScreenRef(BaseModel):
     model_config = ConfigDict(frozen=True)
