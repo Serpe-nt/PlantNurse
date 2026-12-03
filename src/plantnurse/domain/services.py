@@ -367,7 +367,7 @@ class PlacementInput(BaseModel):
     room_id: RoomId
     x_m: float | None
     y_m: float | None
-    height_preset: HeightPreset
+    height_preset: HeightPreset | None = None  # None keeps height, preset and height_source
     canopy_height_m: float | None = None  # required when height_preset is exact
     canopy_width_m: float | None = None
     effective_from: AwareDatetime | None = (

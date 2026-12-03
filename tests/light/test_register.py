@@ -12,6 +12,8 @@ import pytest
 
 import plantnurse.light as light
 
+_MISSING = object()
+
 
 class Recorder:
     def __getattr__(self, name: str) -> Any:
@@ -34,13 +36,25 @@ def test_with_integration_stub_calls_its_register(
     (pkg / "__init__.py").write_text(
         "calls = []\n\ndef register(container):\n    calls.append(container)\n"
     )
-    monkeypatch.setattr(light, "__path__", [*light.__path__, str(tmp_path)])
-    monkeypatch.delitem(sys.modules, light.INTEGRATION, raising=False)
+    # The stub path goes first, so it wins whether or not the real package exists; the real
+    # module, if another test cached it, is set aside and put back afterwards.
+    monkeypatch.setattr(light, "__path__", [str(tmp_path), *light.__path__])
+    cached = sys.modules.pop(light.INTEGRATION, None)
+    attr = light.__dict__.get("integration", _MISSING)
+    importlib.invalidate_caches()
     sentinel = Recorder()
     try:
         light.register(sentinel)  # type: ignore[arg-type]
-        assert sys.modules[light.INTEGRATION].calls == [sentinel]
+        stub = sys.modules[light.INTEGRATION]
+        assert Path(stub.__file__ or "").parent == pkg
+        assert stub.calls == [sentinel]
     finally:
         sys.modules.pop(light.INTEGRATION, None)
+        if cached is not None:
+            sys.modules[light.INTEGRATION] = cached
+        if attr is _MISSING:
+            light.__dict__.pop("integration", None)
+        else:
+            light.__dict__["integration"] = attr
         monkeypatch.undo()
         importlib.invalidate_caches()

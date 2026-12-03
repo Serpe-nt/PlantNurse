@@ -1,0 +1,31 @@
+# PlantNurse: one service, one volume. See docs/RUNBOOK.md.
+# Docker restarts this container only when its process exits (the application exits non-zero
+# when polling, the scheduler or the web server stops). The healthcheck below is for visibility
+# (docker ps, docker inspect); an unhealthy container is NOT restarted by Docker.
+services:
+  plantnurse:
+    build: .
+    image: plantnurse:${PLANTNURSE_TAG:-latest}
+    init: true
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:${APP_PORT:-8087}:8080"
+    volumes:
+      - ./data:/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=4)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

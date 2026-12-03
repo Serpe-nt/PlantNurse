@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import importlib
+import pkgutil
 import sys
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from fastapi import APIRouter
 
 import plantnurse.web.api as api_package
 from tests.web.conftest import Web
@@ -50,15 +52,21 @@ async def test_router_discovery_includes_modules_with_a_router_in_sorted_order(
     async with web.client(app) as http:
         probe = await http.get("/api/_probe_a", headers=web.auth())
     assert probe.json() == {"probe": "a"}
-    assert len(api_package.discover_routers()) == 4  # a_with_router, household, me, photos
-    first_paths = [getattr(r.routes[0], "path", "") for r in api_package.discover_routers()]
-    # a_with_router sorts before household, me and photos
-    assert first_paths == [
-        "/api/_probe_a",
-        "/api/household",
-        "/api/me",
-        "/api/photos/{attachment_id}/thumbnail",
-    ]
+    discovered = api_package.discover_routers()
+    # Expected: the router of every module with one, in sorted module-name order. Built from the
+    # package itself, so later tasks adding router modules do not change this test.
+    names = sorted(i.name for i in pkgutil.iter_modules(api_package.__path__))
+    modules = {n: importlib.import_module(f"plantnurse.web.api.{n}") for n in names}
+    with_router = [n for n in names if isinstance(getattr(modules[n], "router", None), APIRouter)]
+    assert list(discovered) == [modules[n].router for n in with_router]
+    assert {"a_with_router", "household", "me", "photos"} <= set(with_router)
+    assert not {"b_without_router", "c_wrong_type"} & set(with_router)  # skipped
+    assert all(isinstance(r, APIRouter) for r in discovered)
+    assert discovered.index(modules["a_with_router"].router) < discovered.index(
+        modules["household"].router
+    )  # "a_..." sorts before "household"
+    assert discovered.index(modules["household"].router) < discovered.index(modules["me"].router)
+    assert discovered.index(modules["me"].router) < discovered.index(modules["photos"].router)
 
 
 async def test_a_discovered_route_without_its_own_dependency_still_needs_authentication(

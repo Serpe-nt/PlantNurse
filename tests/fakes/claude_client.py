@@ -68,6 +68,7 @@ class Ok:
     output: BaseModel | str
     usage: Usage = Usage()
     model: str | None = None  # the served model; None: the requested one
+    diagnostics: Any = None  # the response's cache diagnostics, a mapping; None: null
 
     def text(self) -> str:
         return self.output if isinstance(self.output, str) else self.output.model_dump_json()
@@ -111,8 +112,14 @@ class Fallback:
 Answer = Ok | Refusal | MaxTokens | Invalid | Raises | Fallback
 
 
-def ok(output: BaseModel | str, usage: Usage | None = None, *, model: str | None = None) -> Ok:
-    return Ok(output, usage or Usage(), model)
+def ok(
+    output: BaseModel | str,
+    usage: Usage | None = None,
+    *,
+    model: str | None = None,
+    diagnostics: Any = None,
+) -> Ok:
+    return Ok(output, usage or Usage(), model, diagnostics)
 
 
 def refusal(
@@ -477,6 +484,7 @@ class FakeClaudeClient:
                     else None
                 ),
                 "usage": usage_payload,
+                "diagnostics": inner.diagnostics if isinstance(inner, Ok) else None,
             }
         )
         events = self._events(message, content, usage_payload) if streamed else []
@@ -542,9 +550,15 @@ class FakeClaudeClient:
         self._record(surface, kwargs)
         self._check_available()
 
-    def finish_batch(self, batch_id: str) -> None:
-        """Resolve every request of a batch from `script_batch` answers by `custom_id`."""
+    def finish_batch(self, batch_id: str, *, order: Sequence[str] | None = None) -> None:
+        """Resolve every request of a batch from `script_batch` answers by `custom_id`.
+
+        Results come back in request order, or in `order` (the exact custom_ids of the batch).
+        """
         batch = self._batches[batch_id]
+        ids = [r["custom_id"] for r in batch["requests"]]
+        if order is not None and (len(order) != len(ids) or set(order) != set(ids)):
+            raise ValueError(f"order {list(order)!r} is not the custom_ids of the batch {ids!r}")
         items: list[SimpleNamespace] = []
         for request in batch["requests"]:
             custom_id = request["custom_id"]
@@ -570,6 +584,9 @@ class FakeClaudeClient:
                     result=SimpleNamespace(type="succeeded", message=resolved.message),
                 )
             )
+        if order is not None:
+            position = {cid: i for i, cid in enumerate(order)}
+            items.sort(key=lambda item: position[item.custom_id])
         batch["results"] = items
 
     async def _call(self, surface: str, kwargs: Mapping[str, Any], *, streamed: bool) -> _Resolved:

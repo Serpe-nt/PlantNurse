@@ -1,0 +1,51 @@
+# Core track status
+
+Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in order: T10 → T14 → T30 → T35 → T37 and T34 together (`PLAN.md` §13.3).
+
+## Tasks
+
+| Task | Dev agent | Dispatched | Report | Review | Ready to merge | Commit |
+|---|---|---|---|---|---|---|
+| T10 Services I | dev-core `a0d350508765e711c` | 2026-12-03T12:40:49Z | 2026-12-03T13:00Z | PASS, then PASS on one fix round (reviewer `a392bb591b407f2b4`) | **yes** | `f38b3cb`, `a40d321` |
+| T14 Services II | dev-core `a8745fc1187447a77` | 2026-12-03T13:12:14Z | 2026-12-03T13:33Z | FAIL, then PASS after one fix round (reviewer `adf55b8c1809ba0e4`) | **yes** | `1fd105c` |
+| T30 Evaluation engine | dev-core `aa68dfae77be0612c` | 2026-12-03T13:50:53Z | — | — | no | — |
+
+## T10 — Services I
+
+- Merged `main` before start: branch already at `bdda381` (`main`), nothing to merge.
+- Manifest: 34 files, all under `src/plantnurse/services/` and `tests/services/` (see commit).
+- Integrated against: real Users, Household, Inventory, Photos, MessageMap. Care, Health, Notes, Tasks not built yet (T14): a failing stand-in plus a `set_status`-only Health stand-in in `tests/services/conftest.py`. Intake hooks: a test fake of the new `IntakeHooks` protocol in `services/common`.
+- Starting values chosen (in `services/common/constants.py`): JPEG quality 90, 4:2:0 subsampling, PNG compression level 6, thumbnail long edge 320 px. Invite code 24 random bytes (32 characters), per `services.md`.
+- Deviations from the brief, all following the contracts: registers the `services.photo_cleanup` job (`app.md`, `services.md` Photos rule 4); reads and writes `plant_facts` (services-owned, `services.md` Inventory rule 8); two Inventory conformance tests that need T14 Care and Tasks are overridden in `tests/services/test_conformance.py` with variants using a test archive hook and `bump_care_state_revision` — T14 must remove the overrides.
+
+- Review: PASS. Lead sent one fix round after the PASS: a helper answering an intake question could change other fields in the same call (now refused, test added); register tests moved to the real `Container` with a real "without care_tasks" case; dead test code removed, helper-adder `set_species` window tested; `IntakeHooks.matches` docstring. Re-review PASS. `make check-scope PKG=services`: ruff, mypy clean, 204 passed.
+- Carried to T14 (Lead additions to its dispatch): implement `IntakeHooks` and register it with `LifecycleHooks.set_intake` (`services.md` Inventory rule 9); run `InventoryConformance` against real Inventory, Care and Tasks from `tests/services/care_tasks/`, so the two tests T10 overrode run for real.
+
+## T14 — Services II
+
+- Merged `main` before start (merge commit on `track/core`): light T11, web-ops T23, backup fix, `app.md` changes. Services check still green after the merge (204 passed).
+- Contract change picked up: `app.md` §11, photo files mode 600. T10 already writes `0o600` (`PHOTO_FILE_MODE`); T10 follow-up `a40d321` adds a test for it (originals and regenerated copies, permissive umask); services check 205 passed.
+- Lead additions in the dispatch: A. implement `IntakeHooks` and `LifecycleHooks.set_intake`; B. full `InventoryConformance` with real Care and Tasks from `tests/services/care_tasks/`; C. hooks from `container.get(LifecycleHooks)`; D. use `services/common` helpers, never edit them.
+- Manifest: 22 files, all under `src/plantnurse/services/care_tasks/` and `tests/services/care_tasks/` (see commit). No T10 file edited.
+- Integrated against: real Inventory, Photos, Household, Users (T10). `CareGuard` and `Engine`: a test-only `RulesGuard` in `tests/services/care_tasks/guard.py` (the fake engine is bound to `FakeStore`). The services look the guard up lazily from the container.
+- Starting values (in `services/care_tasks/constants.py` or from `DEFAULTS`): intake bands today 0, few days 3, about a week 7, longer 14 days; `happened_at` future slack 5 minutes; note at most 2,000 characters; meter 1–3 / 4–7 / 8–10; undo 10 minutes and claim 2 hours from `DEFAULTS`.
+- Deviations, all following the contracts: a bulk list with a non-watering item skips it with `not_watering` (`services.md` Tasks rule 5; the brief says refuse); `photo_comparisons` newest first, as the fake; `expire_claims` writes one `claim_expired` event per the event shape; the admin may answer another member's claim (attributed to the claimant, admin as recorder).
+- Review: round 1 FAIL — the `happened_at` half of the cycle rule had no failing test; the purge test covered 6 of 9 tables; the observed answer was dropped with no workaround. Fixed: new cycle case, purge test over all tables pinned to `_PURGED`, observed answer in `package_state` (`care_tasks` / `observation:<occurrence id>`), test for undoing a ready reading. Re-review PASS (mutations confirmed). `make check-scope PKG=services`: ruff, mypy clean, 389 passed.
+- Request filed: `core-001` (observed-answer column; three brief wordings).
+- For T30 (engine): must provide `CareGuard.can_complete`, `CareGuard.water_allowed(plant_id, with_reading=...)`, `Engine.snooze_limit`, `Engine.guarded_advice(plant).feed`; rerun `tests/services/care_tasks/` against the real engine once it exists. `RulesGuard` does not model rain or feed holds.
+- For T35: an undo reopens a snoozed occurrence (that reconciliation resolved) as plain open, losing its snooze; `RulesGuard.snooze_limit` counts from `original_latest_on` — check against `care-rules.md`.
+- For T34: the observed answer is readable only inside services until `core-001` is answered; T34 must not import `services.care_tasks` internals.
+- Known gaps (not failures): clearing a stored observation on undo is untested; `can_complete` runs before the completion transaction opens (only the occurrence state is re-checked inside).
+
+## T30 — Evaluation engine
+
+- Merged `main` before start: Chief's second integration pass (T10 on `main`; light T15, T20; ai T12, T21; bot T13; web-ops T24, T41; answered requests). Services check after the merge: 389 passed.
+- Not split up front. The dev builds sections 1 → 8 in order and stops at a section boundary if context runs low; the rest would go to a continuation (brief's split line: job runner and estimator / guards, evaluation, decision store).
+- Lead notes in the dispatch: real services for the seven cases, readings and `can_complete`; provide `CareGuard` and `Engine` for the services' lazy lookups and test them through real services; `window_for` and `snooze_limit` go through the `CareWindowsPart` seam as `engine.md` §4 says; suite details per chief notes.
+- Open requests from other tracks that touch core (Chief to answer): `web-ops-002` (keep an estimated height when a plant moves; `PlacementInput`), `light-002` (`Inventory.placements(since=)` wording; T10 already behaves as asked).
+
+## Requests filed
+
+| Request | Filed | Subject | Workaround | Answer |
+|---|---|---|---|---|
+| `core-001` | 2026-12-03, with T14 | Observed answer of a follow-up has no column; T14/T10 brief wordings vs contract | Answer kept in services `package_state`; T34 treats it as unreadable | open |

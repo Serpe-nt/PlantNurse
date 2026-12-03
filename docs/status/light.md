@@ -4,11 +4,16 @@ Track Lead session in `../plantnurse-light` on `track/light`. Owns `light/`, `we
 
 Order: T11 → T15 and T20 together → T27 → T32 and T43 together.
 
+Main merged into `track/light` before T27 (main 899cbb5): Chief merged T11, T11 follow-up and T15; contract change for light-001 in.
+
 ## Tasks
 
 | Task | Dev agent | Dispatched | Report | Review | Ready to merge | Integrated against |
 |---|---|---|---|---|---|---|
-| T11 Light geometry | dev-sun (a31410c618cd29af5) | 2026-12-03 12:45 UTC | 2026-12-03 13:00 UTC; fix round 1 13:04 UTC | PASS (after 1 round: comment, `window_from_spec` test, total window sort key) | **yes**, commit 0b2583f | none: pure functions; reuses `plantnurse.domain` frame helpers, validators, presets, `WindowSpec` |
+| T11 Light geometry | dev-sun (a31410c618cd29af5) | 2026-12-03 12:45 UTC | 2026-12-03 13:00 UTC; fix round 1 13:04 UTC | PASS (after 1 round: comment, `window_from_spec` test, total window sort key) | **yes**, commits 0b2583f, f934833 (register stub test fix after T15 added `light.integration`) | none: pure functions; reuses `plantnurse.domain` frame helpers, validators, presets, `WindowSpec` |
+| T15 Light integration | dev-sun (a6ab31c5ace82363e) | 2026-12-03 13:06 UTC | 2026-12-03 13:18 UTC | PASS (first round) | **yes**, commit 495b2ac | T11 real code; `config.DEFAULTS`; no fakes |
+| T20 Weather | dev-sun (a9756b5b982196db6) | 2026-12-03 13:06 UTC | 2026-12-03 13:27 UTC | PASS after 2 rounds (round 1: rain clipped to placement, archive holes ≤ 1% stored as gaps, retry backoff 15 min → 24 h; round 2: clip to the start of the unbroken outdoor run) | **yes**, commit 14c9c26 | Household, Inventory, Care: fakes; T11 real; foundation DB, events, state real |
+| T27 Light pipeline | dev-sun (adcc1b144f1c5ae27) | 2026-12-03 13:45 UTC | pending | — | no | — |
 
 ## Manifests
 
@@ -38,6 +43,63 @@ Order: T11 → T15 and T20 together → T27 → T32 and T43 together.
 - `tests/light/test_tables_keys.py`
 - `tests/light/test_register.py`
 
+### T11 follow-up (commit f934833)
+
+- `tests/light/test_register.py`
+
+### T15 (commit 495b2ac)
+
+- `src/plantnurse/light/integration/__init__.py`
+- `src/plantnurse/light/integration/constants.py`
+- `src/plantnurse/light/integration/radiation.py`
+- `src/plantnurse/light/integration/localtime.py`
+- `src/plantnurse/light/integration/daily.py`
+- `src/plantnurse/light/integration/verdict.py`
+- `src/plantnurse/light/integration/points.py`
+- `tests/light/integration/__init__.py`
+- `tests/light/integration/_data.py`
+- `tests/light/integration/_synth.py`
+- `tests/light/integration/test_constants.py`
+- `tests/light/integration/test_daily.py`
+- `tests/light/integration/test_points.py`
+- `tests/light/integration/test_radiation.py`
+- `tests/light/integration/test_sill.py`
+- `tests/light/integration/test_verdict.py`
+
+### T20 (commit 14c9c26)
+
+- `src/plantnurse/weather/__init__.py`
+- `src/plantnurse/weather/client.py`
+- `src/plantnurse/weather/constants.py`
+- `src/plantnurse/weather/outdoor.py`
+- `src/plantnurse/weather/parse.py`
+- `src/plantnurse/weather/rules.py`
+- `src/plantnurse/weather/service.py`
+- `src/plantnurse/weather/store.py`
+- `src/plantnurse/weather/sun.py`
+- `src/plantnurse/weather/sunpos.py`
+- `tests/weather/__init__.py`
+- `tests/weather/arrange.py`
+- `tests/weather/conftest.py`
+- `tests/weather/fixtures/archive_two_days.json`
+- `tests/weather/fixtures/forecast_2026_03_dst.json`
+- `tests/weather/fixtures/forecast_2026_10_dst.json`
+- `tests/weather/fixtures/geocoding_berlin.json`
+- `tests/weather/fixtures/geocoding_none.json`
+- `tests/weather/openmeteo.py`
+- `tests/weather/test_alerts.py`
+- `tests/weather/test_archive.py`
+- `tests/weather/test_client.py`
+- `tests/weather/test_conformance.py`
+- `tests/weather/test_geocoding.py`
+- `tests/weather/test_outdoor.py`
+- `tests/weather/test_parse.py`
+- `tests/weather/test_rain.py`
+- `tests/weather/test_register.py`
+- `tests/weather/test_rules.py`
+- `tests/weather/test_sunpos.py`
+- `tests/weather/test_sync.py`
+
 ## Starting values chosen by devs
 
 ### T11 (`light/constants.py`)
@@ -54,6 +116,35 @@ Order: T11 → T15 and T20 together → T27 → T32 and T43 together.
 | `CANOPY_SPREAD_DIVISOR` | 3.0 | Canopy samples at ±width/3 (brief) |
 | `OUTDOOR_QUADRATURE_STEP_DEG` | 1.0 | Outdoor hemisphere quadrature |
 
+### T15 (`light/integration/constants.py`)
+
+| Constant | Value | Note |
+|---|---|---|
+| Photon conversion | 2.0 beam, 2.35 diffuse µmol/J | PLAN §18 |
+| Anisotropy cut-off | 5° | Brief |
+| Sun-hour DNI | 120 W/m² | PLAN §18 |
+| Exceedance thresholds | 300, 500, 800 µmol/m²/s | PLAN §18 |
+| Scorch | ≥ 1.0 h/day; move ≤ 21 days; spring rise after < 0.5 h/day last month | PLAN §18 |
+| Growing season | 6 brightest months | PLAN §6 |
+| Flux classes per octave | 4 | Dev's choice: exceedance in `evaluate_points` approximate to about 10% in flux |
+| Chunk size | 96 points | Dev's choice: `evaluate_points` memory chunking |
+
+Class thresholds and the 3× very-bright factor are read from `config.DEFAULTS` (contract §3.4), not repeated in the constants module.
+
+### T20 (`weather/constants.py`)
+
+| Constant | Value | Note |
+|---|---|---|
+| User-Agent | `weather-client/1.0` | Generic, no contact details |
+| Timeouts | 10 s connect, 30 s read | Brief |
+| Retries | 3, backoff 1/2/4 s | Brief (count); backoff dev's choice |
+| Geocoding language | `en` | |
+| Archive retry | 15 min doubling per consecutive failure, cap 24 h, reset on success | Lead's choice |
+| Archive gap allowance | ≤ 1% of a year's hours with null radiation; stored as gaps, never filled | Lead's choice |
+| Sync window | `past_days=5`, `forecast_days=3` | Contract (5 days) over brief (2) |
+| Rain window | 24 h, ≥ 2 mm | PLAN §18 |
+| Gusts | 16.67 m/s | PLAN §18 (60 km/h) |
+
 ## Notes for the Chief and later tasks
 
 - T11: `model_key()` is in `light/constants.py` and returns `m<MODEL_VERSION>.c<CONSTANTS_VERSION>`; `table_key(geometry_hash)` returns `(geometry_hash, model_key)`.
@@ -63,10 +154,27 @@ Order: T11 → T15 and T20 together → T27 → T32 and T43 together.
 - T11: `Room` and `Window` can be built directly without validation; use `make_room`.
 - T15: the contract puts `SUN_HOUR_DNI_WM2` and other integration constants in `light.integration.constants` but they bump the shared `CONSTANTS_VERSION`; T15 needs its own pinned-fingerprint test.
 
+- T15 → T20/T27: `daily_light` returns edge days with `complete=False`; store only complete days. Duplicate or unsorted `hour_end` inputs are not validated and would double count; NaN input raises `ValueError`, so Open-Meteo nulls must become gaps before reaching T15. `build_month_bins(hours, sun_positions, tz)` takes the zone. Sun hours use `direct > 0` in the float16 table.
+- T15: a change to `config.DEFAULTS` light thresholds does not change `model_key()`; it only changes verdicts computed on read.
+
+- T20: subscribes to `placement_changed` as well as `location_changed` (acceptance 16; the contract has no separate outdoor-flag event). An outdoor placement triggers `sync()`, which makes no request within 3 h of the last.
+- T20: `register` also binds `WeatherService` as a container key for T27; not in the contract.
+- T20: `hourly_inputs(session, location_id, start, end, *, source="recent"|"archive", include_forecast)` differs from the contract's `hourly_inputs(location, start, end)`; hours without beam or diffuse are left out.
+- T20: archive's newest complete year is Y−2 until 15 January (household date), then Y−1. Today it holds 2023–2025.
+- T20: rain counts only after the start of the plant's unbroken outdoor run; the hour of arrival counts in full.
+
+## Lead decisions
+
+- T15 versioning: follow the brief (`INTEGRATION_VERSION` in `light/integration/constants.py` with its own pinned test; `model_key()` there extends T11's `m.c` key with `.i<INTEGRATION_VERSION>`), not the contract wording that would bump T11's `CONSTANTS_VERSION`. Same invalidation effect; filed as light-001.
+- T20: devs read Open-Meteo docs but never call the live API; fixtures are hand-built in the documented shapes.
+
 ## Splits
 
 None.
 
 ## Requests filed
 
-None.
+| Request | Subject | Workaround | Status |
+|---|---|---|---|
+| [light-001](../requests/light-001.md) | Contract wording: integration constants bump `INTEGRATION_VERSION`; `model_key()` joins three versions | T15 follows its brief; `light.integration.constants.model_key()` keys daily, monthly, heatmaps | accepted by Chief (e368fbe) |
+| [light-002](../requests/light-002.md) | Contract: `Inventory.placements(since=)` returns the placement current at `since` (as `room_placements`) | T20 relies on this rule; the fake and the real T10 Inventory both follow it | open (wording only) |
