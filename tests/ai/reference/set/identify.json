@@ -1,0 +1,6 @@
+{
+  "kind": "identify",
+  "status": "blocked",
+  "blocked_reason": "no image source adopted: the licence decision belongs to the owner, see tests/ai/reference/images/LICENCE.md",
+  "cases": []
+}

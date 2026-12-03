@@ -1,0 +1,2074 @@
+{
+  "answers": {
+    "profile-adiantum": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "medium",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Adiantum",
+        "sun_tolerance": "none",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "moisture_loving"
+      }
+    },
+    "profile-aglaonema": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "medium",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Aglaonema",
+        "sun_tolerance": "none",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-alocasia": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "full_sun",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Alocasia",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "toxic",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-aloe": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "some_direct_sun",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Aloe",
+        "sun_tolerance": "high",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "drought_tolerant"
+      }
+    },
+    "profile-anthurium": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Anthurium",
+        "sun_tolerance": "none",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-beaucarnea": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Beaucarnea",
+        "sun_tolerance": "medium",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "drought_tolerant"
+      }
+    },
+    "profile-begonia": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Begonia",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-chamaedorea": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "medium",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Chamaedorea",
+        "sun_tolerance": "none",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-chlorophytum": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Chlorophytum",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-codiaeum": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "some_direct_sun",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Codiaeum",
+        "sun_tolerance": "medium",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-crassula": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "some_direct_sun",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Crassula",
+        "sun_tolerance": "high",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "drought_tolerant"
+      }
+    },
+    "profile-dieffenbachia": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Dieffenbachia",
+        "sun_tolerance": "none",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "toxic",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-dracaena": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "medium",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Dracaena",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-dracaena-trifasciata": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "medium",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Dracaena trifasciata",
+        "sun_tolerance": "medium",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "drought_tolerant"
+      }
+    },
+    "profile-echeveria": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "some_direct_sun",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Echeveria",
+        "sun_tolerance": "high",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "drought_tolerant"
+      }
+    },
+    "profile-echinopsis": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "full_sun",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Echinopsis",
+        "sun_tolerance": "high",
+        "toxicity": {
+          "cats": "unknown",
+          "children": "mild",
+          "dogs": "unknown",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "drought_tolerant"
+      }
+    },
+    "profile-epipremnum": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "medium",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Epipremnum",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-ficus": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Ficus",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-fittonia": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "medium",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Fittonia",
+        "sun_tolerance": "none",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "moisture_loving"
+      }
+    },
+    "profile-goeppertia": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "medium",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Goeppertia",
+        "sun_tolerance": "none",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "moisture_loving"
+      }
+    },
+    "profile-haworthia": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Haworthia",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "drought_tolerant"
+      }
+    },
+    "profile-hedera": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Hedera",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "toxic",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-hoya": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Hoya",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-kalanchoe": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "some_direct_sun",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Kalanchoe",
+        "sun_tolerance": "high",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "drought_tolerant"
+      }
+    },
+    "profile-mammillaria": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "full_sun",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Mammillaria",
+        "sun_tolerance": "high",
+        "toxicity": {
+          "cats": "unknown",
+          "children": "mild",
+          "dogs": "unknown",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "drought_tolerant"
+      }
+    },
+    "profile-maranta": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "low_light",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Maranta",
+        "sun_tolerance": "none",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "moisture_loving"
+      }
+    },
+    "profile-monstera": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Monstera",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-nephrolepis": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Nephrolepis",
+        "sun_tolerance": "none",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "moisture_loving"
+      }
+    },
+    "profile-ocimum": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "some_direct_sun",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Ocimum",
+        "sun_tolerance": "high",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "moisture_loving"
+      }
+    },
+    "profile-opuntia": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "some_direct_sun",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Opuntia",
+        "sun_tolerance": "high",
+        "toxicity": {
+          "cats": "unknown",
+          "children": "mild",
+          "dogs": "unknown",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "drought_tolerant"
+      }
+    },
+    "profile-pachira": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Pachira",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-peperomia": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "some_direct_sun",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Peperomia",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-phalaenopsis": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Phalaenopsis",
+        "sun_tolerance": "none",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-philodendron": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "medium",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Philodendron",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-pilea": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Pilea",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-saintpaulia": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Saintpaulia",
+        "sun_tolerance": "none",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-schefflera": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Schefflera",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-schlumbergera": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Schlumbergera",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-sedum": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "some_direct_sun",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Sedum",
+        "sun_tolerance": "high",
+        "toxicity": {
+          "cats": "non_toxic",
+          "children": "non_toxic",
+          "dogs": "non_toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "drought_tolerant"
+      }
+    },
+    "profile-spathiphyllum": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "medium",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Spathiphyllum",
+        "sun_tolerance": "none",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-strelitzia": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "some_direct_sun",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Strelitzia",
+        "sun_tolerance": "high",
+        "toxicity": {
+          "cats": "mild",
+          "children": "mild",
+          "dogs": "mild",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-tradescantia": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "bright_indirect",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Tradescantia",
+        "sun_tolerance": "medium",
+        "toxicity": {
+          "cats": "mild",
+          "children": "mild",
+          "dogs": "mild",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "average"
+      }
+    },
+    "profile-yucca": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "some_direct_sun",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Yucca",
+        "sun_tolerance": "high",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "drought_tolerant"
+      }
+    },
+    "profile-zamioculcas": {
+      "species_profile": {
+        "amount_guidance": "300 ml for a medium pot.",
+        "common_name": null,
+        "common_problems": [],
+        "crown_rot_prone": false,
+        "dormancy_months": [],
+        "dormancy_signs": null,
+        "feeding_interval_days": 30,
+        "feeding_months": [
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "frost_tender": true,
+        "growing_interval_days": 8,
+        "humidity_need": "medium",
+        "light_class": "medium",
+        "max_temperature_c": 30.0,
+        "min_temperature_c": 10.0,
+        "misting_helps": false,
+        "pests": [
+          "spider_mites"
+        ],
+        "recognised": true,
+        "recovery_signs": [
+          "New leaves"
+        ],
+        "repot_interval_months": 24,
+        "rest_interval_days": 14,
+        "scientific_name": "Zamioculcas",
+        "sun_tolerance": "low",
+        "toxicity": {
+          "cats": "toxic",
+          "children": "mild",
+          "dogs": "toxic",
+          "note": null
+        },
+        "water_quality_note": null,
+        "water_quality_sensitive": false,
+        "watering_method": "Water when the top 2 cm are dry.",
+        "watering_sensitivity": "drought_tolerant"
+      }
+    }
+  },
+  "origin": "authored",
+  "recorded_on": "2026-12-03"
+}

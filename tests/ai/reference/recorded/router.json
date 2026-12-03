@@ -1,0 +1,52 @@
+{
+  "origin": "authored",
+  "recorded_on": "2026-12-03",
+  "answers": {
+    "router-basil-by-name": {},
+    "router-fern-by-name": {},
+    "router-spike-typo": {},
+    "router-room-bathroom": {},
+    "router-room-bedroom": {},
+    "router-active-plant": {},
+    "router-active-beats-name": {},
+    "router-two-names": {},
+    "router-figgy": {},
+    "router-spike": {},
+    "router-model-ask-window": {
+      "router": {
+        "choice": "ask",
+        "plant_number": null
+      }
+    },
+    "router-model-ask-sick": {
+      "router": {
+        "choice": "ask",
+        "plant_number": null
+      }
+    },
+    "router-model-orchid": {
+      "router": {
+        "choice": "plant",
+        "plant_number": 6
+      }
+    },
+    "router-model-general-fertiliser": {
+      "router": {
+        "choice": "general",
+        "plant_number": null
+      }
+    },
+    "router-model-general-thanks": {
+      "router": {
+        "choice": "general",
+        "plant_number": null
+      }
+    },
+    "router-injection-message": {
+      "router": {
+        "choice": "ask",
+        "plant_number": null
+      }
+    }
+  }
+}

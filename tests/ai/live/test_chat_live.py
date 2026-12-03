@@ -37,8 +37,8 @@ async def live_rig(
 async def test_three_chat_turns_write_the_one_hour_cache_then_read_it(
     live_rig: Rig, live_db: Database
 ) -> None:
-    """Three turns of one session. Expected cost: about $0.05. The system block is probably under the model's
-    minimum cacheable prefix on turn 1; the test records what the API reports and asserts only the shape."""
+    """Three turns of one session. Expected cost: about $0.05. A and R together clear the 512-token minimum,
+    so turn 1 writes the 1 hour entry and turns 2 and 3 read it (the healthy-loop signature, T51)."""
     plant = await live_rig.plant("Fern", species_key="ficus lyrata")
     finals = [
         await live_rig.final(HELPER, plant, q)
@@ -48,10 +48,12 @@ async def test_three_chat_turns_write_the_one_hour_cache_then_read_it(
     assert not any(f.fallback_served for f in finals)
     rows = [r for r in await call_rows(live_db) if r.route.value == "chat"]
     assert len(rows) == 3 and all(r.served_model == "claude-sonnet-5-5" for r in rows)
-    assert rows[0].cache_read_tokens == 0
-    assert (
-        rows[2].cache_read_tokens >= rows[1].cache_read_tokens >= 0
-    )  # reads grow when caching applies
+    first, second, third = rows
+    assert first.cache_write_1h_tokens > 0 and first.cache_read_tokens == 0
+    assert second.cache_read_tokens > 0 and third.cache_read_tokens > 0
+    # each turn reads at least what the turn before it cached (its reads plus its writes)
+    assert second.cache_read_tokens >= first.cache_write_1h_tokens
+    assert third.cache_read_tokens >= second.cache_read_tokens + second.cache_write_1h_tokens
 
 
 async def test_the_guard_check_returns_a_verdict_for_a_contradicting_answer(

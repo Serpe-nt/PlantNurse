@@ -1,0 +1,667 @@
+{
+  "kind": "profile",
+  "status": "ready",
+  "blocked_reason": null,
+  "cases": [
+    {
+      "kind": "profile",
+      "id": "profile-monstera",
+      "title": "monstera: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "monstera"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-ficus",
+      "title": "ficus: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "ficus"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-dracaena",
+      "title": "dracaena: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "dracaena"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-dracaena-trifasciata",
+      "title": "dracaena trifasciata: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "dracaena trifasciata"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-epipremnum",
+      "title": "epipremnum: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "epipremnum"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-philodendron",
+      "title": "philodendron: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "philodendron"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-goeppertia",
+      "title": "goeppertia: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "goeppertia"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-maranta",
+      "title": "maranta: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "maranta"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-spathiphyllum",
+      "title": "spathiphyllum: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "spathiphyllum"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-zamioculcas",
+      "title": "zamioculcas: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "zamioculcas"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-chlorophytum",
+      "title": "chlorophytum: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "chlorophytum"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-aloe",
+      "title": "aloe: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "aloe"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-echeveria",
+      "title": "echeveria: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "echeveria"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-crassula",
+      "title": "crassula: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "crassula"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-haworthia",
+      "title": "haworthia: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "haworthia"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-opuntia",
+      "title": "opuntia: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "opuntia"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-mammillaria",
+      "title": "mammillaria: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "mammillaria"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-echinopsis",
+      "title": "echinopsis: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "echinopsis"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-schlumbergera",
+      "title": "schlumbergera: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "schlumbergera"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-phalaenopsis",
+      "title": "phalaenopsis: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "phalaenopsis"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-nephrolepis",
+      "title": "nephrolepis: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "nephrolepis"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-adiantum",
+      "title": "adiantum: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "adiantum"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-begonia",
+      "title": "begonia: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "begonia"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-pilea",
+      "title": "pilea: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "pilea"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-peperomia",
+      "title": "peperomia: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "peperomia"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-hoya",
+      "title": "hoya: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "hoya"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-aglaonema",
+      "title": "aglaonema: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "aglaonema"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-dieffenbachia",
+      "title": "dieffenbachia: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "dieffenbachia"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-anthurium",
+      "title": "anthurium: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "anthurium"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-schefflera",
+      "title": "schefflera: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "schefflera"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-strelitzia",
+      "title": "strelitzia: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "strelitzia"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-alocasia",
+      "title": "alocasia: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "alocasia"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-tradescantia",
+      "title": "tradescantia: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "tradescantia"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-ocimum",
+      "title": "ocimum: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "ocimum"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-kalanchoe",
+      "title": "kalanchoe: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "kalanchoe"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-yucca",
+      "title": "yucca: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "yucca"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-pachira",
+      "title": "pachira: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "pachira"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-beaucarnea",
+      "title": "beaucarnea: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "beaucarnea"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-chamaedorea",
+      "title": "chamaedorea: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "chamaedorea"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-hedera",
+      "title": "hedera: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "hedera"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-fittonia",
+      "title": "fittonia: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "fittonia"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-saintpaulia",
+      "title": "saintpaulia: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "saintpaulia"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-codiaeum",
+      "title": "codiaeum: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "codiaeum"
+    },
+    {
+      "kind": "profile",
+      "id": "profile-sedum",
+      "title": "sedum: generated profile against its seed row",
+      "source": {
+        "name": "Genus seed table",
+        "ref": "ai/data/genus_seed.csv, whose rows cite RHS plant guides for light and watering",
+        "url": "https://www.rhs.org.uk/plants/types/houseplants",
+        "verified": false,
+        "checked_on": null,
+        "note": "The seed row is the reference; its own source column names the RHS plant guides. The seed rows ship unreviewed."
+      },
+      "tags": [],
+      "key": "sedum"
+    }
+  ]
+}

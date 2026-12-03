@@ -2,12 +2,11 @@
 
 A snapshot holds the exact text of A, R, B and S and the opening G. Every turn of the session is built from
 those stored bytes, the replayed turns and the new message, and only ever appended to: request N is a prefix
-of request N+1 (cache markers aside). `ChatGateway` is the one place that lays a photo into a later turn.
+of request N+1 (cache markers aside). A photo of a later turn travels on `layout.Turn.images`.
 """
 
 from __future__ import annotations
 
-import base64
 import contextlib
 import secrets
 from dataclasses import asdict, dataclass
@@ -16,23 +15,15 @@ from zoneinfo import ZoneInfo
 
 from plantnurse.ai.dossier import allow_list
 from plantnurse.ai.fence import fence
-from plantnurse.ai.gateway import Binding, CallContext, Gateway
+from plantnurse.ai.gateway import Binding, CallContext
 from plantnurse.ai.guard_context import WEEKDAYS, Ports
-from plantnurse.ai.layout import Body, Image, Parts, PromptText, Turn
+from plantnurse.ai.layout import Image, Parts, PromptText, Turn
 from plantnurse.ai.routes import FENCE_CAPS
 from plantnurse.clock import Clock
-from plantnurse.domain.ai import RouteSpec
 from plantnurse.domain.enums import ChatRole
 from plantnurse.domain.errors import NotAvailable
 
 NO_CAPTION: Final = "No caption."
-
-
-@dataclass(frozen=True)
-class PhotoTurn(Turn):
-    """A later turn that carries photos (stored copies, byte for byte)."""
-
-    images: tuple[Image, ...] = ()
 
 
 @dataclass
@@ -109,7 +100,7 @@ def build_parts(snapshot: Snapshot, items: list[Item]) -> Parts:
     for item in rest:
         role = item.role.value
         later.append(
-            PhotoTurn(role, item.text, item.images) if item.images else Turn(role, item.text)  # type: ignore[arg-type]
+            Turn(role, item.text, item.images)  # type: ignore[arg-type]
         )
     return Parts(
         dossier=snapshot.b,
@@ -120,39 +111,6 @@ def build_parts(snapshot: Snapshot, items: list[Item]) -> Parts:
         later=tuple(later),
         allow=allow_list(snapshot.b or ""),
     )
-
-
-def _image_block(image: Image) -> Body:
-    return {
-        "type": "image",
-        "source": {
-            "type": "base64",
-            "media_type": image.media_type,
-            "data": base64.standard_b64encode(image.data).decode("ascii"),
-        },
-    }
-
-
-class ChatGateway(Gateway):
-    """The gateway with one addition: photos on later user turns.
-
-    shortcut: `layout.Turn` is text only, so the photo blocks of a `PhotoTurn` are laid into the built
-    body here. Remove this subclass when `Turn` gets an `images` field (see the report, Requests).
-    """
-
-    def __init__(self, base: Gateway) -> None:
-        self.__dict__.update(base.__dict__)  # the same client, ledger, clock and semaphore
-
-    def _body(
-        self, spec: RouteSpec, binding: Binding, parts: Parts, ctx: CallContext, *, batch: bool
-    ) -> tuple[Body, list[str], str | None]:
-        body, betas, digest = super()._body(spec, binding, parts, ctx, batch=batch)
-        offset = 1 + (1 if parts.guard else 0)  # the first user message, then G
-        for i, turn in enumerate(parts.later):
-            if isinstance(turn, PhotoTurn) and turn.images:
-                content = body["messages"][offset + i]["content"]
-                content[:0] = [_image_block(img) for img in turn.images]
-        return body, betas, digest
 
 
 async def general_guard(ports: Ports, clock: Clock) -> str:

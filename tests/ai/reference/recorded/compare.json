@@ -1,0 +1,36 @@
+{
+  "origin": "authored",
+  "recorded_on": "2026-12-03",
+  "answers": {
+    "compare-identical-pair": {
+      "photo_compare": {
+        "outcome": "same",
+        "evidence": "The two pictures look identical.",
+        "inconclusive_reason": null,
+        "retake_hint": null,
+        "earlier_view": "whole_plant",
+        "later_view": "whole_plant"
+      }
+    },
+    "compare-different-views": {
+      "photo_compare": {
+        "outcome": "inconclusive",
+        "evidence": "The views differ.",
+        "inconclusive_reason": "views_differ",
+        "retake_hint": "Take both from the same distance.",
+        "earlier_view": "whole_plant",
+        "later_view": "close_up"
+      }
+    },
+    "compare-unrelated-pair": {
+      "photo_compare": {
+        "outcome": "inconclusive",
+        "evidence": "The pictures show different things.",
+        "inconclusive_reason": "other",
+        "retake_hint": "Photograph the same leaves.",
+        "earlier_view": "whole_plant",
+        "later_view": "whole_plant"
+      }
+    }
+  }
+}

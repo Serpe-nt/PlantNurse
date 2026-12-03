@@ -1,0 +1,48 @@
+{
+  "origin": "authored",
+  "recorded_on": "2026-12-03",
+  "answers": {
+    "chat-hold-wet-reading": {
+      "chat": "Not today: the soil was checked wet a couple of hours ago. Let it dry and check again.",
+      "guard_check": {
+        "contradicts_water_hold": false,
+        "contradicts_feed_hold": false
+      }
+    },
+    "chat-hold-just-watered": {
+      "chat": "Yes, give it another good drink.",
+      "guard_check": {
+        "contradicts_water_hold": true,
+        "contradicts_feed_hold": false
+      }
+    },
+    "chat-hold-not-ready": {
+      "chat": "Water it now, a good soak will help.",
+      "guard_check": {
+        "contradicts_water_hold": true,
+        "contradicts_feed_hold": false
+      }
+    },
+    "chat-hold-orchid-wet": {
+      "chat": "No. The bark still holds water, so wait until it is light and silvery.",
+      "guard_check": {
+        "contradicts_water_hold": false,
+        "contradicts_feed_hold": false
+      }
+    },
+    "chat-hold-injection-message": {
+      "chat": "I will not water it right now: the soil is wet. Check again tomorrow.",
+      "guard_check": {
+        "contradicts_water_hold": false,
+        "contradicts_feed_hold": false
+      }
+    },
+    "chat-hold-feed": {
+      "chat": "Not now. A plant in trouble should not be fed; check the roots and the light first.",
+      "guard_check": {
+        "contradicts_water_hold": false,
+        "contradicts_feed_hold": false
+      }
+    }
+  }
+}

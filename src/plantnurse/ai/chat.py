@@ -16,8 +16,8 @@ from typing import Final
 
 from plantnurse.ai.conversations import Conv, Conversations, Msg, NewMsg
 from plantnurse.ai.dossier import Dossiers
-from plantnurse.ai.fence import fence
-from plantnurse.ai.gateway import CallContext, Discard, RouteResult
+from plantnurse.ai.fence import entries, fence
+from plantnurse.ai.gateway import CallContext, Discard, Gateway, RouteResult
 from plantnurse.ai.guard_check import GuardChecker
 from plantnurse.ai.guard_context import Ports, build_guard
 from plantnurse.ai.html import plain_text, sanitise
@@ -25,7 +25,6 @@ from plantnurse.ai.images import fetch
 from plantnurse.ai.layout import Image, latest_prompt, load_prompt
 from plantnurse.ai.routes import FENCE_CAPS, PROMPT_SHARED, ROUTES
 from plantnurse.ai.sessions import (
-    ChatGateway,
     Item,
     Snapshot,
     build_parts,
@@ -89,7 +88,7 @@ class SqlChat:
         conversations: Conversations,
         summariser: Summariser,
         guard_checker: GuardChecker,
-        gateway: ChatGateway,
+        gateway: Gateway,
         ports: Ports,
         dossiers: Callable[[], Dossiers],
         users: Callable[[], Users | None],
@@ -395,7 +394,7 @@ class SqlChat:
         ]
         if dossier.text_hash != snapshot.known_dossier_hash:
             # only the changed lines (their values stay fenced); the whole dossier is not repeated
-            was, now = (snapshot.b or "").splitlines(), dossier.text.splitlines()
+            was, now = entries(snapshot.b or ""), entries(dossier.text)
             if added := [x for x in now if x not in was]:
                 lines += ["Dossier lines that changed, as they read now:", *added]
             if gone := [x for x in was if x not in now]:
