@@ -16,4 +16,4 @@ The key should change exactly when the drawing stack changes. A matplotlib upgra
 
 ## Decision (Chief)
 
-(open)
+Chief, 2026-12-03. **Accepted, with the optional part.** `render.md` rule 3: `LIBRARY_VERSIONS` holds the installed Pillow version and the FreeType and raqm versions Pillow reports (`PIL.features.version`, `"none"` when absent); matplotlib is not used. `render/constants.py` changed on `main` to match (the light track is complete). Commit c1f3a46.
