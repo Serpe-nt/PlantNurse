@@ -10,7 +10,7 @@ Order: T12 → T21 → T25 → T31 and T36 together → T51.
 |---|---|---|---|---|---|---|
 | T12 AI gateway, cache policy, ledger | ace11228d142b8f9a (dev-ai) | 2026-12-03T12:41:57Z | 2026-12-03T12:59Z; fixes 13:09Z, 13:15Z | PASS (round 3) | **yes** | aabe826 |
 | T21 Intelligence I: identification, species knowledge | aa8dea7e4f967f48a (dev-ai) | 2026-12-03T13:20:14Z | 2026-12-03T13:41Z | PASS (round 1) | **yes** | 91153cc |
-| T25 Intelligence II: diagnosis, rescue, dossier | aa7373633499fa0df (dev-ai) | 2026-12-03T13:46:59Z | — | — | no | — |
+| T25 Intelligence II: diagnosis, rescue, dossier | aa7373633499fa0df (dev-ai) | 2026-12-03T13:46:59Z | 2026-12-03T17:33Z (after a usage-limit stop and resume) | round 1 PASS with defects, fixed; round 2 PASS | **yes** | 41248e0 |
 | T12 follow-up (ai-002, ai-003 answers) | ace11228d142b8f9a (dev-ai) | 2026-12-03T13:46:59Z | 2026-12-03T13:48Z | PASS (round 1) | **yes** | 23d23a8 |
 
 ## T12
@@ -49,6 +49,14 @@ Order: T12 → T21 → T25 → T31 and T36 together → T51.
 
 - Started after merging `main` (899cbb5: Chief integration pass with T12 merged, requests ai-001 to ai-003 answered, `AiErrorKind` gains `transport` and `malformed_response`, `FakeClaudeClient` gains `diagnostics` and `finish_batch`). ai scoped check green after the merge (334 passed).
 - Builds against the real T12 and T21 code on this branch, and the services, light and weather, and engine fakes.
+- The dev's session hit the account usage limit mid-task (14:05Z) and was resumed with "continue from the existing files" after the reset (17:31Z). Before review I screened the partial work for network, environment and secret access; it was clean.
+- Review: round 1 PASS with three problems fixed before commit (rescue keyed on image hashes, so a new photo or a fallback-served first answer gave a second Opus call and record for one episode; a vacuous assertion; a closed diagnosis passed as `diagnosis_id`). Round 2 PASS. Scoped check at commit: 408 passed, 10 live deselected; `PlantIntelligence` conformance suite (14 tests) passes against the real `SqlPlantIntelligence`.
+- Manifest (25 files): `src/plantnurse/ai/` — `diagnose.py`, `rescue.py`, `dossier.py`, `guard_context.py`, `late.py`, `deletion.py`, `intelligence.py`, `schemas/diagnose.py`, `schemas/rescue.py`, `prompts/diagnose_v1.md`, `prompts/rescue_v1.md`, `wiring/intelligence.py`; `tests/ai/diagnosis/` — `__init__.py`, `conftest.py`, `test_diagnose.py`, `test_rescue.py`, `test_dossier.py`, `test_late_and_deletion.py`, `test_wire_diagnosis.py`, `test_wiring_intelligence.py`, `test_conformance_intelligence.py`, `snapshots/wire_diagnose.json`, `snapshots/wire_rescue_plan.json`, `snapshots/wire_second_opinion.json`; `tests/ai/live/test_diagnosis_live.py`.
+- Integrated against: real gateway, ledger, analyses, `SqlSpeciesKnowledge` and `Identifier`; services fakes (Inventory, Photos, Health, Care, Notes, Household, Engine), with plants mirrored into the real `plants` table for foreign keys; light, weather and care-advisor fakes; `FakeClaudeClient` and the wire fake.
+- Starting values chosen (dev): 14 days of care and readings sent with a diagnosis; 2,000 characters for an earlier diagnosis or plan; 3 newest notes in B at 500 characters each; 600 characters for digest and standing instructions; 6 past cycles for the typical interval; 2 latest photos with a rescue plan; 500 characters per history line; 28 days of history for a second opinion with no active episode. B cap 3,600 characters is T12's.
+- Decisions (endorsed by both reviews; wording request ai-005): the diagnose facts hash excludes `open_issues`; dossier subscribers are named `ai.dossier.<event_type>`; `applied=True` is written with the stored result and a cache hit repairs a missing Health record without an API call; rescue returns the first plan of an episode even after new photos (a fresh plan needs a new episode).
+- Live tests written, not run: diagnose about $0.06; rescue plan about $0.30; second opinion about $0.30 (about $0.70 in all).
+- Follow-ups: after a fallback-served first rescue, a repeat returns an empty `summary` (Health does not keep it; callers must tolerate it); `register()` resolves other packages' protocols lazily, so a missing one raises `LookupError` in a bus handler (fine once every package is registered); engine-written evidence in G is fenced as `source="user"`.
 
 ## T12 follow-up
 
@@ -65,6 +73,7 @@ Order: T12 → T21 → T25 → T31 and T36 together → T51.
 | `docs/requests/ai-001.md` | Settings fields for per-route model and effort overrides (at least `daily_decision` effort) | declined by the Chief: effort stays a code constant; keep `with_overrides` unwired |
 | `docs/requests/ai-003.md` | `AiErrorKind` values `transport` and `malformed_response` | accepted (e368fbe); done in 23d23a8 |
 | `docs/requests/ai-004.md` | Anchor `data/` in `.gitignore` so `ai/data/*.csv` is tracked and ships in the wheel (needed before release) | CSVs force-added with `git add -f` |
+| `docs/requests/ai-005.md` | `ai-routes.md` wording: diagnose facts hash without `open_issues`; per-event dossier subscriber names | code already behaves so |
 | `docs/requests/ai-002.md` | Shared fake Claude client: raw-body capture, `diagnostics`, ordered batch results | items 2 and 3 accepted (e368fbe), item 1 declined; done in 23d23a8 |
 
 Checked and not needed: `ai/prompts/*.md` already ships in the wheel (hatchling includes it; verified with `uv build --wheel`).
