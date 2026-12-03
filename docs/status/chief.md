@@ -36,6 +36,7 @@ The full `make check` passes on the `foundation` commit.
 | 2026-12-03 | core T14 (1fd105c), ai T12 follow-up (23d23a8), bot T22 (ad35f9c) | web-ops T33a held: its Lead merges it together with T33b; request changes a5bd92e (real `care_tasks` code changed on `main`) | green (2720 passed) |
 | 2026-12-03 | ai T25 (41248e0), bot T26 (b6b911b) | web-ops T33a still held for T33b; light's T20 test follow-up (1c454db) not yet marked ready; ai-005 answered (d2970ca) | green (2915 passed) |
 | 2026-12-03 | light T27 (1f81eaa) and T20 test follow-up (1c454db), ai T36 (6bc69b0), bot T13 follow-up for bot-002 and bot-003 (123cb7f) | web-ops T33a still held for T33b; light-003 answered (446c670) | green (3034 passed) |
+| 2026-12-03 | core T30 (17ffc9e), light T43 (aa0f5ec), ai T31 (26761d6) | `plantnurse.engine` and `plantnurse.art` added to `PACKAGES`; web-ops T33a still held for T33b; light-004 answered (54b6723; real `art` code changed on `main`) | green (3405 passed; after the art change the dev's run had one timing flake, below) |
 
 ## Contract changes
 
@@ -67,6 +68,7 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | Light fake: `FakeLightArrange.room(room_id=)` and `plant(height_source=)` (a5bd92e). | web-ops, bot |
 | `ai-routes.md` §5: the `diagnose` `facts_hash` uses the dossier inputs hash without `open_issues`; dossier subscribers are `ai.dossier.<event_type>` (d2970ca). | ai |
 | `light-weather.md` `LightArrange`: `room()` and `plant()` deliver no creation events; a real wiring stores `monthly_dli` as the plant's profile (446c670). | light |
+| `art.md` rules 11, 12: results accepted by aspect ratio (1 %) and minimum size, resized to `ART_SIZES[kind]` as PNG unless already at size (54b6723). | light (art changed on `main`) |
 
 ## Notes for tracks
 
@@ -87,7 +89,8 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 
 - T01: the minimal runner retries a failing nightly backup every tick (needs a retry gap); the outbox is never pruned and replay rescans it all; the supervisor takes the lock before logging is configured, so an unwritable `DATA_DIR` exits 1 unlogged; missing tests for `allowed_updates` after registration, a non-`getUpdates` 409 and a skipped local time; a `free_port` race in the subprocess tests.
 - T02: no test asserts the required indexes by name; some plant-keyed tables (photo_attachments, notes, health_log, growth_entries) have no plant index (fine at household size); no `SpeciesKey` normaliser.
-- The full `make check` now takes about 8 minutes (3034 tests), and pytest warnings rose from 134 to 408 with this pass's merges; not yet looked into.
+- **ai track:** `tests/ai/test_ledger_queries.py::test_every_query_answers_in_under_half_a_second_on_a_synthetic_year` asserts wall-clock time and failed once inside a full `make check` under load (passes alone). Make it robust (a looser bound, or mark it and run it outside the full check).
+- The full `make check` now takes about 9 minutes (3405 tests), and pytest warnings rose from 134 to 408 with this pass's merges; not yet looked into.
 - `FakeInventory.place` does not carry over `canopy_width_m` when the input gives none; the real `Inventory.place` does.
 - Tests: `tests/conftest.py` loads `plugin_edges` after import, so pytest warns it cannot rewrite its asserts.
 
@@ -111,4 +114,5 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `docs/requests/bot-005.md` (onboarding destiny) | accepted (a5bd92e) |
 | `docs/requests/ai-005.md` (diagnose key, dossier subscriber names) | accepted (d2970ca) |
 | `docs/requests/light-003.md` (Light suite vs contract) | accepted as contract statements (446c670) |
+| `docs/requests/light-004.md` (Meta size is aspect only) | option (b) accepted (54b6723); live check not run (needs the owner's approval) |
 | `docs/requests/web-ops-003.md` (on `track/web`, not yet on `main`) | decided (a5bd92e): 1 accepted, `advice` null for archived plants; 2 accepted, light fake `room_id=` and `height_source=` (drop `mirror_into_light`); 3 declined, `value_error` with the field path stays. The Chief writes this into the file when T33 merges |

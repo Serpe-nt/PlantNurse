@@ -26,4 +26,9 @@ It generates one `backdrop:1` image, prints the requested and returned size, sto
 
 ## Decision (Chief)
 
-(open)
+Chief, 2026-12-03. **Option (b), accepted.** Commit 54b6723.
+
+- `art.md` rule 11: a result is rejected when its aspect ratio is more than 1 % off that of `ART_SIZES[kind]` or it is smaller in either dimension.
+- Rule 12: a result already at size is stored as the provider's bytes; any other accepted result is centre-cropped to the exact ratio, resized with Lanczos to `ART_SIZES[kind]` and stored as PNG (deterministic).
+- The real art package, the fake (new "large" and "small" outcomes; "wrong_size" now has a wrong ratio) and `ArtLibraryConformance` changed together on `main`.
+- The live check was not run: it spends money and needs the owner's approval. With option (b) no native size needs to be known first.
