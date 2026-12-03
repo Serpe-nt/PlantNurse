@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
+import stat
 from datetime import timedelta
 
 import pytest
@@ -225,3 +227,19 @@ async def test_cleanup_removes_old_unlinked_uploads_once(world: World) -> None:
     assert (await world.photos.attachment(linked.id)).plant_id == world.ids["aloe"]
     with pytest.raises(NotFound):
         await world.photos.attachment(old.id)
+
+
+async def test_stored_files_are_mode_600_even_when_regenerated(world: World) -> None:
+    old_umask = os.umask(0)  # a permissive umask: the mode must come from the open, not the shell
+    try:
+        att = await add(world, world.admin, "monstera", jpeg((3000, 2000), (40, 80, 120)), "mode")
+        copy = await world.photos.stored(att.id, PhotoSize.px1568)
+        photos = world.settings.photos_dir
+        original = original_path(photos, att.blob_hash, "image/jpeg")
+        derived = derived_path(photos, copy.sha256, "image/jpeg")
+        derived.unlink()
+        await world.photos.stored(att.id, PhotoSize.px1568)  # regenerated on read
+    finally:
+        os.umask(old_umask)
+    for path in (original, derived):
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
