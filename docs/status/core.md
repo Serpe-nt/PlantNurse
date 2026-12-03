@@ -8,7 +8,8 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 |---|---|---|---|---|---|---|
 | T10 Services I | dev-core `a0d350508765e711c` | 2026-12-03T12:40:49Z | 2026-12-03T13:00Z | PASS, then PASS on one fix round (reviewer `a392bb591b407f2b4`) | **yes** | `f38b3cb`, `a40d321` |
 | T14 Services II | dev-core `a8745fc1187447a77` | 2026-12-03T13:12:14Z | 2026-12-03T13:33Z | FAIL, then PASS after one fix round (reviewer `adf55b8c1809ba0e4`) | **yes** | `1fd105c` |
-| T30 Evaluation engine | dev-core `aa68dfae77be0612c` | 2026-12-03T13:50:53Z | — | — | no | — |
+| T30 Evaluation engine | dev-core `aa68dfae77be0612c` | 2026-12-03T13:50:53Z | 2026-12-03T17:40Z (after one resume: dev stopped by a usage limit at about 14:00, resumed 17:31 from its partial files) | FAIL, then PASS after round 1, PASS after round 2 (reviewer `a92f4457e135bd2e8`) | **yes** | `17ffc9e` |
+| T35 Care windows and occurrences | dev-core `af7daecea6d30469b` | 2026-12-03T18:12:18Z | — | — | no | — |
 
 ## T10 — Services I
 
@@ -44,8 +45,24 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 - Lead notes in the dispatch: real services for the seven cases, readings and `can_complete`; provide `CareGuard` and `Engine` for the services' lazy lookups and test them through real services; `window_for` and `snooze_limit` go through the `CareWindowsPart` seam as `engine.md` §4 says; suite details per chief notes.
 - Open requests from other tracks that touch core (Chief to answer): `web-ops-002` (keep an estimated height when a plant moves; `PlacementInput`), `light-002` (`Inventory.placements(since=)` wording; T10 already behaves as asked).
 
+- Interrupted once: the dev stopped at a usage limit about 14:00 with sections partly written; resumed 17:31 from the existing files.
+- Manifest: 30 files under `src/plantnurse/engine/` (`job_runner`, `estimator`, `evaluation`, `guards`, `decisions`, `constants.py`, `__init__.py`) and `tests/engine/`. Nothing under `engine/care_windows/` or `engine/nudge_planning/`.
+- Integrated against: real Care, Health, Inventory, Tasks, Notes, Users, Household, event bus and outbox, `package_state`. Fakes: `FakeWeather`, `FakeLight`, `ProfileBook` (species knowledge); a scripted `DecisionAdvisor` stub and a `CareAdvisor` stub in `tests/engine/` (`FakeCareAdvisor` is bound to `FakeServices`). `NudgeStore` urgent-alert path written against the protocol, not tested (no criterion depends on it; T37 should cover it). `CareWindowsPart` absent: `window_for`, `snooze_limit`, `upcoming`, `attention` raise `LookupError` per `engine.md` §4 until T35, so a real `Tasks.snooze` fails until T35 is merged.
+- Starting values (`engine/constants.py`): base intervals moisture-loving 5 / 8, average 8 / 12, drought-tolerant 14 / 28 days (growing / dark months); light factors too dark 1.3, low 1.15, good 1.0, very bright 0.85; pot under 12 cm 0.8, over 25 cm 1.2; terracotta 0.85; no drainage 1.2; heating season 0.85; radiator in heating season 0.85 extra; outdoor in a growing month 0.7; water change every 7 days; next check max(1, round(0.3 × interval)) after not-ready, max(2, round(0.5 × interval)) after wet; not-ready-after-estimate extra day 1; fallback review 7 days; failure-default review 1 day; job foreground budget 20 s; job ordering wait 30 min; job attempts 2.
+- Deviations: a job past the 20 s foreground budget continues in the background under its run key (tick and heartbeat do not stall); `run_now` waits for an in-flight run; a retry records the first death in `job_runs.note`. Lead decision (beyond the brief, within `engine.md` §3): `evaluation_completed` for a date is written only once that date's `engine.evaluate` run has started, so a midnight re-evaluation cannot trigger planning before `light.yesterday` and `care.risks`.
+- Review: round 1 FAIL — `run_now` could start a running key a second time; background continuation, Weather/Light/CareAdvisor paths, amount clamp, purge cleanup and the root-rot-with-unknown-roots case untested. Fixed with tests; re-review PASS. Round 2 (after PASS): run key left `_active` before the outcome was written (a tick in that window re-ran the job); fixed with a test, and the in-lock re-check of `run_now` now tested. Re-review PASS. Lead checks: `make check-scope PKG=engine` 170 passed; `make test PKG=services` 389 passed.
+- Known, not failures: the heating factor also applies to outdoor plants (as the brief's text says); bus subscribers run a plant's evaluation inline; missed `Interval` slots are not replayed; the concurrency test uses about 2 s of real sleeps.
+- For T35: provide `CareWindowsPart`; run `EngineWindowsConformance` against the real Engine with `engine.care_windows` registered.
+
+## T35 — Care windows and occurrences
+
+- Merged `main` before start: Chief's later passes (T14 on `main`; core-001 answer with `care_tasks` edits; `PlacementInput.height_preset` None and the `placements(since=)` rule in Inventory, both changed on `main`; ai T25, T36; bot T22, T26; light T27). After the merge: `make check-scope PKG=services` 397 passed, `PKG=engine` 170 passed.
+- Lead notes in the dispatch (the contracts are wider than the brief): snooze also not offered for checks, reservoir checks, photo requests, intake questions (`care-rules.md` §9.4); a preferred day pulls only watering, check and reservoir items (§7.1); T35 creates intake questions (§10, `engine.md` §4); provide all four `CareWindowsPart` methods including `attention`, plus `reconcile_occurrences(local_date)` and the pure `care_days`; job `engine.first_chores` at 05:45; `EngineWindowsConformance` against the real Engine; decide the snooze allowance base so repeated snoozes stay bounded; one end-to-end snooze through real `Tasks`; keep existing payload keys such as `observed`.
+- Manifest, integrated against, starting values: pending.
+- Other tracks' requests touching core, now answered on `main`: `web-ops-002` (`height_preset` None keeps the estimate) and `light-002` (`placements(since=)` rule) — Chief changed Inventory on `main`; merged here.
+
 ## Requests filed
 
 | Request | Filed | Subject | Workaround | Answer |
 |---|---|---|---|---|
-| `core-001` | 2026-12-03, with T14 | Observed answer of a follow-up has no column; T14/T10 brief wordings vs contract | Answer kept in services `package_state`; T34 treats it as unreadable | open |
+| `core-001` | 2026-12-03, with T14 | Observed answer of a follow-up has no column; T14/T10 brief wordings vs contract | Answer kept in services `package_state` | Answered (a5bd92e): answer stored in occurrence `payload["observed"]`; Chief changed `care_tasks` on `main` and removed the workaround; briefs aligned. T34 reads `payload["observed"]`. |

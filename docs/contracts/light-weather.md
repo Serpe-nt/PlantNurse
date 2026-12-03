@@ -711,12 +711,14 @@ class WeatherArrange(Protocol):
     async def indoor_plant(self) -> PlantId: ...
 
 class LightArrange(Protocol):
+    # room() and plant() create without delivering their creation events, so a fresh room has no queued heatmap;
+    # move() and change_room() deliver theirs (rule 15). The subscribers are tested by the owning task.
     async def set_location(self, latitude: float, longitude: float, elevation_m: float, time_zone: str) -> None: ...
     async def clear_location(self) -> None: ...
     async def room(self, room: RoomFrame, windows: Sequence[WindowFrame], *, kind: RoomKind = RoomKind.indoor) -> RoomId: ...
     async def plant(self, room_id: RoomId, x_m: float | None, y_m: float | None, canopy_height_m: float,
                     canopy_width_m: float = 0.3, *, monthly_dli: Sequence[float] | None = None) -> PlantId: ...
-        # monthly_dli: 12 values a fake scripts exactly; a real wiring ignores it
+        # monthly_dli: 12 values; a fake scripts them exactly, a real wiring stores them as the plant's profile at its current key
     async def move(self, plant_id: PlantId, x_m: float, y_m: float, canopy_height_m: float) -> None: ...
     async def change_room(self, room_id: RoomId, room: RoomFrame, windows: Sequence[WindowFrame]) -> None: ...
     async def weather_ready(self) -> None: ...   # archive complete and the last 5 days measured
@@ -739,7 +741,7 @@ class LightArrange(Protocol):
 1. `thresholds(c)` for every class equals §3.4.
 2. For an arranged plant (any light): `band == light_band(growing_season_dli, thresholds)`, `growing_season_dli` equals the mean of the six largest `dli_level` of `monthly_profile` (relative 1e-9), `brightest_months` are those months, `current_month_dli` equals the profile's entry for the clock's local month.
 3. `light_band` boundaries for every class: exactly survival → `low`, exactly good growth → `good`, exactly 3 × good growth → `very_bright`, 3.1 × good growth → `very_bright`, just below survival → `too_dark`.
-4. A plant arranged adequate over its six brightest months but below survival in December (fake: `monthly_dli`; real: a south window at 50° N), with the clock in December: band is not `too_dark` and `too_dark ∉ light_risk_basis(...).risks`.
+4. A plant arranged adequate over its six brightest months but below survival in December (`monthly_dli`), with the clock in December: band is not `too_dark` and `too_dark ∉ light_risk_basis(...).risks`.
 5. Band and numbers do not change with `sun_tolerance`; `scorch_risk` is `False` for `high`; `scorch_trigger is None` exactly when `scorch_risk` is false; `risks` mirror band and scorch (rule 7).
 6. No location → `NotAvailable(no_location)` (and `HeatmapNotAvailable(no_location)`); a plant without position → `NotAvailable(no_placement)`; `compare_spots` for an outdoor plant → `NotAvailable(outdoor)`; unknown IDs → `NotFound`.
 7. **East/west fixture:** for each case and each window of `room_frame_east_west.json`, arranged alone in its room at the fixture location: `evaluate_spot(room, receiver x, y, z, 3, on=2026-03-20)` has `beam_substeps ≥ min_lit_substeps`; an east window has `last_sun_utc < solar_noon_utc`, a west window `first_sun_utc > solar_noon_utc`; and `sun_path(2026-03-20).solar_noon_utc == evaluate_spot(...).solar_noon_utc`. The suite reads the file from `docs/contracts/fixtures/` and fails naming the path when it is missing.

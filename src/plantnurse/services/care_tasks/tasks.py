@@ -61,6 +61,7 @@ from plantnurse.services.care_tasks.constants import (
     BULK_SEEN_REVISION,
     CARE_OF_DONE_TASK,
     CLAIMABLE_KINDS,
+    OBSERVED_KEY,
     OP_COMPLETE,
     OP_COMPLETE_BULK,
     OPEN_STATES,
@@ -68,7 +69,6 @@ from plantnurse.services.care_tasks.constants import (
 from plantnurse.services.care_tasks.deps import Deps
 from plantnurse.services.care_tasks.health import add_growth, close_for_follow_up
 from plantnurse.services.care_tasks.intake import fact_of
-from plantnurse.services.care_tasks.observations import store as store_observation
 from plantnurse.services.care_tasks.ops import (
     add_care_entry,
     add_reading,
@@ -518,9 +518,7 @@ class TasksService:
             await entry(CareKind.pest_check, check_result=found)
         elif resp.response is TaskResponse.observed:
             assert resp.observation is not None
-            await store_observation(
-                self._d.state, tx.session, OccurrenceId(row.id), resp.observation
-            )
+            row.payload = {**(row.payload or {}), OBSERVED_KEY: resp.observation.value}
             if resp.observation is ObservationKind.new_growth:
                 growth = await add_growth(
                     tx,

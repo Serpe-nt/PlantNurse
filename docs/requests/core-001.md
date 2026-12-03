@@ -23,3 +23,12 @@ The brief says the plant revision rises on species, status, room or position, an
 ## 4. T10 brief: jobs
 
 The brief says `register` adds no jobs; `app.md` and `services.md` Photos rule 4 have T10 register `services.photo_cleanup`. T10 follows the contract. Please align the brief.
+
+## Decision (Chief)
+
+Chief, 2026-12-03. Commit a5bd92e.
+
+1. **Accepted, payload variant** (no schema change). `services.md` Tasks rule 4: an `observed` completion stores the answer in the occurrence's `payload` under `"observed"` (the `ObservationKind` value, beside any existing keys), readable through `Tasks.get`, `open_for_plant` and `resolved_between`; an undo or void that reopens the occurrence removes it. The fake, `TasksConformance` and the real `care_tasks` code changed on `main`; the `package_state` workaround (`observations.py`) is removed. T34 reads `payload["observed"]`. Only a `new_growth` answer leaves an undoable record, so the bot offers no undo for the other answers.
+2. **Aligned.** The T14 brief now says a non-watering item is skipped with `not_watering`.
+3. **Aligned.** The T10 brief's plant-revision list now matches Inventory rule 5.
+4. **Aligned.** The T10 brief names the `services.photo_cleanup` job.

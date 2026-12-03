@@ -49,7 +49,6 @@ from plantnurse.domain.errors import PermissionDenied, Refused, ValidationFailed
 from plantnurse.domain.ids import OccurrenceId
 from plantnurse.domain.services import CareInput, CompletionInput, PlantFactsUpdate
 from plantnurse.services.care_tasks.lifecycle import _PURGED
-from plantnurse.services.care_tasks.observations import PACKAGE, observation_of
 from plantnurse.services.common.hooks import LifecycleHooks
 from tests.contracts.services import png
 from tests.services.care_tasks.conftest import CareWorld
@@ -169,7 +168,7 @@ async def test_archiving_cancels_open_occurrences_and_restoring_reopens_none(
     assert (await w.bundle.tasks.get(open_one)).state is TaskState.cancelled
 
 
-async def test_purge_deletes_the_rows_of_every_table_and_the_stored_observations(
+async def test_purge_deletes_the_rows_of_every_table(
     care_world: CareWorld,
 ) -> None:
     w = care_world
@@ -217,15 +216,13 @@ async def test_purge_deletes_the_rows_of_every_table_and_the_stored_observations
     )
     answer = CompletionInput(response=TaskResponse.observed, observation=ObservationKind.worse)
     await w.bundle.tasks.complete(w.admin, follow, 0, answer, operation_id="op-1")
-    state = w.container.state_for(PACKAGE)
-    assert await observation_of(state, w.uow, follow) is ObservationKind.worse
+    assert (await w.bundle.tasks.get(follow)).payload == {"observed": "worse"}
     for table in PLANT_TABLES:
         assert await count(w, table, key) > 0, table  # the test is not vacuous
     await w.bundle.inventory.archive(w.admin, key)
     await w.bundle.inventory.purge(w.admin, key)
     for table in PLANT_TABLES:
         assert await count(w, table, key) == 0, table
-    assert await state.list("observation:") == {}
 
 
 async def test_removing_a_member_releases_their_claims(care_world: CareWorld) -> None:

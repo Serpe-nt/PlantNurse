@@ -9,8 +9,8 @@ import pytest
 
 from plantnurse.clock import ManualClock
 from plantnurse.domain.ai import AiErrorKind
-from plantnurse.domain.enums import Wall
-from plantnurse.domain.ids import PlantId
+from plantnurse.domain.enums import HeightSource, LightClass, SunTolerance, Wall
+from plantnurse.domain.ids import PlantId, RoomId
 from plantnurse.domain.light_weather import RoomFrame, WindowFrame
 from tests.fakes.claude_client import FakeClaudeClient, ok
 from tests.fakes.light_weather import FakeLight
@@ -129,3 +129,45 @@ async def test_light_plant_takes_a_given_id_and_refuses_a_taken_one() -> None:
     auto = await arrange.plant(room, 1.0, 1.0, 0.6)
     assert auto != 101
     assert await arrange.plant(room, 1.0, 1.0, 0.6, plant_id=PlantId(7)) == 7
+
+
+_FRAME = RoomFrame(width_m=3.0, depth_m=4.0, height_m=2.5, rotation_deg=0.0)
+_WINDOW = WindowFrame(wall=Wall.A, offset_m=1.0, width_m=1.2, height_m=1.4, sill_m=0.9)
+
+
+async def test_light_room_takes_a_given_id_and_refuses_a_taken_one() -> None:
+    arrange = FakeLight(ManualClock(NOW)).arrange
+    assert await arrange.room(_FRAME, [_WINDOW], room_id=RoomId(50)) == 50
+    with pytest.raises(ValueError, match="taken"):
+        await arrange.room(_FRAME, [_WINDOW], room_id=RoomId(50))
+
+
+async def test_light_room_auto_ids_skip_a_given_id() -> None:
+    light = FakeLight(ManualClock(NOW))
+    arrange = light.arrange
+    first = await arrange.room(_FRAME, [_WINDOW])
+    taken = RoomId(first + 3)  # where the auto counter is headed (a window takes the next id)
+    await arrange.room(_FRAME, [_WINDOW], room_id=taken)
+    autos = [await arrange.room(_FRAME, [_WINDOW]) for _ in range(4)]
+    assert taken not in autos and len({first, taken, *autos}) == 6
+
+
+async def test_light_plant_height_source_reaches_the_profile_and_the_verdict() -> None:
+    light = FakeLight(ManualClock(NOW))
+    arrange = light.arrange
+    await arrange.set_location(52.0, 5.0, 10.0, "Europe/Amsterdam")
+    await arrange.weather_ready()
+    room = await arrange.room(_FRAME, [_WINDOW])
+    plain = await arrange.plant(room, 1.5, 2.0, 0.6)
+    entered = await arrange.plant(room, 1.5, 2.0, 0.6, height_source=HeightSource.entered)
+    preset = await arrange.plant(room, 1.5, 2.0, 0.6, height_source=HeightSource.preset)
+    for plant_id, source in (
+        (plain, HeightSource.default),
+        (entered, HeightSource.entered),
+        (preset, HeightSource.preset),
+    ):
+        assert (await light.monthly_profile(plant_id)).height_source is source
+        verdict = await light.light_verdict(
+            plant_id, LightClass.bright_indirect, SunTolerance.medium
+        )
+        assert verdict.height_source is source

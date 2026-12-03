@@ -1,0 +1,11 @@
+{
+  "created": 1784584435,
+  "data": [],
+  "output_format": "png",
+  "background": "opaque",
+  "usage": {
+    "input_tokens": 12,
+    "output_tokens": 0,
+    "total_tokens": 12
+  }
+}

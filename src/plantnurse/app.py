@@ -43,7 +43,10 @@ logger = logging.getLogger(__name__)
 # The ordered package list (app.md section 2). The Chief adds a package when it is merged.
 PACKAGES: list[str] = [
     "plantnurse.services",
+    "plantnurse.engine",
     "plantnurse.weather",
+    "plantnurse.render",
+    "plantnurse.art",
     "plantnurse.ai",
     "plantnurse.bot",
     "plantnurse.web",

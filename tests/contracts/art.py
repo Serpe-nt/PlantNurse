@@ -2,8 +2,9 @@
 
 `arrange` is an `ArtArrange`: actors admin / helper / system, `art_on`, `meta_key`, `cap`, `running`,
 `script_provider`, `provider_calls`, `add_plant`, `archive_plant`, `bump_style`, `delete_file`, `events` and
-`art_dir`. Provider results are "good", "empty", "wrong_size", "uniform", "error", one per provider call, then
-"good". A fresh subject has art on, a key and the default cap.
+`art_dir`. Provider results are "good", "empty", "wrong_size" (a wrong aspect ratio), "uniform", "error", "small" (right ratio, smaller than
+the kind's size), "large" (right ratio within 1 %, bigger; identical bytes every call of a kind), one per provider
+call, then "good". A fresh subject has art on, a key and the default cap.
 """
 
 from __future__ import annotations
@@ -248,6 +249,38 @@ class ArtLibraryConformance:
         assert all(p.asset.key != failed_key for p in await lib.pending())
         assert (await lib.usage()).generated == total - 1
         assert (await lib.usage()).missing == 1
+
+    async def test_a_wrong_ratio_or_a_smaller_result_is_rejected_after_one_retry(
+        self, subject: Subject[ArtLibrary]
+    ) -> None:
+        arrange, lib = _arrange(subject), subject.impl
+        total = (await lib.usage()).missing
+        arrange.script_provider("wrong_size", "wrong_size", "small", "small")
+        report = await _generate(subject)
+        assert len(report.failed) == 2
+        assert len(report.generated) == total - 2
+        assert (await lib.usage()).generated == total - 2
+        assert arrange.provider_calls() == total + 2
+
+    async def test_a_large_result_is_stored_as_a_png_at_the_kind_size_deterministically(
+        self, subject: Subject[ArtLibrary]
+    ) -> None:
+        arrange, lib = _arrange(subject), subject.impl
+        arrange.script_provider("large", "large")
+        report = await _generate(subject)
+        assert report.failed == ()
+        first, second = report.generated[:2]
+        assert first.kind == second.kind  # both keys get the same provider bytes
+        assert first.sha256 is not None
+        assert first.sha256 == second.sha256  # the same input bytes store the same file
+        for asset in (first, second):
+            await lib.approve(arrange.actor("admin"), asset.asset_id)
+            image = await lib.get(asset.key)
+            assert image is not None
+            with Image.open(image.path) as stored:
+                assert stored.format == "PNG"
+                assert stored.size == ART_SIZES[asset.kind]
+            assert hashlib.sha256(image.path.read_bytes()).hexdigest() == asset.sha256
 
     async def test_one_bad_result_then_a_good_one_counts_once(
         self, subject: Subject[ArtLibrary]

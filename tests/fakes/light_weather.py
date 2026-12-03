@@ -474,6 +474,7 @@ class _Plant:
     archived: bool = False
     moved_at: datetime | None = None
     previous_months: tuple[float, ...] | None = None
+    height_source: HeightSource = HeightSource.default
 
 
 def _facing_weight(azimuth: float) -> float:
@@ -696,7 +697,7 @@ class FakeLight:
             archive_revision=ARCHIVE_REVISION,
             archive_years=ARCHIVE_YEARS,
             model_key=MODEL_KEY,
-            height_source=HeightSource.default,
+            height_source=plant.height_source,
             computed_at=self._clock.now(),
         )
 
@@ -1289,11 +1290,23 @@ class FakeLightArrange:
             self._l._weather.location = None
 
     async def room(
-        self, room: RoomFrame, windows: Sequence[WindowFrame], *, kind: RoomKind = RoomKind.indoor
+        self,
+        room: RoomFrame,
+        windows: Sequence[WindowFrame],
+        *,
+        kind: RoomKind = RoomKind.indoor,
+        room_id: RoomId | None = None,
     ) -> RoomId:
+        if room_id is not None and room_id in self._l._rooms:
+            raise ValueError(f"room id {room_id} is taken")
         validate_room_geometry(room, kind, windows)
-        self._l._next_id += 1
-        rid = RoomId(self._l._next_id)
+        if room_id is not None:
+            rid = room_id
+        else:
+            self._l._next_id += 1
+            while RoomId(self._l._next_id) in self._l._rooms:  # skip ids given by room_id=
+                self._l._next_id += 1
+            rid = RoomId(self._l._next_id)
         self._l._rooms[rid] = _Room(room, kind, self._numbered(windows))
         return rid
 
@@ -1314,6 +1327,7 @@ class FakeLightArrange:
         *,
         monthly_dli: Sequence[float] | None = None,
         plant_id: PlantId | None = None,
+        height_source: HeightSource | None = None,
     ) -> PlantId:
         room = self._l._room(room_id)
         if plant_id is not None and plant_id in self._l._plants:
@@ -1336,6 +1350,7 @@ class FakeLightArrange:
             canopy_height_m,
             canopy_width_m,
             tuple(monthly_dli) if monthly_dli else None,
+            height_source=height_source or HeightSource.default,
         )
         return pid
 

@@ -567,6 +567,7 @@ class FakeStore:
         cancelled_by: MemberId | None = None,
         reason: str | None = None,
         batch_id: BatchId | None = None,
+        observed: ObservationKind | None = None,
     ) -> Occurrence:
         old = self.occurrence(occurrence_id)
         self.prior[occurrence_id] = old
@@ -585,6 +586,12 @@ class FakeStore:
                 "cancel_reason": reason,
                 "batch_id": batch_id,
                 "claim": claim,
+                # the answer rides in the payload; undo restores the prior row, which drops it
+                **(
+                    {}
+                    if observed is None
+                    else {"payload": {**(old.payload or {}), "observed": observed.value}}
+                ),
             }
         )
         self.occurrences[occurrence_id] = new
@@ -3371,6 +3378,7 @@ class FakeTasks:
         bumped: set[PlantId] = set()
         plant_id = occ.plant_id
         record: str | None = None
+        observed: ObservationKind | None = None
         closed_diag: DiagnosisId | None = None
         closed_syms: tuple[SymptomId, ...] = ()
         care = self._care
@@ -3435,6 +3443,7 @@ class FakeTasks:
         elif resp.response is TaskResponse.observed:
             if resp.observation is None:
                 raise ValidationFailed("observation", "required")
+            observed = resp.observation
             if resp.observation is ObservationKind.new_growth:
                 row = self._health.add_growth(actor, plant_id, None, resp.happened_at, occ.id)
                 record = f"growth:{row.id}"
@@ -3458,6 +3467,7 @@ class FakeTasks:
             response=resp.response,
             record=record,
             batch_id=batch_id,
+            observed=observed,
         )
         revision = s.revision_of(plant_id)
         if emit:

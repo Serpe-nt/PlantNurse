@@ -11,7 +11,6 @@ from plantnurse.clock import local_date
 from plantnurse.domain.engine import CareGuard, Engine
 from plantnurse.domain.services import Household
 from plantnurse.services.common.uow import UnitOfWork
-from plantnurse.state import StateHandle
 
 
 @dataclass(frozen=True)
@@ -22,7 +21,6 @@ class Deps:
     household: Household
     guard: Callable[[], CareGuard]
     engine: Callable[[], Engine]
-    state: StateHandle  # package_state, namespace `observations.PACKAGE`
 
     def now(self) -> datetime:
         return self.uow.clock.now()
