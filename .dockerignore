@@ -1,0 +1,37 @@
+# Secrets and local data never enter the build context.
+.env
+.env.*
+!.env.example
+data/
+claude.zip
+.claude/
+
+# Repository and tooling
+.git/
+.gitignore
+.gitattributes
+.venv/
+**/__pycache__/
+*.py[cod]
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.coverage
+htmlcov/
+.idea/
+.vscode/
+
+# Web: built inside the image
+**/node_modules/
+webapp/dist/
+
+# Not needed at run time
+tests/
+docs/
+deploy/
+*.md
+Makefile
+compose.yaml
+Dockerfile
+.dockerignore
