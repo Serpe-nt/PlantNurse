@@ -425,7 +425,7 @@ class PlacementIn(BaseModel):
     plant_id: PlantId
     x_m: float
     y_m: float
-    height_preset: HeightPreset
+    height_preset: HeightPreset | None = None   # None keeps the plant's current height and its source (an estimate stays an estimate)
     canopy_height_m: float | None = None   # required iff height_preset == exact; > 0
     canopy_width_m: float | None = None    # > 0 when given
 
@@ -468,7 +468,7 @@ class OutdoorSpotIn(BaseModel):
     expected_room_revision: int
     facing_deg: float                  # 0 <= f < 360
     distance_m: float                  # > 0
-    canopy_height_m: float             # > 0
+    canopy_height_m: float | None = None   # > 0 when given; None keeps the current height and its source
     slab_above: bool
     slab_height_m: float | None = None
     slab_depth_m: float | None = None
@@ -479,7 +479,7 @@ class OutdoorSpotIn(BaseModel):
 
 Rules:
 1. The plant's current placement must be in a room of kind `outdoor`; otherwise 404 `{"entity": "outdoor_spot", "id": <plant_id>}`.
-2. PUT validates everything first: the outdoor field rules of §10.8, then `validate_position(room frame with the new geometry, x, distance_m, canopy_height_m)` with x = the current x or `width_m / 2`. Its `ValidationFailed` is reported against the request fields: on `y_m` as 422 `distance_m`, `outside_floor`; on canopy height as 422 `canopy_height_m`, `exceeds_ceiling`. The same mapping applies when `Inventory.place` raises it. Then:
+2. PUT validates everything first: the outdoor field rules of §10.8, then `validate_position(room frame with the new geometry, x, distance_m, h)` with x = the current x or `width_m / 2` and h = `canopy_height_m`, or the current canopy height when it is None. Its `ValidationFailed` is reported against the request fields: on `y_m` as 422 `distance_m`, `outside_floor`; on canopy height as 422 `canopy_height_m`, `exceeds_ceiling`. The same mapping applies when `Inventory.place` raises it. Then:
    - if facing, slab or railing fields differ from the room: `Inventory.save_room(actor, room_id, expected_room_revision, RoomGeometry)` with `rotation_deg = facing_deg`, `outdoor` (`OutdoorSetup`) replaced and everything else unchanged; a stale revision is 409 `conflict` with `current: OutdoorSpotOut`;
    - if `distance_m` or `canopy_height_m` differ from the placement: `Inventory.place(actor, plant_id, PlacementInput(room_id, x_m = current x or width_m / 2, y_m = distance_m, height_preset = exact, canopy_height_m, canopy_width_m = current))`;
    - when nothing differs, nothing is written and the revision is not checked.

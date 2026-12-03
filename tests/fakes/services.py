@@ -1570,9 +1570,17 @@ class FakeInventory:
         s.plant(plant_id)
         current = s.placements[plant_id][-1]
         room = s.room(placement.room_id)
-        height = self._preset_height(
-            room, current, placement.height_preset, placement.canopy_height_m
-        )
+        preset, source = placement.height_preset, HeightSource.preset
+        if preset is None:  # keep height, preset and source
+            height, preset, source = (
+                current.canopy_height_m,
+                current.height_preset,
+                current.height_source,
+            )
+        else:
+            height = self._preset_height(room, current, preset, placement.canopy_height_m)
+            if preset is HeightPreset.exact:
+                source = HeightSource.entered
         if placement.x_m is not None and placement.y_m is not None:
             validate_position(_frame(room), placement.x_m, placement.y_m, height)
         when = placement.effective_from or s.now()
@@ -1585,12 +1593,8 @@ class FakeInventory:
             x_m=placement.x_m,
             y_m=placement.y_m,
             canopy_height_m=height,
-            height_preset=placement.height_preset,
-            height_source=(
-                HeightSource.entered
-                if placement.height_preset is HeightPreset.exact
-                else HeightSource.preset
-            ),
+            height_preset=preset,
+            height_source=source,
             canopy_width_m=placement.canopy_width_m,
             window_id=None,
             spot_distance=None,
