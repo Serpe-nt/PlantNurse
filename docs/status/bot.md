@@ -119,6 +119,7 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
 - Also fixed under bot-009 item 3: `screens/rooms.py` and `screens/today.py` built fixed `RoomParams` and `OccurrenceParams`. They now use the target's `params_model`.
 - Untested, judged correct: `on_open` under a slow render, under the caption fallback, and on `refresh`'s fallback to Home.
 - Owner check 2026-12-04: the token in `TELEGRAM_BOT_TOKEN` answers `getMe` (`@PlantNurseBot`). `scripts/set_bot_profile.py --dry-run` prints the name, both descriptions and five commands, with no avatar.
+- Live profile set 2026-12-04 15:02 UTC with the owner's approval (`scripts/set_bot_profile.py`): the name was already "PlantNurse"; the description, short description and five commands were set, and `getMy*` read them back as planned. No profile photo, because no avatar is approved yet; run the script again once one is.
 
 ## Requests
 
