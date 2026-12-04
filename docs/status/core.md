@@ -92,6 +92,15 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 - Lead decision: a symptom or worse answer exactly 14 days old no longer blocks (`<`), pinned by a boundary test.
 - Review: FAIL on the unpinned boundary, fixed in one round, re-check PASS. `make check-scope PKG=care` 150 passed in 67.22s (0:01:07). Manifest: `src/plantnurse/care/recovery.py`, `tests/care/test_recovery.py`. Commit `fb44e8c`. **Ready to merge.**
 
+## Follow-up: snapshot speed-up (owner-approved, 2026-12-04)
+
+- Chief's open defect: the full check took about 20 minutes, mostly the T37 simulations. The owner chose to optimise `load_facts`. Merged `main` first (fast-forward to 940d5c4). Dispatched to the T30 dev `aa68dfae77be0612c` 19:31Z; reviewer `a92f4457e135bd2e8`.
+- Measured: about 48 statements per plant snapshot (`load_facts` about 25), about 100 snapshots per simulated day; each service read opened its own session.
+- Change: `read_scope` / `read_session` in `services/common/uow.py` (exported from `plantnurse.services`) share one read session per snapshot group, used only by the task that opened it and refreshed after that task's own writes; `scope_memo` reads care history and the household location once per scope; `ensure_chores` skips the evaluation state for a plant without a species (only medium chores can apply). Snapshot now about 19 statements. Nothing is cached beyond one scope.
+- Review round 1 FAIL: the dev also skipped the end-of-run re-hash for plants with unchanged revisions, which let `evaluation_completed` be written with a plant made stale mid-run by a diagnosis (no revision bump), against `engine.md` §3 rule 6. Reverted, with a test for that case; a missing flush-chore test added. Re-check PASS.
+- Checks: `PKG=engine` 391 passed in 251 s (was 362), `PKG=services` 407 passed, `PKG=care` 150 passed; `tests/engine/nudge_planning` 92 passed in 207 s (was 314; target about 180 not met). Further levers, not done: `Household.time_zone` (about 1,500 calls) and `Inventory.plant` (about 1,600) outside any scope in the T35/T37 planners.
+- Manifest (11): `services/common/uow.py`, `services/__init__.py`, `services/care_tasks/care.py`, `services/care_tasks/ops.py`, `services/household/service.py`, `engine/evaluation/engine.py`, `engine/decisions/store.py`, `engine/guards/facts.py`, `engine/care_windows/planner.py`, `tests/services/test_read_scope.py`, `tests/engine/test_snapshot_reuse.py`. Commit `640bc96`. **Ready to merge.**
+
 ## Requests filed
 
 | Request | Filed | Subject | Workaround | Answer |
