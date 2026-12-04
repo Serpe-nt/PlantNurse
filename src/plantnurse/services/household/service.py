@@ -25,7 +25,7 @@ from plantnurse.domain.ids import LocationId
 from plantnurse.domain.light_weather import GeocodeCandidate
 from plantnurse.domain.services import HouseholdSettings, Location, SettingsUpdate, SetupStatus
 from plantnurse.services.common.permissions import require_admin
-from plantnurse.services.common.uow import Tx, UnitOfWork
+from plantnurse.services.common.uow import Tx, UnitOfWork, scope_memo
 
 _TIME_FIELDS = (
     "care_round_time",
@@ -208,8 +208,11 @@ class HouseholdService:
     # -- location --------------------------------------------------------------------------------
 
     async def location(self) -> Location | None:
-        async with self._uow.session() as session:
-            return await self._location(session)
+        async def read() -> Location | None:
+            async with self._uow.session() as session:
+                return await self._location(session)
+
+        return await scope_memo(self._uow.db, "household.location", read)
 
     async def _location(self, session: AsyncSession) -> Location | None:
         stmt = select(LocationRow).join(HouseholdRow, HouseholdRow.location_id == LocationRow.id)

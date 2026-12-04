@@ -16,6 +16,7 @@ from plantnurse.domain.events import DecisionStoredEvent
 from plantnurse.domain.ids import DecisionId, PlantId
 from plantnurse.engine.guards.facts import Deps
 from plantnurse.events import emit
+from plantnurse.services import read_session
 
 type HashOf = Callable[[PlantId], Awaitable[str]]
 
@@ -69,7 +70,7 @@ class DecisionStoreImpl:
             )
             .order_by(DecisionRow.local_date.desc(), DecisionRow.id.desc())
         )
-        async with self._c.db.session() as session:
+        async with read_session(self._c.db) as session:
             candidates = [decision_of(r) for r in (await session.execute(stmt)).scalars()]
         fresh = fresh_hash
         for decision in candidates:
@@ -97,7 +98,7 @@ class DecisionStoreImpl:
             .order_by(DecisionRow.made_at.desc(), DecisionRow.id.desc())
             .limit(limit)
         )
-        async with self._c.db.session() as session:
+        async with read_session(self._c.db) as session:
             return tuple(decision_of(r) for r in (await session.execute(stmt)).scalars())
 
     async def for_date(self, on: date) -> tuple[Decision, ...]:
@@ -106,7 +107,7 @@ class DecisionStoreImpl:
             .where(DecisionRow.local_date == on, DecisionRow.superseded_at.is_(None))
             .order_by(DecisionRow.id)
         )
-        async with self._c.db.session() as session:
+        async with read_session(self._c.db) as session:
             return tuple(decision_of(r) for r in (await session.execute(stmt)).scalars())
 
     async def _coverage(self, on: date) -> tuple[list[PlantId], dict[PlantId, list[Decision]]]:
@@ -123,7 +124,7 @@ class DecisionStoreImpl:
             )
             .order_by(DecisionRow.local_date.desc(), DecisionRow.id.desc())
         )
-        async with self._c.db.session() as session:
+        async with read_session(self._c.db) as session:
             rows = [decision_of(r) for r in (await session.execute(stmt)).scalars()]
         today = {d.plant_id for d in rows if d.local_date == on}  # made on `on`: covered as is
         carried: dict[PlantId, list[Decision]] = {}

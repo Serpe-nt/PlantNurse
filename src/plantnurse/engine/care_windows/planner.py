@@ -55,6 +55,7 @@ DECISION_KINDS = (TaskKind.water, TaskKind.refill, TaskKind.check, TaskKind.rese
 WATERING_CARE = (CareKind.water, CareKind.refill, CareKind.water_change)
 OPEN_STATES = (TaskState.open, TaskState.snoozed)
 CHORE_KINDS = tuple(k.CHORE_INTERVAL_DAYS)
+MEDIUM_CHORES = (TaskKind.water_change, TaskKind.flush)  # decided by the growing medium alone
 
 
 @dataclass(frozen=True)
@@ -437,12 +438,12 @@ class Planner:
         return f"{k.STATE_PREFIX}chore:{plant_id}:{kind.value}"
 
     @staticmethod
-    def _chore_applies(kind: TaskKind, plant: Plant, st: EvaluationState, due: date) -> bool:
+    def _chore_applies(kind: TaskKind, plant: Plant, st: EvaluationState | None, due: date) -> bool:
         if kind is TaskKind.water_change:
             return plant.medium is GrowingMedium.water_culture
         if kind is TaskKind.flush:
             return plant.medium is GrowingMedium.clay_pebbles_reservoir
-        if st.watering_sensitivity is None:  # chores wait for a species class
+        if st is None or st.watering_sensitivity is None:  # chores wait for a species class
             return False
         if kind is TaskKind.mist:
             return bool(st.misting_helps)
@@ -453,7 +454,13 @@ class Planner:
         return True
 
     async def _chore_step(
-        self, plant: Plant, st: EvaluationState, kind: TaskKind, today: date, *, catch_up: bool
+        self,
+        plant: Plant,
+        st: EvaluationState | None,
+        kind: TaskKind,
+        today: date,
+        *,
+        catch_up: bool,
     ) -> None:
         interval = k.CHORE_INTERVAL_DAYS[kind]
         saved = await self._get(self._chore_key(plant.id, kind))
@@ -494,8 +501,16 @@ class Planner:
         ]
         if not missing:
             return
-        st = await self.deps.get(Engine).evaluation_state(plant.id)
+        # a plant without a species has no class: only the medium's own chores can apply, and those
+        # read nothing from the state, so it is not built for them
+        st = (
+            await self.deps.get(Engine).evaluation_state(plant.id)
+            if plant.species_key is not None
+            else None
+        )
         for kind in missing:
+            if st is None and kind not in MEDIUM_CHORES:
+                continue
             await self._chore_step(plant, st, kind, today, catch_up=True)
 
     async def _care_date(

@@ -57,8 +57,11 @@ class Deps:
     async def today(self) -> date:
         return local_date(self.now(), await self.zone())
 
+    async def active_plants(self) -> tuple[Plant, ...]:
+        return tuple(sorted(await self.get(Inventory).plants(), key=lambda p: p.id))
+
     async def active_plant_ids(self) -> tuple[PlantId, ...]:
-        return tuple(sorted(p.id for p in await self.get(Inventory).plants()))
+        return tuple(p.id for p in await self.active_plants())
 
 
 @dataclass(frozen=True)

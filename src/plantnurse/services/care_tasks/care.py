@@ -85,7 +85,7 @@ from plantnurse.services.care_tasks.rows import (
 from plantnurse.services.common.hooks import IntakeAnswer
 from plantnurse.services.common.permissions import require_admin, require_member, require_system
 from plantnurse.services.common.plants import bump_care_state_revision, lock_plant
-from plantnurse.services.common.uow import Tx
+from plantnurse.services.common.uow import Tx, scope_memo
 
 _DAY = timedelta(days=1)
 
@@ -542,7 +542,16 @@ class CareService:
             return tuple(reading_of(r) for r in (await session.execute(stmt)).scalars())
 
     async def _history(self, plant_id: PlantId) -> tuple[list[CareEventRow], list[SoilReadingRow]]:
-        """Cycle-starting waterings and live readings of a plant, both oldest first."""
+        """Cycle-starting waterings and live readings of a plant, both oldest first (fresh lists:
+        the rows are read once per read scope)."""
+        waterings, readings = await scope_memo(
+            self._d.uow.db, ("care.history", int(plant_id)), lambda: self._read_history(plant_id)
+        )
+        return list(waterings), list(readings)
+
+    async def _read_history(
+        self, plant_id: PlantId
+    ) -> tuple[tuple[CareEventRow, ...], tuple[SoilReadingRow, ...]]:
         waterings = (
             select(CareEventRow)
             .where(
@@ -562,8 +571,8 @@ class CareService:
         async with self._d.uow.session() as session:
             await need_plant(session, plant_id)
             return (
-                list((await session.execute(waterings)).scalars()),
-                list((await session.execute(readings)).scalars()),
+                tuple((await session.execute(waterings)).scalars()),
+                tuple((await session.execute(readings)).scalars()),
             )
 
     async def care_cycle(self, plant_id: PlantId) -> CareCycle:

@@ -16,7 +16,9 @@ from plantnurse.container import Daily
 from plantnurse.domain.services import Household, Inventory, MessageMap, Photos, Users
 from plantnurse.services.common.constants import PHOTO_CLEANUP_AT
 from plantnurse.services.common.hooks import LifecycleHooks
-from plantnurse.services.common.uow import UnitOfWork
+from plantnurse.services.common.uow import UnitOfWork, read_scope, read_session
+
+__all__ = ["read_scope", "read_session", "register"]
 from plantnurse.services.household.service import HouseholdService
 from plantnurse.services.inventory.service import InventoryService
 from plantnurse.services.message_map.service import MessageMapService
