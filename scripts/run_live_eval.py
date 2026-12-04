@@ -22,7 +22,12 @@ from pathlib import Path
 from typing import Any
 
 from plantnurse.ai.evaluation.scoring import ReferenceReport, format_report
-from plantnurse.ai.reference import DEFAULT_SET_DIR, ReferenceUnavailable, replay_reference_set
+from plantnurse.ai.reference import (
+    DEFAULT_IMAGE_DIR,
+    DEFAULT_SET_DIR,
+    ReferenceUnavailable,
+    replay_reference_set,
+)
 
 RUNS = Path("data/reference_runs")  # git-ignored
 EXPECTED_COST = "about 4 to 6 US dollars for the full set"
@@ -50,6 +55,7 @@ def _main(
     client_factory: Callable[[], Any] = _real_client,
     today: Callable[[], str] = lambda: datetime.now(UTC).date().isoformat(),
     set_dir: Path = DEFAULT_SET_DIR,
+    image_dir: Path = DEFAULT_IMAGE_DIR,
 ) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
@@ -61,7 +67,7 @@ def _main(
     args = parser.parse_args(argv)
     kinds = None if args.kinds is None else frozenset(args.kinds.split(","))
     if args.dry_run:
-        report = asyncio.run(replay_reference_set(set_dir, only_kinds=kinds))
+        report = asyncio.run(replay_reference_set(set_dir, only_kinds=kinds, image_dir=image_dir))
         print(render(report, "dry run on the fake client: nothing spent, nothing written"), end="")
         return 0
     if not args.approved:
@@ -85,6 +91,7 @@ def _main(
             client=client_factory(),
             record_to=out / "recorded",
             only_kinds=kinds,
+            image_dir=image_dir,
         )
     )
     print(render(report, "from the ledger of this run"), end="")

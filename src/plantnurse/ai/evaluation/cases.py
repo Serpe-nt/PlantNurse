@@ -35,7 +35,7 @@ from plantnurse.domain.enums import (
 
 # Minimum case counts per kind (the brief's table). A starting value: the owner may raise them.
 MINIMUMS: Final[Mapping[str, int]] = {
-    "identify": 30,  # blocked until the owner decides on a licensed image source
+    "identify": 30,  # photographs of the adopted manifest (the brief's minimum)
     "unknown": 5,
     "care_and_diagnosis": 40,  # decision + diagnosis + compare cases together
     "profile": 44,  # every seed genus (and species row) of ai/data/genus_seed.csv

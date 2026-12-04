@@ -1,0 +1,1338 @@
+{
+  "answers": {
+    "identify-aglaonema-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Chinese evergreen",
+            "confidence": 0.6,
+            "features_seen": [
+              "lance-shaped to oval leaves with pointed tips",
+              "green leaves with pale silvery-cream and light green blotches along the midrib and veins",
+              "pale cream midrib",
+              "clumping growth from a short central stem",
+              "pale, sheathing leaf stalks",
+              "water droplets on the leaves"
+            ],
+            "genus": "Aglaonema",
+            "look_alikes": [
+              "Aglaonema 'Silver Queen' and other Aglaonema hybrids, which cannot be told apart reliably from one photo; the cultivar needs a close look at the leaf pattern and colour",
+              "Dieffenbachia seguine, which has larger, broader leaves on a thicker, cane-like stem with prominent leaf sheaths",
+              "Aglaonema nitidum, which has plainer, darker green leaves without much variegation"
+            ],
+            "scientific_name": "Aglaonema commutatum"
+          },
+          {
+            "common_name": "Chinese evergreen",
+            "confidence": 0.3,
+            "features_seen": [
+              "variegated, pointed oval leaves",
+              "clumping habit",
+              "pale leaf stalks"
+            ],
+            "genus": "Aglaonema",
+            "look_alikes": [
+              "Dieffenbachia, which has a thicker, taller stem and wider leaves"
+            ],
+            "scientific_name": "Aglaonema"
+          }
+        ],
+        "health_observations": [
+          "Leaves are mostly glossy and green, with no widespread yellowing",
+          "A small yellow-brown patch on one right-hand leaf near the edge",
+          "Slight brown or yellow edge on one lower leaf at the front",
+          "Leaves are wet with water droplets, so it was likely rained on or sprayed",
+          "Plant is in a dark plastic pot with dark soil; drainage holes are not visible",
+          "Plant is standing outdoors on paving"
+        ],
+        "identifiable": true,
+        "photo_advice": "A clear photo of one whole mature leaf in daylight, top side, plus a view of the stem base would help confirm the species or cultivar. Taking it when the leaves are dry will make the pattern easier to see.",
+        "pot_estimate": "medium",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-aloe-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Aloe vera",
+            "confidence": 0.55,
+            "features_seen": [
+              "rosette of thick, fleshy, lance-shaped leaves",
+              "small whitish teeth along the leaf margins",
+              "grey-green leaf colour",
+              "leaves arching upward and outward from a central point",
+              "no visible stem above the soil"
+            ],
+            "genus": "Aloe",
+            "look_alikes": [
+              "Aloe arborescens (torch aloe): usually forms a taller branching stem and has more strongly toothed, narrower leaves",
+              "Aloe ferox or other large Aloe species: often have reddish-brown spines and leaf surfaces that may be spotted",
+              "Aloe maculata (soap aloe): has white spots on the leaves, which are not clearly seen here"
+            ],
+            "scientific_name": "Aloe vera"
+          },
+          {
+            "common_name": "Torch aloe",
+            "confidence": 0.15,
+            "features_seen": [
+              "narrow, pointed, toothed leaves in a rosette",
+              "leaves long and slightly curved"
+            ],
+            "genus": "Aloe",
+            "look_alikes": [
+              "Aloe vera: wider, thicker leaves with a shorter stem and smaller teeth"
+            ],
+            "scientific_name": "Aloe arborescens"
+          }
+        ],
+        "health_observations": [
+          "a few dry, brown, shrivelled leaves at the base of the plant, probably old lower leaves",
+          "a few small brown marks on some leaf surfaces",
+          "leaves otherwise look firm and green",
+          "the pot looks to have no tray with drainage visible, only a saucer base that cannot be judged from this angle"
+        ],
+        "identifiable": true,
+        "photo_advice": "To narrow down the species, take a clear daylight photo from above showing the whole rosette and a close-up of one leaf edge and surface. A photo of a flower stalk, if the plant has one, would settle it best.",
+        "pot_estimate": "medium",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-aloe-2": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Aloe vera",
+            "confidence": 0.72,
+            "features_seen": [
+              "rosette of long, narrow, lance-shaped fleshy leaves",
+              "small pale spots scattered over the leaf surface",
+              "small toothed, spiny margins along the leaf edges",
+              "leaves taper to a pointed tip and arch outward",
+              "stemless clumping habit"
+            ],
+            "genus": "Aloe",
+            "look_alikes": [
+              "Aloe maculata (soap aloe): leaves are broader and shorter with bold white blotches in bands and a more open rosette",
+              "Aloe vera var. chinensis: more spotted leaves, often with a bluer tint",
+              "Aloe ferox: much larger, with spines on both leaf faces and a distinct stem"
+            ],
+            "scientific_name": "Aloe vera"
+          },
+          {
+            "common_name": "Soap aloe",
+            "confidence": 0.1,
+            "features_seen": [
+              "rosette of fleshy leaves with toothed margins",
+              "pale spots on the leaves"
+            ],
+            "genus": "Aloe",
+            "look_alikes": [
+              "Aloe vera: leaves are longer and narrower with fainter, more scattered spots, while soap aloe has larger white blotches arranged in bands"
+            ],
+            "scientific_name": "Aloe maculata"
+          }
+        ],
+        "health_observations": [
+          "Leaves look green, firm and upright overall",
+          "A few dry, brown dead leaf tips and one dried leaf lie at the base near the pot rim",
+          "Leaves look slightly thin and long, which can mean the plant is reaching for light",
+          "The pot is a white bowl-shaped planter and drainage is not visible",
+          "The soil surface is covered with pebbles and stones"
+        ],
+        "identifiable": true,
+        "photo_advice": "A clear daylight photo of one whole mature leaf, plus a close-up of the leaf edge and base, would help confirm the species. A flower stalk, if the plant blooms, would settle it.",
+        "pot_estimate": "extra_large",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-anthurium-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Flamingo flower",
+            "confidence": 0.82,
+            "features_seen": [
+              "glossy, heart-shaped red spathe with a puckered surface",
+              "upright cylindrical green-yellow spadix with a bumpy texture",
+              "long, slender green flower stalk"
+            ],
+            "genus": "Anthurium",
+            "look_alikes": [
+              "Anthurium scherzerianum (tailflower): its spadix is usually curled or coiled and its spathe is narrower, while this one has a straight spadix and a broad heart-shaped spathe",
+              "Spathiphyllum (peace lily): its spathe is white or pale green and the spadix is paler and not as bumpy"
+            ],
+            "scientific_name": "Anthurium andraeanum"
+          },
+          {
+            "common_name": "Tailflower",
+            "confidence": 0.1,
+            "features_seen": [
+              "red spathe and a spadix typical of the genus Anthurium"
+            ],
+            "genus": "Anthurium",
+            "look_alikes": [
+              "Anthurium andraeanum: a broader heart-shaped spathe and a straight spadix, as seen here, point to this species rather than a coiled spadix"
+            ],
+            "scientific_name": "Anthurium scherzerianum"
+          }
+        ],
+        "health_observations": [],
+        "identifiable": true,
+        "photo_advice": null,
+        "pot_estimate": "unknown",
+        "view_types": [
+          "close_up"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-anthurium-2": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Flamingo flower",
+            "confidence": 0.8,
+            "features_seen": [
+              "glossy red spathe with a heart-shaped, slightly cupped form",
+              "single upright cream-to-peach spadix with a bumpy surface",
+              "long, slender green flower stalk",
+              "broad, smooth, rounded green leaves in the background"
+            ],
+            "genus": "Anthurium",
+            "look_alikes": [
+              "Anthurium scherzerianum: spadix is usually curled or coiled and the leaves are narrower; this spadix is straight, which points to A. andraeanum",
+              "Spathiphyllum (peace lily): spathe is white to pale green and not glossy red; this red, waxy spathe fits Anthurium"
+            ],
+            "scientific_name": "Anthurium andraeanum"
+          },
+          {
+            "common_name": "Flamingo lily",
+            "confidence": 0.12,
+            "features_seen": [
+              "red spathe and a spadix typical of Anthurium"
+            ],
+            "genus": "Anthurium",
+            "look_alikes": [
+              "Anthurium andraeanum: the spadix is straight here rather than curled, and A. andraeanum usually has a more heart-shaped spathe"
+            ],
+            "scientific_name": "Anthurium scherzerianum"
+          }
+        ],
+        "health_observations": [
+          "The flower looks fresh and glossy with no visible browning",
+          "The visible leaves are green and look healthy, though they are out of focus",
+          "Pot, soil and leaf undersides are not visible"
+        ],
+        "identifiable": true,
+        "photo_advice": "A clear daylight photo of the whole plant, including a full leaf and the pot, would help confirm the species. Showing the leaf shape and the base of the leaf where it meets the stem would help too.",
+        "pot_estimate": "unknown",
+        "view_types": [
+          "close_up"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-chamaedorea-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Parlor palm",
+            "confidence": 0.55,
+            "features_seen": [
+              "several slender green cane-like stems growing in a clump from the soil",
+              "feather-shaped (pinnate) leaves with narrow, lance-shaped leaflets",
+              "leaflets arranged along arching leaf stalks",
+              "small plants in nursery pots, typical of a young clumping palm"
+            ],
+            "genus": "Chamaedorea",
+            "look_alikes": [
+              "Chamaedorea seifrizii (bamboo palm) usually has thinner leaflets and taller, more reed-like canes with visible rings",
+              "Dypsis lutescens (areca palm) has yellower-green, arching fronds and thicker, orange-tinged stems"
+            ],
+            "scientific_name": "Chamaedorea elegans"
+          },
+          {
+            "common_name": "Bamboo palm",
+            "confidence": 0.2,
+            "features_seen": [
+              "clumping habit with several slender, bamboo-like green stems",
+              "pinnate leaves with narrow leaflets"
+            ],
+            "genus": "Chamaedorea",
+            "look_alikes": [
+              "Chamaedorea elegans has broader leaflets and shorter, thicker stems; seifrizii has narrower leaflets and clearly ringed, reed-like canes"
+            ],
+            "scientific_name": "Chamaedorea seifrizii"
+          },
+          {
+            "common_name": "Areca palm",
+            "confidence": 0.08,
+            "features_seen": [
+              "clumping palm with several upright stems",
+              "pinnate fronds"
+            ],
+            "genus": "Dypsis",
+            "look_alikes": [
+              "Chamaedorea has green, bamboo-like canes and darker green leaves; areca palm has yellow-green fronds and stems with a yellow or orange tint"
+            ],
+            "scientific_name": "Dypsis lutescens"
+          }
+        ],
+        "health_observations": [
+          "a few dry, brown leaves near the base of the right-hand plant",
+          "leaves look dusty or have a faint whitish film",
+          "whitish mineral crust on the rim of the right-hand pot",
+          "leaves are otherwise mostly dark green and upright"
+        ],
+        "identifiable": true,
+        "photo_advice": "A clear daylight photo of one plant, showing a whole frond and the stems near the soil, would help. A close-up of the leaflets and of the stem rings would help tell the Chamaedorea species and areca palm apart.",
+        "pot_estimate": "large",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-chamaedorea-2": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Parlor palm",
+            "confidence": 0.75,
+            "features_seen": [
+              "clumping habit with several slender, cane-like green stems rising from the soil",
+              "pinnate fronds with narrow, lance-shaped leaflets",
+              "leaflets with pointed tips and visible parallel veins",
+              "small plant in a nursery-style pot"
+            ],
+            "genus": "Chamaedorea",
+            "look_alikes": [
+              "Chamaedorea seifrizii (bamboo palm) has thinner, more cane-like stems and narrower, more widely spaced leaflets; a view of the stems and leaflet spacing would help tell them apart",
+              "Dypsis lutescens (areca palm) is larger with arching yellow-green fronds and many more leaflets per frond"
+            ],
+            "scientific_name": "Chamaedorea elegans"
+          },
+          {
+            "common_name": "Bamboo palm",
+            "confidence": 0.15,
+            "features_seen": [
+              "clumping, cane-like stems",
+              "narrow pinnate leaflets"
+            ],
+            "genus": "Chamaedorea",
+            "look_alikes": [
+              "Chamaedorea elegans usually has broader leaflets that are more closely spaced and a more compact form"
+            ],
+            "scientific_name": "Chamaedorea seifrizii"
+          }
+        ],
+        "health_observations": [
+          "a few leaflets near the base of the plant are pale, silvery or dry and papery",
+          "some leaflet tips and edges look brown or dried out",
+          "one older frond on the right has dried, whitish leaflets",
+          "the plant looks otherwise mostly green and full",
+          "the pot is a black plastic nursery pot; drainage holes are not visible"
+        ],
+        "identifiable": true,
+        "photo_advice": "To confirm the species, send a clear daylight photo of one whole frond, plus a close look at the stem bases where they enter the soil. A photo of any flowers or fruit would help too.",
+        "pot_estimate": "medium",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-chlorophytum-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Spider plant",
+            "confidence": 0.93,
+            "features_seen": [
+              "dense rosette of narrow, arching, grass-like leaves",
+              "green leaves with a pale cream central stripe (variegated type)",
+              "leaves curl and twist, typical of the curly cultivar",
+              "long thin stems with small plantlets (offsets) hanging among the foliage",
+              "a smaller second plant at the bottom left with the same leaf pattern"
+            ],
+            "genus": "Chlorophytum",
+            "look_alikes": [
+              "Chlorophytum laxum: smaller and finer, with thinner leaves and no long plantlet-bearing runners",
+              "Ophiopogon or Liriope (lilyturf): leaves are stiffer and more upright, and they do not produce hanging plantlets on runners"
+            ],
+            "scientific_name": "Chlorophytum comosum"
+          }
+        ],
+        "health_observations": [
+          "a few leaf tips are brown and dry",
+          "one or two leaves have small brown patches or papery spots near the base",
+          "a few leaves are slightly yellowing",
+          "a thin dry, orange-brown flower stalk hangs near the lower left",
+          "the foliage is full and mostly green and healthy-looking",
+          "the pot is partly hidden by the leaves and sits on a saucer, and drainage holes are not visible"
+        ],
+        "identifiable": true,
+        "photo_advice": null,
+        "pot_estimate": "medium",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-chlorophytum-2": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Spider plant",
+            "confidence": 0.85,
+            "features_seen": [
+              "rosette of long, narrow, arching strap-like leaves",
+              "variegation with a broad creamy-yellow centre and green margins",
+              "leaves arising from a central crown at the soil line",
+              "what looks like a small plantlet or runner with brownish dry parts at the right side of the pot"
+            ],
+            "genus": "Chlorophytum",
+            "look_alikes": [
+              "Chlorophytum laxum (bichetii), which has smaller, narrower, grassier leaves and a less arching habit",
+              "Liriope muscari 'Variegata', which has stiffer, upright, darker leaves with yellow edges rather than a pale centre",
+              "Ophiopogon (variegated forms), which has finer, grass-like leaves; the soft, wide, arching leaves seen here favour spider plant"
+            ],
+            "scientific_name": "Chlorophytum comosum"
+          }
+        ],
+        "health_observations": [
+          "leaves look generally firm and healthy with clear variegation",
+          "some brownish dry, papery material near the right side of the pot, possibly an old runner or dead leaf tips",
+          "a few small dark specks on some leaf surfaces",
+          "pot is an old, weathered clay or concrete type; drainage hole not visible"
+        ],
+        "identifiable": true,
+        "photo_advice": null,
+        "pot_estimate": "medium",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-crassula-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Jade plant",
+            "confidence": 0.93,
+            "features_seen": [
+              "thick, fleshy, glossy oval leaves in opposite pairs",
+              "red-tinged leaf margins",
+              "thick woody, branching stems forming a shrubby, tree-like habit",
+              "compact rounded crown"
+            ],
+            "genus": "Crassula",
+            "look_alikes": [
+              "Portulacaria afra (elephant bush) has smaller, rounder leaves on reddish-brown stems and no red leaf edges",
+              "Crassula arborescens (silver jade) has grey-blue leaves with red edges and dark spots"
+            ],
+            "scientific_name": "Crassula ovata"
+          },
+          {
+            "common_name": "Silver jade plant",
+            "confidence": 0.03,
+            "features_seen": [
+              "fleshy oval leaves on thick woody stems"
+            ],
+            "genus": "Crassula",
+            "look_alikes": [
+              "Leaves here are green and glossy rather than grey-blue and spotted, which favours Crassula ovata"
+            ],
+            "scientific_name": "Crassula arborescens"
+          }
+        ],
+        "health_observations": [
+          "Leaves look plump, glossy and evenly green",
+          "Dense, compact growth with no visible yellowing or leaf drop",
+          "One or two leaves low on the right side look slightly brown, which may be normal ageing",
+          "Terracotta pot with a plant label stuck in the soil; drainage is not visible"
+        ],
+        "identifiable": true,
+        "photo_advice": null,
+        "pot_estimate": "large",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-dracaena-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Arrowhead plant",
+            "confidence": 0.6,
+            "features_seen": [
+              "arrow-shaped leaves with pale green to cream veining",
+              "leaves held on long stalks",
+              "leaf base with a lobed notch"
+            ],
+            "genus": "Syngonium",
+            "look_alikes": [
+              "Nephthytis and other Syngonium cultivars look very similar; the leaf shape of mature versus young leaves and the climbing stem can help tell them apart",
+              "Caladium has thinner, more paper-like leaves and grows from a tuber"
+            ],
+            "scientific_name": "Syngonium podophyllum"
+          },
+          {
+            "common_name": "Variegated dracaena",
+            "confidence": 0.45,
+            "features_seen": [
+              "long strap-shaped leaves arranged in a rosette",
+              "green centre with white to cream margins",
+              "one leaf with a brown, dead-looking patch"
+            ],
+            "genus": "Dracaena",
+            "look_alikes": [
+              "Dracaena deremensis and Dracaena fragrans cultivars look alike; the stem and leaf size on the whole plant would help tell them apart",
+              "Variegated Chlorophytum has thinner leaves and hanging plantlets"
+            ],
+            "scientific_name": "Dracaena"
+          },
+          {
+            "common_name": "Dumb cane",
+            "confidence": 0.35,
+            "features_seen": [
+              "broad oval leaves with pale green and cream blotching",
+              "thick central midrib",
+              "leaves partly visible at the lower right"
+            ],
+            "genus": "Dieffenbachia",
+            "look_alikes": [
+              "Some Aglaonema varieties have similar blotching; Dieffenbachia usually has a thicker cane-like stem and larger leaves"
+            ],
+            "scientific_name": "Dieffenbachia"
+          }
+        ],
+        "health_observations": [
+          "Several different plants are crowded together in the frame",
+          "The variegated strap-leaf plant has one leaf with a brown, dried patch",
+          "Dry brown leaf litter lies on the soil of the pot at the upper right",
+          "The brown saucer under one pot shows stains and dirt",
+          "Most of the leaves look green and firm"
+        ],
+        "identifiable": true,
+        "photo_advice": "The photo shows several different plants, so I cannot tell which one you mean. Take a photo of just one plant in daylight, showing the whole plant and then one close-up of a mature leaf, and I can give a more certain name.",
+        "pot_estimate": "unknown",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-dracaena-2": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Corn plant",
+            "confidence": 0.88,
+            "features_seen": [
+              "broad, strap-shaped arching leaves in a rosette at the top of a thick cane",
+              "pale lime-green central stripe running along the length of each leaf",
+              "wavy leaf margins",
+              "thick woody cane stem visible at the base",
+              "leaves attached directly to the stem without leaf stalks"
+            ],
+            "genus": "Dracaena",
+            "look_alikes": [
+              "Dracaena deremensis: very similar, but it usually has narrower leaves and a different stripe pattern; the broad leaves with one wide central stripe here fit D. fragrans better",
+              "Dracaena reflexa (Song of India): narrower, more curved leaves with yellow edges rather than a central stripe"
+            ],
+            "scientific_name": "Dracaena fragrans"
+          }
+        ],
+        "health_observations": [
+          "Leaves are a rich, deep green with a vivid central stripe, which suggests good overall condition",
+          "A few leaf tips appear slightly brown, mainly on the upper right",
+          "Some small pale specks or marks on the lower leaves",
+          "Dry leaf litter lies on the soil surface at the base",
+          "Pot is only partly visible, so drainage cannot be judged"
+        ],
+        "identifiable": true,
+        "photo_advice": null,
+        "pot_estimate": "large",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-echeveria-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Lipstick echeveria",
+            "confidence": 0.4,
+            "features_seen": [
+              "tight, symmetrical rosette of thick, fleshy leaves",
+              "leaves with a pointed tip ending in a small pink spine",
+              "cream-white and grey-green variegation, with the green in the leaf centre",
+              "smooth, waxy leaf surface with no visible hairs"
+            ],
+            "genus": "Echeveria",
+            "look_alikes": [
+              "Echeveria elegans: has rounder, more spoon-shaped leaves with a blunt tip and no sharp pink spine",
+              "Echeveria hybrids: many named variegated hybrids look very similar, and variegation hides the true leaf colour, so the exact species is hard to settle"
+            ],
+            "scientific_name": "Echeveria agavoides"
+          },
+          {
+            "common_name": "Echeveria",
+            "confidence": 0.8,
+            "features_seen": [
+              "single rosette of thick, fleshy, spoon-shaped leaves",
+              "leaves with a small pink point at the tip",
+              "pale variegated leaves with grey-green centres",
+              "growing in gritty, mineral soil"
+            ],
+            "genus": "Echeveria",
+            "look_alikes": [
+              "Graptopetalum and Pachyphytum: leaves are often more elongated and the rosette looser; Echeveria rosettes are usually tight and symmetrical",
+              "Aeonium: has a flatter rosette on a woody stem and thinner leaves"
+            ],
+            "scientific_name": "Echeveria"
+          }
+        ],
+        "health_observations": [
+          "Rosette is compact and symmetrical, with no stretching or leaning visible",
+          "Leaves look plump and firm, with no wrinkling or shrivelling",
+          "Pale cream areas are variegation and look intentional, not damage",
+          "Pot sits in a saucer and the soil surface is gritty and dry-looking",
+          "No pests, mould or rot visible from above"
+        ],
+        "identifiable": true,
+        "photo_advice": "A variegated hybrid makes the exact species hard to name from one photo. A side view of the whole rosette and stem, plus a daylight shot, would help. A photo of a flower stalk would settle it best if the plant blooms.",
+        "pot_estimate": "small",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-echeveria-2": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Mexican hen-and-chicks",
+            "confidence": 0.5,
+            "features_seen": [
+              "tight flat rosettes of fleshy, spoon-shaped leaves",
+              "pale blue-green, slightly powdery-looking leaf surface",
+              "leaf tips with a short point",
+              "one plant with purple-brown leaves, which can be a colour variety or sun stress",
+              "small rosettes with offset-like clusters in some pots"
+            ],
+            "genus": "Echeveria",
+            "look_alikes": [
+              "Graptopetalum: usually has more pointed, thicker leaves and a looser rosette on a longer stem",
+              "Graptoveria (a hybrid of Graptopetalum and Echeveria): sits between the two, and only flowers or a stem close-up would separate them"
+            ],
+            "scientific_name": "Echeveria"
+          },
+          {
+            "common_name": null,
+            "confidence": 0.3,
+            "features_seen": [
+              "larger rosettes with elongated, pointed, pale grey-green leaves",
+              "fleshy leaves with a slightly frosted look"
+            ],
+            "genus": "Graptopetalum",
+            "look_alikes": [
+              "Echeveria: tends to have a tighter rosette on a shorter stem, and its flowers are bell-shaped on side stalks",
+              "A flower or a view of the stem would tell them apart"
+            ],
+            "scientific_name": "Graptopetalum"
+          }
+        ],
+        "health_observations": [
+          "Several different succulent rosettes are shown together in a nursery tray, not a single plant",
+          "Some lower leaves on the larger rosettes look slightly yellow-green or dry at the base",
+          "One dried leaf is lying on the tray",
+          "One rosette has purple-brown leaves",
+          "Pots are small plastic nursery pots with soil that looks dry on top"
+        ],
+        "identifiable": true,
+        "photo_advice": "The photo shows several different plants, so the name is only reliable at genus level. Take a photo of one plant alone, in daylight from the side so the stem and leaf shape show, and add a flower photo if there is one.",
+        "pot_estimate": "small",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-epipremnum-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Golden pothos",
+            "confidence": 0.85,
+            "features_seen": [
+              "heart-shaped to oval glossy leaves with pointed tips",
+              "yellow-cream marbling and streaks on some leaves",
+              "some leaves nearly plain green, which is typical of variegated pothos",
+              "green, slightly ridged stems arising from the soil in a trailing habit",
+              "small young plant in a small nursery pot"
+            ],
+            "genus": "Epipremnum",
+            "look_alikes": [
+              "Philodendron hederaceum (heartleaf philodendron): leaves are more softly heart-shaped, with no yellow variegation, and new leaves emerge inside a thin cataphyll sheath rather than unrolling from a thick sheath",
+              "Scindapsus pictus: leaves are thicker with silvery spots rather than yellow marbling",
+              "Monstera adansonii: mature leaves develop holes, which are not visible here"
+            ],
+            "scientific_name": "Epipremnum aureum"
+          }
+        ],
+        "health_observations": [
+          "leaves look glossy and green with no visible browning or spotting",
+          "water droplets on the leaves, probably from rain or watering",
+          "soil surface looks dark and moist, with no visible mould",
+          "the plant sits in a small nursery pot placed inside a white outer pot, so drainage cannot be judged",
+          "some leaves are lighter and more variegated than others, which looks like normal variegation"
+        ],
+        "identifiable": true,
+        "photo_advice": null,
+        "pot_estimate": "small",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-ficus-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Weeping fig",
+            "confidence": 0.8,
+            "features_seen": [
+              "single slender, woody trunk with thin branching stems",
+              "glossy, oval to lance-shaped leaves with pointed tips",
+              "leaves alternate along thin, arching branches",
+              "tree-like, upright habit in a pot"
+            ],
+            "genus": "Ficus",
+            "look_alikes": [
+              "Ficus microcarpa (Chinese banyan) has thicker, blunter, more rounded leaves and often aerial roots or a swollen trunk base",
+              "Ficus altissima or Ficus elastica have much larger, thicker leaves"
+            ],
+            "scientific_name": "Ficus benjamina"
+          }
+        ],
+        "health_observations": [
+          "a few leaves are yellowing or pale, including one near the top of the plant",
+          "some leaves have yellow-green patches and look slightly curled",
+          "branches look sparse and thin in places",
+          "fallen dry leaves lie on the soil surface",
+          "the pot appears to be a decorative holder, so drainage cannot be seen"
+        ],
+        "identifiable": true,
+        "photo_advice": null,
+        "pot_estimate": "medium",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-ficus-2": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Weeping fig",
+            "confidence": 0.65,
+            "features_seen": [
+              "small, glossy, oval leaves with pointed, drooping tips",
+              "slender, arching branches with dense foliage",
+              "woody upright stem trained in a tiered, column-like shape",
+              "leaves alternate along thin twigs"
+            ],
+            "genus": "Ficus",
+            "look_alikes": [
+              "Ficus microcarpa (Chinese banyan): leaves are usually thicker, blunter and more rounded, and it often has aerial roots or a swollen base",
+              "Ficus binnendijkii (narrow-leaf fig): leaves are much longer and narrower, so check leaf length and width on a close-up"
+            ],
+            "scientific_name": "Ficus benjamina"
+          }
+        ],
+        "health_observations": [
+          "a few fallen leaves on the floor around the pot",
+          "a few yellowish leaves in the lower foliage",
+          "foliage is otherwise dense and mostly dark green",
+          "the pot is a tall tapered planter and I cannot see whether it has drainage"
+        ],
+        "identifiable": true,
+        "photo_advice": "The photo is small, slightly blurry and taken from a distance. A clear daylight close-up of one mature leaf (top and underside) and of the lower stem would confirm the species and rule out a similar fig.",
+        "pot_estimate": "large",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-ficus-3": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Weeping fig",
+            "confidence": 0.88,
+            "features_seen": [
+              "single woody brown trunk with fine, many-branched twigs",
+              "glossy, dark green, oval to lance-shaped leaves with a drawn-out pointed tip",
+              "leaves held alternately along slender, arching branches",
+              "smooth leaf edges with a fine, close parallel vein pattern",
+              "tree-like, densely leafed growth habit"
+            ],
+            "genus": "Ficus",
+            "look_alikes": [
+              "Ficus microcarpa (Chinese banyan): leaves are broader and blunter at the tip, and it often has aerial roots or a swollen base",
+              "Ficus binnendijkii (narrow-leaf fig): leaves are longer and narrower with a distinct midrib",
+              "Ficus elastica (rubber plant): much larger, thicker leaves, so unlikely here"
+            ],
+            "scientific_name": "Ficus benjamina"
+          }
+        ],
+        "health_observations": [
+          "leaves look glossy and mostly dark green with new lighter green growth at the top",
+          "no visible yellowing, spots or pests at this distance",
+          "a few leaves at the lower edge are drooping slightly, which may just be their natural arch"
+        ],
+        "identifiable": true,
+        "photo_advice": null,
+        "pot_estimate": "large",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-ficus-4": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Fiddle-leaf fig",
+            "confidence": 0.9,
+            "features_seen": [
+              "large broad leaves with a violin or fiddle-like shape, wider toward the tip and narrower in the middle",
+              "prominent pale midrib with a branching net of veins",
+              "wavy leaf margins",
+              "leathery, dark green leaves",
+              "single upright woody trunk with leaves arranged alternately on short side branches"
+            ],
+            "genus": "Ficus",
+            "look_alikes": [
+              "Ficus elastica (rubber plant) has smooth, glossy, oval leaves with no fiddle shape",
+              "Ficus lyrata is not easily confused with Ficus benghalensis, which has more oval leaves with pale veins and no waisted shape"
+            ],
+            "scientific_name": "Ficus lyrata"
+          }
+        ],
+        "health_observations": [
+          "The plant is strongly backlit, so leaf colour and surface condition are hard to judge",
+          "Leaves look generally full and dark green with no obvious widespread yellowing or leaf drop",
+          "One or two leaves look slightly curled or folded, which may just be their position",
+          "A few small marks or holes near some leaf edges, but the cause is not clear from this photo"
+        ],
+        "identifiable": true,
+        "photo_advice": null,
+        "pot_estimate": "unknown",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-kalanchoe-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Flaming Katy",
+            "confidence": 0.8,
+            "features_seen": [
+              "thick, fleshy, glossy dark green leaves with scalloped edges",
+              "clusters of small flower buds on upright stems above the foliage",
+              "buds opening to pink or peach",
+              "compact, bushy growth habit"
+            ],
+            "genus": "Kalanchoe",
+            "look_alikes": [
+              "Kalanchoe thyrsiflora and other Kalanchoe hybrids, which have different leaf shapes and flower forms",
+              "Sedum or Crassula, which have different flower heads and leaf margins; Kalanchoe has opposite, scalloped, fleshy leaves with four-petalled flowers"
+            ],
+            "scientific_name": "Kalanchoe blossfeldiana"
+          },
+          {
+            "common_name": "Kalanchoe",
+            "confidence": 0.12,
+            "features_seen": [
+              "fleshy, succulent leaves",
+              "flower clusters held on stems above the leaves"
+            ],
+            "genus": "Kalanchoe",
+            "look_alikes": [
+              "Other Kalanchoe species or hybrids, which can be told apart by fully open flowers and leaf shape"
+            ],
+            "scientific_name": "Kalanchoe"
+          }
+        ],
+        "health_observations": [
+          "Leaves look firm and a healthy dark green",
+          "Flower buds are forming and just starting to colour",
+          "Soil surface looks dark and slightly crumbly, with no visible mould",
+          "The pot has no visible drainage hole from this angle, and the base cannot be seen",
+          "A few small dark spots on some leaves, possibly marks or debris"
+        ],
+        "identifiable": true,
+        "photo_advice": null,
+        "pot_estimate": "medium",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-monstera-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Swiss cheese plant",
+            "confidence": 0.88,
+            "features_seen": [
+              "large heart-shaped dark green leaves with deep splits and oval holes along the edges",
+              "long slender leaf stalks arising from a central cluster",
+              "climbing habit supported by two bamboo canes",
+              "thick stems with a new rolled leaf visible at the top left"
+            ],
+            "genus": "Monstera",
+            "look_alikes": [
+              "Monstera adansonii: much smaller leaves with many small holes that stay enclosed rather than splitting to the edge",
+              "Philodendron bipinnatifidum (tree philodendron): leaves are deeply lobed and lack holes in the blade, and it grows an upright trunk rather than long arching stalks"
+            ],
+            "scientific_name": "Monstera deliciosa"
+          }
+        ],
+        "health_observations": [
+          "leaves are a deep, healthy green overall",
+          "a few leaf edges show slight browning, for example at the tip of the lower right leaf",
+          "the plant is leaning and sprawling, with long stalks arching outward from the support canes",
+          "a few lower leaves hang low and rest near the floor",
+          "the pot is cream-coloured with no visible drainage hole or saucer, so drainage cannot be judged"
+        ],
+        "identifiable": true,
+        "photo_advice": null,
+        "pot_estimate": "large",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-monstera-2": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Swiss cheese plant",
+            "confidence": 0.9,
+            "features_seen": [
+              "large heart-shaped leaves with deep splits along the edges",
+              "oval holes between the leaf veins",
+              "long arching leaf stalks",
+              "thick climbing stem with aerial roots",
+              "moss pole and wooden stake used as support"
+            ],
+            "genus": "Monstera",
+            "look_alikes": [
+              "Monstera adansonii has smaller leaves with mostly enclosed holes and no deep edge splits",
+              "Philodendron bipinnatifidum (Philodendron selloum) has deeply lobed leaves but lacks the oval holes near the midrib and has a more upright, trunk-like habit"
+            ],
+            "scientific_name": "Monstera deliciosa"
+          }
+        ],
+        "health_observations": [
+          "Brown, dry patches on the edges and tips of several leaves",
+          "The lower left leaf has large brown and grey damaged areas and looks limp",
+          "Leaf stalks arch and droop under the weight of the large leaves",
+          "Long aerial roots hang loose along the stake",
+          "The plant leans outward and is only loosely supported",
+          "The pot looks rather small for the size of the plant, and drainage is not visible"
+        ],
+        "identifiable": true,
+        "photo_advice": null,
+        "pot_estimate": "large",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-nephrolepis-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Boston fern",
+            "confidence": 0.4,
+            "features_seen": [
+              "dense clump of arching, finely divided fronds",
+              "small, crowded, crinkled or lobed leaflets along thin stalks",
+              "fern growth habit with no flowers"
+            ],
+            "genus": "Nephrolepis",
+            "look_alikes": [
+              "Nephrolepis cordifolia (lemon button fern), which has rounder, more evenly spaced leaflets",
+              "Asplenium species, which often have leaflets with a more leathery texture and different spore patterns on the underside",
+              "Davallia (rabbit's foot fern), which has creeping furry rhizomes at the soil surface"
+            ],
+            "scientific_name": "Nephrolepis exaltata"
+          },
+          {
+            "common_name": "Lemon button fern",
+            "confidence": 0.2,
+            "features_seen": [
+              "small rounded to oval leaflets on some fronds",
+              "compact, bushy clump"
+            ],
+            "genus": "Nephrolepis",
+            "look_alikes": [
+              "Nephrolepis exaltata, which has longer, narrower leaflets",
+              "Asplenium species, which can look similar but have different spore patterns"
+            ],
+            "scientific_name": "Nephrolepis cordifolia"
+          }
+        ],
+        "health_observations": [
+          "Foliage looks mostly fresh and light green",
+          "Water droplets are visible on the fronds",
+          "A few brown or dried fronds sit in the centre of the clump",
+          "The photo seems to show several plants packed together, possibly in a shop or nursery"
+        ],
+        "identifiable": true,
+        "photo_advice": "Take a clear daylight photo of one whole plant, including the pot, and a close-up of the underside of a frond. The spore dots and the leaflet shape there, and the base of the plant where the fronds emerge, would help tell the fern types apart.",
+        "pot_estimate": "unknown",
+        "view_types": [
+          "close_up"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-pilea-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Chinese money plant",
+            "confidence": 0.93,
+            "features_seen": [
+              "round, coin-shaped, peltate leaves with the stalk attached near the centre of the blade",
+              "long, thin, pale green leaf stalks (petioles) radiating from the centre of the plant",
+              "smooth, slightly glossy, dark green leaf surface with faint radiating veins",
+              "compact rosette-like growth habit"
+            ],
+            "genus": "Pilea",
+            "look_alikes": [
+              "Peperomia polybotrya (raindrop peperomia): leaves are thicker, fleshy and heart or teardrop shaped with a pointed tip, and the stalk is not attached in the middle of the blade",
+              "Pilea cadierei or other Pilea species: leaves are oval with silver patterning and are not peltate",
+              "Hydrocotyle (pennywort): leaves are thinner, with scalloped edges and creeping stems"
+            ],
+            "scientific_name": "Pilea peperomioides"
+          }
+        ],
+        "health_observations": [
+          "leaves are a deep, even green and look firm and upright",
+          "a few leaves have a dusty or whitish residue and small scuffs on the upper surface",
+          "no yellowing, brown tips or drooping visible"
+        ],
+        "identifiable": true,
+        "photo_advice": null,
+        "pot_estimate": "small",
+        "view_types": [
+          "close_up"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-pilea-2": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Chinese money plant",
+            "confidence": 0.96,
+            "features_seen": [
+              "round, coin-shaped leaves held flat on long thin petioles",
+              "petioles attach near the leaf centre (peltate leaves)",
+              "glossy, slightly puckered green leaf surface",
+              "upright central stem with leaves radiating outward",
+              "small offset plantlets growing in the small pot and at the base of the large pot"
+            ],
+            "genus": "Pilea",
+            "look_alikes": [
+              "Peperomia polybotrya (raindrop peperomia) has thicker, fleshy, heart-shaped leaves with a pointed tip and no long thin stalks",
+              "Pilea 'Moon Valley' and other Pilea species have textured, toothed or oval leaves rather than round peltate ones"
+            ],
+            "scientific_name": "Pilea peperomioides"
+          }
+        ],
+        "health_observations": [
+          "Leaves are mostly a healthy green and glossy",
+          "Some leaves are slightly curled or cupped, which may be from strong direct sun",
+          "Soil specks and dirt are on the rim and outside of the pots",
+          "Large terracotta-coloured pot sits in a saucer, but drainage holes are not visible",
+          "Small offset plants are growing in a separate small pot and near the base of the large pot"
+        ],
+        "identifiable": true,
+        "photo_advice": null,
+        "pot_estimate": "large",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-schlumbergera-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Thanksgiving cactus",
+            "confidence": 0.6,
+            "features_seen": [
+              "pink-magenta zygomorphic (slightly two-sided) flower with layered, pointed petals",
+              "long pale pink stamens and style projecting downward from the flower tube",
+              "flattened, green, segmented stem pads with lobed margins",
+              "flower hanging from the end of a stem segment, typical of a holiday cactus"
+            ],
+            "genus": "Schlumbergera",
+            "look_alikes": [
+              "Schlumbergera x buckleyi (Christmas cactus): rounded scalloped stem segment edges and more drooping flowers; check the stem segments, as S. truncata has pointed tooth-like projections at the segment corners",
+              "Hatiora gaertneri (Easter cactus): more star-shaped, radially symmetric flowers and bristles at the segment tips; flowers in spring"
+            ],
+            "scientific_name": "Schlumbergera truncata"
+          },
+          {
+            "common_name": "Christmas cactus",
+            "confidence": 0.3,
+            "features_seen": [
+              "pink-magenta flower with a long projecting stamen cluster",
+              "flattened segmented stems"
+            ],
+            "genus": "Schlumbergera",
+            "look_alikes": [
+              "Schlumbergera truncata: stem segments have pointed, toothed corners rather than smooth rounded scallops"
+            ],
+            "scientific_name": "Schlumbergera x buckleyi"
+          }
+        ],
+        "health_observations": [
+          "The flower is open and looks fresh and healthy",
+          "Stem segments look green and plump, with no visible spots or rot in this view"
+        ],
+        "identifiable": true,
+        "photo_advice": "A clear, evenly lit photo of the whole plant, plus a close-up of a few stem segments showing their edges, would settle whether it is a Thanksgiving cactus or a Christmas cactus. Pointed teeth on the segment corners suggest Thanksgiving; smooth rounded scallops suggest Christmas.",
+        "pot_estimate": "unknown",
+        "view_types": [
+          "detail"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-schlumbergera-2": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Thanksgiving cactus",
+            "confidence": 0.6,
+            "features_seen": [
+              "pendant, zygomorphic (asymmetric) pink flower with a long tube",
+              "upper petals sit in a flattened, upward-facing shape while the lower petals flare out and down",
+              "stamens and style hang together below the flower",
+              "flat, green, segmented stems with toothed or angular edges at the right of the frame",
+              "flower buds forming at the tips of the segments"
+            ],
+            "genus": "Schlumbergera",
+            "look_alikes": [
+              "Schlumbergera x buckleyi (Christmas cactus): its segment edges are more rounded and scalloped rather than pointed, and its flowers hang more symmetrically with pollen that looks pink-brown. Check the segment edges to tell them apart.",
+              "Schlumbergera russelliana: its segments are rounded and its flowers are more regular. Check the segment margins to tell them apart."
+            ],
+            "scientific_name": "Schlumbergera truncata"
+          },
+          {
+            "common_name": "Christmas cactus",
+            "confidence": 0.3,
+            "features_seen": [
+              "pendant pink flower with a tubular base",
+              "flat, segmented green stems",
+              "buds at the tips of the segments"
+            ],
+            "genus": "Schlumbergera",
+            "look_alikes": [
+              "Schlumbergera truncata: look for pointed, claw-like teeth on the segment edges, which Christmas cactus lacks."
+            ],
+            "scientific_name": "Schlumbergera x buckleyi"
+          }
+        ],
+        "health_observations": [
+          "The flower is open and a deep pink colour, and the buds look healthy.",
+          "The stem segments in view look green and plump, with no visible spots or rot.",
+          "Some stem segments at the right look slightly pale or greyish-green, but this may only be the backlighting."
+        ],
+        "identifiable": true,
+        "photo_advice": "A clear daylight photo of a few stem segments, showing their edges, would help separate the Thanksgiving cactus from the Christmas cactus. A photo of the whole plant in its pot would also help.",
+        "pot_estimate": "unknown",
+        "view_types": [
+          "close_up"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-sedum-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Burrito burro's tail",
+            "confidence": 0.5,
+            "features_seen": [
+              "trailing stems hanging over the pot rim",
+              "short, plump, rounded teardrop-shaped leaves with blunt tips",
+              "leaves attached closely along the stems",
+              "pale lime-green, slightly powdery-looking leaf surface"
+            ],
+            "genus": "Sedum",
+            "look_alikes": [
+              "Sedum morganianum has longer, more pointed leaves that overlap tightly like a braided rope; longer, narrower leaves would point to it",
+              "Sedum rubrotinctum (jelly bean plant) is more upright and its leaves can turn red-brown at the tips"
+            ],
+            "scientific_name": "Sedum burrito"
+          },
+          {
+            "common_name": "Burro's tail",
+            "confidence": 0.4,
+            "features_seen": [
+              "long trailing stems densely covered with fleshy leaves",
+              "succulent, plump leaves curving along the stem"
+            ],
+            "genus": "Sedum",
+            "look_alikes": [
+              "Sedum burrito has shorter, rounder, blunter leaves; a close-up of a single leaf next to a ruler would help tell them apart"
+            ],
+            "scientific_name": "Sedum morganianum"
+          }
+        ],
+        "health_observations": [
+          "leaves are a fairly pale, light green",
+          "some bare, dry brown stem stubs near the centre of the plant",
+          "a few single leaves are lying loose on the soil surface",
+          "some stems look long and sparse between leaves",
+          "the pot's drainage is not visible"
+        ],
+        "identifiable": true,
+        "photo_advice": "A close-up in daylight of a single stem showing leaf shape and length, ideally with a ruler or coin for scale, would help separate Sedum burrito from Sedum morganianum. A flower, if one appears, would help too.",
+        "pot_estimate": "large",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": false
+      }
+    },
+    "identify-spathiphyllum-1": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Peace lily",
+            "confidence": 0.8,
+            "features_seen": [
+              "glossy, dark green, lance-shaped to oval leaves with a pointed tip and a clear central midrib",
+              "leaves arising in a clump directly from the soil on long stalks, with no visible woody stem",
+              "white hooded spathes with a pale spadix, seen in the centre of the plant",
+              "arching, drooping leaf habit"
+            ],
+            "genus": "Spathiphyllum",
+            "look_alikes": [
+              "Other Spathiphyllum species or hybrids, which are hard to tell apart without a size comparison; larger-leaved types are often sold as 'Sensation' or similar",
+              "Anthurium, which has heart-shaped leaves and a waxy, flat, often red spathe, unlike the hooded white spathe here"
+            ],
+            "scientific_name": "Spathiphyllum wallisii"
+          }
+        ],
+        "health_observations": [
+          "Many leaves are drooping or hanging limply",
+          "Several leaves have yellow-brown or dry edges and tips",
+          "A few older leaves are brown, dry and papery, mostly low in the clump",
+          "Some leaves show yellowing along the margins",
+          "There is a wet or shiny patch on the floor next to the plant, which may be spilled water",
+          "The plant is still flowering, with at least two white spathes visible"
+        ],
+        "identifiable": true,
+        "photo_advice": null,
+        "pot_estimate": "large",
+        "view_types": [
+          "whole_plant"
+        ],
+        "visible_problems": true
+      }
+    },
+    "identify-spathiphyllum-2": {
+      "identify": {
+        "candidates": [
+          {
+            "common_name": "Peace lily",
+            "confidence": 0.6,
+            "features_seen": [
+              "white spathe (hooded bract) wrapped around a cream-yellow spadix covered in small bumps",
+              "glossy, dark green, lance-shaped leaves with pointed tips",
+              "parallel, arching veins running from the midrib to the leaf edge",
+              "leaves on long, slender stalks rising from the soil with no main stem"
+            ],
+            "genus": "Spathiphyllum",
+            "look_alikes": [
+              "Spathiphyllum hybrids and cultivars (such as 'Sensation' or 'Mauna Loa') look almost the same; leaf size and overall plant size would tell them apart, and the genus is the same either way",
+              "Anthurium species have a similar spathe and spadix, but the spathe is usually heart-shaped and waxy, often red or pink, and the leaves are heart-shaped"
+            ],
+            "scientific_name": "Spathiphyllum wallisii"
+          },
+          {
+            "common_name": "Peace lily",
+            "confidence": 0.3,
+            "features_seen": [
+              "the flower structure and leaf form point to the genus, but the species or hybrid cannot be settled from these photos"
+            ],
+            "genus": "Spathiphyllum",
+            "look_alikes": [
+              "Spathiphyllum wallisii and other species and hybrids look very similar; size of the mature plant and leaf shape would help separate them"
+            ],
+            "scientific_name": "Spathiphyllum"
+          }
+        ],
+        "health_observations": [
+          "Brown, dry tips on several leaves, including the tall leaf at the right",
+          "Some browning and drying at the edges of a few lower leaves",
+          "A few brown, dried leaves at the base of the plant",
+          "Slight yellowing near the tip of the tall central leaf",
+          "The plant is flowering, with a healthy-looking white spathe",
+          "Soil looks dark and a little moist at the surface; no mould is visible"
+        ],
+        "identifiable": true,
+        "photo_advice": "A photo of the whole plant in daylight, showing the full pot and the size of the mature leaves, would help confirm the species or hybrid. The genus already looks quite clear from the flower.",
+        "pot_estimate": "unknown",
+        "view_types": [
+          "close_up"
+        ],
+        "visible_problems": false
+      }
+    }
+  },
+  "origin": "live",
+  "recorded_on": "2026-12-04"
+}

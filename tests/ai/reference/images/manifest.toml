@@ -1,8 +1,9 @@
-# Reference image manifest (T51): PROPOSED, not adopted.
+# Reference image manifest (T51): ADOPTED by the owner on 2026-12-04 (all 33 files, as proposed;
+# three removed after the first live run, 30 remain: see LICENCE.md, "Removed after the live run").
 #
-# The images of the identification part of the reference set, hand-picked from Wikimedia Commons. Nothing is
-# downloaded: scripts/fetch_reference_images.py refuses until `status` is "adopted", and only the owner adopts it.
-# Adopting is a one-line change: set status = "adopted". The identification cases are then read from this file.
+# The images of the identification part of the reference set, hand-picked from Wikimedia Commons. They are
+# downloaded only by scripts/fetch_reference_images.py, which accepts only a manifest whose `status` is exactly
+# "adopted". The identification cases are read from this file.
 #
 # How the list was made (Commons API, prop=imageinfo with extmetadata, 2026-12-04):
 #   - genus label = the first word of the Commons category the file was listed under (`category`), a category of
@@ -10,8 +11,8 @@
 #   - licences accepted: CC0, public domain, CC BY, CC BY-SA (any version); GFDL-only, NC, ND, and any file whose
 #     licence name or licence URL is missing were rejected (three public-domain files without a licence URL
 #     were dropped for that reason)
-#   - chosen from file names, descriptions and categories only: the dev has not looked at the pixels, so the
-#     owner should look at each file page before adopting
+#   - chosen from file names, descriptions and categories only (the dev has not looked at the pixels); the owner
+#     approved all 33 files as proposed on 2026-12-04; the lead removed three after the live run
 #
 #   [[image]]
 #   page_url    = file page on Commons
@@ -21,8 +22,8 @@
 #   licence     = licence name, licence_url = its URL
 #   category    = the Commons category the genus label was read from
 
-status = "proposed"
-reason = "the list is proposed and waits for the owner's approval; the licence decision belongs to the owner"
+status = "adopted"
+reason = "adopted by the owner on 2026-12-04"
 source = "Wikimedia Commons"
 
 [[image]]
@@ -224,15 +225,6 @@ licence_url = "https://creativecommons.org/licenses/by-sa/3.0"
 category = "Category:Monstera deliciosa (potted)"
 
 [[image]]
-page_url = "https://commons.wikimedia.org/wiki/File:Starr_080103-1176_Monstera_deliciosa.jpg"
-url = "https://upload.wikimedia.org/wikipedia/commons/7/7c/Starr_080103-1176_Monstera_deliciosa.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
-genus = "monstera"
-author = "Forest & Kim Starr"
-licence = "CC BY 3.0"
-licence_url = "https://creativecommons.org/licenses/by/3.0"
-category = "Category:Monstera deliciosa (potted)"
-
-[[image]]
 page_url = "https://commons.wikimedia.org/wiki/File:Nephrolepis_exaltata_Ruth_1zz.jpg"
 url = "https://upload.wikimedia.org/wikipedia/commons/6/63/Nephrolepis_exaltata_Ruth_1zz.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
 genus = "nephrolepis"
@@ -240,24 +232,6 @@ author = "Photo by David J. Stang"
 licence = "CC BY-SA 4.0"
 licence_url = "https://creativecommons.org/licenses/by-sa/4.0"
 category = "Category:Nephrolepis exaltata"
-
-[[image]]
-page_url = "https://commons.wikimedia.org/wiki/File:Philodendron_Scandens_Pictus_-_Micka%C3%ABl_Schauli_-_1.jpg"
-url = "https://upload.wikimedia.org/wikipedia/commons/5/55/Philodendron_Scandens_Pictus_-_Micka%C3%ABl_Schauli_-_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
-genus = "philodendron"
-author = "Mickaël Schauli"
-licence = "CC BY-SA 4.0"
-licence_url = "https://creativecommons.org/licenses/by-sa/4.0"
-category = "Category:Philodendron hederaceum"
-
-[[image]]
-page_url = "https://commons.wikimedia.org/wiki/File:Philodendron_Scandens_Pictus_-_Micka%C3%ABl_Schauli_-_2.jpg"
-url = "https://upload.wikimedia.org/wikipedia/commons/5/52/Philodendron_Scandens_Pictus_-_Micka%C3%ABl_Schauli_-_2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
-genus = "philodendron"
-author = "Mickaël Schauli"
-licence = "CC BY-SA 4.0"
-licence_url = "https://creativecommons.org/licenses/by-sa/4.0"
-category = "Category:Philodendron hederaceum"
 
 [[image]]
 page_url = "https://commons.wikimedia.org/wiki/File:Pilea_peperomioides_-_Micka%C3%ABl_Schauli.jpg"

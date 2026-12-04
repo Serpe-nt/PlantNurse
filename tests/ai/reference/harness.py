@@ -53,6 +53,7 @@ from plantnurse.ai.identify import Identifier
 from plantnurse.ai.intelligence import SECOND_OPINION_DAYS
 from plantnurse.ai.late import Late
 from plantnurse.ai.ledger import Ledger
+from plantnurse.ai.reference import DEFAULT_IMAGE_DIR
 from plantnurse.ai.rescue import RescuePlanner
 from plantnurse.ai.review import WeeklyReviewer
 from plantnurse.ai.routes import ROUTES
@@ -95,9 +96,6 @@ from tests.fakes.claude_client import FakeClaudeClient, ok, route_of
 from tests.fakes.factories_edges import species_profile
 from tests.fakes.plugin_core import START, ZONE, build_world
 
-IMAGE_DIR = Path(
-    "data/reference_images"
-)  # where scripts/fetch_reference_images.py puts the files (git-ignored)
 CASE_ORDER = (  # the roster of the router cases must exist before any other plant does
     "router",
     "decision",
@@ -235,7 +233,7 @@ class Harness:
         client: Any | None = None,
         recordings: Recordings | None = None,
         routes: Mapping[Route, RouteSpec] | None = None,
-        image_dir: Path = IMAGE_DIR,
+        image_dir: Path = DEFAULT_IMAGE_DIR,
     ) -> None:
         self.image_dir = image_dir
         self.routes = (

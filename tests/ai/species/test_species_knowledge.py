@@ -356,7 +356,8 @@ async def test_profile_is_stored_with_its_provenance(
         )
         assert row.model == "claude-sonnet-5-5" and row.prompt_version_route == "species_v1"
         assert row.prompt_version_shared == "shared_v1" and len(row.schema_hash or "") == 64
-        assert row.light_class == "bright_indirect" and row.reviewed is False
+        # a clean answer for a reviewed seed row is itself reviewed (rule 7: reviewed seed row, no flags)
+        assert row.light_class == "bright_indirect" and row.reviewed is True
 
 
 async def test_regenerate_stores_a_new_version_keeps_history_and_fences_the_note(

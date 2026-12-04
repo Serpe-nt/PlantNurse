@@ -1,12 +1,20 @@
-# Reference images: Wikimedia Commons, proposed list (T51)
+# Reference images: Wikimedia Commons, adopted list (T51)
 
-**Status: proposed, not adopted. The owner chose Wikimedia Commons, hand-picked; the list in `manifest.toml` waits
-for the owner's approval, and the licence decision belongs to the owner.**
+**Status: adopted by the owner on 2026-12-04: Wikimedia Commons, all 33 files of `manifest.toml` as proposed
+(`status = "adopted"`).** After the first live identification run the lead removed three of them (below): 30 files
+remain in `manifest.toml`.
 
-No image is committed and none has been downloaded. `manifest.toml` lists 33 Commons files of 18 houseplant
-genera (`status = "proposed"`). The identification cases of the reference set (top-three candidates must
-contain the true genus) are read from the manifest: they stay blocked until its status is `adopted`, which is a
-one-line change. `scripts/fetch_reference_images.py` refuses to run on any status but `adopted`.
+**Resized thumbnails are used.** Wikimedia answers 429 to bulk requests for full-size originals, so the downloader
+asks the Commons API (`prop=imageinfo`, `iiprop=url`, `iiurlwidth=1920`, a standard thumbnail step, the largest
+at or below 2560 px) for each file's thumbnail URL and downloads that; a file narrower than 1920 px is served at its
+original size. A thumbnail is a resized copy of the same file, so the licence, author and attribution in
+`manifest.toml` apply unchanged. It is saved under the original file's name.
+
+No image is committed. `scripts/fetch_reference_images.py` downloads them, one at a time, to the git-ignored folder
+`data/reference_images/<genus>/<file name>` (it refuses any status but `adopted`, skips files already present,
+and refuses a response that is not image/jpeg or image/png or is over 25 MB). The identification cases of the
+reference set (top-three candidates must contain the true genus) are read from the manifest. A replay on a
+checkout without the downloaded images skips them and says so; a live run needs them.
 
 ## Selection rules (the owner's, 2026-12-04)
 
@@ -22,8 +30,8 @@ one-line change. `scripts/fetch_reference_images.py` refuses to run on any statu
   category. The author is the file's Artist field with markup removed; email addresses are removed from author
   fields (the Commons Artist field of `File:Crassula_ovata_+_Florero.jpg` carried one, so its author is given as
   "Arch. Attilio Mileto" only).
-- The files were chosen from names, descriptions and categories. The dev has not seen the pixels, so the owner
-  should look at each file page before adopting.
+- The files were chosen from names, descriptions and categories (the dev has not seen the pixels); the owner
+  approved the list as proposed on 2026-12-04.
 
 What would be done with an image: it is downloaded to a git-ignored folder, sent as a photo in a request to the
 Anthropic API during a live run (`scripts/run_live_eval.py --approved`), and compared with its genus label. It is
@@ -45,8 +53,8 @@ not republished and the repository does not hold it. The notes below are the dev
 - Assessment: every file has its own licence (CC BY, CC BY-SA, CC0 or public domain); the licence of each file
   must be recorded in the manifest, with author and file page URL. Sending an unmodified file to an API for
   scoring is a use all those licences allow, provided the credit is kept in the manifest. Share-alike binds only
-  adaptations that are shared, and nothing here is shared. The 33 files are proposed in `manifest.toml`
-  and wait for the owner's approval.
+  adaptations that are shared, and nothing here is shared. The 33 files were proposed in `manifest.toml`
+  and the owner approved them; three were removed after the live run (see "Removed after the live run").
 
 ### 2. iNaturalist Open Data (research-grade observations, AWS)
 
@@ -95,13 +103,23 @@ not republished and the repository does not hold it. The notes below are the dev
 Flickr Creative Commons groups, Pexels and Unsplash (their licences are not Creative Commons and restrict some
 uses), the Plant Village and Oxford Flowers datasets (not houseplant genera), commercial stock libraries.
 
-## What the owner decides
+## What the owner decided
 
-1. Whether the proposed list may be adopted (set `status = "adopted"` in `manifest.toml`), after looking at the
-   file pages.
-2. Whether attribution is kept only in `manifest.toml` (a private evaluation use) or also in the report.
+1. 2026-12-04: Wikimedia Commons, hand-picked; the dev proposed the list and the owner approved all 33 files.
+2. Attribution is kept in `manifest.toml` (a private evaluation use); the repository holds no image.
 
-Until then the identification part of the reference set is blocked, and the report says so.
+## Removed after the live run
+
+The live identification run on 2026-12-04 (top three contained the true genus for 30 of 33 files) was followed by a
+look at the three misses. All three are bad cases, not model errors, so the lead removed them from the manifest:
+
+- `Philodendron_Scandens_Pictus_-_Mickaël_Schauli_-_1.jpg` and `..._-_2.jpg`: the photographs show Scindapsus
+  pictus (silver-splashed matte leaves); the Commons category "Philodendron hederaceum" they were listed under is
+  wrong. The model answered Scindapsus pictus at 0.80 and 0.82.
+- `Starr_080103-1176_Monstera_deliciosa.jpg`: only leaf stalks and stems in a garden-centre tray, no leaf blades;
+  the model rightly returned no candidate.
+
+The genus label of a file comes from its Commons category, which can be wrong; the live run found two such files.
 
 ## Rules this folder keeps
 
