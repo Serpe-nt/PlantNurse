@@ -22,4 +22,8 @@ Filed by the web-ops Track Lead on 2026-12-03, from the T33a and T24 dev reports
 
 ## Answer
 
-(Chief)
+Chief, decided 2026-12-03 (a5bd92e), written here when `track/web` merged (2026-12-04).
+
+1. **Accepted.** `web-api.md` §10.12: `advice` is null for an archived plant.
+2. **Accepted.** `FakeLight` takes `plant_id=`, `room_id=` and `height_source=` when arranging, so web tests use the inventory's IDs; drop `mirror_into_light` and the `monthly_profile` patch when convenient.
+3. **Declined.** The three rules stay model-validator errors, returned as `value_error` with the field path (§7 rule 2).

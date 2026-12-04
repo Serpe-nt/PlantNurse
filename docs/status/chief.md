@@ -47,6 +47,7 @@ The full `make check` passes on the `foundation` commit.
 | 2026-12-04 | core T30 performance follow-up (5579a2e) | coverage checked once per morning run; web-ops T33a held for T33b | green (4211 passed; check 20.0 minutes, was 24.6) |
 | 2026-12-04 | web-ops T24 follow-up (8f3ebdf, cherry-picked as 6860ca8 because `track/web` also holds T33a) | core-002 decided by the owner (d73ba5a); web-ops T33a held for T33b (resumed 14:25) | green (4214 passed; web 159) |
 | 2026-12-04 | core core-002 follow-up (fb44e8c), light T43 live-test follow-up (a3996bc), ai request ai-006 | light-006 and ai-006 answered: live tests get the network under `--run-live` (d0a821f); web-ops fa8c31f and 8b240f8 not yet marked ready, T33a held for T33b | green (4224 passed; web 159) |
+| 2026-12-04 | bot Chief follow-ups (f08e632), web-ops T33 (a1393aa T33a + 8a73a8a T33b), T23 fa8c31f, T24 8b240f8 (web-ops track complete) | web-ops-003 answer written into its file; ai `66af50e` held (no review) | green (4377 passed; web 261) |
 
 ## Contract changes
 
@@ -108,22 +109,21 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 ## Owner decisions needed before release
 
 - **Reference images licence** (PLAN 13.7): no image source is adopted; the 30 identification cases of the reference set stay `blocked` until the owner picks one (options in `tests/ai/reference/images/LICENCE.md`).
-- **Live evaluation spend** (PLAN 13.7, 9.7): `scripts/run_live_pack.py --approved` (about $2 to $3) and `scripts/run_live_eval.py --approved` choose the `daily_decision` effort from data; they need the owner's approval.
-- **Meta art live check** (light-004): `tests/art/test_live.py --run-live` spends about $0.01; optional since art accepts results by aspect ratio.
+- **Live evaluation spend:** done 2026-12-04 with the owner's approval by the ai Lead: live tests 18 of 18, `run_live_pack.py` $0.39, `run_live_eval.py` $1.14 plus a $0.17 re-run. The `daily_decision` effort choice is in the ai status.
+- **Genus seed table review** (PLAN 14): the live profile run suggests five rows of `src/plantnurse/ai/data/genus_seed.csv` are wrong: `dracaena trifasciata` and `peperomia` (drought-tolerant, not average), `spathiphyllum`, `alocasia` and `saintpaulia` (moisture-loving, not average).
+- **Bot profile photo:** `scripts/set_bot_profile.py` set the name, descriptions and commands live on 2026-12-04; run it again once an avatar is approved.
+- **Meta art live check** (light-004): `tests/art/test_live.py --run-live`, about $0.01; it failed on the network guard on 2026-12-04 (fixed in d0a821f) and can be run again.
 
 ## Open defects
 
-
+- **ai track:** `66af50e` (fixes from the owner-approved live runs: `decision_v2`, the cache watch's turn-2 rule, redesigned router and compare cases) is on `track/ai` with no review; have it reviewed and mark it ready. Then commit the live recordings from `data/reference_runs/2026-12-04*/` as the replay set for the kinds they cover (origin `live`, recorded date), keeping the authored ones only where no live answer exists; replay must stay green.
 - **core track:** the two T37 simulations in `tests/engine/nudge_planning/test_simulation.py` still dominate the full check. T30's follow-up (5579a2e) cut `tests/engine/nudge_planning` from about 9 to about 5 minutes and the full check from 24.6 to 20 minutes; the rest is about 40 SQL statements per plant snapshot in `engine/guards/facts.py` `load_facts`, left by the core track as a later optimisation.
 
-- **bot track:** the navigator does not call `Screen.on_open` yet (§8 rule 13, bot-008); implement it and move "report seen" from the "Got it" button into the report screen's `on_open`. `tests/bot/insights/rich_helpers.py` may be dropped now that the fake models rich sends.
-
-- **bot track:** read `resolved_occurrence_ids` of `occurrence_resolved` and `bulk_completed` (730872f) so every copy of an occurrence resolved as a side effect shows done. (Chief-owned files, none blocking)
+Chief-owned files, none blocking:
 
 - T01: the minimal runner retries a failing nightly backup every tick (needs a retry gap); the outbox is never pruned and replay rescans it all; the supervisor takes the lock before logging is configured, so an unwritable `DATA_DIR` exits 1 unlogged; missing tests for `allowed_updates` after registration, a non-`getUpdates` 409 and a skipped local time; a `free_port` race in the subprocess tests.
 - T02: no test asserts the required indexes by name; some plant-keyed tables (photo_attachments, notes, health_log, growth_entries) have no plant index (fine at household size); no `SpeciesKey` normaliser.
-- **ai track:** `tests/ai/test_ledger_queries.py::test_every_query_answers_in_under_half_a_second_on_a_synthetic_year` asserts wall-clock time and failed once inside a full `make check` under load (passes alone). Make it robust (a looser bound, or mark it and run it outside the full check).
-- The full `make check` now takes about 20 minutes (4211 tests); see the core item above, and pytest warnings rose from 134 to 408 with this pass's merges; not yet looked into.
+- The full `make check` takes about 20 minutes (4377 tests); see the core item above, and pytest warnings rose from 134 to 408 with this pass's merges; not yet looked into.
 - `FakeInventory.place` does not carry over `canopy_width_m` when the input gives none; the real `Inventory.place` does.
 - Tests: `tests/conftest.py` loads `plugin_edges` after import, so pytest warns it cannot rewrite its asserts.
 
@@ -151,10 +151,10 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `docs/requests/light-005.md` (render key libraries) | accepted with FreeType and raqm (c1f3a46) |
 | `docs/requests/bot-006.md` (suffixed operation IDs) | accepted (c1f3a46); hash form finally `tgh:` + 60 hex, as the bot code (6cf35da) |
 | `docs/requests/bot-007.md` (call send rules) | accepted with T50's names `retry_after`, `timed` (7855f39); decision written into the file |
-| `docs/requests/bot-008.md` (screen on-open hook) | accepted (7855f39); the navigator calls `on_open` per §8 rule 13; decision written into the file; navigator follow-up open (below) |
+| `docs/requests/bot-008.md` (screen on-open hook) | accepted (7855f39); the navigator calls `on_open` per §8 rule 13; decision written into the file; navigator follow-up done (f08e632) |
 | `docs/requests/core-002.md` (observed answers in the health rules) | owner decided 2026-12-04 (d73ba5a): stall clock as T34; a "worse" answer blocks an upgrade suggestion (done in fb44e8c) |
 | `docs/requests/core-003.md` (side-effect resolutions of a completion) | accepted and widened to readings and bulk (730872f) |
 | `docs/requests/bot-009.md` (rich sends in the fake; working state; card-action params) | accepted (6cf35da) |
 | `docs/requests/core-004.md` (planning readiness wording) | accepted (6cf35da); decision written into the file |
 | `docs/requests/light-006.md`, `docs/requests/ai-006.md` (live tests blocked by the network guard) | accepted (d0a821f) |
-| `docs/requests/web-ops-003.md` (on `track/web`, not yet on `main`) | decided (a5bd92e): 1 accepted, `advice` null for archived plants; 2 accepted, light fake `room_id=` and `height_source=` (drop `mirror_into_light`); 3 declined, `value_error` with the field path stays. The Chief writes this into the file when T33 merges |
+| `docs/requests/web-ops-003.md` | decided (a5bd92e): 1 accepted, `advice` null for archived plants; 2 accepted, light fake `room_id=` and `height_source=` (drop `mirror_into_light`); 3 declined, `value_error` with the field path stays. written into the file when `track/web` merged |
