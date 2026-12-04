@@ -44,6 +44,7 @@ The full `make check` passes on the `foundation` commit.
 | 2026-12-04 | core T34 (2c26032) | `plantnurse.care` added to `PACKAGES`; core-003 answered (730872f; real `care_tasks` changed on `main`); core-002 still with the owner; web-ops T33a held for T33b | green (4038 passed) |
 | 2026-12-04 | bot T50 (cd482ff; bot track complete) | bot-009 and core-004 answered, bot-006 hash form set to the code's (6cf35da); bot-007/008 decisions written into their files; web-ops T33a held for T33b | green (4114 passed) |
 | 2026-12-04 | core T37 (503f3ec; core track complete) | core-004 decision written into its file; web-ops T33a held for T33b | green (4206 passed), but the check took 24.6 minutes (below) |
+| 2026-12-04 | core T30 performance follow-up (5579a2e) | coverage checked once per morning run; web-ops T33a held for T33b | green (4211 passed; check 20.0 minutes, was 24.6) |
 
 ## Contract changes
 
@@ -107,7 +108,7 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 
 ## Open defects
 
-- **core track:** two T37 simulation tests dominate the full check: `tests/engine/nudge_planning/test_simulation.py::test_onboarding_thirty_plants_five_critical_for_fourteen_days` (251 s) and `::test_a_healthy_twenty_plant_household_has_three_to_ten_care_days_in_a_month` (196 s). The full `make check` went from about 15 to about 25 minutes. Make them faster (fewer simulated plants or days, or a cheaper path to the planner); a request is needed if they should get a marker that runs outside the full check.
+- **core track:** the two T37 simulations in `tests/engine/nudge_planning/test_simulation.py` still dominate the full check. T30's follow-up (5579a2e) cut `tests/engine/nudge_planning` from about 9 to about 5 minutes and the full check from 24.6 to 20 minutes; the rest is about 40 SQL statements per plant snapshot in `engine/guards/facts.py` `load_facts`, left by the core track as a later optimisation.
 
 - **bot track:** the navigator does not call `Screen.on_open` yet (§8 rule 13, bot-008); implement it and move "report seen" from the "Got it" button into the report screen's `on_open`. `tests/bot/insights/rich_helpers.py` may be dropped now that the fake models rich sends.
 
@@ -116,7 +117,7 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 - T01: the minimal runner retries a failing nightly backup every tick (needs a retry gap); the outbox is never pruned and replay rescans it all; the supervisor takes the lock before logging is configured, so an unwritable `DATA_DIR` exits 1 unlogged; missing tests for `allowed_updates` after registration, a non-`getUpdates` 409 and a skipped local time; a `free_port` race in the subprocess tests.
 - T02: no test asserts the required indexes by name; some plant-keyed tables (photo_attachments, notes, health_log, growth_entries) have no plant index (fine at household size); no `SpeciesKey` normaliser.
 - **ai track:** `tests/ai/test_ledger_queries.py::test_every_query_answers_in_under_half_a_second_on_a_synthetic_year` asserts wall-clock time and failed once inside a full `make check` under load (passes alone). Make it robust (a looser bound, or mark it and run it outside the full check).
-- The full `make check` now takes about 25 minutes (4206 tests); see the core item above, and pytest warnings rose from 134 to 408 with this pass's merges; not yet looked into.
+- The full `make check` now takes about 20 minutes (4211 tests); see the core item above, and pytest warnings rose from 134 to 408 with this pass's merges; not yet looked into.
 - `FakeInventory.place` does not carry over `canopy_width_m` when the input gives none; the real `Inventory.place` does.
 - Tests: `tests/conftest.py` loads `plugin_edges` after import, so pytest warns it cannot rewrite its asserts.
 
