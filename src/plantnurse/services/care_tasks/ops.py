@@ -57,7 +57,7 @@ from plantnurse.services.care_tasks.constants import (
 from plantnurse.services.care_tasks.rows import reading_of
 from plantnurse.services.common.constants import FUTURE_SLACK
 from plantnurse.services.common.plants import bump_care_state_revision
-from plantnurse.services.common.uow import Tx
+from plantnurse.services.common.uow import Tx, session_memo
 
 
 def check_when(now: datetime, value: datetime | None, field: str = "happened_at") -> datetime:
@@ -73,7 +73,11 @@ def check_when(now: datetime, value: datetime | None, field: str = "happened_at"
 
 async def need_plant(session: AsyncSession, plant_id: PlantId) -> None:
     """NotFound unless the plant exists (read methods name no actor, so no plant lock)."""
-    if await session.get(PlantRow, plant_id) is None:
+
+    async def exists() -> bool:
+        return await session.get(PlantRow, plant_id) is not None
+
+    if not await session_memo(session, ("plant.exists", int(plant_id)), exists):
         raise NotFound("plant", plant_id)
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -62,6 +63,7 @@ from plantnurse.engine.guards.advice import build_advice
 from plantnurse.engine.guards.facts import Deps, Facts, load_facts
 from plantnurse.engine.guards.rules import WaterVerdict
 from plantnurse.events import emit
+from plantnurse.services import read_scope
 from plantnurse.state import JsonValue
 
 logger = logging.getLogger(__name__)
@@ -114,24 +116,32 @@ class EngineImpl:
 
     # -- reading a plant -------------------------------------------------------------------------
 
+    def _reads(self) -> AbstractAsyncContextManager[None]:
+        """One read session for the group of reads that make up one snapshot of a plant."""
+        return read_scope(self._c.db)
+
     async def _snapshot(self, plant_id: PlantId, extra: Reading | None = None) -> Snapshot:
-        facts = await load_facts(self.deps, plant_id, extra=extra)
-        light = await self.estimator.light_summary(facts)
-        estimate = await self.estimator.estimate(facts, light)
-        heating = await self.estimator.heating()
-        core = await core_state(self.deps, facts, estimate, light, heating)
-        # the hash of these very facts, unless a reading not yet committed is mixed in
-        fresh = state_hash(core) if extra is None else None
-        decision = await self.store.current(plant_id, facts.today, fresh_hash=fresh)
-        advice, verdict = await build_advice(self.deps, facts, estimate, light, decision)
+        async with self._reads():
+            facts = await load_facts(self.deps, plant_id, extra=extra)
+            light = await self.estimator.light_summary(facts)
+            estimate = await self.estimator.estimate(facts, light)
+            heating = await self.estimator.heating()
+            core = await core_state(self.deps, facts, estimate, light, heating)
+            # the hash of these very facts, unless a reading not yet committed is mixed in
+            fresh = state_hash(core) if extra is None else None
+            decision = await self.store.current(plant_id, facts.today, fresh_hash=fresh)
+            advice, verdict = await build_advice(self.deps, facts, estimate, light, decision)
         return Snapshot(facts, estimate, advice, verdict, core)
 
     async def input_hash(self, plant_id: PlantId) -> str:
         """The plant's input hash now (no guards, so no decision lookup: no recursion)."""
-        facts = await load_facts(self.deps, plant_id)
-        light = await self.estimator.light_summary(facts)
-        estimate = await self.estimator.estimate(facts, light)
-        core = await core_state(self.deps, facts, estimate, light, await self.estimator.heating())
+        async with self._reads():
+            facts = await load_facts(self.deps, plant_id)
+            light = await self.estimator.light_summary(facts)
+            estimate = await self.estimator.estimate(facts, light)
+            core = await core_state(
+                self.deps, facts, estimate, light, await self.estimator.heating()
+            )
         return state_hash(core)
 
     # -- Engine ----------------------------------------------------------------------------------
@@ -185,7 +195,8 @@ class EngineImpl:
         return await (await self._part()).attention()
 
     async def estimate(self, plant_id: PlantId) -> EstimatorOutput:
-        return await self.estimator.estimate(await load_facts(self.deps, plant_id))
+        async with self._reads():
+            return await self.estimator.estimate(await load_facts(self.deps, plant_id))
 
     async def next_check_in_days(self, plant_id: PlantId, meaning: ReadingMeaning) -> int:
         return next_check_days((await self.estimate(plant_id)).interval_days, meaning)
@@ -193,7 +204,9 @@ class EngineImpl:
     async def cycle_estimates(
         self, plant_id: PlantId, *, limit: int = 6
     ) -> tuple[CycleEstimate, ...]:
-        return await self.estimator.cycle_estimates(await load_facts(self.deps, plant_id), limit)
+        async with self._reads():
+            facts = await load_facts(self.deps, plant_id)
+            return await self.estimator.cycle_estimates(facts, limit)
 
     async def evaluation_state(self, plant_id: PlantId) -> EvaluationState:
         snap = await self._snapshot(plant_id)
