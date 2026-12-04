@@ -16,6 +16,11 @@ from tests.fakes.services import FakeServices
 SECRET = "LLM_1_sentinel_secret"
 
 
+def no_key(settings: Settings) -> Settings:
+    """Hermetic: a META_API_KEY in the shell environment must not leak into a no-key test."""
+    return settings.model_copy(update={"meta_api_key": None})
+
+
 def build(settings: Settings, clock: ManualClock) -> App:
     """Only the art package, with the services fake standing in for Household and Inventory."""
     fake = FakeServices(clock)
@@ -32,7 +37,7 @@ def build(settings: Settings, clock: ManualClock) -> App:
 async def test_without_a_key_the_null_provider_is_bound(
     migrated_db: Settings, manual_clock: ManualClock
 ) -> None:
-    app = build(migrated_db, manual_clock)
+    app = build(no_key(migrated_db), manual_clock)
     try:
         library = app.container.get(ArtLibrary)
         assert isinstance(library, ArtService)
@@ -47,7 +52,7 @@ async def test_without_a_key_the_null_provider_is_bound(
 async def test_verify_store_works_in_a_container_that_was_built_but_never_started(
     migrated_db: Settings, manual_clock: ManualClock
 ) -> None:
-    app = build(migrated_db, manual_clock)
+    app = build(no_key(migrated_db), manual_clock)
     try:
         report = await app.container.get(ArtLibrary).verify_store()
         assert (report.ok, report.checked) == (True, 0)
