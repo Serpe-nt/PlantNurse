@@ -106,6 +106,21 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
   - The `NO_BACK` exemptions in the snapshot test do not require a Cancel button.
 - Split: none needed; built whole.
 
+### Chief follow-ups (bot-008 on_open, core-003, bot-009)
+
+- Dev agent: dev-bot, agent a7783b380d0175ef3
+- Dispatched: 2026-12-04 14:33 UTC, after merging `main` into `track/bot`.
+- Scope: `Screen.on_open` in the navigator (§8 rule 13), with "report seen" moved from the "Got it" button into the report's `on_open`; `resolved_occurrence_ids` of `occurrence_resolved` and `bulk_completed` in nudges; `tests/bot/insights/rich_helpers.py` removed; card-, room- and task-sheet action params checked against the bot-009 decision.
+- Report received: 2026-12-04 14:46 UTC (20 paths, one deleted; 533 tests).
+- Review verdict: **PASS** (2026-12-04 15:00), round 1. `make check-scope PKG=bot` 533 passed. The reviewer ran the new tests against the old code: all ten failed there.
+- Ready to merge: **yes**
+- Integrated against: real navigator, event bus and outbox; `RecordingSession` (now storing `SendRichMessage` itself); fakes for Tasks, Care, CareAdvisor.
+- Lead reading of rule 13: `on_open` belongs to the screen `open` names. A `Redirect` target gets no `on_open`. A tap on a "Health report" button while the report is already current marks nothing, because the name is the same.
+- Also fixed under bot-009 item 3: `screens/rooms.py` and `screens/today.py` built fixed `RoomParams` and `OccurrenceParams`. They now use the target's `params_model`.
+- Untested, judged correct: `on_open` under a slow render, under the caption fallback, and on `refresh`'s fallback to Home.
+- Owner check 2026-12-04: the token in `TELEGRAM_BOT_TOKEN` answers `getMe` (`@PlantNurseBot`). `scripts/set_bot_profile.py --dry-run` prints the name, both descriptions and five commands, with no avatar.
+- Live profile set 2026-12-04 15:02 UTC with the owner's approval (`scripts/set_bot_profile.py`): the name was already "PlantNurse"; the description, short description and five commands were set, and `getMy*` read them back as planned. No profile photo, because no avatar is approved yet; run the script again once one is.
+
 ## Requests
 
 | File | Subject | Status |
@@ -117,5 +132,5 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
 | `docs/requests/bot-005.md` | List the `onboarding` destiny of `fsm_state` in contract §11 | accepted (a5bd92e); T22 already matched |
 | `docs/requests/bot-006.md` | Operation IDs with an action suffix on nudge and sheet buttons (§5 rule 4) | accepted (c1f3a46); hash form aligned in T50 |
 | `docs/requests/bot-007.md` | `TelegramOut.call` with no-retry and delivery-timeout options | open; added in T50 |
-| `docs/requests/bot-008.md` | An on-open hook for screens | open; "Got it" button in use |
-| `docs/requests/bot-009.md` | `SendRichMessage` in `RecordingSession`; working state in §9.6; card-action params in §8 | open; workarounds in place |
+| `docs/requests/bot-008.md` | An on-open hook for screens | accepted; `on_open` done in the Chief follow-ups |
+| `docs/requests/bot-009.md` | `SendRichMessage` in `RecordingSession`; working state in §9.6; card-action params in §8 | accepted (6cf35da); `rich_helpers.py` removed, params aligned |

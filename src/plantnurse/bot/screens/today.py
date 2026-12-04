@@ -19,7 +19,6 @@ from plantnurse.container import Container
 from plantnurse.domain.bot_framework import (
     Button,
     NoParams,
-    OccurrenceParams,
     PlantParams,
     Screen,
     ScreenContext,
@@ -65,6 +64,7 @@ class TodayScreen(Screen[NoParams]):
         order = sorted(groups, key=lambda r: (r is None, rooms.get(r, "") if r is not None else ""))
         lines = ["📅 <b>Today</b> · " + fmt_date(ctx.today)]
         sheet = reg.single("task_sheet")
+        sheet_screen = reg.screen(sheet) if sheet is not None else None
         rows: list[tuple[Button, ...]] = []
         hidden = 0
         if not shown:
@@ -84,10 +84,9 @@ class TodayScreen(Screen[NoParams]):
                     continue
                 block.append(line + extra)
                 label = f"{TASK_MARK[o.kind]} {TASK_WORD[o.kind]} · {plant.nickname}"
-                if sheet is not None:
-                    rows.append(
-                        (screen_button(reg, label, sheet, OccurrenceParams(occurrence_id=o.id)),)
-                    )
+                if sheet is not None and sheet_screen is not None:
+                    opened = sheet_screen.params_model.model_validate({"occurrence_id": int(o.id)})
+                    rows.append((screen_button(reg, label, sheet, opened),))
                 else:
                     rows.append(
                         (screen_button(reg, label, "plant_card", PlantParams(plant_id=plant.id)),)

@@ -9,7 +9,6 @@ import pytest
 
 from plantnurse.bot.ui.text import rendered_length
 from tests.bot.insights.conftest import ALL
-from tests.bot.insights.rich_helpers import model_rich_sends
 from tests.bot.snapshots import snap
 from tests.bot.snapshots.flows import walk_everything, walk_fresh
 from tests.bot.snapshots.scenes import Shot, Walk, render_shots, words_of
@@ -40,7 +39,6 @@ async def main_walk(make: Callable[..., Any], *, styles: bool, rich: bool) -> li
         tg_button_styles=styles,
         tg_rich_messages=rich,
     )
-    model_rich_sends(h)
     return await walk_everything(h)
 
 

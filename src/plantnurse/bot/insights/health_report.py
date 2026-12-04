@@ -7,7 +7,7 @@ from datetime import date
 from aiogram import Router
 from aiogram.types import CallbackQuery
 
-from plantnurse.bot.insights.callbacks import RichCb, SeenCb
+from plantnurse.bot.insights.callbacks import RichCb
 from plantnurse.bot.insights.constants import REPORT_BADGE, REPORT_PLANTS_PER_PAGE
 from plantnurse.bot.insights.images import art_photo
 from plantnurse.bot.insights.rich import send_view
@@ -126,15 +126,6 @@ async def report_view(container: Container, ctx: ScreenContext, page: int) -> Vi
     )
     if nav_row:
         rows.append(nav_row)
-    rows.append(
-        (
-            Button(
-                label="✅ Got it",
-                intent=ButtonIntent.main,
-                callback_data=SeenCb().pack(),
-            ),
-        )
-    )
     if deps.settings.tg_rich_messages:
         rows.append(
             (
@@ -159,6 +150,11 @@ class HealthReportScreen(Screen[ReportParams]):
     async def render(self, ctx: ScreenContext, params: ReportParams) -> View:
         return await report_view(self._c, ctx, params.page)
 
+    async def on_open(self, ctx: ScreenContext, params: ReportParams) -> None:
+        """Opening the report from another screen marks it seen for this member (idempotent)."""
+        if ctx.actor.member_id is not None:
+            await ctx.deps.care_advisor.mark_seen(ctx.actor.member_id)
+
 
 async def badge_lines(ctx: ScreenContext) -> tuple[str, ...]:
     """The Home badge: while this member has not opened the latest report."""
@@ -170,15 +166,6 @@ async def badge_lines(ctx: ScreenContext) -> tuple[str, ...]:
 
 def build_router(container: Container) -> Router:
     router = Router(name="insights_report")
-
-    @router.callback_query(SeenCb.filter())
-    async def on_seen(
-        query: CallbackQuery, ctx: ScreenContext, deps: BotDeps, nav: Navigator
-    ) -> None:
-        """Only this button marks the report as read; opening it does not."""
-        if ctx.actor.member_id is not None:
-            await deps.care_advisor.mark_seen(ctx.actor.member_id)
-        await nav.home()
 
     @router.callback_query(RichCb.filter())
     async def on_rich(
@@ -202,7 +189,6 @@ def build_router(container: Container) -> Router:
 def register(ext: BotExtensions) -> None:
     ext.screens.add(HealthReportScreen(ext.container))
     ext.callbacks.add(RichCb)
-    ext.callbacks.add(SeenCb)
     ext.routers.add(build_router(ext.container))
     ext.home_menu.add(
         HomeMenuEntry(

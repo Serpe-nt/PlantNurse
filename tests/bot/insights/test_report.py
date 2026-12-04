@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from aiogram.methods import SendMessage
 
 from plantnurse.bot.insights.health_report import ReportParams
@@ -14,24 +16,34 @@ LINE = "Your monthly plant report is ready — open it from Home."
 BADGE = "Report ready"
 
 
-async def test_opening_the_report_leaves_the_badge_and_got_it_clears_it_for_that_member_only(
+async def test_opening_the_report_clears_the_badge_for_that_member_only_and_a_re_render_does_not_record(
     ih: Harness,
 ) -> None:
     script_report(ih, report(ih))
+    marked: list[int] = []
+    mark_seen = ih.world.advisor.mark_seen
+
+    async def counting(member_id: Any) -> None:
+        marked.append(int(member_id))
+        await mark_seen(member_id)
+
+    ih.world.advisor.mark_seen = counting  # type: ignore[method-assign]
     await say(ih, ADMIN, "/home")
     await say(ih, HELPER, "/home")
     assert BADGE in ih.screen(ADMIN).text and BADGE in ih.screen(HELPER).text
+    assert marked == []  # showing Home marks nothing
     await open_screen(ih, ADMIN, "ir", ReportParams())
+    assert "Got it" not in " ".join(labels(ih, ADMIN))
+    assert len(marked) == 1
+    await open_screen(ih, ADMIN, "ir", ReportParams())  # same screen: a refresh
+    assert len(marked) == 1
     await say(ih, ADMIN, "/home")
-    assert BADGE in ih.screen(ADMIN).text  # opening alone marks nothing
-    await open_screen(ih, ADMIN, "ir", ReportParams())
-    await ih.tap_and_pump(ADMIN, "Got it")
-    assert BADGE not in ih.screen(ADMIN).text  # back on Home, badge gone
+    assert BADGE not in ih.screen(ADMIN).text
     assert any("Health report" in x for x in labels(ih, ADMIN))
     await say(ih, HELPER, "/home")
-    assert BADGE in ih.screen(HELPER).text  # the helper has not tapped it
+    assert BADGE in ih.screen(HELPER).text  # the helper has not opened it
     await open_screen(ih, HELPER, "ir", ReportParams())
-    await ih.tap_and_pump(HELPER, "Got it")
+    assert len(marked) == 2 and marked[0] != marked[1]
     await say(ih, HELPER, "/home")
     assert BADGE not in ih.screen(HELPER).text
 

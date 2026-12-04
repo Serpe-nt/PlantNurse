@@ -66,9 +66,5 @@ class SpendCb(CallbackData, prefix="isp"):
     choice: SpendChoice
 
 
-class SeenCb(CallbackData, prefix="irs"):
-    """ "Got it" on the health report: this member has read it, so the Home badge goes."""
-
-
 class RichCb(CallbackData, prefix="irm"):
     """Send the latest health report as a rich message (shown only while the rich-message flag is on)."""
