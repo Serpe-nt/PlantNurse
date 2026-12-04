@@ -104,13 +104,14 @@ class RoomScreen(Screen[RoomParams]):
                 "room_actions", action.key, partial(action.visible, ctx, room)
             ):
                 continue
-            if action.screen is not None:
-                actions.append(
+            target = reg.screen(action.screen) if action.screen is not None else None
+            if action.screen is not None and target is not None:
+                actions.append(  # the target's own params model, as card_actions do
                     screen_button(
                         reg,
                         action.label,
                         action.screen,
-                        RoomParams(room_id=room.id),
+                        target.params_model.model_validate({"room_id": int(room.id)}),
                         intent=action.intent,
                     )
                 )

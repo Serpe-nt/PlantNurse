@@ -27,7 +27,6 @@ from plantnurse.domain.ids import PlantId
 from plantnurse.domain.nudges import CareItem
 from plantnurse.domain.services import NewOccurrence
 from tests.bot.insights.conftest import ADMIN, ALL, HELPER, Harness, open_screen, say
-from tests.bot.insights.rich_helpers import model_rich_sends
 from tests.bot.insights.scenes import report, script_report
 from tests.bot.nudges.conftest import Runner
 from tests.bot.snapshots.scenes import code
@@ -146,8 +145,6 @@ async def test_thirty_long_named_plants_never_overflow_a_message_or_a_caption(
     make_harness: Callable[..., Any], rich: bool
 ) -> None:
     h: Harness = await make_harness(subpackages=ALL, tg_rich_messages=rich)
-    if rich:
-        model_rich_sends(h)
     await run_everything(h)
     found = lengths(h)
     assert len(found) >= 20 and max(n for _, n, _ in found) > 2000  # long pages were really sent

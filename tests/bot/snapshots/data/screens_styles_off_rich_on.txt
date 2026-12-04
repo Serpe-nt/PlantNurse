@@ -50,7 +50,6 @@ Closed: none
 <b>Care items</b>
 Done on time: 14 · done late: 3 · skipped: 2
 --- keyboard
-✅ Got it | callback | style=None | disabled=no
 📄 Send as a rich message | callback | style=None | disabled=no
 ← Back | callback | style=None | disabled=no
 🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no

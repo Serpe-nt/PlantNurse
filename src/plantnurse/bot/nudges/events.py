@@ -30,7 +30,10 @@ def subscribe(rt: Nudges) -> None:
         return tuple(o.id for o in await rt.deps.tasks.open_for_plant(plant_id))
 
     async def resolved(e: ev.OccurrenceResolvedEvent) -> tuple[OccurrenceId, ...]:
-        return (e.occurrence_id,)
+        return (
+            e.occurrence_id,
+            *e.resolved_occurrence_ids,
+        )  # and the others its care entry resolved
 
     async def redated(e: ev.OccurrenceRedatedEvent) -> tuple[OccurrenceId, ...]:
         return (e.occurrence_id,)
@@ -48,7 +51,7 @@ def subscribe(rt: Nudges) -> None:
         return tuple(x.occurrence_id for x in e.expired)
 
     async def bulk(e: ev.BulkCompletedEvent) -> tuple[OccurrenceId, ...]:
-        return e.occurrence_ids
+        return (*e.occurrence_ids, *e.resolved_occurrence_ids)
 
     async def care(e: ev.CareLoggedEvent) -> tuple[OccurrenceId, ...]:
         return e.resolved_occurrence_ids

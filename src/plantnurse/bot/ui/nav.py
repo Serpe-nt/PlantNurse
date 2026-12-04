@@ -113,7 +113,7 @@ class Navigator:
             rec = await self._read()
             stack = self._stack(rec)
             if rec is None or not stack:
-                await self._open(HOME, None, notice)
+                await self._open(HOME, None, notice, on_open=False)  # Back never calls on_open
             else:
                 await self._present(stack[-1], stack[:-1], notice, rec)
 
@@ -234,7 +234,9 @@ class Navigator:
             params = screen.params_model()
         return ScreenRef(name=screen.name, params=params), notice
 
-    async def _open(self, name: str, params: ScreenParams | None, notice: str | None) -> None:
+    async def _open(
+        self, name: str, params: ScreenParams | None, notice: str | None, *, on_open: bool = True
+    ) -> None:
         ref, notice = self._resolve(name, params, notice)
         rec = await self._read()
         current = self._ref(rec)
@@ -243,7 +245,9 @@ class Navigator:
             stack = []
         elif current is not None and current.name != ref.name:
             stack = [*stack, current][-BACK_STACK_MAX:]
-        await self._present(ref, stack, notice, rec)
+        # Rule 13: a different screen than the current one is an arrival; the same name is paging or refresh.
+        arrival = on_open and (current is None or current.name != ref.name)
+        await self._present(ref, stack, notice, rec, on_open=arrival)
 
     # -- rendering -----------------------------------------------------------------------------
     def _chrome(self, view: View, has_stack: bool) -> tuple[tuple[Button, ...], ...]:
@@ -284,12 +288,16 @@ class Navigator:
         rec: dict[str, Any] | None,
         *,
         unavailable_key: str | None = None,
+        on_open: bool = False,
     ) -> None:
         ctx = await self._rt.context(self._actor, self._chat_id)
         for _ in range(3):  # a redirect may chain once or twice, not forever
             screen, params = self._screen_of(ref)
             try:
                 async with self._slow_render(rec):
+                    if on_open:
+                        on_open = False  # once, for the screen that was opened
+                        await screen.on_open(ctx, params)
                     raw = await screen.render(ctx, params)
             except Redirect as redirect:
                 stack = [*stack, ref][-BACK_STACK_MAX:]

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 from datetime import date, timedelta
+from typing import Any
 
+import pytest
 from aiogram.exceptions import TelegramForbiddenError
 from aiogram.methods import EditMessageText
 from aiogram.types import Message
@@ -14,7 +16,7 @@ from plantnurse.bot.nudges.handlers import op_id
 from plantnurse.bot.registry import _Stored, registry_of
 from plantnurse.domain import events as ev
 from plantnurse.domain.bot_framework import PhotoBatch, PhotoFallbackEntry
-from plantnurse.domain.enums import Role, TaskKind
+from plantnurse.domain.enums import ResolvedVia, Role, TaskKind, TaskOrigin, TaskState
 from plantnurse.domain.nudges import EveningReminderContent
 from tests.bot.nudges.conftest import ADMIN, HELPER, Runner
 from tests.bot.nudges.test_shared import two_copies, waterings
@@ -185,3 +187,54 @@ async def test_the_send_photo_wait_wins_over_a_chat_photo_handler_at_priority_10
 
 
 _ = (Message, EveningReminderContent, op_id)
+
+
+def side_effect_event(runner: Runner, kind: str, main: Any, other: Any) -> Any:
+    """A completion (or a bulk) of `main` whose event lists `other` as resolved by its care entry."""
+    now = runner.h.clock.now()
+    if kind == "bulk_completed":
+        return ev.BulkCompletedEvent(
+            occurred_at=now,
+            batch_id="b" * 22,
+            occurrence_ids=(main.occurrence_id,),
+            entry_ids=(),
+            plant_ids=(main.plant_id,),
+            member_id=runner.member("alex"),
+            resolved_occurrence_ids=(other.occurrence_id,),
+        )
+    return ev.OccurrenceResolvedEvent(
+        occurred_at=now,
+        occurrence_id=main.occurrence_id,
+        plant_id=main.plant_id,
+        kind=main.kind,
+        origin=TaskOrigin.decision,
+        state=TaskState.done,
+        via=ResolvedVia.task,
+        by=runner.member("alex"),
+        response=None,
+        record_ref=None,
+        closed_diagnosis_id=None,
+        closed_symptom_ids=(),
+        resolved_occurrence_ids=(other.occurrence_id,),
+        care_state_revision=main.care_state_revision,
+    )
+
+
+@pytest.mark.parametrize("kind", ["occurrence_resolved", "bulk_completed"])
+async def test_an_occurrence_resolved_as_a_side_effect_shows_done_in_every_copy(
+    runner: Runner, kind: str
+) -> None:
+    items, _ = await two_copies(runner)  # monstera and fern, one page, two copies
+    elsewhere = await runner.item("sansevieria")  # the occurrence the event is about; on no page
+    await runner.world.services.tasks.complete_bulk(
+        runner.actor("alex", Role.admin), (items[1].occurrence_id,), operation_id="op:side-effect"
+    )  # the fern is done in the database; the event has not reached the bot yet
+    assert all("done by" not in runner.text(uid) for uid in (ADMIN, HELPER))
+    event = side_effect_event(runner, kind, elsewhere, items[1])
+    await runner.deliver(event)
+    for uid in (ADMIN, HELPER):
+        assert "done by Alex" in runner.text(uid)
+    shown = {uid: (runner.h.screen(uid).message_id, runner.text(uid)) for uid in (ADMIN, HELPER)}
+    await runner.deliver(event)  # a repeat of the event
+    for uid in (ADMIN, HELPER):
+        assert (runner.h.screen(uid).message_id, runner.text(uid)) == shown[uid]

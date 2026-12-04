@@ -17,7 +17,6 @@ from plantnurse.config import DEFAULTS
 from plantnurse.domain.enums import DeliveryState, TaskKind
 from plantnurse.domain.nudges import Nudge
 from tests.bot.insights.conftest import ADMIN, ALL, HELPER, Harness, open_screen, press
-from tests.bot.insights.rich_helpers import model_rich_sends
 from tests.bot.insights.scenes import report, script_report
 from tests.bot.nudges.conftest import Runner
 from tests.fakes.telegram import bad_request, retry_after
@@ -28,7 +27,6 @@ LINE = "Your monthly plant report is ready — open it from Home."
 @pytest.fixture
 async def rich(make_harness: Callable[..., Any]) -> Harness:
     h: Harness = await make_harness(subpackages=ALL, tg_rich_messages=True)
-    model_rich_sends(h)
     return h
 
 
