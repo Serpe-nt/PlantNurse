@@ -108,9 +108,9 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 
 ## Owner decisions needed before release
 
-- **Reference images licence** (PLAN 13.7): no image source is adopted; the 30 identification cases of the reference set stay `blocked` until the owner picks one (options in `tests/ai/reference/images/LICENCE.md`).
+- **Reference images:** decided by the owner 2026-12-04 (ai status): Wikimedia Commons, about 30 hand-picked files, only CC0, public domain, CC BY and CC BY-SA, each with licence, author and category recorded. Waiting: the ai track's list, then the owner's approval of it before anything is downloaded.
 - **Live evaluation spend:** done 2026-12-04 with the owner's approval by the ai Lead: live tests 18 of 18, `run_live_pack.py` $0.39, `run_live_eval.py` $1.14 plus a $0.17 re-run. The `daily_decision` effort choice is in the ai status.
-- **Genus seed table review** (PLAN 14): the live profile run suggests five rows of `src/plantnurse/ai/data/genus_seed.csv` are wrong: `dracaena trifasciata` and `peperomia` (drought-tolerant, not average), `spathiphyllum`, `alocasia` and `saintpaulia` (moisture-loving, not average).
+- **Genus seed table review** (PLAN 14): the owner approved the watering class of five rows flagged by the live run on 2026-12-04 (`dracaena trifasciata`, `peperomia` drought-tolerant; `spathiphyllum`, `alocasia`, `saintpaulia` moisture-loving). The full review of about forty rows is still due before release.
 - **Bot profile photo:** `scripts/set_bot_profile.py` set the name, descriptions and commands live on 2026-12-04; run it again once an avatar is approved.
 - **Meta art live check** (light-004): `tests/art/test_live.py --run-live`, about $0.01; it failed on the network guard on 2026-12-04 (fixed in d0a821f) and can be run again.
 
