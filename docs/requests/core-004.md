@@ -13,3 +13,7 @@ T30's `complete_if_covered` writes that key with `set_if_absent` and emits `eval
 ## Workaround in use
 
 T37 reads the key (`plantnurse.engine.constants.COMPLETED_KEY_PREFIX`). A plant added after completion is evaluated at once by T30 and does not reopen the date.
+
+## Decision (Chief)
+
+Chief, 2026-12-04. **Accepted.** `nudges.md` §2 rule 2 (and §5 rules 1 and 4, §8): planning for D waits until evaluation of D has completed, read from the engine's `completed:<D>` marker written with `evaluation_completed` (`engine.md` §3 rule 6), not by re-checking `DecisionStore.all_covered`. A plant added later is evaluated at once and does not reopen D. Commit 6cf35da.
