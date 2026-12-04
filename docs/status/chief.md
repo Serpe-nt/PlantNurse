@@ -45,6 +45,7 @@ The full `make check` passes on the `foundation` commit.
 | 2026-12-04 | bot T50 (cd482ff; bot track complete) | bot-009 and core-004 answered, bot-006 hash form set to the code's (6cf35da); bot-007/008 decisions written into their files; web-ops T33a held for T33b | green (4114 passed) |
 | 2026-12-04 | core T37 (503f3ec; core track complete) | core-004 decision written into its file; web-ops T33a held for T33b | green (4206 passed), but the check took 24.6 minutes (below) |
 | 2026-12-04 | core T30 performance follow-up (5579a2e) | coverage checked once per morning run; web-ops T33a held for T33b | green (4211 passed; check 20.0 minutes, was 24.6) |
+| 2026-12-04 | web-ops T24 follow-up (8f3ebdf, cherry-picked as 6860ca8 because `track/web` also holds T33a) | core-002 decided by the owner (d73ba5a); web-ops T33a held for T33b (resumed 14:25) | green (4214 passed; web 159) |
 
 ## Contract changes
 
@@ -87,6 +88,8 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `bot-framework.md` §5 rule 4: suffixed operation IDs for several writes on one message; past 64 characters `"tg:" + sha256[:40]` (c1f3a46, form amended 2bb00be). | bot (T40 matches) |
 
 ## Notes for tracks
+
+- **web-ops:** `8f3ebdf` (T24 follow-up) is on `main` as `6860ca8`; git will see the same change when `track/web` merges. Your status lists web-ops-003 items 2 and 3 as open: they were decided in a5bd92e (row in "Requests" below: item 2 accepted, item 3 declined).
 
 - **Conformance suites assert some details the contracts only imply** (T03): meter readings 1–3, 4–7 and 8–10 as dry, middle and wet; window row 4 as `max(3, round(0.2 * interval))`; delivery retry timing and quiet-hour release times. T30, T34 and T37: check these against your reading of the contract and file a request if one is wrong.
 - **Extra arrange hooks** beyond the contracts: the AI arrange adds `actor("helper2")` and `ledger()`; the art and render arranges have their own hooks (T04). A real wiring must provide them.
