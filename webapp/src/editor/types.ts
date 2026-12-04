@@ -132,7 +132,7 @@ export interface PlacementIn {
   plant_id: number;
   x_m: number;
   y_m: number;
-  height_preset: HeightPreset;
+  height_preset: HeightPreset | null; // null keeps the plant's height and whether it is an estimate
   canopy_height_m: number | null;
   canopy_width_m: number | null;
 }
@@ -159,7 +159,7 @@ export interface OutdoorSpotIn {
   expected_room_revision: number;
   facing_deg: number;
   distance_m: number;
-  canopy_height_m: number;
+  canopy_height_m: number | null; // null keeps the current height and whether it is an estimate
   slab_above: boolean;
   slab_height_m: number | null;
   slab_depth_m: number | null;

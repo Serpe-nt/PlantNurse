@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from plantnurse.app import App
+from plantnurse.domain.enums import HeightSource
 from plantnurse.domain.ids import PlantId, RoomId
 from plantnurse.domain.services import NewPlant
 from tests.fakes.household import HouseholdIds
@@ -233,7 +234,38 @@ async def test_a_helper_reads_but_the_service_refuses_every_spot_write(
     assert after == read.json()
 
 
-async def test_a_spot_write_stores_the_canopy_height_the_form_showed(
+async def test_a_spot_save_with_only_the_distance_changed_keeps_the_estimate(
+    web: Web, canonical_household: HouseholdIds, fake_services: FakeWorld
+) -> None:
+    ids = canonical_household
+    inventory = fake_services.services.inventory
+    plant = await inventory.create_plant(
+        await fake_services.admin(), NewPlant(room_id=RoomId(ids["balcony"]), nickname="Mint")
+    )
+    created = plant.placement
+    assert created is not None
+    app = web.build()
+    async with web.client(app) as http:
+        api = admin_api(web, http)
+        before = await api.spot(plant.id)
+        assert before["height_is_estimate"] is True
+        body = spot_in(
+            before, distance_m=0.9, canopy_height_m=None
+        )  # the member changed the distance only
+        saved = await api.put(f"/api/plants/{plant.id}/outdoor", body)
+        retried = await api.put(f"/api/plants/{plant.id}/outdoor", body)
+    assert saved.status_code == 200 and retried.status_code == 200, saved.text
+    assert saved.json()["distance_m"] == 0.9
+    assert saved.json()["canopy_height_m"] == before["canopy_height_m"]
+    assert saved.json()["height_is_estimate"] is True
+    kept = (await inventory.placements(plant.id))[-1]
+    assert (
+        kept.height_source is HeightSource.default and kept.height_preset is created.height_preset
+    )
+    assert len(await inventory.placements(plant.id)) == 2  # the retry wrote nothing
+
+
+async def test_a_spot_save_with_a_changed_height_stores_it_as_entered(
     web: Web, canonical_household: HouseholdIds, fake_services: FakeWorld
 ) -> None:
     ids = canonical_household
@@ -244,9 +276,26 @@ async def test_a_spot_write_stores_the_canopy_height_the_form_showed(
     async with web.client(app) as http:
         api = admin_api(web, http)
         before = await api.spot(plant.id)
-        assert before["height_is_estimate"] is True
-        saved = await api.put(f"/api/plants/{plant.id}/outdoor", spot_in(before, distance_m=0.9))
+        saved = await api.put(
+            f"/api/plants/{plant.id}/outdoor", spot_in(before, canopy_height_m=0.7)
+        )
     assert saved.status_code == 200, saved.text
-    # distance changed, the height was not touched: the stored height is the one the form showed
-    assert saved.json()["canopy_height_m"] == before["canopy_height_m"]
-    assert saved.json()["distance_m"] == 0.9
+    assert (saved.json()["canopy_height_m"], saved.json()["height_is_estimate"]) == (0.7, False)
+
+
+async def test_a_kept_height_is_validated_like_a_given_one(
+    web: Web, canonical_household: HouseholdIds, fake_services: FakeWorld
+) -> None:
+    ids = canonical_household
+    plant = await fake_services.services.inventory.create_plant(
+        await fake_services.admin(), NewPlant(room_id=RoomId(ids["balcony"]), nickname="Mint")
+    )
+    app = web.build()
+    async with web.client(app) as http:
+        api = admin_api(web, http)
+        before = await api.spot(plant.id)
+        saved = await api.put(
+            f"/api/plants/{plant.id}/outdoor", spot_in(before, distance_m=99, canopy_height_m=None)
+        )
+    assert saved.status_code == 422
+    assert (saved.json()["field"], saved.json()["reason"]) == ("distance_m", "outside_floor")

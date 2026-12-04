@@ -160,32 +160,37 @@ export function geometryChanged(draft: RoomDraft, base: RoomOut): boolean {
   return JSON.stringify(saveBody(draft, 0)) !== JSON.stringify(saveBody(draftOf(base), 0));
 }
 
+// The height as the member chose it. Picking or typing a height clears height_is_estimate, so a plain move
+// leaves this unchanged and a re-picked preset does not.
+const heightKey = (p: PlantDraft): unknown[] => [
+  p.height_preset,
+  p.height_preset === 'exact' ? roundMm(p.canopy_height_m) : null,
+  p.height_is_estimate,
+];
+
 const placementKey = (p: PlantDraft): string =>
   JSON.stringify([
     p.x_m === null ? null : roundMm(p.x_m),
     p.y_m === null ? null : roundMm(p.y_m),
-    p.height_preset,
-    p.height_preset === 'exact' ? roundMm(p.canopy_height_m) : null,
-    p.height_is_estimate, // choosing a preset clears it: the user's choice replaces the estimate
+    heightKey(p),
     p.width_is_estimate ? null : p.canopy_width_m === null ? null : roundMm(p.canopy_width_m),
   ]);
 
 /** The plants whose position, height or width differ from the server's, as placement entries. */
 export function placementsChanged(draft: RoomDraft, base: RoomOut): PlacementIn[] {
-  const before = new Map(base.plants.map((p) => [p.plant.plant_id, placementKey(plantOf(p))]));
+  const before = new Map(base.plants.map((p) => [p.plant.plant_id, plantOf(p)]));
   const out: PlacementIn[] = [];
   for (const p of draft.plants) {
-    if (p.x_m === null || p.y_m === null || before.get(p.plant_id) === placementKey(p)) continue;
-    // An estimate the user did not touch goes as the number the editor showed. A preset would be
-    // re-derived by the server (table is 0.9 m, the default estimate 0.8 m) and write another value.
-    const keepShown = p.height_is_estimate && p.height_preset !== 'exact';
-    const exact = p.height_preset === 'exact' || keepShown;
+    const was = before.get(p.plant_id);
+    if (p.x_m === null || p.y_m === null || (was && placementKey(was) === placementKey(p))) continue;
+    // A plain move sends no height, so the server keeps it and an estimate stays an estimate.
+    const heightChanged = !was || JSON.stringify(heightKey(was)) !== JSON.stringify(heightKey(p));
     out.push({
       plant_id: p.plant_id,
       x_m: roundMm(p.x_m),
       y_m: roundMm(p.y_m),
-      height_preset: exact ? 'exact' : p.height_preset,
-      canopy_height_m: exact ? roundMm(p.canopy_height_m) : null,
+      height_preset: heightChanged ? p.height_preset : null,
+      canopy_height_m: heightChanged && p.height_preset === 'exact' ? roundMm(p.canopy_height_m) : null,
       canopy_width_m: p.width_is_estimate || p.canopy_width_m === null ? null : roundMm(p.canopy_width_m),
     });
   }

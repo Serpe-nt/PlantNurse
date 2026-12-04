@@ -76,8 +76,12 @@ def save_in(room: Json, windows: list[Json] | None = None, **changes: Any) -> Js
     return {"expected_revision": room["revision"], "room": geometry}
 
 
-def placement_in(plant_id: int, x_m: float, y_m: float, preset: str = "floor", **more: Any) -> Json:
-    return {"plant_id": plant_id, "x_m": x_m, "y_m": y_m, "height_preset": preset, **more}
+def placement_in(
+    plant_id: int, x_m: float, y_m: float, preset: str | None = "floor", **more: Any
+) -> Json:
+    """A PlacementIn; preset None leaves height_preset out, which keeps the plant's height."""
+    height = {} if preset is None else {"height_preset": preset}
+    return {"plant_id": plant_id, "x_m": x_m, "y_m": y_m, **height, **more}
 
 
 def spot_in(spot: Json, **changes: Any) -> Json:

@@ -30,9 +30,15 @@ async def place_plants(
     inventory: Annotated[Inventory, Depends(provide(Inventory))],
 ) -> RoomOut:
     rid = RoomId(room_id)
-    check_placements(await inventory.room(rid), body)
+    # only an entry that keeps its height needs the plant before validation: its kept height is checked
+    kept = {
+        p.plant_id: await inventory.plant(p.plant_id)
+        for p in body.placements
+        if p.height_preset is None
+    }
+    check_placements(await inventory.room(rid), body, kept)
     for i, p in enumerate(body.placements):
-        plant = await inventory.plant(p.plant_id)
+        plant = kept.get(p.plant_id) or await inventory.plant(p.plant_id)
         if same_placement(plant.placement, rid, p):
             continue  # a retried request writes nothing new
         try:

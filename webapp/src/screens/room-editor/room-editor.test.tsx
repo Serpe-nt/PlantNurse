@@ -130,12 +130,12 @@ describe('dragging and saving a plant', () => {
     expect(put).toHaveLength(1);
     const entries = (put[0]?.body as { placements: PlacementIn[] }).placements;
     expect(entries).toEqual([
-      { plant_id: 21, x_m: 2.05, y_m: 2.95, height_preset: 'floor', canopy_height_m: null, canopy_width_m: null },
-    ]); // only the plant that moved; its width is still an estimate, so it is not sent as a value
+      { plant_id: 21, x_m: 2.05, y_m: 2.95, height_preset: null, canopy_height_m: null, canopy_width_m: null },
+    ]); // only the plant that moved; no height and no width value, since the member changed neither
     expect(callsTo('PUT', '/api/rooms/3')).toHaveLength(0); // the room itself did not change
   });
 
-  it('writes the height the editor showed for a default estimate, not the preset it names', async () => {
+  it('a moved default estimate is sent without a height, so it stays an estimate', async () => {
     installWebApp(fakeWebApp());
     const fig = plantOut(21, 'Monstera', { height_preset: 'table', canopy_height_m: 0.8, height_source: 'default', height_is_estimate: true });
     answer(ADMIN, { 'GET /api/rooms/3': { body: roomOut({ plants: [fig] }) }, 'PUT /api/rooms/3/placements': { body: saved() } });
@@ -147,7 +147,22 @@ describe('dragging and saving a plant', () => {
     await tick();
     await press(button('Save'));
     const entries = (callsTo('PUT', '/api/rooms/3/placements')[0]?.body as { placements: PlacementIn[] }).placements;
-    expect(entries[0]).toMatchObject({ plant_id: 21, height_preset: 'exact', canopy_height_m: 0.8 });
+    expect(entries[0]).toMatchObject({ plant_id: 21, height_preset: null, canopy_height_m: null });
+  });
+
+  it('sends the preset the member picked, and the plant line stops showing the old number until it is saved', async () => {
+    installWebApp(fakeWebApp());
+    const fig = plantOut(21, 'Monstera', { height_preset: 'table', canopy_height_m: 0.8, height_source: 'default', height_is_estimate: true });
+    answer(ADMIN, { 'GET /api/rooms/3': { body: roomOut({ plants: [fig] }) }, 'PUT /api/rooms/3/placements': { body: saved() } });
+    await open();
+    await press(row('Monstera'));
+    await press([...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent?.trim() === 'Shelf') as HTMLElement);
+    await press(document.querySelector('[role="dialog"] [aria-label="Close"]') as HTMLElement);
+    expect(row('Monstera').textContent).toContain('height shelf, set from the preset when you save');
+    expect(row('Monstera').textContent).not.toContain('0.8');
+    await press(button('Save'));
+    const entries = (callsTo('PUT', '/api/rooms/3/placements')[0]?.body as { placements: PlacementIn[] }).placements;
+    expect(entries).toEqual([{ plant_id: 21, x_m: 1, y_m: 1, height_preset: 'shelf', canopy_height_m: null, canopy_width_m: null }]);
   });
 
   it('keeps a dragged plant on the floor and undoes the move', async () => {

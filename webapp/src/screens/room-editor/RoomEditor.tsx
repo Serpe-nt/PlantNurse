@@ -337,7 +337,7 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
           <ListRow
             key={p.plant_id}
             title={p.nickname}
-            subtitle={plantLine(p)}
+            subtitle={plantLine(p, p.height_preset !== 'exact' && baseOf(p) === null)}
             onClick={editable ? () => setSelection({ kind: 'plant', key: String(p.plant_id) }) : undefined}
             trailing={editable ? '›' : undefined}
           />
@@ -378,11 +378,15 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
   );
 }
 
-/** "x 1.00, y 2.50 m · height about 0.8 m, estimated" */
-export function plantLine(p: PlantDraft): string {
+/**
+ * "x 1.00, y 2.50 m · height about 0.8 m, estimated". When the member picked a preset that is not saved
+ * yet (`presetPending`) the old number would be wrong, so the line says what the sheet says.
+ */
+export function plantLine(p: PlantDraft, presetPending = false): string {
   const place = p.x_m === null || p.y_m === null ? 'position not set' : `x ${p.x_m} m, y ${p.y_m} m`;
-  const height =
-    p.height_preset === 'exact' || p.height_source === 'entered'
+  const height = presetPending
+    ? `height ${p.height_preset}, set from the preset when you save`
+    : p.height_preset === 'exact' || p.height_source === 'entered'
       ? `height ${p.canopy_height_m} m`
       : p.height_is_estimate
         ? `height about ${p.canopy_height_m} m, estimated`
