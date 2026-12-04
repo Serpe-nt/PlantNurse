@@ -109,6 +109,7 @@ class EngineImpl:
         self.store = store
         self.estimator = EstimatorService(self.deps)
         self.reeval = ReevalQueue(container)
+        self.mornings: set[date] = set()  # dates whose morning run is going on in this process
         store.hash_of = self.input_hash
 
     # -- reading a plant -------------------------------------------------------------------------
@@ -117,10 +118,12 @@ class EngineImpl:
         facts = await load_facts(self.deps, plant_id, extra=extra)
         light = await self.estimator.light_summary(facts)
         estimate = await self.estimator.estimate(facts, light)
-        decision = await self.store.current(plant_id, facts.today)
-        advice, verdict = await build_advice(self.deps, facts, estimate, light, decision)
         heating = await self.estimator.heating()
         core = await core_state(self.deps, facts, estimate, light, heating)
+        # the hash of these very facts, unless a reading not yet committed is mixed in
+        fresh = state_hash(core) if extra is None else None
+        decision = await self.store.current(plant_id, facts.today, fresh_hash=fresh)
+        advice, verdict = await build_advice(self.deps, facts, estimate, light, decision)
         return Snapshot(facts, estimate, advice, verdict, core)
 
     async def input_hash(self, plant_id: PlantId) -> str:
@@ -310,21 +313,28 @@ class EngineImpl:
                 session, f"{k.STARTED_KEY_PREFIX}{on.isoformat()}", True
             )
 
-    async def _morning_started(self, on: date) -> bool:
-        """The engine.evaluate run for `on` has begun (its marker or its job run exists)."""
+    async def _may_complete(self, on: date) -> bool:
+        """The cheap checks: not written yet, and the engine.evaluate run for `on` has begun (its
+        marker or its job run exists)."""
+        handle = self._c.state_for(k.PACKAGE)
         stmt = select(JobRunRow.id).where(JobRunRow.run_key == f"{k.JOB_EVALUATE}:{on.isoformat()}")
         async with self._c.db.session() as session:
-            if await self._c.state_for(k.PACKAGE).get(
-                session, f"{k.STARTED_KEY_PREFIX}{on.isoformat()}"
-            ):
+            if await handle.get(session, f"{k.COMPLETED_KEY_PREFIX}{on.isoformat()}") is not None:
+                return False
+            if await handle.get(session, f"{k.STARTED_KEY_PREFIX}{on.isoformat()}"):
                 return True
             return (await session.execute(stmt)).first() is not None
 
     async def complete_if_covered(self, on: date) -> bool:
         """Write evaluation_completed once for `on`: the morning run for that date has started and
         every active plant is covered. Re-evaluations and on-demand runs before that never write it,
-        so the nudge planner never plans before the light and risk jobs have run."""
-        if not await self._morning_started(on) or not await self.store.all_covered(on):
+        so the nudge planner never plans before the light and risk jobs have run.
+
+        While the morning run for `on` is going on here, the run checks once at its end instead of
+        after every plant: coverage costs a pass over all plants, so checking each time is quadratic."""
+        if on in self.mornings or not await self._may_complete(on):
+            return False
+        if not await self.store.all_covered(on):
             return False
         plants, failed = await self.store.covered_counts(on)
         handle = self._c.state_for(k.PACKAGE)

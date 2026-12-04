@@ -380,3 +380,126 @@ async def test_the_engine_calls_no_service_that_takes_an_actor(
     await w.jobs.reevaluate(w.clock.now())
     await w.drain()
     assert seen == []
+
+
+# -- completion is checked cheaply ---------------------------------------------------------------
+
+
+async def _count_coverage_work(w: EngineWorld, monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
+    counts = {"all_covered": 0, "hash": 0}
+    all_covered, hash_of = w.store.all_covered, w.store.hash_of
+    assert hash_of is not None
+
+    async def counted_all_covered(on: date) -> bool:
+        counts["all_covered"] += 1
+        return await all_covered(on)
+
+    async def counted_hash(plant_id: PlantId) -> str:
+        counts["hash"] += 1
+        return await hash_of(plant_id)
+
+    monkeypatch.setattr(w.store, "all_covered", counted_all_covered)
+    monkeypatch.setattr(w.store, "hash_of", counted_hash)
+    return counts
+
+
+async def test_a_morning_run_checks_coverage_once_and_hashes_each_plant_a_bounded_number_of_times(
+    bare_world: EngineWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = bare_world
+    count = 20
+    for _ in range(count):
+        await w.new_plant()
+    counts = await _count_coverage_work(w, monkeypatch)
+    await w.jobs.run_morning(w.clock.now())  # day one: every plant is evaluated
+    assert counts["all_covered"] == 1  # once at the end, not after each of the 20 plants
+    assert counts["hash"] <= count
+    assert len(await completed(w)) == 1
+    counts.update(all_covered=0, hash=0)
+    w.clock.set(w.clock.now() + DAY)  # day two: every decision is carried, none is evaluated
+    await w.jobs.run_morning(w.clock.now())
+    assert len(w.advisor.calls) == count
+    assert counts["all_covered"] == 1
+    assert counts["hash"] <= 2 * count  # the start of the run, and the check at its end
+    assert len(await completed(w)) == 2
+
+
+async def test_completion_is_written_once_when_the_morning_run_covers_the_last_plant(
+    bare_world: EngineWorld,
+) -> None:
+    w = bare_world
+    plants = await three_plants(w)
+    for pid in plants[:2]:  # covered before the run started: no event yet
+        await w.engine.evaluate_plant(pid)
+    assert await completed(w) == []
+    await w.jobs.run_morning(w.clock.now())
+    assert len(await completed(w)) == 1
+    await w.jobs.run_morning(w.clock.now())
+    await w.engine.evaluate_plant(plants[0])
+    assert len(await completed(w)) == 1
+
+
+async def test_completion_is_written_once_when_a_later_re_evaluation_covers_the_last_plant(
+    bare_world: EngineWorld,
+) -> None:
+    w = bare_world
+    plants = await three_plants(w)
+    target = plants[1]
+    changed: list[bool] = []
+
+    async def during(state: Any) -> None:
+        if state.plant_id == target and not changed:  # the plant changes while the advisor thinks
+            changed.append(True)
+            await w.health.set_status(
+                w.admin, target, PlantStatus.stressed, reason="in flight", source=StatusSource.admin
+            )
+
+    w.advisor.during = during
+    await w.jobs.run_morning(w.clock.now())
+    assert await w.store.current(target, w.today) is None  # its answer was history
+    assert await completed(w) == []  # the run ended with one plant uncovered
+    w.clock.set(w.clock.now() + 31 * MIN)
+    await w.jobs.reevaluate(w.clock.now())  # the re-queued evaluation closes the last gap
+    done = await completed(w)
+    assert len(done) == 1 and (done[0].plants, done[0].failed) == (3, 0)
+    w.clock.set(w.clock.now() + 31 * MIN)
+    await w.engine.evaluate_plant(target)
+    await w.jobs.reevaluate(w.clock.now())
+    assert len(await completed(w)) == 1
+
+
+async def test_completion_is_written_once_when_the_morning_run_starts_with_everything_covered(
+    bare_world: EngineWorld,
+) -> None:
+    w = bare_world
+    plants = await three_plants(w)
+    for pid in plants:  # all covered, as by on-demand evaluations before the run
+        await w.engine.evaluate_plant(pid)
+    assert await completed(w) == []  # the run has not started
+    w.advisor.calls.clear()
+    await w.jobs.run_morning(w.clock.now())
+    assert w.advisor.calls == []
+    assert len(await completed(w)) == 1
+    await w.jobs.run_morning(w.clock.now())
+    assert len(await completed(w)) == 1
+
+
+async def test_a_carried_decision_counts_only_while_its_plant_is_unchanged(
+    bare_world: EngineWorld,
+) -> None:
+    w = bare_world
+    plants = await three_plants(w)
+    changed, other = plants[0], plants[1]
+    await w.jobs.run_morning(w.clock.now())  # day one: every decision has a review a week out
+    w.clock.set(w.clock.now() + DAY)
+    day_two = w.today
+    assert await w.store.all_covered(day_two)
+    assert await w.store.uncovered(day_two) == ()
+    await read_ago(w, changed, FD, ReadingLevel.dry, MIN)  # a new input, not yet re-evaluated
+    assert not await w.store.all_covered(day_two)
+    assert await w.store.uncovered(day_two) == (changed,)
+    kept = await w.store.current(other, day_two)
+    assert kept is not None and kept.local_date != day_two  # carried from day one
+    assert (await w.engine.guarded_advice(other)).decision_id == kept.id
+    assert await w.store.current(changed, day_two) is None
+    assert (await w.engine.guarded_advice(changed)).decision_id is None

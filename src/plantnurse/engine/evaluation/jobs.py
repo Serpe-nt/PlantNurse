@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime
+from datetime import date, datetime
 
 from plantnurse.clock import local_date
 from plantnurse.config import DEFAULTS
@@ -55,9 +55,17 @@ class EvaluationJobs:
     async def run_morning(self, now: datetime) -> None:
         """Evaluate every active plant that has no current decision for today; one advisor call
         first, then the rest four at a time; one failing plant never blocks the others."""
-        deps, store = self._e.deps, self._e.store
-        today = local_date(self._c.clock.now(), await deps.zone())
+        today = local_date(self._c.clock.now(), await self._e.deps.zone())
         await self._e.mark_morning_started(today)
+        self._e.mornings.add(today)  # plants evaluated below do not check coverage one by one
+        try:
+            await self._morning(today)
+        finally:
+            self._e.mornings.discard(today)
+        await self._e.complete_if_covered(today)
+
+    async def _morning(self, today: date) -> None:
+        deps, store = self._e.deps, self._e.store
         plants = await deps.active_plant_ids()
         todo: list[PlantId] = []
         for plant_id in plants:
@@ -95,7 +103,6 @@ class EvaluationJobs:
                     await one(plant_id)
 
             await asyncio.gather(*(gated(p) for p in todo[1:]))
-        await self._e.complete_if_covered(today)
 
     # -- re-evaluation ---------------------------------------------------------------------------
 

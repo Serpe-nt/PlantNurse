@@ -55,7 +55,11 @@ class DecisionStoreImpl:
         self._deps = Deps(container)
         self.hash_of: HashOf | None = None  # set by the engine: the plant's input hash now
 
-    async def current(self, plant_id: PlantId, on: date) -> Decision | None:
+    async def current(
+        self, plant_id: PlantId, on: date, *, fresh_hash: str | None = None
+    ) -> Decision | None:
+        """The current decision. `fresh_hash` is the plant's input hash when the caller already
+        has it, which spares recomputing it for a carried decision."""
         stmt = (
             select(DecisionRow)
             .where(
@@ -67,7 +71,7 @@ class DecisionStoreImpl:
         )
         async with self._c.db.session() as session:
             candidates = [decision_of(r) for r in (await session.execute(stmt)).scalars()]
-        fresh: str | None = None
+        fresh = fresh_hash
         for decision in candidates:
             if decision.local_date == on:
                 return decision
@@ -105,22 +109,50 @@ class DecisionStoreImpl:
         async with self._c.db.session() as session:
             return tuple(decision_of(r) for r in (await session.execute(stmt)).scalars())
 
+    async def _coverage(self, on: date) -> tuple[list[PlantId], dict[PlantId, list[Decision]]]:
+        """One query for all active plants: those with nothing to show for `on` (no hashing
+        needed to know), and those that only have decisions carried from an earlier date."""
+        active = await self._deps.active_plant_ids()
+        stmt = (
+            select(DecisionRow)
+            .where(
+                DecisionRow.plant_id.in_([int(p) for p in active]),
+                DecisionRow.superseded_at.is_(None),
+                DecisionRow.local_date <= on,
+                (DecisionRow.local_date == on) | (DecisionRow.review_on > on),
+            )
+            .order_by(DecisionRow.local_date.desc(), DecisionRow.id.desc())
+        )
+        async with self._c.db.session() as session:
+            rows = [decision_of(r) for r in (await session.execute(stmt)).scalars()]
+        today = {d.plant_id for d in rows if d.local_date == on}  # made on `on`: covered as is
+        carried: dict[PlantId, list[Decision]] = {}
+        for decision in rows:
+            if decision.plant_id not in today:
+                carried.setdefault(decision.plant_id, []).append(decision)
+        nothing = [p for p in active if p not in today and p not in carried]
+        return nothing, carried
+
+    async def _still_carried(self, plant_id: PlantId, decisions: list[Decision]) -> bool:
+        fresh = await self._fresh_hash(plant_id)
+        return any(d.input_hash == fresh for d in decisions)
+
     async def all_covered(self, on: date) -> bool:
-        return not await self.uncovered(on)
+        """Every active plant has a current decision (or a failure default) for `on`. Plants with
+        nothing at all answer without hashing, and the first stale carried decision ends the check."""
+        nothing, carried = await self._coverage(on)
+        if nothing:
+            return False
+        for plant_id, decisions in carried.items():
+            if not await self._still_carried(plant_id, decisions):
+                return False
+        return True
 
     async def uncovered(self, on: date) -> tuple[PlantId, ...]:
         """Active plants with neither a current decision nor a failure default for `on`."""
-        missing: list[PlantId] = []
-        defaults = {
-            d.plant_id
-            for d in await self.for_date(on)
-            if d.source is DecisionSource.failure_default
-        }
-        for plant_id in await self._deps.active_plant_ids():
-            if plant_id in defaults or await self.current(plant_id, on) is not None:
-                continue
-            missing.append(plant_id)
-        return tuple(missing)
+        nothing, carried = await self._coverage(on)
+        stale = [p for p, ds in carried.items() if not await self._still_carried(p, ds)]
+        return tuple(sorted((*nothing, *stale)))
 
     async def covered_counts(self, on: date) -> tuple[int, int]:
         """(active plants, plants with a failure default for `on`): the evaluation-completed payload."""
