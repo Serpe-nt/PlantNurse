@@ -57,6 +57,7 @@ OPEN = (TaskState.open, TaskState.snoozed)
 FEED_ACTIONS = (DiagnosisAction.feed, DiagnosisAction.feed_half_strength)
 NO_OCCURRENCE = (DiagnosisAction.water, DiagnosisAction.withhold_water, *FEED_ACTIONS)
 OBSERVED_POSITIVE = ("better", "new_growth", "symptom_gone")
+CHECK_IN_KINDS = (TaskKind.follow_up, TaskKind.rescue_checkpoint)  # the kinds care-rules.md 8 names
 
 
 @dataclass(frozen=True)
@@ -178,21 +179,33 @@ class Recovery:
         ]
         return sorted(out)
 
-    async def _observed_at(self, plant_id: PlantId, since: datetime) -> list[datetime]:
-        """Follow-up and checkpoint answers that report progress (care-rules.md 8: they feed the health rules)."""
+    async def _answers(self, plant_id: PlantId, since: datetime) -> list[tuple[datetime, str]]:
+        """(answer time, answer) of the follow-ups and checkpoints answered since (care-rules.md 8)."""
         zone = await self.d.zone()
         found = await self.d.tasks.resolved_between(
             since.astimezone(zone).date(), await self.d.today()
         )
         return [
-            o.resolved_at
+            (o.resolved_at, str(o.payload["observed"]))
             for o in found
             if o.plant_id == plant_id
+            and o.kind in CHECK_IN_KINDS
             and o.state is TaskState.done
             and o.resolved_at is not None
             and o.resolved_at >= since
-            and (o.payload or {}).get("observed") in OBSERVED_POSITIVE
+            and o.payload is not None
+            and "observed" in o.payload
         ]
+
+    async def _observed_at(self, plant_id: PlantId, since: datetime) -> list[datetime]:
+        """Answers that report progress: they restart the stall clock (care-advisor.md 6 rule 7)."""
+        return [
+            at for at, answer in await self._answers(plant_id, since) if answer in OBSERVED_POSITIVE
+        ]
+
+    async def _worse_at(self, plant_id: PlantId, since: datetime) -> list[datetime]:
+        """Answers "worse": a symptom observation for the upgrade suggestion (rule 6)."""
+        return [at for at, answer in await self._answers(plant_id, since) if answer == "worse"]
 
     async def clock_from(self, proto: Protocol) -> datetime:
         start = datetime.fromisoformat(proto.data["stall_clock_from"])
@@ -315,7 +328,8 @@ class Recovery:
         symptoms = await self.d.health.symptoms(
             plant.id, since=proto.started_at, include_closed=True
         )
-        last_symptom = max((s.observed_at for s in symptoms), default=None)
+        worse = await self._worse_at(plant.id, proto.started_at)
+        last_symptom = max([*(s.observed_at for s in symptoms), *worse], default=None)
         if last_symptom is not None and now - last_symptom < clean:
             return
         floor = max(proto.started_at, last_symptom) if last_symptom else proto.started_at
