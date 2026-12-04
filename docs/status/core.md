@@ -11,7 +11,7 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 | T30 Evaluation engine | dev-core `aa68dfae77be0612c` | 2026-12-03T13:50:53Z | 2026-12-03T17:40Z (after one resume: dev stopped by a usage limit at about 14:00, resumed 17:31 from its partial files) | FAIL, then PASS after round 1, PASS after round 2 (reviewer `a92f4457e135bd2e8`) | **yes** | `17ffc9e`, `30dc3ca`, `5579a2e` |
 | T35 Care windows and occurrences | dev-core `af7daecea6d30469b` | 2026-12-03T18:12:18Z | 2026-12-03T18:34Z | FAIL, then PASS after round 1; round 2 test verified by the Lead (reviewer `ab2b321e881753aa7`) | **yes** | `35804a8` |
 | T37 Nudge planning | dev-core `a45ce396ae07586ad` | 2026-12-03T19:01:36Z | 2026-12-03T20:07Z | PASS (reviewer `ac60a41308909433a`); Lead-required test round 1, re-check PASS | **yes** | `503f3ec` |
-| T34 Plant-health rules | dev-core `aa557a9ce026f5694` | 2026-12-03T19:01:36Z | 2026-12-03T19:27Z | FAIL, then PASS after round 1; round 2 test (reviewer `a3010a80bd9f1bb88`) | **yes** | `2c26032` |
+| T34 Plant-health rules | dev-core `aa557a9ce026f5694` | 2026-12-03T19:01:36Z | 2026-12-03T19:27Z | FAIL, then PASS after round 1; round 2 test (reviewer `a3010a80bd9f1bb88`) | **yes** | `2c26032`, `fb44e8c` (core-002) |
 
 ## T10 — Services I
 
@@ -85,11 +85,18 @@ Track Lead: core. Worktree `../plantnurse-core`, branch `track/core`. Tasks in o
 - T37 deviations: planning treats a date as evaluated when the engine's `completed:<date>` key exists (written with `evaluation_completed` in one transaction) instead of re-checking `DecisionStore.all_covered`; filed as `core-004` (wording). `NudgeStoreImpl` also has `by_key` and `next_release`. `mark_announced` runs before `store.release` so a crash repeats rather than loses the report line. `pages_for_occurrence` uses SQLite `json_each`. `test_reconcile.py` reaches into the event bus's subscriber table to hide T35's subscriber.
 - Test time: `tests/engine/nudge_planning` takes about 9 minutes (the two simulations about 7.5). The dev measured about 90% of it in T30: `complete_if_covered` calls `DecisionStore.all_covered` after every plant evaluation, recomputing every plant's input hash, so a morning run grows with the square of the plant count. T30 follow-up `5579a2e` (T30 dev, reviewer `a92f4457e135bd2e8`): the morning run checks coverage once at its end (in-process `mornings` flag, cleared in `finally`), re-evaluations outside the run still check, `all_covered` uses one query and stops at the first gap, `_snapshot` passes its fresh hash to `current()`. Review FAIL on a missing stale-carried test, fixed in one round, re-check PASS. `make check-scope PKG=engine` 388 passed in 6:01 (was about 10.5 min); `tests/engine/nudge_planning` 5:14 (target about 4 not met; the rest is SQL round trips in `engine/guards/facts.py` `load_facts`, about 40 statements a plant snapshot, left as a later optimisation).
 
+## Follow-up: core-002 (owner decision, d73ba5a)
+
+- Merged `main` first (fast-forward to 6860ca8). Dispatched to the T34 dev `aa557a9ce026f5694` 2026-12-04T14:33Z; reviewer `a3010a80bd9f1bb88`.
+- `care/recovery.py`: a `follow_up` or `rescue_checkpoint` answered `worse` counts as a symptom time in `_upgrade` (restarts the 14-day clean period; a positive sign must follow it). Answer time is the occurrence's `resolved_at`, as for the stall clock. Both readings limited to those two kinds (`CHECK_IN_KINDS`; Tasks already refuses `observed` on other kinds).
+- Lead decision: a symptom or worse answer exactly 14 days old no longer blocks (`<`), pinned by a boundary test.
+- Review: FAIL on the unpinned boundary, fixed in one round, re-check PASS. `make check-scope PKG=care` 150 passed in 67.22s (0:01:07). Manifest: `src/plantnurse/care/recovery.py`, `tests/care/test_recovery.py`. Commit `fb44e8c`. **Ready to merge.**
+
 ## Requests filed
 
 | Request | Filed | Subject | Workaround | Answer |
 |---|---|---|---|---|
 | `core-001` | 2026-12-03, with T14 | Observed answer of a follow-up has no column; T14/T10 brief wordings vs contract | Answer kept in services `package_state` | Answered (a5bd92e): answer stored in occurrence `payload["observed"]`; Chief changed `care_tasks` on `main` and removed the workaround; briefs aligned. T34 reads `payload["observed"]`. |
-| `core-002` | 2026-12-03, with T34 | Do observed follow-up answers count in the health rules? | Upgrades use contract positive signs only; stall clock also counts observed better / new_growth / symptom_gone | open |
-| `core-003` | 2026-12-03, with T34 | `Tasks.complete` side-effect resolutions appear in no event | T34 `Pests.sync()` reads occurrence state | open |
-| `core-004` | 2026-12-03, with T37 | `nudges.md` §2 rule 2 names `DecisionStore.all_covered`; T37 reads the engine's completed marker | T37 reads `completed:<date>` | open |
+| `core-002` | 2026-12-03, with T34 | Do observed follow-up answers count in the health rules? | Upgrades use contract positive signs only; stall clock also counts observed better / new_growth / symptom_gone | Answered (owner, d73ba5a): stall part as built; a check-in answered "worse" counts as a symptom for the upgrade suggestion. Done in `fb44e8c`. |
+| `core-003` | 2026-12-03, with T34 | `Tasks.complete` side-effect resolutions appear in no event | T34 `Pests.sync()` reads occurrence state | Answered (730872f): `occurrence_resolved` carries `resolved_occurrence_ids`; Chief changed `care_tasks` on `main`. `Pests.sync()` still reads state and stays correct. |
+| `core-004` | 2026-12-03, with T37 | `nudges.md` §2 rule 2 names `DecisionStore.all_covered`; T37 reads the engine's completed marker | T37 reads `completed:<date>` | Answered (Chief; decision in the request file) |
