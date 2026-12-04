@@ -131,6 +131,6 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
 | `docs/requests/bot-004.md` | Today annotation lines are plain text, escaped by Today | accepted (e368fbe); T13 already matched |
 | `docs/requests/bot-005.md` | List the `onboarding` destiny of `fsm_state` in contract §11 | accepted (a5bd92e); T22 already matched |
 | `docs/requests/bot-006.md` | Operation IDs with an action suffix on nudge and sheet buttons (§5 rule 4) | accepted (c1f3a46); hash form aligned in T50 |
-| `docs/requests/bot-007.md` | `TelegramOut.call` with no-retry and delivery-timeout options | open; added in T50 |
+| `docs/requests/bot-007.md` | `TelegramOut.call` with no-retry and delivery-timeout options | accepted (7855f39); added in T50 |
 | `docs/requests/bot-008.md` | An on-open hook for screens | accepted; `on_open` done in the Chief follow-ups |
 | `docs/requests/bot-009.md` | `SendRichMessage` in `RecordingSession`; working state in §9.6; card-action params in §8 | accepted (6cf35da); `rich_helpers.py` removed, params aligned |
