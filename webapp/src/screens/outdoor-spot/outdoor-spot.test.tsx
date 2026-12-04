@@ -74,7 +74,7 @@ describe('the outdoor spot form', () => {
       expected_room_revision: 4,
       facing_deg: 135,
       distance_m: 0.7,
-      canopy_height_m: 0.4,
+      canopy_height_m: null, // not changed by the member
       slab_above: false,
       slab_height_m: 2.5,
       slab_depth_m: 1.5,
@@ -83,6 +83,18 @@ describe('the outdoor spot form', () => {
       railing_distance_m: 1.2,
     } satisfies OutdoorSpotIn);
     expect(host.textContent).toContain('Saved.');
+  });
+
+  it('sends the canopy height only when the member changed it', async () => {
+    const server = installServer({
+      'GET /api/me': { body: ADMIN },
+      'GET /api/plants/31/outdoor': { body: spotOut({ height_is_estimate: true }) },
+      'PUT /api/plants/31/outdoor': { body: spotOut() },
+    });
+    await open();
+    await type('Canopy height', '0.65');
+    await press(button('Save'));
+    expect((server.calls.find((c) => c.method === 'PUT')?.body as OutdoorSpotIn).canopy_height_m).toBe(0.65);
   });
 
   it('takes a typed azimuth', async () => {

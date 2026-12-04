@@ -142,7 +142,8 @@ function SpotForm({ spot, onSaved, onConflict, onError }: FormProps): JSX.Elemen
     if (busy || !dirty) return;
     setBusy(true);
     try {
-      onSaved(await saveOutdoorSpot(spot.plant_id, form));
+      // the height goes only when the member changed it, so an estimate stays one
+      onSaved(await saveOutdoorSpot(spot.plant_id, { ...form, canopy_height_m: form.canopy_height_m === spot.canopy_height_m ? null : form.canopy_height_m }));
       haptic.success();
     } catch (error) {
       haptic.error();

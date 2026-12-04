@@ -100,8 +100,16 @@ async def save_spot(
         height_m=room.height_m,
         rotation_deg=body.facing_deg,
     )
+    new_height = (
+        body.canopy_height_m is not None and body.canopy_height_m != placement.canopy_height_m
+    )
     try:
-        validate_position(frame, x, body.distance_m, body.canopy_height_m)
+        validate_position(
+            frame,
+            x,
+            body.distance_m,
+            placement.canopy_height_m if body.canopy_height_m is None else body.canopy_height_m,
+        )
     except ValidationFailed as invalid:
         raise _named(invalid) from None
     current_distance = OUTDOOR_FIRST_PLACEMENT_Y_M if placement.y_m is None else placement.y_m
@@ -122,7 +130,8 @@ async def save_spot(
                     outdoor=setup,
                 ),
             )
-        if body.distance_m != current_distance or body.canopy_height_m != placement.canopy_height_m:
+        if body.distance_m != current_distance or new_height:
+            # no new height: the placement keeps its height, preset and source (an estimate stays one)
             await inventory.place(
                 actor,
                 pid,
@@ -130,8 +139,8 @@ async def save_spot(
                     room_id=room.id,
                     x_m=x,
                     y_m=body.distance_m,
-                    height_preset=HeightPreset.exact,
-                    canopy_height_m=body.canopy_height_m,
+                    height_preset=HeightPreset.exact if new_height else None,
+                    canopy_height_m=body.canopy_height_m if new_height else None,
                     canopy_width_m=placement.canopy_width_m,
                 ),
             )

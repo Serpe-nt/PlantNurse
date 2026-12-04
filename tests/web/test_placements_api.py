@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from plantnurse.domain.enums import HeightPreset
 from plantnurse.domain.ids import PlantId, RoomId
-from plantnurse.domain.services import NewPlant
+from plantnurse.domain.services import NewPlant, PlacementInput
 from tests.fakes.household import HouseholdIds
 from tests.fakes.plugin_core import FakeWorld
 from tests.web.conftest import Web
@@ -89,7 +90,7 @@ async def test_a_plant_can_move_into_another_room(
     async with web.client(app) as http:
         api = admin_api(web, http)
         response = await api.put(
-            f"/api/rooms/{ids['bedroom']}/placements",
+            f"/api/rooms/{ids['balcony']}/placements",
             {"placements": [placement_in(ids["monstera"], 1.0, 1.0)]},
         )
         living = await api.room(ids["living_room"])
@@ -211,37 +212,63 @@ async def test_unknown_room_is_404(web: Web, canonical_household: HouseholdIds) 
     assert response.status_code == 404 and response.json()["entity"] == "room"
 
 
-async def test_moving_a_plant_with_a_default_height_keeps_the_height_the_editor_showed(
+async def test_moving_a_plant_with_a_default_height_leaves_it_an_estimate(
     web: Web, canonical_household: HouseholdIds, fake_services: FakeWorld
 ) -> None:
     ids = canonical_household
     room = RoomId(ids["living_room"])
-    fig = await fake_services.services.inventory.create_plant(
+    inventory = fake_services.services.inventory
+    fig = await inventory.create_plant(
         await fake_services.admin(), NewPlant(room_id=room, nickname="Fig")
     )
+    entry = {"placements": [placement_in(fig.id, 2.0, 2.0, None)]}  # a plain move: no height_preset
     app = web.build()
     async with web.client(app) as http:
         api = admin_api(web, http)
-        shown = next(
-            p for p in (await api.room(room))["plants"] if p["plant"]["plant_id"] == fig.id
-        )
-        assert (shown["canopy_height_m"], shown["height_is_estimate"]) == (0.8, True)
-        # what the editor sends for an untouched estimate: exact, with the height it showed
-        moved = await api.put(
-            f"/api/rooms/{room}/placements",
-            {
-                "placements": [
-                    placement_in(
-                        fig.id, 2.0, 2.0, "exact", canopy_height_m=shown["canopy_height_m"]
-                    )
-                ]
-            },
-        )
-    assert moved.status_code == 200, moved.text
+        moved = await api.put(f"/api/rooms/{room}/placements", entry)
+        retried = await api.put(f"/api/rooms/{room}/placements", entry)
+    assert moved.status_code == 200 and retried.status_code == 200, moved.text
     after = next(p for p in moved.json()["plants"] if p["plant"]["plant_id"] == fig.id)
     assert (after["x_m"], after["y_m"]) == (2.0, 2.0)
-    assert (after["canopy_height_m"], after["height_preset"]) == (0.8, "exact")
-    assert (after["height_source"], after["height_is_estimate"]) == ("entered", False)
+    assert (after["canopy_height_m"], after["height_preset"]) == (0.8, "table")
+    assert (after["height_source"], after["height_is_estimate"]) == ("default", True)
+    assert (
+        len(await inventory.placements(fig.id)) == 2
+    )  # the first placement and the move; the retry wrote nothing
+
+
+async def test_a_kept_height_is_checked_against_the_room_it_moves_into(
+    web: Web, canonical_household: HouseholdIds, fake_services: FakeWorld
+) -> None:
+    ids = canonical_household
+    inventory = fake_services.services.inventory
+    admin = await fake_services.admin()
+    async with web.client(web.build()) as http:
+        api = admin_api(web, http)
+        low = (await api.room(ids["balcony"]))["height_m"]  # lower than the living room
+        tall = await inventory.create_plant(
+            admin, NewPlant(room_id=RoomId(ids["living_room"]), nickname="Palm")
+        )
+        await inventory.place(
+            admin,
+            tall.id,
+            PlacementInput(
+                room_id=RoomId(ids["living_room"]),
+                x_m=1.0,
+                y_m=1.0,
+                height_preset=HeightPreset.exact,
+                canopy_height_m=low + 0.05,
+            ),
+        )
+        response = await api.put(
+            f"/api/rooms/{ids['balcony']}/placements",
+            {"placements": [placement_in(tall.id, 1.0, 1.0, None)]},
+        )
+    assert response.status_code == 422, response.text
+    assert (response.json()["field"], response.json()["reason"]) == (
+        "placements.0.canopy_height_m",
+        "exceeds_ceiling",
+    )
 
 
 async def test_choosing_the_preset_an_estimate_already_names_is_written_not_skipped(

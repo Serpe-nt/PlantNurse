@@ -7,7 +7,7 @@ lives in plantnurse.domain.light_weather; this module only calls it and names th
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Annotated
 
@@ -143,7 +143,7 @@ class PlacementIn(_In):
     plant_id: PlantId
     x_m: Mm
     y_m: Mm
-    height_preset: HeightPreset
+    height_preset: HeightPreset | None = None  # None keeps the current height and its source
     canopy_height_m: Positive | None = None
     canopy_width_m: Positive | None = None
 
@@ -166,7 +166,7 @@ class OutdoorSpotIn(_In):
     expected_room_revision: int
     facing_deg: Annotated[float, Field(ge=0, lt=360)]
     distance_m: Positive
-    canopy_height_m: Positive
+    canopy_height_m: Positive | None = None  # None keeps the current height and its source
     slab_above: bool
     slab_height_m: Positive | None = None
     slab_depth_m: Positive | None = None
@@ -520,8 +520,11 @@ def geometry_from_request(
     )
 
 
-def check_placements(room: Room, body: PlacementsIn) -> None:
-    """Validate a placements request against this room (web-api.md 10.9 rule 2)."""
+def check_placements(room: Room, body: PlacementsIn, plants: Mapping[PlantId, Plant]) -> None:
+    """Validate a placements request against this room (web-api.md 10.9 rule 2).
+
+    An entry without a height_preset keeps the plant's current height, and that height is checked as a
+    given one would be."""
     frame = frame_of(room)
     for i, p in enumerate(body.placements):
         height = 0.0  # a preset's height is the service's to set; only an exact one is checked here
@@ -529,6 +532,9 @@ def check_placements(room: Room, body: PlacementsIn) -> None:
             if p.canopy_height_m is None:
                 raise ValidationFailed(f"placements.{i}.canopy_height_m", "exact_height_required")
             height = p.canopy_height_m
+        elif p.height_preset is None:
+            kept = plants[p.plant_id].placement
+            height = kept.canopy_height_m if kept else 0.0
         try:
             validate_position(frame, p.x_m, p.y_m, height)
         except ValidationFailed as error:
@@ -536,18 +542,26 @@ def check_placements(room: Room, body: PlacementsIn) -> None:
 
 
 def same_placement(current: Placement | None, room_id: RoomId, p: PlacementIn) -> bool:
-    """True when the request repeats the plant's current placement, so nothing new is written."""
-    return (
-        current is not None
-        and current.room_id == room_id
-        and current.x_m == p.x_m
-        and current.y_m == p.y_m
-        and current.height_preset is p.height_preset
-        and current.canopy_width_m == p.canopy_width_m
-        and (
-            current.canopy_height_m == p.canopy_height_m
-            if p.height_preset is HeightPreset.exact
-            else current.height_source
-            is not HeightSource.default  # an estimate is not a chosen preset
+    """True when the request repeats the plant's current placement, so nothing new is written.
+
+    No height_preset means the height is not part of the request. A preset entry matches only a placement
+    whose height was chosen: a default estimate is not the preset it names."""
+    if (
+        current is None
+        or current.room_id != room_id
+        or current.x_m != p.x_m
+        or current.y_m != p.y_m
+        or current.canopy_width_m != p.canopy_width_m
+    ):
+        return False
+    if p.height_preset is None:
+        return True
+    if p.height_preset is HeightPreset.exact:
+        return (
+            current.height_preset is p.height_preset
+            and current.canopy_height_m == p.canopy_height_m
         )
+    return (
+        current.height_preset is p.height_preset
+        and current.height_source is not HeightSource.default
     )
