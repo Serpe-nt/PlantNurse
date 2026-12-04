@@ -106,6 +106,16 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
   - The `NO_BACK` exemptions in the snapshot test do not require a Cancel button.
 - Split: none needed; built whole.
 
+### Chief follow-ups (bot-008 on_open, core-003, bot-009)
+
+- Dev agent: dev-bot, agent a7783b380d0175ef3
+- Dispatched: 2026-12-04 14:33 UTC, after merging `main` into `track/bot`.
+- Scope: `Screen.on_open` in the navigator (§8 rule 13), with "report seen" moved from the "Got it" button into the report's `on_open`; `resolved_occurrence_ids` of `occurrence_resolved` and `bulk_completed` in nudges; `tests/bot/insights/rich_helpers.py` removed; card-, room- and task-sheet action params checked against the bot-009 decision.
+- Report received: —
+- Review verdict: —
+- Ready to merge: no
+- Owner check 2026-12-04: the token in `TELEGRAM_BOT_TOKEN` answers `getMe` (`@PlantNurseBot`). `scripts/set_bot_profile.py --dry-run` prints the name, both descriptions and five commands, with no avatar.
+
 ## Requests
 
 | File | Subject | Status |
