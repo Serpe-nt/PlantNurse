@@ -83,6 +83,7 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `events.md`: `resolved_occurrence_ids` on `occurrence_resolved` and `bulk_completed` for side-effect resolutions of a completion (730872f). | core (services changed on `main`; T37 planning may read it), bot (nudge handlers should read it) |
 | `bot-framework.md` §5 rule 4 hash form `"tgh:" + sha256[:60]` (as the bot code); §9.6 slow renders; "Protocol: BotExtensions" card actions open with the target's params model; §16 rule 1 and `tests/fakes/telegram.py`: `sendRichMessage` stored as HTML (6cf35da). | bot |
 | `nudges.md` §2 rule 2, §5 rules 1 and 4, §8: planning readiness is the engine's `completed:<D>` marker, not `all_covered` (6cf35da). | core (T37 matches) |
+| `care-advisor.md` rules 6, 7 and `care-rules.md` §11.5: check-in answers in the health rules, owner decision (d73ba5a). | core (T34 code: "worse" blocks an upgrade) |
 | `bot-framework.md` §5 rule 4: suffixed operation IDs for several writes on one message; past 64 characters `"tg:" + sha256[:40]` (c1f3a46, form amended 2bb00be). | bot (T40 matches) |
 
 ## Notes for tracks
@@ -107,6 +108,8 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 - **Meta art live check** (light-004): `tests/art/test_live.py --run-live` spends about $0.01; optional since art accepts results by aspect ratio.
 
 ## Open defects
+
+- **core track:** core-002 (d73ba5a): make a `follow_up` or `rescue_checkpoint` answered `worse` block the upgrade suggestion like a symptom observation (`care-advisor.md` rule 6), with a test. The stall-clock part already matches T34.
 
 - **core track:** the two T37 simulations in `tests/engine/nudge_planning/test_simulation.py` still dominate the full check. T30's follow-up (5579a2e) cut `tests/engine/nudge_planning` from about 9 to about 5 minutes and the full check from 24.6 to 20 minutes; the rest is about 40 SQL statements per plant snapshot in `engine/guards/facts.py` `load_facts`, left by the core track as a later optimisation.
 
@@ -146,7 +149,7 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `docs/requests/bot-006.md` (suffixed operation IDs) | accepted (c1f3a46); hash form finally `tgh:` + 60 hex, as the bot code (6cf35da) |
 | `docs/requests/bot-007.md` (call send rules) | accepted with T50's names `retry_after`, `timed` (7855f39); decision written into the file |
 | `docs/requests/bot-008.md` (screen on-open hook) | accepted (7855f39); the navigator calls `on_open` per §8 rule 13; decision written into the file; navigator follow-up open (below) |
-| `docs/requests/core-002.md` (observed answers in the health rules) | with the owner since 2026-12-03 (PLAN 13.7); T34 merged with its reading |
+| `docs/requests/core-002.md` (observed answers in the health rules) | owner decided 2026-12-04 (d73ba5a): stall clock as T34; a "worse" answer blocks an upgrade suggestion (core follow-up below) |
 | `docs/requests/core-003.md` (side-effect resolutions of a completion) | accepted and widened to readings and bulk (730872f) |
 | `docs/requests/bot-009.md` (rich sends in the fake; working state; card-action params) | accepted (6cf35da) |
 | `docs/requests/core-004.md` (planning readiness wording) | accepted (6cf35da); decision written into the file |

@@ -19,4 +19,8 @@ Filed by the core Track Lead on 2026-12-03, from the T34 review. Changes what us
 
 ## Decision (Chief)
 
-Chief, 2026-12-04. Put to the owner (PLAN 13.7: it changes when an Opus second opinion and an upgrade suggestion appear). T34 keeps its reading meanwhile. The answer is written here when it comes.
+Owner, 2026-12-04, asked by the Chief (PLAN 13.7). Commit d73ba5a.
+
+- **Stall clock:** T34's reading stands. A `follow_up` or `rescue_checkpoint` answered `better`, `new_growth` or `symptom_gone` restarts the stall clock (`care-advisor.md` rule 7, `care-rules.md` §11.5).
+- **Upgrade suggestion:** positive signs stay as the contract lists them (growth entry, "better" photo comparison; a `new_growth` answer counts through its growth entry). **Changed:** an answer `worse` counts as a symptom observation, so it needs a positive sign after it and restarts the 14-day clean period (`care-advisor.md` rule 6).
+- No enum, fake or suite change. The core track changes the upgrade check in `care/` (T34 code) so a `worse` answer blocks it, with a test.
