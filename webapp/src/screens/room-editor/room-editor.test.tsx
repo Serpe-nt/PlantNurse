@@ -3,6 +3,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ADMIN, HELPER, installServer, plantOut, roomOut, windowOut, type Call } from '../../editor/testing';
 import type { PlacementIn, RoomOut, RoomSaveIn } from '../../editor/types';
+import { routes, type Route } from '../../routes';
 import { fakeWebApp, installWebApp } from '../../shell/testing';
 import { RoomEditor } from './RoomEditor';
 
@@ -74,6 +75,51 @@ afterEach(async () => {
   await unmount();
   vi.unstubAllGlobals();
   localStorage.clear();
+});
+
+describe('the light map link', () => {
+  const saved = [...routes];
+  const heatmap: Route = { path: '/rooms/:id/heatmap', component: () => null };
+  // The registry is replaced, not read from the tree: with the route it is registered, without it it is not.
+  const registry = (...list: Route[]): void => {
+    routes.splice(0, routes.length, ...list);
+  };
+  const lightMap = (): HTMLAnchorElement | undefined =>
+    [...host.querySelectorAll<HTMLAnchorElement>('a.row')].find((a) => a.textContent?.includes('Light map'));
+  afterEach(() => registry(...saved));
+
+  it('is a row-sized link to the room light map of an indoor room when the route exists', async () => {
+    registry(heatmap);
+    installWebApp(fakeWebApp());
+    answer();
+    await open();
+    expect(lightMap()?.getAttribute('href')).toMatch(/\/rooms\/3\/heatmap$/);
+    expect(lightMap()?.classList.contains('row')).toBe(true); // the list row that carries the 44 px tap target
+  });
+
+  it('is also there for a helper, who can read the room', async () => {
+    registry(heatmap);
+    installWebApp(fakeWebApp());
+    answer(HELPER);
+    await open();
+    expect(lightMap()).toBeDefined();
+  });
+
+  it('is absent for an outdoor room', async () => {
+    registry(heatmap);
+    installWebApp(fakeWebApp());
+    answer(ADMIN, { 'GET /api/rooms/3': { body: roomOut({ kind: 'outdoor', slab_above: false, railing: 'none' }) } });
+    await open();
+    expect(lightMap()).toBeUndefined();
+  });
+
+  it('is absent when the route is not registered', async () => {
+    registry();
+    installWebApp(fakeWebApp());
+    answer();
+    await open();
+    expect(lightMap()).toBeUndefined();
+  });
 });
 
 describe('vertical swipes', () => {

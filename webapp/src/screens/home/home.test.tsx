@@ -5,6 +5,13 @@ import type { HouseholdOut, MeOut } from '../../api';
 import { fakeWebApp, installWebApp, jsonResponse } from '../../shell/testing';
 import { Home } from './Home';
 
+// The route registry is controlled here, so the test does not depend on which screens exist.
+const registry = vi.hoisted(() => ({ paths: new Set<string>() }));
+vi.mock('../../routes', () => ({
+  routes: [],
+  hasRoute: (path: string) => registry.paths.has(path),
+}));
+
 const me: MeOut = {
   member: { member_id: 1, display_name: 'Ada' },
   role: 'admin',
@@ -35,6 +42,7 @@ async function show(): Promise<HTMLElement> {
 }
 
 beforeEach(() => {
+  registry.paths.clear();
   vi.stubGlobal('fetch', fetchMock);
   installWebApp(fakeWebApp());
 });
@@ -64,7 +72,17 @@ describe('Home', () => {
     expect(text).toContain('2 facts missing');
     expect(text).toContain('location is not set');
     expect(host.querySelector('a[href="/app/rooms"]')).not.toBeNull();
-    expect(host.querySelector('a[href="/app/dashboard"]')).toBeNull(); // no dashboard route yet
+  });
+
+  it('links to the dashboard only when a /dashboard route is registered', async () => {
+    answer(household);
+    await show();
+    expect(host.querySelector('a[href="/app/dashboard"]')).toBeNull();
+    render(null, host);
+    registry.paths.add('/dashboard');
+    await show();
+    expect(host.querySelector('a[href="/app/dashboard"]')).not.toBeNull();
+    expect(host.querySelector('a[href="/app/rooms"]')).not.toBeNull();
   });
 
   it('shows a loading state, then the empty state', async () => {

@@ -29,6 +29,6 @@ export const routes: Route[] = collectRoutes(
   import.meta.glob<RouteModule>('./screens/*/route.ts', { eager: true }),
 );
 
-export function hasRoute(path: string): boolean {
-  return routes.some((route) => route.path === path);
+export function hasRoute(path: string, list: readonly Route[] = routes): boolean {
+  return list.some((route) => route.path === path);
 }

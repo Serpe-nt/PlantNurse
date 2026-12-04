@@ -9,7 +9,13 @@ describe('route discovery', () => {
   it('finds the Home route from screens/home/route.ts', () => {
     expect(routes.map((r) => r.path)).toContain('/');
     expect(hasRoute('/')).toBe(true);
-    expect(hasRoute('/dashboard')).toBe(false);
+  });
+
+  it('hasRoute answers for the registry it is given, whatever screens exist', () => {
+    const list = [{ path: '/dashboard', component }];
+    expect(hasRoute('/dashboard', list)).toBe(true);
+    expect(hasRoute('/rooms', list)).toBe(false);
+    expect(hasRoute('/dashboard', [])).toBe(false);
   });
 
   it('keeps routes in file-path order and skips modules without one', () => {

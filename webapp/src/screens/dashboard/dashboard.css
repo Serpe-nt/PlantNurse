@@ -1,0 +1,11 @@
+.weather { margin: 8px 0; }
+.strip { list-style: none; margin: 0; padding: 0 0 6px; display: flex; gap: 6px; overflow-x: auto; }
+.strip-day { flex: none; min-width: 84px; min-height: var(--tap); padding: 6px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); display: flex; flex-direction: column; }
+.strip-care { border: 2px solid var(--text); }
+.strip-date { font-size: 0.85rem; }
+.strip-count { font-size: 0.8rem; color: var(--hint); }
+.strip-care .strip-count { color: var(--text); font-weight: 600; }
+.per-plant { margin: 8px 0; }
+.per-plant summary { min-height: var(--tap); display: flex; align-items: center; cursor: pointer; }
+.per-plant ul { margin: 0; padding-left: 18px; }
+.per-plant li { margin: 6px 0; }

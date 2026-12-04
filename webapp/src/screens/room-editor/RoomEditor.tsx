@@ -22,7 +22,7 @@ import { PlantSheet, RoomSheet, WindowSheet } from '../../editor/sheets';
 import type { RoomOut } from '../../editor/types';
 import { firstProblem } from '../../editor/validate';
 import { checkWindows, compassText, WALLS, wallLabel } from '../../geometry/frame';
-import type { RouteProps } from '../../routes';
+import { hasRoute, type RouteProps } from '../../routes';
 import { useMainButton } from '../../shell/buttons';
 import { plural } from '../../shell/format';
 import { haptic } from '../../shell/haptics';
@@ -48,6 +48,10 @@ const isRoomDraft = (data: unknown): data is RoomDraft => {
     Array.isArray(d.plants)
   );
 };
+
+// The light map is another screen's route (the heatmap); the link shows only while that route exists.
+// Outdoor rooms never reach the code below (they show the per-plant spot list), so only indoor rooms get it.
+const HEATMAP_ROUTE = '/rooms/:id/heatmap';
 
 export function RoomEditor({ params }: RouteProps): JSX.Element {
   // Vertical swipes would close the app mid-drag: off while the editor is open, on again when it closes.
@@ -343,6 +347,11 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
           />
         ))}
       </div>
+      {hasRoute(HEATMAP_ROUTE) && (
+        <div class="list">
+          <ListRow title="Light map" subtitle="Where the light falls in this room" href={`/rooms/${base.room_id}/heatmap`} trailing="›" />
+        </div>
+      )}
       <p><Link href="/rooms" class="back-link">All rooms</Link></p>
 
       {editable && roomSheet && <RoomSheet room={draft} onChange={change} onClose={() => setRoomSheet(false)} />}
