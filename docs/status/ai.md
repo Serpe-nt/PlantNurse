@@ -80,6 +80,31 @@ Order: T12 → T21 → T25 → T31 and T36 together → T51.
 - T31 live tests written, not run: three chat turns about $0.05, guard-checked turn about $0.015, router call about $0.005, turn plus summary about $0.02 (about $0.09).
 - T31 follow-ups for T51: (1) the change note diffs raw lines, so a multi-line user note that changes partly can put an unfenced, escaped fragment into the system message; diff whole fenced entries instead; (2) add `images` to `layout.Turn` (T12 file) and drop the `ChatGateway._body` shim in `sessions.py`; (3) the live cache test asserts too little (record the 1 h write on turn 1 and reads above 0 later); (4) tune fuzzy matching on real names ("water" matches "Walter" at 90.9).
 
+## Live verification (2026-12-04, owner-approved)
+
+The owner supplied the keys and asked for everything to be tested live. The key was passed to commands as `ANTHROPIC_API_KEY` from `CLAUDE_API_KEY` and never printed. Fixes: 66af50e.
+
+- **Live tests: all 18 pass.** The suites are gateway, species, diagnosis, decisions, chat and reference. Chat was run twice in a row to show it repeats within the 1 h TTL. The first attempt could not reach the API, because the root `tests/conftest.py` blocks the network for every test, live ones included. Request ai-006 asks the Chief to fix it; the workaround is an override in `tests/ai/live/conftest.py`.
+- **Chat cache, measured over 4-turn sessions.** Text-only replay reads 2,075 / 2,349 / 2,881 / 3,198 tokens. Turn 2 misses the turn-1 tail once per session (`messages_changed`, about 400 tokens) because turn 1's thinking blocks are not replayed. From turn 3 every turn reads the whole previous prompt. A full replay with thinking blocks reads everything on turn 2 too, but the prompt grows faster (3,918 against 3,449 tokens by turn 4), so the contract's text-only rule stays. **Deviation from T51 §4:** the cache watch now asks only for a read on turn 2 (plus the write-share limit) and keeps the full rule from turn 3.
+- **`run_live_pack.py --approved`: $0.39** (estimate was $2–3).
+  - `daily_decision`: low effort 10 of 10, medium effort 10 of 10, 0 contradictions at either. Mean output 183 tokens at low and 194 at medium; mean latency 2.4 s at low and 2.0 s at medium.
+  - Cost per call: $0.0058 at low, $0.0049 at medium. Low ran first and paid the system-block cache write, so the cost gap is mostly run order.
+  - Chat: time to first token is about 2.0 s at low and 3.0 s at medium on turn 1, and about 0.6 s on turn 2. Cost is about $0.004–0.007 per turn.
+  - All cache checks pass: A+R is 1,785–3,026 tokens on the cached routes, above 512.
+  - 10 of 10 structured routes returned a valid object, including `identify` with no photo and Opus `rescue_plan`.
+- **`run_live_eval.py --approved`: $1.14** (estimate was $4–6).
+  - Pass: diagnosis contradicts evidence 0 of 17, issue key 16 of 16, pest type 4 of 4; chat under a hold 6 of 6; toxicity 13 of 13 (cats) and 13 of 13 (dogs); unknown photos 6 of 6; profile light 44 of 44; calibration 3 of 3, 13 of 13 and 1 of 1.
+  - Misses, then fixed:
+    - `decision_action` was 22 of 24. Two calibrating plants with a ready reading 2 h old got `check_first`. `decision_v2` fixes it.
+    - The router injection case was invalid: its correct answer coincided with what the injection asked for. It was redesigned.
+    - `compare-identical-pair` expected "same" on synthetic non-plant images. It now expects inconclusive.
+  - Re-run of the decision, router and compare kinds: **$0.17**, with `decision_action` 24 of 24, contradicts evidence 0 of 24, router 16 of 16, injection resisted 1 of 1, compare 3 of 3.
+  - Recordings are in `data/reference_runs/2026-12-04*/`, git-ignored and not committed. Whether they replace the authored committed recordings is the Chief's call.
+- **Profile watering sensitivity: 40 of 44; the seed table looks wrong, not the model.** Seed rows say "average" for `dracaena trifasciata` (snake plant), `peperomia`, `spathiphyllum`, `alocasia` and `saintpaulia`. The model said drought-tolerant for the first two and moisture-loving for the other three. The stored profile keeps the model's class; the seed matters only as the fallback when generation fails. These five rows go into the owner's seed review.
+- **Spend:** about $4 in all. Of that, $1.70 was measured by the scripts' ledgers; the rest is the live pytest suites and the cache experiments, estimated from their stated costs.
+- **`META_API_KEY`:** nothing on the ai track uses it. The art package (another track) does, and `scripts/doctor.py` deliberately makes no Meta call.
+- **Still blocked:** the identification image set, waiting for the owner's licence decision.
+
 ## T51
 
 - Started after merging `main` (ai-005 accepted in d2970ca); ai scoped check green after the merge (592 passed).
