@@ -40,7 +40,14 @@ from plantnurse.ai.routes import (
 from plantnurse.ai.structured import check_schema, schema_hash, wire_schema
 from plantnurse.clock import Clock
 from plantnurse.domain import ai as domain_ai
-from plantnurse.domain.ai import AiCallRecord, AttemptUsage, FallbackNotice, RouteSpec, TextDelta
+from plantnurse.domain.ai import (
+    AiCallRecord,
+    AiErrorKind,
+    AttemptUsage,
+    FallbackNotice,
+    RouteSpec,
+    TextDelta,
+)
 from plantnurse.domain.enums import CachePolicy, Route
 from plantnurse.domain.errors import AIError, AIRequestRejected, AIUnavailable
 from plantnurse.domain.ids import AiCallId, ConversationId, MemberId, PlantId
@@ -122,17 +129,16 @@ def _schema(model: type[BaseModel]) -> tuple[dict[str, Any], str]:
     return schema, schema_hash(schema)
 
 
-def _failure(exc: Exception) -> str:
-    """ "transport" for a failed or dropped connection, else "malformed" (a body or stream that does not parse)."""
-    return "transport" if isinstance(exc, httpx2.TransportError) else "malformed"
-
-
-def _failure_note(exc: Exception) -> Mapping[str, Any] | None:
-    """The ledger's `diagnostics` of an error row that no SDK error explains (AiErrorKind has one kind,
-    "unavailable", for both; this note tells a transport failure from a malformed response)."""
+def _error_kind(exc: Exception) -> AiErrorKind:
+    """The ledger kind of a failed call: "transport" for a dropped or failed connection (a timeout stays
+    "unavailable"), "malformed_response" for a body or stream that does not parse, else the SDK's own class."""
+    if isinstance(exc, anthropic.APITimeoutError):
+        return "unavailable"
+    if isinstance(exc, anthropic.APIConnectionError | httpx2.TransportError):
+        return "transport"
     if isinstance(exc, anthropic.AnthropicError):
-        return None
-    return {"failure": _failure(exc), "error_type": type(exc).__name__}
+        return "rejected" if _classify(exc) == "rejected" else "unavailable"
+    return "malformed_response"
 
 
 def _classify(exc: anthropic.AnthropicError) -> Literal["unavailable", "rejected"]:
@@ -141,6 +147,16 @@ def _classify(exc: anthropic.AnthropicError) -> Literal["unavailable", "rejected
     if isinstance(exc, anthropic.APIStatusError) and isinstance(status, int):
         return "rejected" if 400 <= status < 500 and status != 429 else "unavailable"
     return "unavailable"
+
+
+def batch_item_rejected(result: Any) -> bool:
+    """An errored batch item the caller caused (a 4xx), as the SDK shapes it: `result.error.error.type`
+    is `invalid_request_error` on the wire; the shared fake hands over the exception itself."""
+    error = getattr(result, "error", None)
+    if getattr(getattr(error, "error", None), "type", None) == "invalid_request_error":
+        return True
+    status = getattr(error, "status_code", None)
+    return isinstance(status, int) and 400 <= status < 500 and status != 429
 
 
 def _int(value: object) -> int:
@@ -243,8 +259,13 @@ class Gateway:
 
     async def count_tokens(self, route: Route, parts: Parts, binding: Binding | None = None) -> int:
         """Tokens of the request this route would send, from the count-tokens endpoint."""
-        spec = self._routes[route]
-        req = layout.build_request(spec, *self._prompts(spec, binding), parts)
+        try:
+            spec = self._routes[route]
+            req = layout.build_request(spec, *self._prompts(spec, binding), parts)
+        except AIError:
+            raise
+        except Exception as exc:  # an unknown route or parts that cannot be laid out: a caller bug
+            raise self._not_built(exc) from exc
         return await self._count(spec.model, spec.timeout_s, req["system"], req["messages"])
 
     async def count_shared_prompt_tokens(self, model: str) -> int:
@@ -257,15 +278,22 @@ class Gateway:
 
     async def submit_batch(self, route: Route, items: Sequence[BatchItem]) -> str:
         """One `messages.batches.create` for `items`: no fallbacks, no beta header, no stream."""
-        spec = self._routes[route]
         requests: list[Body] = []
-        for item in items:
-            if not _CUSTOM_ID.match(item.custom_id):
-                raise LayoutError("a batch custom_id is 1 to 64 letters, digits, - or _")
-            body, _, _ = self._body(
-                spec, self._bind(spec, item.binding), item.parts, item.ctx, batch=True
-            )
-            requests.append({"custom_id": item.custom_id, "params": body})
+        try:
+            spec = self._routes[route]
+            for item in items:
+                if not _CUSTOM_ID.match(item.custom_id):
+                    raise LayoutError("a batch custom_id is 1 to 64 letters, digits, - or _")
+                body, _, _ = self._body(
+                    spec, self._bind(spec, item.binding), item.parts, item.ctx, batch=True
+                )
+                requests.append({"custom_id": item.custom_id, "params": body})
+        except AIError:
+            raise
+        except (
+            Exception
+        ) as exc:  # an unknown route or an item that cannot be laid out: a caller bug
+            raise self._not_built(exc) from exc
         client = self._require_client()
         try:
             batch = await self._with_options(client, spec.timeout_s).messages.batches.create(
@@ -274,6 +302,16 @@ class Gateway:
         except Exception as exc:
             raise self._error(route, exc) from exc
         return str(batch.id)
+
+    async def cancel_batch(self, batch_id: str) -> None:
+        """Cancel a Message Batch (the weekly review does this for a batch older than 24 hours)."""
+        client = self._require_client()
+        try:
+            await self._with_options(client, TIMEOUT_BATCH_RETRIEVE_S).messages.batches.cancel(
+                batch_id
+            )
+        except Exception as exc:  # the SDK's errors and any foreign one alike
+            raise self._error(None, exc) from exc
 
     async def batch_ended(self, batch_id: str) -> bool:
         client = self._require_client()
@@ -327,11 +365,11 @@ class Gateway:
                 "ai call failed",
                 extra={
                     "route": None if route is None else route.value,
-                    "failure": _failure(exc),
+                    "error_kind": _error_kind(exc),
                     "error_type": type(exc).__name__,
                 },
             )
-            return AIUnavailable(f"api unavailable ({_failure(exc)})")
+            return AIUnavailable(f"api unavailable ({_error_kind(exc)})")
         if _classify(exc) == "rejected":
             logger.error(
                 "ai request rejected",
@@ -342,6 +380,10 @@ class Gateway:
             )
             return AIRequestRejected(f"request rejected ({getattr(exc, 'status_code', '?')})")
         return AIUnavailable(f"api unavailable ({type(exc).__name__})")
+
+    def _not_built(self, exc: Exception) -> LayoutError:
+        logger.error("ai call not built", extra={"error_type": type(exc).__name__})
+        return LayoutError("the call could not be built")
 
     def _bind(self, spec: RouteSpec, binding: Binding | None) -> Binding:
         if binding is not None:
@@ -541,12 +583,11 @@ class Gateway:
                     self._record(
                         spec, binding, digest, item.ctx, started_at,
                         is_batch=True, batch_custom_id=entry.custom_id,
-                        error_kind="unavailable", diagnostics=_failure_note(exc),
+                        error_kind=_error_kind(exc),
                     )
                 )  # fmt: skip
                 return error
-        error_type = getattr(getattr(result, "error", None), "type", None)
-        rejected = error_type == "invalid_request_error"
+        rejected = batch_item_rejected(result)
         await self._write(
             self._record(
                 spec, binding, digest, item.ctx, started_at,
@@ -588,8 +629,7 @@ class Gateway:
         except AIError:
             raise
         except Exception as exc:  # an unknown route or a binding that cannot be built: a caller bug
-            logger.error("ai call not built", extra={"error_type": type(exc).__name__})
-            raise LayoutError("the call could not be built") from exc
+            raise self._not_built(exc) from exc
         started_at = self._clock.now()
         began = time.monotonic()  # durations only; instants come from the clock
 
@@ -681,8 +721,7 @@ class Gateway:
         await self._write(
             self._record(
                 spec, bound, digest, ctx, started_at,
-                latency_ms=latency_ms, ttft_ms=ttft_ms, diagnostics=_failure_note(exc),
-                error_kind="rejected" if isinstance(error, AIRequestRejected) else "unavailable",
+                latency_ms=latency_ms, ttft_ms=ttft_ms, error_kind=_error_kind(exc),
             )
         )  # fmt: skip
         return error

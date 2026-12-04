@@ -1,0 +1,55 @@
+"""Print the AI spend report for a date range, month by month, from the ledger.
+
+    uv run python scripts/ai_report.py --from 2026-12-01 --to 2026-12-31 [--zone Europe/Berlin]
+
+It reads only through the LedgerQueries protocol (`plantnurse.ai.report`) and never writes. The household
+time zone is read from the settings default unless --zone is given.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from datetime import date
+
+from plantnurse.ai.ledger_queries import SqlLedgerQueries
+from plantnurse.ai.report import render_report
+from plantnurse.clock import Clock, SystemClock
+from plantnurse.config import Settings, SettingsError
+from plantnurse.container import Database
+from plantnurse.state import StateHandle
+
+
+async def run(settings: Settings, clock: Clock, start: date, end: date, zone: str) -> str:
+    db = Database(settings)
+    try:
+        queries = SqlLedgerQueries(db, StateHandle("ai", db, clock), clock)
+        return await render_report(queries, start, end, zone)
+    finally:
+        await db.close()
+
+
+def main(
+    argv: list[str] | None = None, *, settings: Settings | None = None, clock: Clock | None = None
+) -> int:
+    parser = argparse.ArgumentParser(prog="ai_report.py", description="AI spend report.")
+    parser.add_argument("--from", dest="start", type=date.fromisoformat, required=True)
+    parser.add_argument("--to", dest="end", type=date.fromisoformat, required=True)
+    parser.add_argument("--zone", default=None, help="IANA zone (default: the settings default)")
+    args = parser.parse_args(argv)
+    if args.end < args.start:
+        print("--to is before --from", file=sys.stderr)
+        return 2
+    try:
+        cfg = settings if settings is not None else Settings(_env_file=None)
+    except SettingsError as exc:  # names variables, never values
+        print(f"settings: {exc}", file=sys.stderr)
+        return 2
+    zone = args.zone or cfg.default_time_zone
+    print(asyncio.run(run(cfg, clock or SystemClock(), args.start, args.end, zone)), end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

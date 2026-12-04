@@ -1,0 +1,55 @@
+AI spend report 2026-11-01 to 2026-12-31 (Europe/Berlin)
+
+== 2026-11 (Europe/Berlin)
+-- spend and tokens by route and served model
+chat / claude-sonnet-5-5: calls 1  in 500  out 300  write5m 0  write1h 2000  read 0  cost $0.012000
+-- cache reads per route (measured, expected minimum)
+chat: calls 1  read 0 of 2500  ratio 0.000  expected >= 0.60
+-- router stages
+stage 1: 0
+stage 2: 0
+stage 3: 0
+stage 4: 0
+stage 5: 0
+stage 6: 0
+-- clamps by route and field
+(none)
+-- refusals by category and fallback-served calls
+(none)
+-- cost per plant
+plant 1: calls 1  cost $0.012000
+
+== 2026-12 (Europe/Berlin)
+-- spend and tokens by route and served model
+diagnose / claude-sonnet-5-5: calls 1  in 3000  out 800  write5m 0  write1h 0  read 0  cost $0.014000
+rescue_plan / claude-opus-5-5: calls 1  in 4000  out 9000  write5m 0  write1h 0  read 0  cost $0.196000
+daily_decision / claude-sonnet-5-5: calls 1  in 900  out 400  write5m 0  write1h 0  read 100  cost $0.005810
+chat / claude-sonnet-5-5: calls 1  in 200  out 250  write5m 0  write1h 0  read 2400  cost $0.003140
+-- cache reads per route (measured, expected minimum)
+diagnose: calls 1  read 0 of 3000  ratio 0.000  expected -
+rescue_plan: calls 1  read 0 of 4000  ratio 0.000  expected -
+daily_decision: calls 1  read 100 of 1000  ratio 0.100  expected >= 0.30
+chat: calls 1  read 2400 of 2600  ratio 0.923  expected >= 0.60
+-- router stages
+stage 1: 0
+stage 2: 0
+stage 3: 1
+stage 4: 0
+stage 5: 0
+stage 6: 0
+-- clamps by route and field
+daily_decision.confidence: 1
+daily_decision.reason: 1
+chat.reason: 1
+-- refusals by category and fallback-served calls
+diagnose / bio: refused 1  fallback-served 0
+-- cost per plant
+plant 2: calls 2  cost $0.201810
+plant 1: calls 2  cost $0.017140
+
+== the 10 most expensive calls in the range
+#4 2026-12-04T07:00:00+00:00 rescue_plan / claude-opus-5-5  plant 2  in 4000  out 9000  cost $0.196000
+#5 2026-12-05T08:00:00+00:00 diagnose / claude-sonnet-5-5  plant 1  in 3000  out 800  cost $0.014000
+#1 2026-11-30T22:00:00+00:00 chat / claude-sonnet-5-5  plant 1  in 500  out 300  cost $0.012000
+#3 2026-12-03T05:00:00+00:00 daily_decision / claude-sonnet-5-5  plant 2  in 900  out 400  cost $0.005810
+#2 2026-12-02T09:00:00+00:00 chat / claude-sonnet-5-5  plant 1  in 200  out 250  cost $0.003140

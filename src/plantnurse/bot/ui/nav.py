@@ -7,9 +7,10 @@ edit. The record and back stack live in fsm_state (destiny nav) and survive a re
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppress
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -24,6 +25,7 @@ from plantnurse.bot.ui.constants import (
     PERMISSION_LINE,
     SCREEN_STUB,
     UNAVAILABLE_LINE,
+    WORKING_AFTER_S,
 )
 from plantnurse.bot.ui.out import EditOutcome, SendState
 from plantnurse.bot.ui.text import CAPTION_LIMIT, esc, rendered_length
@@ -161,6 +163,31 @@ class Navigator:
         ):
             yield
 
+    @asynccontextmanager
+    async def _slow_render(self, rec: dict[str, Any] | None) -> AsyncIterator[None]:
+        """While a new screen is still rendering after WORKING_AFTER_S, show the working state on the live one."""
+
+        async def show() -> None:
+            await self._rt.out.clock.sleep(WORKING_AFTER_S)
+            try:
+                async with self._working("upload_photo"):
+                    await asyncio.Event().wait()  # until the render ends and this task is cancelled
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.info("working state failed", extra={"error_type": type(exc).__name__})
+
+        if rec is None:
+            yield
+            return
+        task = asyncio.ensure_future(show())
+        try:
+            yield
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
     # -- records -------------------------------------------------------------------------------
     async def _read(self) -> dict[str, Any] | None:
         return await self._rt.storage.read_record(self._chat_id, NAV)
@@ -262,7 +289,8 @@ class Navigator:
         for _ in range(3):  # a redirect may chain once or twice, not forever
             screen, params = self._screen_of(ref)
             try:
-                raw = await screen.render(ctx, params)
+                async with self._slow_render(rec):
+                    raw = await screen.render(ctx, params)
             except Redirect as redirect:
                 stack = [*stack, ref][-BACK_STACK_MAX:]
                 ref, notice = self._resolve(redirect.name, redirect.params, notice)

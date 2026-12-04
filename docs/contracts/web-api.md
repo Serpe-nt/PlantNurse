@@ -627,7 +627,7 @@ class PlantDetailOut(BaseModel):
     light: LightVerdictOut
     standing_risks: tuple[StandingRisk, ...]         # care-advisor.md's DTO, as is, in its words
     best_spot: BestSpotAdvice                        # care-advisor.md's DTO, as is
-    advice: AdviceOut
+    advice: AdviceOut | None                         # null for an archived plant (Engine.guarded_advice raises NotFound for it)
     items: tuple[OccurrenceItem, ...]                # Tasks.open_for_plant, §11, ordered as §10.11 rule 2
     recent_care: tuple[CareEntryOut, ...]            # last 20 non-voided, newest first
     recent_readings: tuple[ReadingOut, ...]          # last 20 non-voided, newest first
@@ -636,7 +636,7 @@ class PlantDetailOut(BaseModel):
     quick_care: tuple[CareKind, ...]                 # (water, feed, mist, rotate, clean_leaves)
     alerts: tuple[AlertOut, ...]                     # this plant's open urgent alerts
 ```
-Calls: `Inventory.plant`, `Inventory.room`, `Photos.attachments(plant_id, limit=1)`, `SpeciesKnowledge.get(species_key)` (null key or null profile gives `light.state = species_unknown`), `Light.light_verdict(plant_id, light_class, sun_tolerance)` (`NotAvailable` gives `not_available`; thresholds from `LightVerdict.thresholds`), `CareAdvisor.standing_risks(plant_id)`, `CareAdvisor.best_spot(plant_id)`, `CareAdvisor.check_wording(plant_id)`, `Engine.guarded_advice`, `Tasks.open_for_plant`, `Care.entries(plant_id, limit=RECENT_LIMIT)`, `Care.readings(plant_id, limit=RECENT_LIMIT)`, `DecisionStore.current(plant_id, today)` (else `DecisionStore.history(plant_id, limit=1)` with `is_current = false`), `NudgeStore.open_alerts(today, plant_id)`, `Users.member`. Read: any member, archived plants included. 200; 404 `plant`; 401; 403.
+Calls: `Inventory.plant`, `Inventory.room`, `Photos.attachments(plant_id, limit=1)`, `SpeciesKnowledge.get(species_key)` (null key or null profile gives `light.state = species_unknown`), `Light.light_verdict(plant_id, light_class, sun_tolerance)` (`NotAvailable` gives `not_available`; thresholds from `LightVerdict.thresholds`), `CareAdvisor.standing_risks(plant_id)`, `CareAdvisor.best_spot(plant_id)`, `CareAdvisor.check_wording(plant_id)`, `Engine.guarded_advice` (active plants only; `advice` is null for an archived plant), `Tasks.open_for_plant`, `Care.entries(plant_id, limit=RECENT_LIMIT)`, `Care.readings(plant_id, limit=RECENT_LIMIT)`, `DecisionStore.current(plant_id, today)` (else `DecisionStore.history(plant_id, limit=1)` with `is_current = false`), `NudgeStore.open_alerts(today, plant_id)`, `Users.member`. Read: any member, archived plants included. 200; 404 `plant`; 401; 403.
 
 The frontend shows the verdict in words (Too dark, Low, Good, Very bright; Scorch risk as a separate flag) with the numbers behind it, and the note that low light is judged on the mean of the six brightest months, so winter alone never makes a plant "too dark". For an outdoor plant `best_spot` has outcome `not_available` with `unavailable_reason = outdoor`, and the frontend shows its `text` ("Spot comparison is for indoor plants.").
 

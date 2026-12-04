@@ -493,6 +493,9 @@ class OccurrenceResolvedEvent(Event):
     )  # the record written, in the form of Occurrence.resolved_record ("care:<id>", "reading:<id>", "growth:<id>", "attachment:<id>"); None when none
     closed_diagnosis_id: DiagnosisId | None  # symptom_gone: the diagnosis it closed
     closed_symptom_ids: tuple[SymptomId, ...]  # symptom_gone: the symptoms it closed
+    resolved_occurrence_ids: tuple[
+        OccurrenceId, ...
+    ] = ()  # other open occurrences the care entry or reading written resolved (not occurrence_id)
     care_state_revision: int
 
 
@@ -506,6 +509,9 @@ class BulkCompletedEvent(Event):
     entry_ids: tuple[CareEntryId, ...]
     plant_ids: tuple[PlantId, ...]
     member_id: MemberId
+    resolved_occurrence_ids: tuple[
+        OccurrenceId, ...
+    ] = ()  # other open occurrences the care entries resolved (none of occurrence_ids)
 
 
 class OccurrenceSnoozedEvent(Event):

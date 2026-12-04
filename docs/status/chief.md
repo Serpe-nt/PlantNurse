@@ -33,6 +33,18 @@ The full `make check` passes on the `foundation` commit.
 | 2026-12-03 | light T11 (0b2583f), web-ops T23 (265ab6a) | `plantnurse.web` added to `PACKAGES`; backup fix 9953961 for web-ops-001 | green |
 | 2026-12-03 | core T10 (f38b3cb, a40d321), light T11 follow-up and T15 (f934833, 495b2ac), ai T12 (aabe826), bot T13 (51fb889), web-ops T41 (04e49bd, 7df0b27) | `plantnurse.services`, `plantnurse.ai`, `plantnurse.bot` added to `PACKAGES` (9207e34); `build_app` with the full list builds; eight requests answered (e368fbe) | green (2139 passed) |
 | 2026-12-03 | light T20 (14c9c26), ai T21 (91153cc), web-ops T24 (bf9f4ef) and T23 test fix (ef332bc) | `plantnurse.weather` added to `PACKAGES` and `/data/` anchored in `.gitignore` (fb9750c); placement change c9600dc, which also edits the core track's `services/inventory/service.py` on `main` | green (2462 passed) |
+| 2026-12-03 | core T14 (1fd105c), ai T12 follow-up (23d23a8), bot T22 (ad35f9c) | web-ops T33a held: its Lead merges it together with T33b; request changes a5bd92e (real `care_tasks` code changed on `main`) | green (2720 passed) |
+| 2026-12-03 | ai T25 (41248e0), bot T26 (b6b911b) | web-ops T33a still held for T33b; light's T20 test follow-up (1c454db) not yet marked ready; ai-005 answered (d2970ca) | green (2915 passed) |
+| 2026-12-03 | light T27 (1f81eaa) and T20 test follow-up (1c454db), ai T36 (6bc69b0), bot T13 follow-up for bot-002 and bot-003 (123cb7f) | web-ops T33a still held for T33b; light-003 answered (446c670) | green (3034 passed) |
+| 2026-12-03 | core T30 (17ffc9e), light T43 (aa0f5ec), ai T31 (26761d6) | `plantnurse.engine` and `plantnurse.art` added to `PACKAGES`; web-ops T33a still held for T33b; light-004 answered (54b6723; real `art` code changed on `main`) | green (3405 passed; after the art change the dev's run had one timing flake, below) |
+| 2026-12-03 | light T32 (b17e91e; light track complete), bot T44 (5e1b88f) | `plantnurse.render` added to `PACKAGES`; core's T30 test commit (30dc3ca) not yet marked ready; web-ops T33a still held for T33b; light-005 and bot-006 answered (c1f3a46) | green (3592 passed) |
+| 2026-12-03 | core T30 test follow-up (30dc3ca) and T35 (35804a8), bot T40 (4aa5abc) | hashed operation ID form set to T40's (2bb00be); web-ops T33a still held for T33b | green (3774 passed) |
+| 2026-12-03 | ai T51 (d09d167; ai track complete) | first full check failed: `ai/reference.py` read the system clock (`test_only_clock_py_reads_the_system_clock`); fixed on `main` with an injected clock (3b24fcc); web-ops T33a still held for T33b | green after the fix (3888 passed) |
+| 2026-12-03 | nothing ready (core T34, T37 and bot T50 in progress; web-ops T33a held for T33b) | bot-007 and bot-008 answered (7855f39); core-002 put to the owner | not run: no merge; for 7855f39 ruff, mypy on `src/` and `tests/foundation`, `tests/domain`, `tests/bot` green (1088 passed) |
+| 2026-12-04 | core T34 (2c26032) | `plantnurse.care` added to `PACKAGES`; core-003 answered (730872f; real `care_tasks` changed on `main`); core-002 still with the owner; web-ops T33a held for T33b | green (4038 passed) |
+| 2026-12-04 | bot T50 (cd482ff; bot track complete) | bot-009 and core-004 answered, bot-006 hash form set to the code's (6cf35da); bot-007/008 decisions written into their files; web-ops T33a held for T33b | green (4114 passed) |
+| 2026-12-04 | core T37 (503f3ec; core track complete) | core-004 decision written into its file; web-ops T33a held for T33b | green (4206 passed), but the check took 24.6 minutes (below) |
+| 2026-12-04 | core T30 performance follow-up (5579a2e) | coverage checked once per morning run; web-ops T33a held for T33b | green (4211 passed; check 20.0 minutes, was 24.6) |
 
 ## Contract changes
 
@@ -58,6 +70,20 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `bot-framework.md`: `TodayAnnotationsEntry` lines are plain text; Today escapes them (e368fbe). | bot (T13, T40) |
 | `services.md`: `PlacementInput.height_preset` may be None, which keeps the current height, preset and source; `placements(plant_id, since=)` follows the `room_placements` rule, oldest first (c9600dc). | core (Inventory, changed on `main`), web-ops, bot, light |
 | `web-api.md` §10.9, §10.10: `PlacementIn.height_preset` and `OutdoorSpotIn.canopy_height_m` optional; None keeps the current height and source (c9600dc). | web-ops |
+| `services.md` Tasks rule 4: an `observed` completion stores its answer in `payload["observed"]`; undo removes it (a5bd92e). | core (Tasks, changed on `main`; T34), bot, web-ops |
+| `bot-framework.md` §11: admin onboarding progress in `fsm_state` destiny `onboarding` (a5bd92e). | bot |
+| `web-api.md` §10.12: `PlantDetailOut.advice` is null for an archived plant (a5bd92e). | web-ops |
+| Light fake: `FakeLightArrange.room(room_id=)` and `plant(height_source=)` (a5bd92e). | web-ops, bot |
+| `ai-routes.md` §5: the `diagnose` `facts_hash` uses the dossier inputs hash without `open_issues`; dossier subscribers are `ai.dossier.<event_type>` (d2970ca). | ai |
+| `light-weather.md` `LightArrange`: `room()` and `plant()` deliver no creation events; a real wiring stores `monthly_dli` as the plant's profile (446c670). | light |
+| `art.md` rules 11, 12: results accepted by aspect ratio (1 %) and minimum size, resized to `ART_SIZES[kind]` as PNG unless already at size (54b6723). | light (art changed on `main`) |
+| `render.md` rule 3: `LIBRARY_VERSIONS` = Pillow, FreeType, raqm (c1f3a46). | light (changed on `main`) |
+| `bot-framework.md` §9.2: `TelegramOut.call(..., *, retry_after=True, timed=False)`; rule 8 and §13 rule 2 say how the nudge sink uses them (7855f39). | bot (T50 matches) |
+| `bot-framework.md` §3, §8 rule 13: optional `Screen.on_open`, awaited once when `open` or `home` moves to a screen from another; default added to `domain/bot_framework.py` (7855f39). | bot (navigator, T50) |
+| `events.md`: `resolved_occurrence_ids` on `occurrence_resolved` and `bulk_completed` for side-effect resolutions of a completion (730872f). | core (services changed on `main`; T37 planning may read it), bot (nudge handlers should read it) |
+| `bot-framework.md` §5 rule 4 hash form `"tgh:" + sha256[:60]` (as the bot code); §9.6 slow renders; "Protocol: BotExtensions" card actions open with the target's params model; §16 rule 1 and `tests/fakes/telegram.py`: `sendRichMessage` stored as HTML (6cf35da). | bot |
+| `nudges.md` §2 rule 2, §5 rules 1 and 4, §8: planning readiness is the engine's `completed:<D>` marker, not `all_covered` (6cf35da). | core (T37 matches) |
+| `bot-framework.md` §5 rule 4: suffixed operation IDs for several writes on one message; past 64 characters `"tg:" + sha256[:40]` (c1f3a46, form amended 2bb00be). | bot (T40 matches) |
 
 ## Notes for tracks
 
@@ -74,10 +100,24 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 - **`Suggestion.payload`** is a plain union; if a payload gains an all-optional shape, set `extra="forbid"` on the payloads.
 - **T52 brief**, scenario P now asserts the settings refusal (`evaluation_not_before_care_round`).
 
-## Open defects (Chief-owned files, none blocking)
+## Owner decisions needed before release
+
+- **Reference images licence** (PLAN 13.7): no image source is adopted; the 30 identification cases of the reference set stay `blocked` until the owner picks one (options in `tests/ai/reference/images/LICENCE.md`).
+- **Live evaluation spend** (PLAN 13.7, 9.7): `scripts/run_live_pack.py --approved` (about $2 to $3) and `scripts/run_live_eval.py --approved` choose the `daily_decision` effort from data; they need the owner's approval.
+- **Meta art live check** (light-004): `tests/art/test_live.py --run-live` spends about $0.01; optional since art accepts results by aspect ratio.
+
+## Open defects
+
+- **core track:** the two T37 simulations in `tests/engine/nudge_planning/test_simulation.py` still dominate the full check. T30's follow-up (5579a2e) cut `tests/engine/nudge_planning` from about 9 to about 5 minutes and the full check from 24.6 to 20 minutes; the rest is about 40 SQL statements per plant snapshot in `engine/guards/facts.py` `load_facts`, left by the core track as a later optimisation.
+
+- **bot track:** the navigator does not call `Screen.on_open` yet (§8 rule 13, bot-008); implement it and move "report seen" from the "Got it" button into the report screen's `on_open`. `tests/bot/insights/rich_helpers.py` may be dropped now that the fake models rich sends.
+
+- **bot track:** read `resolved_occurrence_ids` of `occurrence_resolved` and `bulk_completed` (730872f) so every copy of an occurrence resolved as a side effect shows done. (Chief-owned files, none blocking)
 
 - T01: the minimal runner retries a failing nightly backup every tick (needs a retry gap); the outbox is never pruned and replay rescans it all; the supervisor takes the lock before logging is configured, so an unwritable `DATA_DIR` exits 1 unlogged; missing tests for `allowed_updates` after registration, a non-`getUpdates` 409 and a skipped local time; a `free_port` race in the subprocess tests.
 - T02: no test asserts the required indexes by name; some plant-keyed tables (photo_attachments, notes, health_log, growth_entries) have no plant index (fine at household size); no `SpeciesKey` normaliser.
+- **ai track:** `tests/ai/test_ledger_queries.py::test_every_query_answers_in_under_half_a_second_on_a_synthetic_year` asserts wall-clock time and failed once inside a full `make check` under load (passes alone). Make it robust (a looser bound, or mark it and run it outside the full check).
+- The full `make check` now takes about 20 minutes (4211 tests); see the core item above, and pytest warnings rose from 134 to 408 with this pass's merges; not yet looked into.
 - `FakeInventory.place` does not carry over `canopy_width_m` when the input gives none; the real `Inventory.place` does.
 - Tests: `tests/conftest.py` loads `plugin_edges` after import, so pytest warns it cannot rewrite its asserts.
 
@@ -97,3 +137,17 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `docs/requests/light-002.md` (`placements` since) | accepted (c9600dc) |
 | `docs/requests/ai-004.md` (`.gitignore` hides `ai/data`) | accepted (fb9750c); wheel checked |
 | `docs/requests/web-ops-002.md` (keep an estimated height) | accepted (c9600dc); web-ops sends `height_preset` only when the member changed it |
+| `docs/requests/core-001.md` (observed answer; brief wordings) | accepted, payload variant (a5bd92e); briefs aligned |
+| `docs/requests/bot-005.md` (onboarding destiny) | accepted (a5bd92e) |
+| `docs/requests/ai-005.md` (diagnose key, dossier subscriber names) | accepted (d2970ca) |
+| `docs/requests/light-003.md` (Light suite vs contract) | accepted as contract statements (446c670) |
+| `docs/requests/light-004.md` (Meta size is aspect only) | option (b) accepted (54b6723); live check not run (needs the owner's approval) |
+| `docs/requests/light-005.md` (render key libraries) | accepted with FreeType and raqm (c1f3a46) |
+| `docs/requests/bot-006.md` (suffixed operation IDs) | accepted (c1f3a46); hash form finally `tgh:` + 60 hex, as the bot code (6cf35da) |
+| `docs/requests/bot-007.md` (call send rules) | accepted with T50's names `retry_after`, `timed` (7855f39); decision written into the file |
+| `docs/requests/bot-008.md` (screen on-open hook) | accepted (7855f39); the navigator calls `on_open` per §8 rule 13; decision written into the file; navigator follow-up open (below) |
+| `docs/requests/core-002.md` (observed answers in the health rules) | with the owner since 2026-12-03 (PLAN 13.7); T34 merged with its reading |
+| `docs/requests/core-003.md` (side-effect resolutions of a completion) | accepted and widened to readings and bulk (730872f) |
+| `docs/requests/bot-009.md` (rich sends in the fake; working state; card-action params) | accepted (6cf35da) |
+| `docs/requests/core-004.md` (planning readiness wording) | accepted (6cf35da); decision written into the file |
+| `docs/requests/web-ops-003.md` (on `track/web`, not yet on `main`) | decided (a5bd92e): 1 accepted, `advice` null for archived plants; 2 accepted, light fake `room_id=` and `height_source=` (drop `mirror_into_light`); 3 declined, `value_error` with the field path stays. The Chief writes this into the file when T33 merges |

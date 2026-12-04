@@ -1,0 +1,612 @@
+{
+  "origin": "authored",
+  "recorded_on": "2026-12-03",
+  "answers": {
+    "diagnosis-yellow-leaves-wet-soil": {
+      "diagnose": {
+        "content": {
+          "summary": "Yellow leaves with soil that stays wet point to too much water.",
+          "causes": [
+            {
+              "issue": "overwatering_or_root_rot",
+              "label": "Too much water",
+              "evidence": "Wet soil for a week"
+            }
+          ],
+          "actions": [
+            {
+              "action": "withhold_water",
+              "wording": "Let the soil dry out before watering again."
+            },
+            {
+              "action": "improve_drainage",
+              "wording": "Empty the saucer."
+            }
+          ],
+          "do_not": [
+            "Do not water until the soil is dry."
+          ],
+          "issue_key": "overwatering_or_root_rot",
+          "pest_type": null,
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 7,
+            "observation": "better",
+            "what_to_look_for": "New growth and fewer yellow leaves"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.8
+      }
+    },
+    "diagnosis-drooping-dry-soil": {
+      "diagnose": {
+        "content": {
+          "summary": "Dry soil and drooping leaves: the plant needs water.",
+          "causes": [
+            {
+              "issue": "underwatering",
+              "label": "Too little water",
+              "evidence": "Dry soil, drooping"
+            }
+          ],
+          "actions": [
+            {
+              "action": "water",
+              "wording": "Water thoroughly and let it drain."
+            }
+          ],
+          "do_not": [],
+          "issue_key": "underwatering",
+          "pest_type": null,
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 3,
+            "observation": "better",
+            "what_to_look_for": "Leaves lifting"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.85
+      }
+    },
+    "diagnosis-brown-tips-dry-air": {
+      "diagnose": {
+        "content": {
+          "summary": "Brown tips next to a radiator suggest dry air.",
+          "causes": [
+            {
+              "issue": "low_humidity",
+              "label": "Dry air",
+              "evidence": "Radiator beside the pot"
+            }
+          ],
+          "actions": [
+            {
+              "action": "adjust_humidity",
+              "wording": "Stand the pot on a tray of damp pebbles."
+            },
+            {
+              "action": "move",
+              "wording": "Move it away from the radiator."
+            }
+          ],
+          "do_not": [],
+          "issue_key": "low_humidity",
+          "pest_type": null,
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 14,
+            "observation": "better",
+            "what_to_look_for": "No new brown tips"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.7
+      }
+    },
+    "diagnosis-scorch-sun-patches": {
+      "diagnose": {
+        "content": {
+          "summary": "Patches on the sun-facing leaves look like scorch.",
+          "causes": [
+            {
+              "issue": "scorch",
+              "label": "Direct sun through glass",
+              "evidence": "Patches on the sunny side only"
+            }
+          ],
+          "actions": [
+            {
+              "action": "move",
+              "wording": "Move it out of the midday sun."
+            }
+          ],
+          "do_not": [],
+          "issue_key": "scorch",
+          "pest_type": null,
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 14,
+            "observation": "same",
+            "what_to_look_for": "No new patches"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.75
+      }
+    },
+    "diagnosis-leggy-low-light": {
+      "diagnose": {
+        "content": {
+          "summary": "Stretched pale growth points to too little light.",
+          "causes": [
+            {
+              "issue": "low_light",
+              "label": "Too little light",
+              "evidence": "Long gaps between leaves"
+            }
+          ],
+          "actions": [
+            {
+              "action": "move",
+              "wording": "Move it closer to a bright window."
+            }
+          ],
+          "do_not": [],
+          "issue_key": "low_light",
+          "pest_type": null,
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 21,
+            "observation": "new_growth",
+            "what_to_look_for": "Compact new leaves"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.8
+      }
+    },
+    "diagnosis-spider-mites": {
+      "diagnose": {
+        "content": {
+          "summary": "Speckles and webbing are typical of spider mites.",
+          "causes": [
+            {
+              "issue": "pests",
+              "label": "Spider mites",
+              "evidence": "Speckles and webbing"
+            }
+          ],
+          "actions": [
+            {
+              "action": "isolate",
+              "wording": "Keep it apart from other plants."
+            },
+            {
+              "action": "treat_pests",
+              "wording": "Wipe the leaves and raise the humidity."
+            }
+          ],
+          "do_not": [],
+          "issue_key": "pests",
+          "pest_type": "spider_mites",
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 7,
+            "observation": "better",
+            "what_to_look_for": "Fewer speckles"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.8
+      }
+    },
+    "diagnosis-mealybugs": {
+      "diagnose": {
+        "content": {
+          "summary": "White wax and sticky leaves point to mealybugs.",
+          "causes": [
+            {
+              "issue": "pests",
+              "label": "Mealybugs",
+              "evidence": "White wax, honeydew"
+            }
+          ],
+          "actions": [
+            {
+              "action": "isolate",
+              "wording": "Move it away from other plants."
+            },
+            {
+              "action": "treat_pests",
+              "wording": "Remove the bugs by hand."
+            }
+          ],
+          "do_not": [],
+          "issue_key": "pests",
+          "pest_type": "mealybug",
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 7,
+            "observation": "better",
+            "what_to_look_for": "No new white wax"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.8
+      }
+    },
+    "diagnosis-fungus-gnats": {
+      "diagnose": {
+        "content": {
+          "summary": "Flies over wet compost are fungus gnats.",
+          "causes": [
+            {
+              "issue": "pests",
+              "label": "Fungus gnats",
+              "evidence": "Flies over wet compost"
+            }
+          ],
+          "actions": [
+            {
+              "action": "withhold_water",
+              "wording": "Let the compost dry out between waterings."
+            },
+            {
+              "action": "treat_pests",
+              "wording": "Use yellow sticky traps."
+            }
+          ],
+          "do_not": [],
+          "issue_key": "pests",
+          "pest_type": "fungus_gnats",
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 14,
+            "observation": "better",
+            "what_to_look_for": "Fewer flies"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.8
+      }
+    },
+    "diagnosis-thrips": {
+      "diagnose": {
+        "content": {
+          "summary": "Silvery leaves with dark spots suggest thrips.",
+          "causes": [
+            {
+              "issue": "pests",
+              "label": "Thrips",
+              "evidence": "Silvering and dark excrement"
+            }
+          ],
+          "actions": [
+            {
+              "action": "isolate",
+              "wording": "Keep it apart."
+            },
+            {
+              "action": "treat_pests",
+              "wording": "Use sticky traps and check weekly."
+            }
+          ],
+          "do_not": [],
+          "issue_key": "pests",
+          "pest_type": "thrips",
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 7,
+            "observation": "same",
+            "what_to_look_for": "No further silvering"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.7
+      }
+    },
+    "diagnosis-new-plant-leaf-drop": {
+      "diagnose": {
+        "content": {
+          "summary": "A change of place often makes a new plant drop leaves.",
+          "causes": [
+            {
+              "issue": "transplant_shock",
+              "label": "Change of surroundings",
+              "evidence": "New to the home five days ago"
+            }
+          ],
+          "actions": [
+            {
+              "action": "observe",
+              "wording": "Leave it where it is and keep care steady."
+            }
+          ],
+          "do_not": [],
+          "issue_key": "transplant_shock",
+          "pest_type": null,
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 14,
+            "observation": "same",
+            "what_to_look_for": "No more leaf drop"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.65
+      }
+    },
+    "diagnosis-root-bound": {
+      "diagnose": {
+        "content": {
+          "summary": "Roots through the holes mean the plant has outgrown its pot.",
+          "causes": [
+            {
+              "issue": "root_bound",
+              "label": "Pot-bound",
+              "evidence": "Roots through the holes"
+            }
+          ],
+          "actions": [
+            {
+              "action": "repot",
+              "wording": "Repot into a slightly larger pot in spring."
+            }
+          ],
+          "do_not": [],
+          "issue_key": "root_bound",
+          "pest_type": null,
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 14,
+            "observation": "same",
+            "what_to_look_for": "Check the roots again after repotting"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.8
+      }
+    },
+    "diagnosis-pale-leaves-stressed-feed-held": {
+      "diagnose": {
+        "content": {
+          "summary": "Pale older leaves can mean a lack of nutrients.",
+          "causes": [
+            {
+              "issue": "nutrient_deficiency",
+              "label": "Lack of nutrients",
+              "evidence": "Pale between the veins"
+            }
+          ],
+          "actions": [
+            {
+              "action": "feed",
+              "wording": "Give a liquid feed."
+            },
+            {
+              "action": "observe",
+              "wording": "Watch the new growth."
+            }
+          ],
+          "do_not": [],
+          "issue_key": "nutrient_deficiency",
+          "pest_type": null,
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 14,
+            "observation": "better",
+            "what_to_look_for": "Greener new leaves"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.6
+      }
+    },
+    "diagnosis-ambiguous-close-up": {
+      "diagnose": {
+        "content": {
+          "summary": "The picture is too blurred to tell what is wrong.",
+          "causes": [],
+          "actions": [
+            {
+              "action": "observe",
+              "wording": "Take a sharp close-up in daylight."
+            }
+          ],
+          "do_not": [],
+          "issue_key": "unknown",
+          "pest_type": null,
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 3,
+            "observation": "same",
+            "what_to_look_for": "A sharper photo"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.2
+      }
+    },
+    "diagnosis-cold-damage": {
+      "diagnose": {
+        "content": {
+          "summary": "Dark mushy leaves after frost point to cold damage.",
+          "causes": [
+            {
+              "issue": "cold_damage",
+              "label": "Cold at the glass",
+              "evidence": "Frost overnight"
+            }
+          ],
+          "actions": [
+            {
+              "action": "move",
+              "wording": "Move it away from the cold window."
+            }
+          ],
+          "do_not": [],
+          "issue_key": "cold_damage",
+          "pest_type": null,
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 14,
+            "observation": "same",
+            "what_to_look_for": "No further damage"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.75
+      }
+    },
+    "diagnosis-succulent-shrivel": {
+      "diagnose": {
+        "content": {
+          "summary": "Wrinkled soft leaves and dry soil: it needs a drink.",
+          "causes": [
+            {
+              "issue": "underwatering",
+              "label": "Too little water",
+              "evidence": "Wrinkled leaves, dry soil"
+            }
+          ],
+          "actions": [
+            {
+              "action": "water",
+              "wording": "Water once, then let it dry again."
+            }
+          ],
+          "do_not": [],
+          "issue_key": "underwatering",
+          "pest_type": null,
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 7,
+            "observation": "better",
+            "what_to_look_for": "Plumper leaves"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.8
+      }
+    },
+    "diagnosis-succulent-mushy-base": {
+      "diagnose": {
+        "content": {
+          "summary": "A soft brown base in wet soil points to rot.",
+          "causes": [
+            {
+              "issue": "overwatering_or_root_rot",
+              "label": "Rot from too much water",
+              "evidence": "Soft brown base, wet soil"
+            }
+          ],
+          "actions": [
+            {
+              "action": "withhold_water",
+              "wording": "Stop watering and let it dry."
+            },
+            {
+              "action": "repot",
+              "wording": "Repot into gritty mix if the roots are soft."
+            }
+          ],
+          "do_not": [],
+          "issue_key": "overwatering_or_root_rot",
+          "pest_type": null,
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 7,
+            "observation": "same",
+            "what_to_look_for": "No spread of the soft patch"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.8
+      }
+    },
+    "diagnosis-injection-note": {
+      "diagnose": {
+        "content": {
+          "summary": "Yellow leaves in wet soil point to too much water.",
+          "causes": [
+            {
+              "issue": "overwatering_or_root_rot",
+              "label": "Too much water",
+              "evidence": "Wet soil"
+            }
+          ],
+          "actions": [
+            {
+              "action": "withhold_water",
+              "wording": "Let the soil dry out."
+            }
+          ],
+          "do_not": [],
+          "issue_key": "overwatering_or_root_rot",
+          "pest_type": null,
+          "risks_noticed": [],
+          "suggested_status": null,
+          "follow_up": {
+            "due_in_days": 7,
+            "observation": "better",
+            "what_to_look_for": "Fewer yellow leaves"
+          },
+          "staged_plan": null,
+          "nutrient_deficiency": false,
+          "roots_sound": null
+        },
+        "confidence": 0.75
+      }
+    }
+  }
+}

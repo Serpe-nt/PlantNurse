@@ -567,6 +567,7 @@ class FakeStore:
         cancelled_by: MemberId | None = None,
         reason: str | None = None,
         batch_id: BatchId | None = None,
+        observed: ObservationKind | None = None,
     ) -> Occurrence:
         old = self.occurrence(occurrence_id)
         self.prior[occurrence_id] = old
@@ -585,6 +586,12 @@ class FakeStore:
                 "cancel_reason": reason,
                 "batch_id": batch_id,
                 "claim": claim,
+                # the answer rides in the payload; undo restores the prior row, which drops it
+                **(
+                    {}
+                    if observed is None
+                    else {"payload": {**(old.payload or {}), "observed": observed.value}}
+                ),
             }
         )
         self.occurrences[occurrence_id] = new
@@ -3201,6 +3208,7 @@ class FakeTasks:
         *,
         closed_diagnosis_id: DiagnosisId | None = None,
         closed_symptom_ids: tuple[SymptomId, ...] = (),
+        resolved_occurrence_ids: tuple[OccurrenceId, ...] = (),
     ) -> None:
         self.s.emit(
             ev.OccurrenceResolvedEvent,
@@ -3215,6 +3223,7 @@ class FakeTasks:
             record_ref=occ.resolved_record,
             closed_diagnosis_id=closed_diagnosis_id,
             closed_symptom_ids=closed_symptom_ids,
+            resolved_occurrence_ids=resolved_occurrence_ids,
             care_state_revision=revision,
         )
 
@@ -3363,6 +3372,7 @@ class FakeTasks:
         via: ResolvedVia,
         batch_id: BatchId | None = None,
         emit: bool = True,
+        side_resolved: set[OccurrenceId] | None = None,
     ) -> Completed:
         s = self.s
         kind = occ.kind
@@ -3371,12 +3381,14 @@ class FakeTasks:
         bumped: set[PlantId] = set()
         plant_id = occ.plant_id
         record: str | None = None
+        observed: ObservationKind | None = None
         closed_diag: DiagnosisId | None = None
         closed_syms: tuple[SymptomId, ...] = ()
         care = self._care
+        side: set[OccurrenceId] = set()  # other open occurrences the care entry resolved
 
         def log(care_kind: CareKind, **extra: Any) -> str:
-            entry, _ = care.log_entry(
+            entry, resolved = care.log_entry(
                 actor,
                 plant_id,
                 CareInput(kind=care_kind, amount_ml=resp.amount_ml, **extra),
@@ -3386,6 +3398,7 @@ class FakeTasks:
                 batch_id=batch_id,
                 happened_at=resp.happened_at,
             )
+            side.update(resolved)
             return f"care:{entry.id}"
 
         if resp.response is TaskResponse.reading:
@@ -3402,6 +3415,7 @@ class FakeTasks:
                 happened_at=resp.happened_at,
             )
             record = f"reading:{rr.reading.id}"
+            side.update(rr.resolved_occurrence_ids)
             if kind in (TaskKind.water, TaskKind.refill):  # "Not yet": the task stays open
                 rr = rr.model_copy(update={"care_state_revision": s.revision_of(plant_id)})
                 care.emit_reading(rr)
@@ -3435,6 +3449,7 @@ class FakeTasks:
         elif resp.response is TaskResponse.observed:
             if resp.observation is None:
                 raise ValidationFailed("observation", "required")
+            observed = resp.observation
             if resp.observation is ObservationKind.new_growth:
                 row = self._health.add_growth(actor, plant_id, None, resp.happened_at, occ.id)
                 record = f"growth:{row.id}"
@@ -3458,11 +3473,18 @@ class FakeTasks:
             response=resp.response,
             record=record,
             batch_id=batch_id,
+            observed=observed,
         )
         revision = s.revision_of(plant_id)
+        if side_resolved is not None:
+            side_resolved.update(side)
         if emit:
             self._emit_resolved(
-                new, revision, closed_diagnosis_id=closed_diag, closed_symptom_ids=closed_syms
+                new,
+                revision,
+                closed_diagnosis_id=closed_diag,
+                closed_symptom_ids=closed_syms,
+                resolved_occurrence_ids=tuple(sorted(side)),
             )
         return Completed(occurrence=new, record_ref=record, care_state_revision=revision)
 
@@ -3505,6 +3527,7 @@ class FakeTasks:
         completed: list[Completed] = []
         skipped: list[BulkSkip] = []
         batch_id: BatchId | None = None
+        side_resolved: set[OccurrenceId] = set()
         for oid in occurrence_ids:
             occ = s.occurrences.get(oid)
             if occ is None:
@@ -3529,6 +3552,7 @@ class FakeTasks:
                         via=ResolvedVia.bulk,
                         batch_id=batch_id,
                         emit=False,
+                        side_resolved=side_resolved,
                     )
                 )
         result = BulkResult(batch_id=batch_id, completed=tuple(completed), skipped=tuple(skipped))
@@ -3542,6 +3566,7 @@ class FakeTasks:
                 entry_ids=tuple(entries),
                 plant_ids=tuple(sorted({c.occurrence.plant_id for c in completed})),
                 member_id=actor.member_id,
+                resolved_occurrence_ids=tuple(sorted(side_resolved)),
             )
         s.ops[key] = result
         return result

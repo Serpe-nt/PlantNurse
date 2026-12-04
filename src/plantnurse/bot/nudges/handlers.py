@@ -1,0 +1,450 @@
+"""The callbacks of nudge pages and action sheets (nudges brief steps 5 to 9).
+
+A handler never decides care. It asks the Engine (can_complete, snooze_limit), the CareAdvisor (wording) and
+the Tasks and Care services, shows what they answered, and redraws. Real care is never refused: a stale
+button shows who acted or what changed and still offers to record the care.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Any
+
+from aiogram import Router
+from aiogram.types import CallbackQuery
+
+from plantnurse.bot.nudges.callbacks import NaAck, NaAct, NaBack, NaBulk, NaCq, NaItem, NaUndo
+from plantnurse.bot.nudges.constants import (
+    ALREADY_UNDONE_LINE,
+    NOT_ALLOWED_LINE,
+    SNOOZE_REFUSED_LINE,
+    TOO_LATE_UNDO_LINE,
+    UNDONE_LINE,
+)
+from plantnurse.bot.nudges.pages import put, rerender_nudge, show_list, show_sheet
+from plantnurse.bot.nudges.render import OPEN, WATERINGS
+from plantnurse.bot.nudges.runtime import Nudges, PhotoWait, Stale
+from plantnurse.bot.nudges.sheets import OBSERVATIONS
+from plantnurse.bot.ui.constants import GONE_LINE
+from plantnurse.bot.ui.nav import Navigator
+from plantnurse.bot.ui.text import esc
+from plantnurse.bot.ui.theme import ACTION_WORD
+from plantnurse.domain.actor import Actor
+from plantnurse.domain.bot_framework import (
+    BotDeps,
+    Button,
+    ButtonIntent,
+    IntakeQuestionParams,
+    OccurrenceParams,
+    ScreenContext,
+    TriageParams,
+    View,
+)
+from plantnurse.domain.enums import (
+    CareKind,
+    LazyFact,
+    NudgeKind,
+    ObservationKind,
+    TaskKind,
+    TaskResponse,
+)
+from plantnurse.domain.errors import Conflict, NotFound, PermissionDenied, Refused, ValidationFailed
+from plantnurse.domain.ids import OccurrenceId
+from plantnurse.domain.nudges import ClaimQuestionContent, NudgePage
+from plantnurse.domain.services import (
+    AdviceChanged,
+    AlreadyResolved,
+    CareInput,
+    Completed,
+    CompletionInput,
+    Occurrence,
+    ReadingInput,
+    UndoTarget,
+)
+
+logger = logging.getLogger(__name__)
+SIMPLE: dict[str, TaskResponse] = {
+    "wat": TaskResponse.watered,
+    "done": TaskResponse.done,
+    "ok": TaskResponse.nothing_found,
+    "found": TaskResponse.found_something,
+    "notnow": TaskResponse.not_now,
+}
+OBSERVED: dict[str, ObservationKind] = {code: obs for code, obs, _ in OBSERVATIONS}
+
+
+def op_id(*parts: object) -> str:
+    """An operation ID (at most 64 characters); a longer one is hashed, still deterministic."""
+    raw = ":".join(str(p) for p in parts)
+    return raw if len(raw) <= 64 else "tgh:" + hashlib.sha256(raw.encode()).hexdigest()[:60]
+
+
+@dataclass
+class Tap:
+    """Where a button was tapped: a nudge page (edited in place) or a screen (redrawn by the navigator)."""
+
+    rt: Nudges
+    actor: Actor
+    ctx: ScreenContext
+    nav: Navigator
+    chat: int
+    mid: int
+    page: NudgePage | None
+
+    @property
+    def deps(self) -> BotDeps:
+        return self.rt.deps
+
+    async def draw(self, oid: OccurrenceId, *, stay: bool, notice: str | None = None) -> None:
+        if self.page is None:
+            await self.nav.refresh(notice=notice)
+        elif stay:
+            await show_sheet(self.rt, self.page, self.actor, oid, notice=notice)
+        else:
+            await show_list(self.rt, self.page, self.actor, notice=notice)
+
+    async def list(self, notice: str | None = None) -> None:
+        if self.page is None:
+            await self.nav.refresh(notice=notice)
+        else:
+            await show_list(self.rt, self.page, self.actor, notice=notice)
+
+
+async def tap_of(
+    rt: Nudges, query: CallbackQuery, actor: Actor, ctx: ScreenContext, nav: Navigator
+) -> Tap:
+    assert query.message is not None
+    chat, mid = query.message.chat.id, query.message.message_id
+    page = await rt.deps.nudge_store.page_at(chat, mid)
+    rt.mem.notices.pop((chat, mid), None)
+    return Tap(rt, actor, ctx, nav, chat, mid, page)
+
+
+def intake_params(occ: Occurrence) -> IntakeQuestionParams | None:
+    fact = (occ.payload or {}).get("fact")
+    try:
+        return IntakeQuestionParams(
+            plant_id=occ.plant_id, fact=LazyFact(str(fact)), occurrence_id=occ.id
+        )
+    except ValueError:
+        return None
+
+
+def stale_changed(check: AdviceChanged) -> Stale:
+    return Stale(
+        kind="changed",
+        text=f"The advice has changed: {ACTION_WORD[check.current_action]}.",
+        evidence=tuple(e.summary for e in check.evidence),
+    )
+
+
+async def claimant_or_resolver(deps: BotDeps, result: AlreadyResolved) -> str:
+    return (await deps.users.member(result.by)).display_name if result.by is not None else "Someone"
+
+
+async def claimant_name(deps: BotDeps, occ: Occurrence) -> str:
+    return (
+        (await deps.users.member(occ.claim.member_id)).display_name
+        if occ.claim is not None
+        else "Someone"
+    )
+
+
+def build_router(rt: Nudges) -> Router:
+    router = Router(name="nudges")
+
+    @router.callback_query(NaItem.filter())
+    async def on_item(
+        query: CallbackQuery,
+        callback_data: NaItem,
+        actor: Actor,
+        ctx: ScreenContext,
+        nav: Navigator,
+    ) -> None:
+        tap = await tap_of(rt, query, actor, ctx, nav)
+        oid = callback_data.occurrence_id
+        rt.mem.stale.pop((tap.chat, oid), None)
+        try:
+            occ = await tap.deps.tasks.get(oid)
+        except NotFound:
+            await tap.list(GONE_LINE)
+            return
+        if occ.kind is TaskKind.intake_question:
+            params = intake_params(occ)
+            if params is not None and nav.has_screen("intake_question"):
+                await nav.open("intake_question", params)
+                return
+        if tap.page is None:
+            await nav.open("action_sheet", OccurrenceParams(occurrence_id=oid))
+            return
+        await show_sheet(rt, tap.page, actor, oid)
+
+    @router.callback_query(NaBack.filter())
+    async def on_back(
+        query: CallbackQuery, actor: Actor, ctx: ScreenContext, nav: Navigator
+    ) -> None:
+        await (await tap_of(rt, query, actor, ctx, nav)).list()
+
+    @router.callback_query(NaAct.filter())
+    async def on_act(
+        query: CallbackQuery, callback_data: NaAct, actor: Actor, ctx: ScreenContext, nav: Navigator
+    ) -> None:
+        tap = await tap_of(rt, query, actor, ctx, nav)
+        deps, oid, cb = tap.deps, callback_data.occurrence_id, callback_data
+        rt.mem.stale.pop((tap.chat, oid), None)
+        try:
+            occ = await deps.tasks.get(oid)
+            plant = await deps.inventory.plant(occ.plant_id)
+        except NotFound:
+            await tap.list(GONE_LINE)
+            return
+        name = cb.act
+        op = op_id(
+            "tg",
+            tap.chat,
+            tap.mid,
+            oid,
+            cb.rev,
+            name,
+            int(cb.force),
+            cb.level.value if cb.level else "",
+        )
+        if name == "claim":
+            try:
+                await deps.tasks.claim(actor, oid)
+                notice = None
+            except Refused:
+                notice = f"{await claimant_name(deps, await deps.tasks.get(oid))} is on it."
+            except Conflict:
+                notice = None
+            await tap.draw(oid, stay=False, notice=notice)
+        elif name == "snooze":
+            tomorrow = ctx.today + timedelta(days=1)
+            try:
+                await deps.tasks.snooze(actor, oid, tomorrow)
+                notice = None
+            except (Refused, Conflict, ValidationFailed):
+                notice = SNOOZE_REFUSED_LINE
+            await tap.draw(oid, stay=False, notice=notice)
+        elif name == "too":
+            kind = CareKind.refill if occ.kind is TaskKind.refill else CareKind.water
+            await deps.care.log_care(actor, plant.id, CareInput(kind=kind), operation_id=op)
+            await tap.draw(oid, stay=False, notice="Thank you, your watering is recorded too.")
+        elif name in ("send", "retake"):
+            rt.mem.photos.pop((tap.chat, oid), None)
+            rt.mem.waits[tap.chat] = PhotoWait(
+                oid, tap.mid if tap.page else None, ctx.now, complete=name == "send"
+            )
+            await tap.draw(oid, stay=True)
+        elif name == "read":
+            wording = await deps.care_advisor.check_wording(plant.id)
+            if wording is None or cb.level is None:
+                await tap.draw(oid, stay=True, notice=NOT_ALLOWED_LINE)
+                return
+            result = await deps.tasks.complete(
+                actor,
+                oid,
+                cb.rev,
+                CompletionInput(
+                    response=TaskResponse.reading, check_kind=wording.check_kind, level=cb.level
+                ),
+                operation_id=op,
+                override_stale=True,  # a reading is a record: it is never refused
+            )
+            notice = None
+            if isinstance(
+                result, AlreadyResolved
+            ):  # handled meanwhile: the reading is still real care
+                await deps.care.record_reading(
+                    actor,
+                    plant.id,
+                    ReadingInput(check_kind=wording.check_kind, level=cb.level),
+                    operation_id=op,
+                )
+                who = await claimant_or_resolver(deps, result)
+                notice = f"{who} already handled this. Your reading is recorded too."
+            await tap.draw(oid, stay=True, notice=notice)
+        elif name in SIMPLE or name in OBSERVED:
+            await complete(tap, occ, cb, op)
+        else:
+            await tap.list(NOT_ALLOWED_LINE)
+
+    async def complete(tap: Tap, occ: Occurrence, cb: NaAct, op: str) -> None:
+        deps, oid = tap.deps, occ.id
+        if cb.act in OBSERVED:
+            response = CompletionInput(response=TaskResponse.observed, observation=OBSERVED[cb.act])
+        else:
+            response = CompletionInput(response=SIMPLE[cb.act])
+        check = await deps.engine.can_complete(oid, cb.rev)
+        if isinstance(check, AdviceChanged) and not cb.force:
+            rt.mem.stale[(tap.chat, oid)] = stale_changed(check)
+            await tap.draw(oid, stay=True)
+            return
+        result: Any = (
+            check
+            if isinstance(check, AlreadyResolved)
+            else await deps.tasks.complete(
+                tap.actor, oid, cb.rev, response, operation_id=op, override_stale=cb.force
+            )
+        )
+        if isinstance(result, AdviceChanged):
+            rt.mem.stale[(tap.chat, oid)] = stale_changed(result)
+            await tap.draw(oid, stay=True)
+        elif isinstance(result, Completed):
+            await tap.draw(oid, stay=False)
+            if cb.act == "found" and tap.nav.has_screen("triage"):
+                await tap.nav.open("triage", TriageParams(plant_id=occ.plant_id))
+        else:  # already handled: show who, and offer "I watered it too" on a watering
+            await tap.draw(oid, stay=True)
+
+    @router.callback_query(NaBulk.filter())
+    async def on_bulk(
+        query: CallbackQuery,
+        callback_data: NaBulk,
+        actor: Actor,
+        ctx: ScreenContext,
+        nav: Navigator,
+    ) -> None:
+        tap = await tap_of(rt, query, actor, ctx, nav)
+        page, deps = tap.page, tap.deps
+        if page is None:
+            await nav.refresh()
+            return
+        key = (tap.chat, tap.mid)
+        if callback_data.act == "no":
+            rt.mem.bulk.pop(key, None)
+            await tap.list()
+            return
+        if callback_data.act == "ask":
+            ids: list[OccurrenceId] = []
+            names: list[str] = []
+            for oid in page.occurrence_ids:
+                try:
+                    occ = await deps.tasks.get(oid)
+                    if occ.kind in WATERINGS and occ.state in OPEN:
+                        names.append((await deps.inventory.plant(occ.plant_id)).nickname)
+                        ids.append(oid)
+                except NotFound:  # gone since the page was sent: not part of the preview
+                    continue
+            if len(ids) < 2:
+                await tap.list("Nothing to mark in bulk.")
+                return
+            rt.mem.bulk[key] = tuple(ids)
+            lines = [
+                f"💧 <b>Mark {len(ids)} waterings done?</b>",
+                *[f"• {esc(n)}" for n in names],
+                "Checks, chores, follow-ups, photos and alerts stay open.",
+            ]
+            view = View(
+                text="\n".join(lines),
+                rows=(
+                    (
+                        Button(
+                            label=f"✅ Yes, mark {len(ids)} done",
+                            intent=ButtonIntent.done,
+                            callback_data=NaBulk(act="go").pack(),
+                        ),
+                        Button(label="Cancel", callback_data=NaBulk(act="no").pack()),
+                    ),
+                ),
+                back=False,
+            )
+
+            async def build(_compact: bool) -> View:
+                return view
+
+            await put(rt, tap.chat, tap.mid, build)
+            return
+        todo = rt.mem.bulk.pop(key, ())
+        if not todo:
+            await tap.list()
+            return
+        digest = hashlib.sha256(",".join(str(i) for i in todo).encode()).hexdigest()[:16]
+        result = await deps.tasks.complete_bulk(
+            actor, todo, operation_id=op_id("tg", tap.chat, tap.mid, "bulk", digest)
+        )
+        lines = []
+        if result.completed:
+            n = len(result.completed)
+            lines.append(f"Marked {n} watering{'' if n == 1 else 's'} done.")
+        for skip in result.skipped:
+            lines.append(await skip_line(deps, skip.occurrence_id, skip.reason))
+        await tap.list("\n".join(lines) or None)
+
+    async def skip_line(deps: BotDeps, oid: OccurrenceId, reason: str) -> str:
+        try:
+            occ = await deps.tasks.get(oid)
+            name = (await deps.inventory.plant(occ.plant_id)).nickname
+        except NotFound:
+            return "Skipped one that no longer exists."
+        if reason == "already_resolved":
+            who = (
+                (await deps.users.member(occ.resolved_by)).display_name
+                if occ.resolved_by is not None
+                else "Someone"
+            )
+            return f"Skipped {name}: {who} already handled it."
+        if reason == "advice_changed":
+            return f"Skipped {name}: the advice changed, check it first."
+        return f"Skipped {name}: it is not a watering."
+
+    @router.callback_query(NaUndo.filter())
+    async def on_undo(
+        query: CallbackQuery,
+        callback_data: NaUndo,
+        actor: Actor,
+        ctx: ScreenContext,
+        nav: Navigator,
+    ) -> None:
+        tap = await tap_of(rt, query, actor, ctx, nav)
+        kind: Any = callback_data.kind
+        target = (
+            UndoTarget(kind="batch", batch_id=callback_data.batch)
+            if kind == "batch"
+            else UndoTarget(kind=kind, id=callback_data.target_id)
+        )
+        try:
+            result = await tap.deps.care.undo(actor, target)
+            notice = UNDONE_LINE if result.undone else ALREADY_UNDONE_LINE
+        except Refused as exc:
+            if exc.code != "undo_expired":
+                raise
+            notice = TOO_LATE_UNDO_LINE
+        except PermissionDenied:
+            notice = NOT_ALLOWED_LINE
+        sheet = rt.mem.sheets.get((tap.chat, tap.mid))
+        if sheet is not None:
+            await tap.draw(sheet, stay=True, notice=notice)
+        else:
+            await tap.list(notice)
+
+    @router.callback_query(NaAck.filter())
+    async def on_ack(query: CallbackQuery, callback_data: NaAck, actor: Actor) -> None:
+        try:
+            await rt.deps.nudge_store.acknowledge(callback_data.nudge_id, actor)
+        except (Refused, PermissionDenied) as exc:
+            logger.info("acknowledge refused", extra={"error_type": type(exc).__name__})
+        await rerender_nudge(rt, callback_data.nudge_id)
+
+    @router.callback_query(NaCq.filter())
+    async def on_claim_answer(
+        query: CallbackQuery, callback_data: NaCq, actor: Actor, ctx: ScreenContext, nav: Navigator
+    ) -> None:
+        tap = await tap_of(rt, query, actor, ctx, nav)
+        try:
+            await tap.deps.tasks.answer_claim(
+                actor, callback_data.occurrence_id, watered=callback_data.act == "yes"
+            )
+        except (Refused, Conflict, PermissionDenied) as exc:
+            logger.info("claim answer refused", extra={"error_type": type(exc).__name__})
+        if tap.page is not None:
+            nudge = await tap.deps.nudge_store.get(tap.page.nudge_id)
+            if nudge.kind is NudgeKind.claim_question and isinstance(
+                nudge.content, ClaimQuestionContent
+            ):
+                await show_list(rt, tap.page, actor)
+
+    return router

@@ -42,6 +42,21 @@ def drain_truncations() -> dict[str, int]:
     return out
 
 
+def entries(text: str) -> list[str]:
+    """The text cut into whole lines, where a fenced value that spans lines stays in one entry. A line diff
+    over entries never splits a fence, so a changed multi-line note is quoted whole and still escaped."""
+    out: list[str] = []
+    pending = ""
+    for line in text.split("\n"):
+        pending = f"{pending}\n{line}" if pending else line
+        if pending.count("<data ") == pending.count("</data>"):  # escaped values hold no tag
+            out.append(pending)
+            pending = ""
+    if pending:  # unreachable for text built by fence(); kept so nothing is ever dropped
+        out.append(pending)
+    return out
+
+
 def strip_fences(text: str) -> str:
     """The text without fenced values (escaped content cannot hold a closing tag)."""
     return _FENCED.sub("", text)

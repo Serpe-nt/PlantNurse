@@ -51,6 +51,9 @@ class Turn:
 
     role: Literal["user", "assistant", "system"]
     text: str
+    images: tuple[
+        Image, ...
+    ] = ()  # user turns only: the stored copies of a photo sent with the turn
 
 
 @dataclass(frozen=True)
@@ -115,6 +118,17 @@ def _text(text: str) -> Body:
     return {"type": "text", "text": text}
 
 
+def _image(image: Image) -> Body:
+    return {
+        "type": "image",
+        "source": {
+            "type": "base64",
+            "media_type": image.media_type,
+            "data": base64.standard_b64encode(image.data).decode("ascii"),
+        },
+    }
+
+
 def build_messages(spec: RouteSpec, parts: Parts) -> list[Body]:
     if parts.images and spec.image_cap is None:
         raise LayoutError(f"route {spec.route.value} takes no images")
@@ -123,17 +137,7 @@ def build_messages(spec: RouteSpec, parts: Parts) -> list[Body]:
         first.append(_text(parts.dossier))
     if parts.summary:
         first.append(_text(parts.summary))
-    for image in parts.images:
-        first.append(
-            {
-                "type": "image",
-                "source": {
-                    "type": "base64",
-                    "media_type": image.media_type,
-                    "data": base64.standard_b64encode(image.data).decode("ascii"),
-                },
-            }
-        )
+    first.extend(_image(image) for image in parts.images)
     if parts.input_text:
         first.append(_text(parts.input_text))
     if not first:
@@ -145,7 +149,11 @@ def build_messages(spec: RouteSpec, parts: Parts) -> list[Body]:
         if turn.role == "system":
             messages.append({"role": "system", "content": turn.text})
         else:
-            messages.append({"role": turn.role, "content": [_text(turn.text)]})
+            if turn.images and (turn.role != "user" or spec.image_cap is None):
+                raise LayoutError("only user turns of an image route carry images")
+            messages.append(
+                {"role": turn.role, "content": [*map(_image, turn.images), _text(turn.text)]}
+            )
     check_messages(messages)
     return messages
 

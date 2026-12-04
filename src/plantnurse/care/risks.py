@@ -1,0 +1,352 @@
+"""Standing risks: triggers, opening, closing, dismissal (care-advisor.md section 2)."""
+
+from __future__ import annotations
+
+import asyncio
+import math
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Any
+
+from plantnurse.care import constants as k
+from plantnurse.care.deps import Deps
+from plantnurse.care.pests import Pests
+from plantnurse.care.store import Store
+from plantnurse.care.wording import RISK_TEXT
+from plantnurse.domain.actor import SYSTEM, Actor
+from plantnurse.domain.care_advisor import StandingRisk, TriggerFact
+from plantnurse.domain.enums import (
+    Drainage,
+    GrowingMedium,
+    ReadingLevel,
+    RiskCloseReason,
+    StandingRiskKind,
+    SymptomKind,
+    TaskKind,
+    TaskOrigin,
+    TaskState,
+)
+from plantnurse.domain.errors import NotAvailable, NotFound, PermissionDenied, ValidationFailed
+from plantnurse.domain.ids import DiagnosisId, PlantId, RiskId
+from plantnurse.domain.presets import POT_DIAMETER_CM
+from plantnurse.domain.services import Plant
+
+K = StandingRiskKind
+SOIL_LIKE = (GrowingMedium.soil, GrowingMedium.unknown)
+DIAGNOSIS_ONLY_CLOSE = (
+    K.chronically_wet,
+    K.dries_too_fast,
+)  # a diagnosis-noticed one closes by dismissal only
+
+
+@dataclass(frozen=True)
+class Judgement:
+    holds: bool | None  # True opens, False is "known false", None leaves things as they are
+    facts: tuple[TriggerFact, ...] = ()
+
+
+def fact(name: str, value: object) -> TriggerFact:
+    return TriggerFact(name=name, value=f"{value:g}" if isinstance(value, float) else str(value))
+
+
+def pot_diameter(plant: Plant) -> float | None:
+    return plant.pot_diameter_cm or POT_DIAMETER_CM.get(plant.pot_size)
+
+
+class Risks:
+    def __init__(self, deps: Deps, store: Store, pests: Pests) -> None:
+        self.d = deps
+        self.s = store
+        self.pests = pests
+        self._lock = asyncio.Lock()
+
+    # -- triggers ------------------------------------------------------------------------------
+    async def judge(self, plant: Plant, kind: StandingRiskKind) -> Judgement:
+        method = getattr(self, f"_j_{kind.value}")
+        result: Judgement = await method(plant)
+        return result
+
+    async def _j_no_drainage(self, plant: Plant) -> Judgement:
+        if plant.medium not in (*SOIL_LIKE, GrowingMedium.bark):
+            return Judgement(False)
+        if plant.drainage is Drainage.unknown:
+            return Judgement(None)
+        return Judgement(plant.drainage is Drainage.no, (fact("drainage", plant.drainage.value),))
+
+    async def _j_pot_too_large(self, plant: Plant) -> Judgement:
+        d = pot_diameter(plant)
+        width = plant.placement.canopy_width_m if plant.placement is not None else None
+        if d is None or width is None:
+            return Judgement(None)
+        canopy = round(width * 100, 1)
+        holds = d > k.POT_TOO_LARGE_RATIO * canopy and d - canopy >= k.POT_TOO_LARGE_MARGIN_CM
+        return Judgement(
+            holds, (fact("canopy_width_cm", canopy), fact("pot_diameter_cm", float(d)))
+        )
+
+    async def _light(self, plant: Plant, kind: StandingRiskKind) -> Judgement:
+        light = self.d.light
+        if light is None:
+            return Judgement(None)
+        profile = await self.d.profile(plant)
+        try:
+            basis = await light.light_risk_basis(
+                plant.id, profile.light_class, profile.sun_tolerance
+            )
+        except NotAvailable:
+            return Judgement(None)
+        facts: tuple[TriggerFact, ...]
+        if kind is K.too_dark:
+            facts = (
+                fact("growing_season_dli", round(basis.growing_season_dli, 2)),
+                fact("survival_min", basis.survival_min),
+            )
+        else:
+            facts = (
+                fact(
+                    "scorch_trigger", basis.scorch_trigger.value if basis.scorch_trigger else "none"
+                ),
+            )
+        return Judgement(kind in basis.risks, facts)
+
+    async def _j_too_dark(self, plant: Plant) -> Judgement:
+        return await self._light(plant, K.too_dark)
+
+    async def _j_scorch_risk(self, plant: Plant) -> Judgement:
+        return await self._light(plant, K.scorch_risk)
+
+    async def _j_radiator(self, plant: Plant) -> Judgement:
+        if not plant.near_radiator:
+            return Judgement(False)
+        weather = self.d.weather
+        if weather is None:
+            return Judgement(None)
+        try:
+            season = await weather.heating_season()
+        except NotAvailable:
+            return Judgement(None)
+        return Judgement(season.on, (fact("near_radiator", "yes"),))
+
+    async def _j_cold_draught(self, plant: Plant) -> Judgement:
+        place = plant.placement
+        if plant.outdoor or place is None or place.x_m is None or place.y_m is None:
+            return Judgement(False)
+        near = [
+            w
+            for w in await self.d.inventory.nearest_windows(plant.id)
+            if w.room_id == place.room_id
+            and w.opens_for_airing
+            and w.distance_m <= k.COLD_DRAUGHT_RADIUS_M
+        ]
+        if not near:
+            return Judgement(False)
+        weather = self.d.weather
+        if weather is None:
+            return Judgement(None)
+        try:
+            hours = await weather.forecast(k.COLD_DRAUGHT_HORIZON_H)
+        except NotAvailable:
+            return Judgement(None)
+        temps = [h.temperature_c for h in hours if h.temperature_c is not None]
+        if not temps:
+            return Judgement(None)
+        low = min(temps)
+        facts = (fact("window_id", near[0].window_id), fact("forecast_min_c", float(low)))
+        return Judgement(low <= k.COLD_DRAUGHT_MAX_C, facts)
+
+    async def _j_species_unknown(self, plant: Plant) -> Judgement:
+        return Judgement(plant.species_key is None)
+
+    async def _j_new_to_home(self, plant: Plant) -> Judgement:
+        on = plant.new_to_home_on
+        if on is None:
+            return Judgement(False)
+        today = await self.d.today()
+        return Judgement(
+            today < on + timedelta(days=k.NEW_TO_HOME_DAYS),
+            (fact("new_to_home_on", on.isoformat()),),
+        )
+
+    async def _cycles(self, plant_id: PlantId, limit: int) -> list[Any]:
+        """(history, estimate) pairs, newest first."""
+        estimates = {
+            e.watering_id: e for e in await self.d.engine.cycle_estimates(plant_id, limit=limit)
+        }
+        out = []
+        for history in await self.d.care.cycles(plant_id, limit=limit):
+            est = estimates.get(history.watering.id)
+            if est is not None:
+                out.append((history, est))
+        return out
+
+    async def _j_chronically_wet(self, plant: Plant) -> Judgement:
+        if plant.medium not in SOIL_LIKE:
+            return Judgement(False)
+        zone = await self.d.zone()
+        today = await self.d.today()
+        reached = []
+        for history, est in await self._cycles(plant.id, 6):
+            end = history.next_watering
+            due = est.estimated_ready_on
+            if (end is not None and end.happened_at.astimezone(zone).date() >= due) or (
+                end is None and today >= due
+            ):
+                wet = any(
+                    r.level is ReadingLevel.wet and r.happened_at.astimezone(zone).date() >= due
+                    for r in history.readings
+                )
+                reached.append(wet)
+        if not reached:
+            return Judgement(None)
+        if not reached[0]:
+            return Judgement(False)
+        if len(reached) >= k.CHRONICALLY_WET_CYCLES and all(reached[: k.CHRONICALLY_WET_CYCLES]):
+            return Judgement(True, (fact("wet_cycles", k.CHRONICALLY_WET_CYCLES),))
+        return Judgement(None)
+
+    async def _j_dries_too_fast(self, plant: Plant) -> Judgement:
+        if plant.medium not in (*SOIL_LIKE, GrowingMedium.bark):
+            return Judgement(False)
+        zone = await self.d.zone()
+        symptoms = [
+            s
+            for s in await self.d.health.symptoms(plant.id, include_closed=True)
+            if s.kind is SymptomKind.drooping
+        ]
+        cycles = (await self._cycles(plant.id, k.DRIES_FAST_CYCLES))[: k.DRIES_FAST_CYCLES]
+        now = self.d.now()
+        hits = 0
+        for history, est in cycles:
+            start = history.watering.happened_at
+            end = history.next_watering.happened_at if history.next_watering else now
+            early = start + timedelta(days=est.interval_days * k.DRIES_FAST_FRACTION)
+            droop = any(
+                start <= s.observed_at < end
+                and s.observed_at.astimezone(zone).date() < est.estimated_ready_on
+                for s in symptoms
+            )
+            ready = any(r.ready and r.happened_at < early for r in history.readings)
+            hits += droop or ready
+        return Judgement(hits >= k.DRIES_FAST_NEEDED, (fact("cycles", hits),))
+
+    # -- evaluation ----------------------------------------------------------------------------
+    async def evaluate(self, plant_id: PlantId) -> tuple[StandingRisk, ...]:
+        async with self._lock:
+            plant = await self.d.inventory.plant(plant_id)
+            if plant.archived_at is not None:
+                return ()
+            current = {r.kind: r for r in await self.s.risks_of(plant_id)}
+            for kind in StandingRiskKind:
+                judgement = await self.judge(plant, kind)
+                hold_key = f"dismissed:{plant_id}:{kind.value}"
+                risk = current.get(kind)
+                if judgement.holds is True:
+                    if risk is None and await self.d.sget(hold_key) is None:
+                        await self._open(plant, kind, judgement.facts)
+                    elif risk is not None:
+                        await self._ensure_fix(plant, risk)
+                elif judgement.holds is False:
+                    if await self.d.sget(hold_key) is not None:
+                        await self.d.sdel(hold_key)
+                    if risk is not None and not (
+                        risk.source_diagnosis_id is not None and kind in DIAGNOSIS_ONLY_CLOSE
+                    ):
+                        await self._close(risk, plant)
+                elif risk is not None:
+                    await self._ensure_fix(plant, risk)
+            return await self.s.risks_of(plant_id)
+
+    async def open_noticed(
+        self, plant_id: PlantId, kinds: tuple[StandingRiskKind, ...], diagnosis_id: DiagnosisId
+    ) -> None:
+        """Risks a diagnosis noticed (rule 4): trigger is the diagnosis; none duplicated."""
+        async with self._lock:
+            plant = await self.d.inventory.plant(plant_id)
+            if plant.archived_at is not None:
+                return
+            open_kinds = {r.kind for r in await self.s.risks_of(plant_id)}
+            for kind in kinds:
+                if kind not in open_kinds:
+                    await self._open(
+                        plant, kind, (fact("diagnosis_id", int(diagnosis_id)),), diagnosis_id
+                    )
+
+    async def _open(
+        self,
+        plant: Plant,
+        kind: StandingRiskKind,
+        facts: tuple[TriggerFact, ...],
+        diagnosis_id: DiagnosisId | None = None,
+    ) -> StandingRisk | None:
+        risk = await self.s.open_risk(plant.id, kind, facts, diagnosis_id)
+        if risk is None:
+            return None
+        return await self._ensure_fix(plant, risk)
+
+    async def _ensure_fix(self, plant: Plant, risk: StandingRisk) -> StandingRisk:
+        """One fix occurrence per open risk; a risk whose fix was lost to a crash gets it now."""
+        if risk.fix_occurrence_id is not None:
+            return risk
+        if risk.kind is K.new_to_home:
+            fix = await self.pests.ensure_watch(plant)
+        else:
+            fix = (
+                await self.d.occurrence(
+                    plant.id,
+                    TaskKind.risk_fix,
+                    TaskOrigin.risk_fix,
+                    await self.d.today(),
+                    f"care:risk_fix:{risk.risk_id}",
+                    source_ref=f"risk:{risk.risk_id}",
+                    payload={"risk_kind": risk.kind.value, "text": RISK_TEXT[risk.kind][1]},
+                )
+            ).id
+        if fix is None:
+            return risk
+        await self.s.set_fix(risk.risk_id, fix)
+        return risk.model_copy(update={"fix_occurrence_id": fix})
+
+    async def _cancel_fix(self, risk: StandingRisk) -> RiskCloseReason:
+        """Cancel a still-open fix occurrence; the reason tells whether it was completed first."""
+        if risk.fix_occurrence_id is None:
+            return RiskCloseReason.condition_gone
+        occ = await self.d.tasks.get(risk.fix_occurrence_id)
+        if occ.state is TaskState.done:
+            return RiskCloseReason.resolved
+        if occ.state in (TaskState.open, TaskState.snoozed) and risk.kind is not K.new_to_home:
+            await self.d.tasks.cancel(SYSTEM, occ.id, reason="risk_closed")
+        return RiskCloseReason.condition_gone
+
+    async def _close(self, risk: StandingRisk, plant: Plant | None = None) -> StandingRisk:
+        reason = await self._cancel_fix(risk)
+        return await self.s.close_risk(risk.risk_id, reason)
+
+    async def close_all_of(self, plant_id: PlantId) -> None:
+        """An archived plant: its open risks close with condition_gone (archive cancelled the occurrences)."""
+        async with self._lock:
+            for risk in await self.s.risks_of(plant_id):
+                await self.s.close_risk(risk.risk_id, RiskCloseReason.condition_gone)
+
+    # -- dismissal -----------------------------------------------------------------------------
+    async def dismiss(self, actor: Actor, risk_id: RiskId, reason: str) -> StandingRisk:
+        if not actor.is_admin:
+            raise PermissionDenied("dismiss_risk", actor.kind)
+        risk = await self.s.risk(risk_id)
+        if risk is None:
+            raise NotFound("risk", risk_id)
+        text = reason.strip()
+        if not 1 <= len(text) <= k.DISMISSAL_REASON_MAX:
+            raise ValidationFailed("reason", "length")
+        if risk.closed_at is not None:
+            return risk
+        async with self._lock:
+            await self._cancel_fix(risk)
+            await self.d.sset(
+                f"dismissed:{risk.plant_id}:{risk.kind.value}", {"risk_id": int(risk_id)}
+            )
+            return await self.s.close_risk(
+                risk_id, RiskCloseReason.dismissed, closed_by=actor.member_id, note=text
+            )
+
+
+__all__ = ["Judgement", "Risks", "math"]
