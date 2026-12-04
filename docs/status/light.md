@@ -325,6 +325,7 @@ Fonts: DejaVu Sans regular and bold with `LICENSE_DEJAVU` in `render/fonts/` (co
 - T32: draws with Pillow only; next action from `Engine.guarded_advice` (Tasks not consumed); tested against `FakeLight`, not the real T27 Light, so the first real wiring check is in the end-to-end work. Cosmetic leftovers: two-digit legend numbers fill their indoor marker; `_write_atomic` assumes `DATA_DIR` exists. Real T43 art behind the card's panel has not been seen.
 
 - 2026-12-04: owner ran the live Meta test ($0.01): key accepted; 4:5 request returned 1408×1760 (exact ratio, larger than 1024×1280), so the exact-size rule rejects every image. Recorded in light-004 with a recommendation to accept ratio-matching larger images and resize. Do not run `generate_missing` until the Chief decides.
+- 2026-12-04: main merged (fast-forward to 940d5c4): light-003..006 all answered; Chief's art resize (54b6723), render key libraries (c1f3a46) and network guard (d0a821f) in. Scoped checks green: light 147, weather 235, render 126 + 1 skipped, art 91 + 1 deselected. `tests/art/test_live.py` now runs Meta's result through `check_image` and `fit_to_size` and drops the local network override (2448aa4, Lead-reviewed diff). Live rerun optional ($0.01); portraits stay off pending the owner.
 
 ## Lead decisions
 
@@ -344,7 +345,7 @@ None.
 |---|---|---|---|
 | [light-001](../requests/light-001.md) | Contract wording: integration constants bump `INTEGRATION_VERSION`; `model_key()` joins three versions | T15 follows its brief; `light.integration.constants.model_key()` keys daily, monthly, heatmaps | accepted by Chief (e368fbe) |
 | [light-002](../requests/light-002.md) | Contract: `Inventory.placements(since=)` returns the placement current at `since` (as `room_placements`) | T20 relies on this rule; the fake and the real T10 Inventory both follow it | accepted by Chief (c9600dc) |
-| [light-003](../requests/light-003.md) | Light suite vs contract: fresh-room heatmap lifecycle; `monthly_dli` in a real wiring | T27 arrange suppresses creation events and stores `monthly_dli` as the profile row | open |
-| [light-004](../requests/light-004.md) | Meta `size` is aspect-only; `ART_SIZES` exact-size rule (set native sizes, or resize after an aspect check) | T43 fails closed on a size mismatch; renderers use the flat style | open |
-| [light-005](../requests/light-005.md) | `render.md` rule 3: `LIBRARY_VERSIONS` lists matplotlib; T32 uses Pillow only (optionally add FreeType/raqm) | `LIBRARY_VERSIONS = {"pillow": ...}` | open |
-| [light-006](../requests/light-006.md) | `tests/conftest.py` `_no_network` blocks live tests too (affects ai live tests) | `tests/art/test_live.py` overrides `_no_network` locally | open |
+| [light-003](../requests/light-003.md) | Light suite vs contract: fresh-room heatmap lifecycle; `monthly_dli` in a real wiring | T27 arrange suppresses creation events and stores `monthly_dli` as the profile row | answered |
+| [light-004](../requests/light-004.md) | Meta `size` is aspect-only; `ART_SIZES` exact-size rule (set native sizes, or resize after an aspect check) | T43 fails closed on a size mismatch; renderers use the flat style | answered |
+| [light-005](../requests/light-005.md) | `render.md` rule 3: `LIBRARY_VERSIONS` lists matplotlib; T32 uses Pillow only (optionally add FreeType/raqm) | `LIBRARY_VERSIONS = {"pillow": ...}` | answered |
+| [light-006](../requests/light-006.md) | `tests/conftest.py` `_no_network` blocks live tests too (affects ai live tests) | `tests/art/test_live.py` overrides `_no_network` locally | answered |
