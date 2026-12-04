@@ -48,6 +48,7 @@ The full `make check` passes on the `foundation` commit.
 | 2026-12-04 | web-ops T24 follow-up (8f3ebdf, cherry-picked as 6860ca8 because `track/web` also holds T33a) | core-002 decided by the owner (d73ba5a); web-ops T33a held for T33b (resumed 14:25) | green (4214 passed; web 159) |
 | 2026-12-04 | core core-002 follow-up (fb44e8c), light T43 live-test follow-up (a3996bc), ai request ai-006 | light-006 and ai-006 answered: live tests get the network under `--run-live` (d0a821f); web-ops fa8c31f and 8b240f8 not yet marked ready, T33a held for T33b | green (4224 passed; web 159) |
 | 2026-12-04 | bot Chief follow-ups (f08e632), web-ops T33 (a1393aa T33a + 8a73a8a T33b), T23 fa8c31f, T24 8b240f8 (web-ops track complete) | web-ops-003 answer written into its file; ai `66af50e` held (no review) | green (4377 passed; web 261) |
+| 2026-12-04 | core snapshot speed-up (640bc96), bot status doc | `read_scope`/`read_session` written into `services.md` §1 rule 8 (ea837b5); ai `66af50e` and `5eb6775` held (no review) | green (4385 passed; check 18.2 minutes, was 20) |
 
 ## Contract changes
 
@@ -87,6 +88,7 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `bot-framework.md` §5 rule 4 hash form `"tgh:" + sha256[:60]` (as the bot code); §9.6 slow renders; "Protocol: BotExtensions" card actions open with the target's params model; §16 rule 1 and `tests/fakes/telegram.py`: `sendRichMessage` stored as HTML (6cf35da). | bot |
 | `nudges.md` §2 rule 2, §5 rules 1 and 4, §8: planning readiness is the engine's `completed:<D>` marker, not `all_covered` (6cf35da). | core (T37 matches) |
 | `care-advisor.md` rules 6, 7 and `care-rules.md` §11.5: check-in answers in the health rules, owner decision (d73ba5a). | core (T34 code: "worse" blocks an upgrade) |
+| `services.md` §1 rule 8: `plantnurse.services` exports `read_scope` and `read_session` (database helpers, no protocol) for the engine's snapshot reads (ea837b5). | core |
 | `bot-framework.md` §5 rule 4: suffixed operation IDs for several writes on one message; past 64 characters `"tg:" + sha256[:40]` (c1f3a46, form amended 2bb00be). | bot (T40 matches) |
 
 ## Notes for tracks
@@ -117,13 +119,13 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 ## Open defects
 
 - **ai track:** `66af50e` (fixes from the owner-approved live runs: `decision_v2`, the cache watch's turn-2 rule, redesigned router and compare cases) is on `track/ai` with no review; have it reviewed and mark it ready. Then commit the live recordings from `data/reference_runs/2026-12-04*/` as the replay set for the kinds they cover (origin `live`, recorded date), keeping the authored ones only where no live answer exists; replay must stay green.
-- **core track:** the two T37 simulations in `tests/engine/nudge_planning/test_simulation.py` still dominate the full check. T30's follow-up (5579a2e) cut `tests/engine/nudge_planning` from about 9 to about 5 minutes and the full check from 24.6 to 20 minutes; the rest is about 40 SQL statements per plant snapshot in `engine/guards/facts.py` `load_facts`, left by the core track as a later optimisation.
+- **core track:** the full check is down to about 18 minutes after the snapshot speed-up (640bc96: about 19 statements per plant snapshot, was about 48; `tests/engine/nudge_planning` 207 s, was 314). Further levers named by the core Lead, not done: `Household.time_zone` and `Inventory.plant` called outside any read scope in the T35 and T37 planners. Not blocking.
 
 Chief-owned files, none blocking:
 
 - T01: the minimal runner retries a failing nightly backup every tick (needs a retry gap); the outbox is never pruned and replay rescans it all; the supervisor takes the lock before logging is configured, so an unwritable `DATA_DIR` exits 1 unlogged; missing tests for `allowed_updates` after registration, a non-`getUpdates` 409 and a skipped local time; a `free_port` race in the subprocess tests.
 - T02: no test asserts the required indexes by name; some plant-keyed tables (photo_attachments, notes, health_log, growth_entries) have no plant index (fine at household size); no `SpeciesKey` normaliser.
-- The full `make check` takes about 20 minutes (4377 tests); see the core item above, and pytest warnings rose from 134 to 408 with this pass's merges; not yet looked into.
+- The full `make check` takes about 18 minutes (4385 tests); see the core item above, and pytest warnings rose from 134 to 408 with this pass's merges; not yet looked into.
 - `FakeInventory.place` does not carry over `canopy_width_m` when the input gives none; the real `Inventory.place` does.
 - Tests: `tests/conftest.py` loads `plugin_edges` after import, so pytest warns it cannot rewrite its asserts.
 
