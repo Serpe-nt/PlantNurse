@@ -79,7 +79,7 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `bot-framework.md` §9.2: `TelegramOut.call(..., *, retry_after=True, timed=False)`; rule 8 and §13 rule 2 say how the nudge sink uses them (7855f39). | bot (T50 matches) |
 | `bot-framework.md` §3, §8 rule 13: optional `Screen.on_open`, awaited once when `open` or `home` moves to a screen from another; default added to `domain/bot_framework.py` (7855f39). | bot (navigator, T50) |
 | `events.md`: `resolved_occurrence_ids` on `occurrence_resolved` and `bulk_completed` for side-effect resolutions of a completion (730872f). | core (services changed on `main`; T37 planning may read it), bot (nudge handlers should read it) |
-| `bot-framework.md` §5 rule 4 hash form `"tgh:" + sha256[:60]` (as the bot code); §9.6 slow renders; §6 card actions open with the target's params model; §16 rule 1 and `tests/fakes/telegram.py`: `sendRichMessage` stored as HTML (6cf35da). | bot |
+| `bot-framework.md` §5 rule 4 hash form `"tgh:" + sha256[:60]` (as the bot code); §9.6 slow renders; "Protocol: BotExtensions" card actions open with the target's params model; §16 rule 1 and `tests/fakes/telegram.py`: `sendRichMessage` stored as HTML (6cf35da). | bot |
 | `nudges.md` §2 rule 2, §5 rules 1 and 4, §8: planning readiness is the engine's `completed:<D>` marker, not `all_covered` (6cf35da). | core (T37 matches) |
 | `bot-framework.md` §5 rule 4: suffixed operation IDs for several writes on one message; past 64 characters `"tg:" + sha256[:40]` (c1f3a46, form amended 2bb00be). | bot (T40 matches) |
 
