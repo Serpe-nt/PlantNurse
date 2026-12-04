@@ -83,7 +83,10 @@ Order: T12 → T21 → T25 → T31 and T36 together → T51.
 ## Owner decisions (2026-12-04)
 
 - **Identification image set: Wikimedia Commons, hand-picked.** The dev picks about 30 files and records each file's licence, author and category; the owner approves the list before anything is downloaded. Only CC0, public domain, CC BY and CC BY-SA files qualify.
-- **Seed rows:** the owner approved these watering classes: `dracaena trifasciata` (snake plant) and `peperomia` drought-tolerant; `spathiphyllum`, `alocasia` and `saintpaulia` moisture-loving. Only those values are approved, so the rows stay `reviewed = false`. The full seed review is still due before release.
+- **Image list (second round):** the owner approved all 33 proposed Commons files (18 genera); manifest goes to "adopted". The Lead downloads them to the git-ignored `data/reference_images/` and runs the live identification eval.
+- **Seed table:** the owner marked every row reviewed as it stands (`reviewed = true`).
+- **Pl@ntNet:** stays off.
+- **Seed rows (first round):** the owner approved these watering classes: `dracaena trifasciata` (snake plant) and `peperomia` drought-tolerant; `spathiphyllum`, `alocasia` and `saintpaulia` moisture-loving. Only those values are approved, so the rows stay `reviewed = false`. The full seed review is still due before release.
 
 ## Live verification (2026-12-04, owner-approved)
 
