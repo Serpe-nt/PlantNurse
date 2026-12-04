@@ -24,9 +24,11 @@ from plantnurse.domain.enums import (
     RescueState,
     SymptomKind,
     TaskKind,
+    TaskOrigin,
     TaskResponse,
     TaskState,
 )
+from plantnurse.domain.errors import ValidationFailed
 from plantnurse.domain.ids import AttachmentId, PlantId
 from plantnurse.domain.services import CompletionInput, DiagnosisActionItem, Photos, UndoTarget
 from tests.care.conftest import DAY, CareWorld
@@ -302,6 +304,184 @@ async def test_a_symptom_on_day_ten_prevents_the_suggestion(world: CareWorld) ->
     w.advance(days=5)  # 15 days after the start, 5 after the symptom
     await jobs(w)
     assert await w.advisor.upgrade_suggestion(pid) is None
+
+
+async def check_in(
+    w: CareWorld,
+    pid: PlantId,
+    answer: ObservationKind,
+    kind: TaskKind = TaskKind.rescue_checkpoint,
+    origin: TaskOrigin = TaskOrigin.rescue_checkpoint,
+) -> None:
+    """Make a check-in of the kind due today and answer it now."""
+    made = await w.advisor.d.occurrence(
+        pid, kind, origin, w.today, f"checkin:{kind}:{w.clock.now().isoformat()}",
+        observation=ObservationKind.better,
+    )  # fmt: skip
+    await w.tasks.complete(
+        w.admin,
+        made.id,
+        0,
+        CompletionInput(response=TaskResponse.observed, observation=answer),
+        operation_id=f"checkin-{made.id}",
+    )
+
+
+async def critical_plant(w: CareWorld) -> PlantId:
+    w.ai.rescue_script = stages(0)
+    pid = await w.plant(status=PlantStatus.critical)
+    await jobs(w)
+    return pid
+
+
+async def test_a_worse_answer_after_the_growth_blocks_the_suggestion(world: CareWorld) -> None:
+    w = world
+    pid = await critical_plant(w)
+    w.advance(days=1)
+    await w.health.record_growth(w.admin, pid)
+    w.advance(days=1)
+    await check_in(w, pid, ObservationKind.worse)
+    w.advance(days=18)  # long past 14 days from either, but no sign followed the worse answer
+    await jobs(w)
+    assert await w.advisor.upgrade_suggestion(pid) is None
+
+
+async def test_growth_soon_after_a_worse_answer_waits_for_fourteen_clean_days_from_it(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid = await critical_plant(w)
+    w.advance(days=2)
+    await check_in(w, pid, ObservationKind.worse)
+    w.advance(days=6)
+    await w.health.record_growth(
+        w.admin, pid
+    )  # eight days after the start, six after the worse answer
+    w.advance(days=7)  # 13 days after the worse answer
+    await jobs(w)
+    assert await w.advisor.upgrade_suggestion(pid) is None
+    w.advance(days=2)  # 15 days after it
+    await jobs(w)
+    suggestion = await w.advisor.upgrade_suggestion(pid)
+    assert suggestion is not None and suggestion.positive_sign is PositiveSign.growth
+    await jobs(w)
+    assert await w.advisor.upgrade_suggestion(pid) == suggestion  # exactly one
+
+
+async def test_growth_after_a_worse_answer_and_fourteen_clean_days_suggest_once(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid = await critical_plant(w)
+    w.advance(days=2)
+    await check_in(
+        w, pid, ObservationKind.worse, TaskKind.follow_up, TaskOrigin.diagnosis_follow_up
+    )
+    w.advance(days=1)
+    await w.health.record_growth(w.admin, pid)
+    w.advance(days=15)
+    await jobs(w)
+    suggestion = await w.advisor.upgrade_suggestion(pid)
+    assert suggestion is not None and suggestion.to_status is PlantStatus.stressed
+    assert suggestion.positive_sign is PositiveSign.growth
+
+
+@pytest.mark.parametrize("answer", [ObservationKind.same, ObservationKind.better])
+async def test_same_and_better_answers_do_not_block_the_suggestion(
+    world: CareWorld, answer: ObservationKind
+) -> None:
+    w = world
+    pid = await critical_plant(w)
+    w.advance(days=1)
+    await w.health.record_growth(w.admin, pid)
+    w.advance(days=1)
+    await check_in(w, pid, answer)
+    w.advance(days=15)
+    await jobs(w)
+    assert await w.advisor.upgrade_suggestion(pid) is not None
+
+
+@pytest.mark.parametrize("source", ["symptom", "worse_answer"])
+async def test_a_source_exactly_fourteen_days_old_no_longer_blocks_the_suggestion(
+    world: CareWorld, source: str
+) -> None:
+    w = world
+    pid = await critical_plant(w)
+    w.advance(days=2)
+    at = w.clock.now()
+    if source == "symptom":
+        await w.health.record_symptom(w.admin, pid, SymptomKind.drooping)
+    else:
+        await check_in(w, pid, ObservationKind.worse)
+    w.advance(hours=1)
+    await w.health.record_growth(w.admin, pid)  # a sign after the source
+    w.clock.set(at + timedelta(days=14, minutes=-1))
+    await jobs(w)
+    assert (
+        await w.advisor.upgrade_suggestion(pid) is None
+    )  # 13 days 23 h 59 min: still in the last 14 days
+    w.clock.set(at + timedelta(days=14))
+    await jobs(w)
+    assert (
+        await w.advisor.upgrade_suggestion(pid) is not None
+    )  # exactly 14 days: not "in the last 14 days"
+
+
+async def test_a_worse_answer_from_before_the_episode_is_ignored(world: CareWorld) -> None:
+    w = world
+    pid = await w.plant()  # healthy: no episode yet
+    await check_in(w, pid, ObservationKind.worse)
+    w.advance(days=1)
+    await w.set_status(pid, PlantStatus.stressed)  # the episode starts a day after the answer
+    await jobs(w)
+    w.advance(days=1)
+    await w.health.record_growth(w.admin, pid)
+    w.advance(days=15)
+    await jobs(w)
+    suggestion = await w.advisor.upgrade_suggestion(pid)
+    assert suggestion is not None and suggestion.to_status is PlantStatus.healthy
+
+
+async def test_a_worse_answer_from_before_a_restored_plants_new_episode_is_ignored(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid = await w.plant(status=PlantStatus.stressed)
+    await jobs(w)
+    w.advance(days=10)
+    await check_in(w, pid, ObservationKind.worse)
+    w.advance(days=1)
+    await w.inventory.archive(w.admin, pid)
+    await w.drain()
+    w.advance(days=1)
+    await w.inventory.restore(
+        w.admin, pid
+    )  # a new episode starts, though the last status change is old
+    await jobs(w)
+    w.advance(days=1)
+    await w.health.record_growth(w.admin, pid)
+    w.advance(days=9)  # 12 days after the worse answer, which the new episode does not see
+    await jobs(w)
+    suggestion = await w.advisor.upgrade_suggestion(pid)
+    assert suggestion is not None and suggestion.to_status is PlantStatus.healthy
+
+
+async def test_an_observed_answer_is_possible_only_on_check_ins(world: CareWorld) -> None:
+    w = world
+    pid = await critical_plant(w)
+    other = await w.advisor.d.occurrence(
+        pid, TaskKind.repot_check, TaskOrigin.recurrence, w.today, "not-a-check-in"
+    )
+    with pytest.raises(
+        ValidationFailed
+    ):  # so no other kind can carry a "worse" for the upgrade rule
+        await w.tasks.complete(
+            w.admin,
+            other.id,
+            0,
+            CompletionInput(response=TaskResponse.observed, observation=ObservationKind.worse),
+            operation_id="not-a-check-in",
+        )
 
 
 async def test_a_better_photo_comparison_counts_as_a_positive_sign(world: CareWorld) -> None:
