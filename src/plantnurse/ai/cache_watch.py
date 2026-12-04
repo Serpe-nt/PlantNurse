@@ -67,18 +67,24 @@ class TurnUsage:
         return self.writes + self.read
 
 
-def violations(turn: TurnUsage, previous: TurnUsage | None) -> tuple[str, ...]:
+def violations(
+    turn: TurnUsage, previous: TurnUsage | None, turn_number: int = 3
+) -> tuple[str, ...]:
     """The reasons a turn breaks the per-turn invariant (empty when healthy or not checkable).
 
-    Turn 1 must write the 1 hour entry. A later turn must read at least what the previous request cached
-    and write only a small part of its prompt (roughly the previous reply plus the new input).
+    Turn 1 must write the 1 hour entry. Turn 2 must read the 1 hour system entry (read > 0): turn 1's answer is
+    replayed as text without its thinking blocks, so turn 2 cannot reuse turn 1's tail entry (measured live on
+    claude-sonnet-5-5, a "messages_changed" miss on turn 2 only, once per session). From turn 3 on a turn must
+    read at least what the previous request cached; every later turn writes only a small part of its prompt
+    (roughly the previous reply plus the new input).
     """
     if previous is None:
         return () if turn.write_1h > 0 else ("first_turn_wrote_no_1h_entry",)
     if turn.started_at - previous.started_at > CACHE_TTL:
         return ()  # the entry expired between the turns: nothing to hold against the prefix
     found: list[str] = []
-    if turn.read < previous.cached:
+    floor = 1 if turn_number == 2 else previous.cached
+    if turn.read < floor:
         found.append("read_below_previous_prompt")
     if turn.prompt and turn.writes > WRITE_MAX_SHARE * turn.prompt:
         found.append("wrote_most_of_the_prompt")
@@ -153,7 +159,21 @@ class CacheWatch:
                     .limit(1)
                 )
             ).scalar_one_or_none()
-            found = violations(_usage(row), None if earlier is None else _usage(earlier))
+            turn_number = 1 + int(
+                (
+                    await session.execute(
+                        select(func.count()).where(
+                            AiCallRow.session_id == row.session_id,
+                            AiCallRow.route == row.route,
+                            AiCallRow.id < row.id,
+                            AiCallRow.error_kind.is_(None),
+                        )
+                    )
+                ).scalar_one()
+            )
+            found = violations(
+                _usage(row), None if earlier is None else _usage(earlier), turn_number
+            )
             key = INVARIANT_KEY.format(month=month_key(self._clock.now(), await self._zone_name()))
             stored = await self._state.get(session, key)
             counts = stored if isinstance(stored, dict) else {}

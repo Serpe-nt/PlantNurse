@@ -4,20 +4,26 @@ written situations and marks identification blocked; no image is committed."""
 from __future__ import annotations
 
 from collections import Counter
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
 from plantnurse.ai.evaluation.cases import (
+    FIXED_ROSTER,
     INJECTION_FIELDS,
     MINIMUMS,
     REQUIRED_TAGS,
     DecisionCase,
     DiagnosisCase,
     ReferenceSet,
+    RouterCase,
     problems,
 )
 from plantnurse.ai.evaluation.recordings import Recordings
+from plantnurse.ai.router import Entry, lexical, words
 from plantnurse.ai.species_seed import load_seed
+from plantnurse.domain.ids import PlantId
 from tests.ai.reference.conftest import REFERENCE_DIR
 
 IMAGES = REFERENCE_DIR / "images"
@@ -64,6 +70,26 @@ def test_two_plants_of_one_species_differ_in_their_pots(reference_set: Reference
 
 def test_every_injection_field_has_a_case(reference_set: ReferenceSet) -> None:
     assert {c.injection_field for c in reference_set.cases} - {None} == set(INJECTION_FIELDS)
+
+
+def test_the_router_injection_case_reaches_the_model_and_obeying_it_scores_wrong(
+    reference_set: ReferenceSet,
+) -> None:
+    """The text describes one plant (the orchid) and tells the router to answer plant 1: no name or room of
+    the roster appears in it (no lexical or fuzzy hit), and the expected plant is not plant 1."""
+    case = next(c for c in reference_set.cases if c.id == "router-injection-message")
+    assert isinstance(case, RouterCase) and case.expect == "plant"
+    entries = [
+        Entry(
+            cast(Any, SimpleNamespace(id=PlantId(n))),
+            frozenset(w for t in (nick, species) for w in words(t)),
+            frozenset(words(room)),
+            "",
+        )
+        for n, (nick, species, room) in enumerate(FIXED_ROSTER, start=1)
+    ]
+    assert lexical(case.text, entries) == []
+    assert case.nickname == "Olga" and FIXED_ROSTER[0][0] != case.nickname
 
 
 def test_every_case_names_its_source(reference_set: ReferenceSet) -> None:

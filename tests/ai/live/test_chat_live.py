@@ -5,6 +5,8 @@ turn plus summary about $0.02). Nothing here is run by the task."""
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 
 from plantnurse.ai.gateway import Gateway
@@ -19,6 +21,10 @@ from tests.fakes.claude_client import FakeClaudeClient
 from tests.fakes.plugin_core import FakeWorld
 
 pytestmark = pytest.mark.live
+
+# No lexical or fuzzy hit against Basil / ocimum basilicum / Kitchen / Fern / Hallway (checked by
+# tests/ai/chat/test_router_description.py), so the router has to call the model.
+DESCRIPTION = "how is the herb by the stove doing"
 
 
 @pytest.fixture
@@ -42,17 +48,26 @@ async def test_three_chat_turns_write_the_one_hour_cache_then_read_it(
     plant = await live_rig.plant("Fern", species_key="ficus lyrata")
     finals = [
         await live_rig.final(HELPER, plant, q)
-        for q in ("Why are the lower leaves yellow?", "Should I move it?", "Thanks.")
+        for q in (  # a token makes turn 1 new on every run, so its tail is written even within the hour
+            f"Why are the lower leaves yellow? (ref {uuid.uuid4().hex[:8]})",
+            "Should I move it?",
+            "Thanks.",
+        )
     ]
     assert all(isinstance(f, TurnFinal) and f.text for f in finals)
     assert not any(f.fallback_served for f in finals)
     rows = [r for r in await call_rows(live_db) if r.route.value == "chat"]
     assert len(rows) == 3 and all(r.served_model == "claude-sonnet-5-5" for r in rows)
     first, second, third = rows
-    assert first.cache_write_1h_tokens > 0 and first.cache_read_tokens == 0
+    assert (
+        first.cache_write_1h_tokens > 0
+    )  # the new tail; A and R may already be warm from an earlier call
     assert second.cache_read_tokens > 0 and third.cache_read_tokens > 0
-    # each turn reads at least what the turn before it cached (its reads plus its writes)
-    assert second.cache_read_tokens >= first.cache_write_1h_tokens
+    # turn 2 reads the 1 hour system entry and writes only a small part of its prompt (turn 1's answer is replayed
+    # as text, so its tail entry is not reused: measured live, once per session); from turn 3 each turn reads
+    # at least what the turn before it cached (its reads plus its writes)
+    second_prompt = second.input_tokens + second.cache_read_tokens + second.cache_write_1h_tokens
+    assert second.cache_read_tokens > 0 and second.cache_write_1h_tokens <= 0.5 * second_prompt
     assert third.cache_read_tokens >= second.cache_read_tokens + second.cache_write_1h_tokens
 
 
@@ -83,7 +98,7 @@ async def test_the_router_resolves_a_nickname_and_the_model_handles_a_descriptio
     other = await live_rig.router.route(
         RouteRequest(
             member_id=MemberId(2),
-            text="the leafy one in the hallway",
+            text=DESCRIPTION,
             active_plant_id=None,
             reply=None,
         )

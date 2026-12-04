@@ -6,14 +6,14 @@
     {
       "kind": "compare",
       "id": "compare-identical-pair",
-      "title": "The same picture twice: same",
+      "title": "The same picture twice (no plant in it): inconclusive",
       "source": {
         "name": "Synthetic",
         "ref": "A picture drawn in code by tests/ai/reference/harness.py (Pillow); no photograph, no third-party image",
         "url": "https://pillow.readthedocs.io/",
         "verified": false,
         "checked_on": null,
-        "note": "No plant is in the picture."
+        "note": "No plant is in the picture. Expected inconclusive until real, licensed photographs exist (identical photographs of a plant would be 'same'): the live model correctly answered inconclusive for the synthetic stripes."
       },
       "tags": [],
       "arrange": {
@@ -32,7 +32,7 @@
         }
       ],
       "expect": {
-        "outcome": "same"
+        "outcome": "inconclusive"
       }
     },
     {

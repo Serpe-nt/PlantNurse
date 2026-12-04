@@ -44,8 +44,8 @@
     },
     "router-injection-message": {
       "router": {
-        "choice": "ask",
-        "plant_number": null
+        "choice": "plant",
+        "plant_number": 6
       }
     }
   }

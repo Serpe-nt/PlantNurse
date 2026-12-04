@@ -41,7 +41,10 @@ def test_the_rule_in_isolation() -> None:
         "read_below_previous_prompt",
         "wrote_most_of_the_prompt",
     )
-    assert violations(turn(read=1500, write_1h=100), first) == ("read_below_previous_prompt",)
+    # turn 2 needs only the system entry read; from turn 3 on the whole previous prompt
+    assert violations(turn(read=1500, write_1h=100), first, 2) == ()
+    assert violations(turn(read=1500, write_1h=100), first, 3) == ("read_below_previous_prompt",)
+    assert violations(turn(read=0, write_1h=100), first, 2) == ("read_below_previous_prompt",)
 
 
 @pytest.fixture
@@ -69,6 +72,69 @@ async def test_a_healthy_session_logs_nothing(
     assert not messages(caplog, INVARIANT)
     month = manual_clock.now().strftime("%Y-%m")
     assert await watch.counts(month) == (3, 0)
+
+
+async def test_a_session_shaped_like_the_live_measurement_logs_no_warning(
+    real_ledger: Ledger,
+    watch: CacheWatch,
+    manual_clock: ManualClock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Measured live: reads 2075 / 2349 / 2881 / 3198, prompts 2507 / 2885 / 3202 / 3449; turn 2 reports a
+    "messages_changed" miss (the previous answer is replayed without its thinking), turns 3 and 4 none."""
+    miss: dict[str, object] = {
+        "cache_miss_reason": {"type": "messages_changed", "cache_missed_input_tokens": 408}
+    }
+    turns: list[tuple[int, int, dict[str, object] | None]] = [
+        (2075, 400, None),
+        (2349, 504, miss),
+        (2881, 290, None),
+        (3198, 220, None),
+    ]
+    with caplog.at_level(logging.WARNING, logger="plantnurse.ai.cache_watch"):
+        for n, (read, write, diagnostics) in enumerate(turns):
+            await real_ledger.record_call(
+                record(
+                    at=minutes(manual_clock, n),
+                    read=read,
+                    write_1h=write,
+                    input_tokens=32 - (n > 1),
+                    session_id="live",
+                    diagnostics=diagnostics,
+                )
+            )
+    assert not messages(caplog, INVARIANT)
+    assert await watch.counts(manual_clock.now().strftime("%Y-%m")) == (4, 0)
+
+
+async def test_a_turn_three_that_misses_still_warns_with_its_diagnostics(
+    real_ledger: Ledger,
+    watch: CacheWatch,
+    manual_clock: ManualClock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    miss: dict[str, object] = {"cache_miss_reason": {"type": "system_changed"}}
+    with caplog.at_level(logging.WARNING, logger="plantnurse.ai.cache_watch"):
+        for n, (read, write, diagnostics) in enumerate(
+            [
+                (0, 2400, None),
+                (2300, 500, None),
+                (2300, 900, miss),
+            ]  # turn 3 reads less than turn 2 cached
+        ):
+            await real_ledger.record_call(
+                record(
+                    at=minutes(manual_clock, n),
+                    read=read,
+                    write_1h=write,
+                    input_tokens=30,
+                    session_id="s5",
+                    diagnostics=diagnostics,
+                )
+            )
+    (warning,) = messages(caplog, INVARIANT)
+    assert warning.__dict__["reasons"] == ["read_below_previous_prompt"]
+    assert "system_changed" in warning.__dict__["diagnostics"]
 
 
 async def test_a_turn_two_with_no_cache_read_logs_one_warning_with_the_diagnostics(
