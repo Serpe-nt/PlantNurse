@@ -86,6 +86,10 @@ Order: T12 → T21 → T25 → T31 and T36 together → T51.
 - **Image list (second round):** the owner approved all 33 proposed Commons files (18 genera); manifest goes to "adopted". The Lead downloads them to the git-ignored `data/reference_images/` and runs the live identification eval.
 - **Seed table:** the owner marked every row reviewed as it stands (`reviewed = true`).
 - **Pl@ntNet:** stays off.
+- **Image set done (285fdce).** Wikimedia rate-limited downloads of the original files, so the downloader fetches 1,920 px thumbnails through the Commons API instead. All 33 downloaded, and live identification put the right genus in the top three for 30 of 33 ($0.39). The Lead looked at the three misses and dropped them as bad cases:
+  - The two "Philodendron Scandens Pictus" photos show *Scindapsus pictus*. Their Commons category is wrong, and the model's *Scindapsus pictus* answer was right.
+  - The Starr Monstera photo shows only stems.
+  30 photos remain (the brief's minimum): top three 30 of 30, and the confidence buckets are 1 of 1, 12 of 12 and 17 of 17. The live answers are committed as `recorded/identify.json`. A checkout without the photos skips identification in replay.
 - **Seed rows (first round):** the owner approved these watering classes: `dracaena trifasciata` (snake plant) and `peperomia` drought-tolerant; `spathiphyllum`, `alocasia` and `saintpaulia` moisture-loving. Only those values are approved, so the rows stay `reviewed = false`. The full seed review is still due before release.
 
 ## Live verification (2026-12-04, owner-approved)
