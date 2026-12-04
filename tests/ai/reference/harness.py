@@ -84,6 +84,7 @@ from plantnurse.domain.enums import (
     PlantStatus,
     Route,
     StatusSource,
+    ViewType,
     WateringSensitivity,
 )
 from plantnurse.domain.ids import AttachmentId, MemberId, PlantId
@@ -94,6 +95,9 @@ from tests.fakes.claude_client import FakeClaudeClient, ok, route_of
 from tests.fakes.factories_edges import species_profile
 from tests.fakes.plugin_core import START, ZONE, build_world
 
+IMAGE_DIR = Path(
+    "data/reference_images"
+)  # where scripts/fetch_reference_images.py puts the files (git-ignored)
 CASE_ORDER = (  # the roster of the router cases must exist before any other plant does
     "router",
     "decision",
@@ -231,7 +235,9 @@ class Harness:
         client: Any | None = None,
         recordings: Recordings | None = None,
         routes: Mapping[Route, RouteSpec] | None = None,
+        image_dir: Path = IMAGE_DIR,
     ) -> None:
+        self.image_dir = image_dir
         self.routes = (
             ROUTES if routes is None else routes
         )  # a live pack passes the same routes at another effort
@@ -386,14 +392,19 @@ class Harness:
         return plant
 
     async def picture(self, plant: PlantId | None, spec: SyntheticImage) -> AttachmentId:
+        return await self.photo(plant, synthetic_jpeg(spec), spec.view)
+
+    async def photo(
+        self, plant: PlantId | None, data: bytes, view: ViewType = ViewType.unknown
+    ) -> AttachmentId:
         self._pictures += 1
         attachment = await self.services.photos.add(
             self.admin,
             plant,
-            synthetic_jpeg(spec),
+            data,
             source=PhotoSource.identification if plant is None else PhotoSource.diagnosis,
             operation_id=f"ref-{self._pictures}",
-            view_type=spec.view,
+            view_type=view,
         )
         return attachment.id
 
@@ -523,9 +534,17 @@ class Harness:
         return g.grade_unknown(case, _identified(out))
 
     async def _identify(self, case: IdentifyCase) -> g.Grade:
-        raise NotImplementedError(
-            "identification cases are blocked until the image licence is decided"
-        )
+        """Real photographs of the adopted manifest, fetched to `image_dir` by scripts/fetch_reference_images.py."""
+        photos: list[AttachmentId] = []
+        for name in case.image_files:
+            path = self.image_dir / name
+            if not path.is_file():
+                raise FileNotFoundError(
+                    f"{path}: fetch the images first (scripts/fetch_reference_images.py, once the manifest is adopted)"
+                )
+            photos.append(await self.photo(None, path.read_bytes()))
+        out = await self.identifier.identify(tuple(photos), self.admin, None)
+        return g.grade_identify(case, _identified(out))
 
     async def _profile(self, case: ProfileCase) -> g.Grade:
         seed = self.seed.rows[case.key]

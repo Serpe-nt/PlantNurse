@@ -1,11 +1,29 @@
-# Reference images: licence research (T51)
+# Reference images: Wikimedia Commons, proposed list (T51)
 
-**Status: no source is adopted. The licence decision belongs to the owner.**
+**Status: proposed, not adopted. The owner chose Wikimedia Commons, hand-picked; the list in `manifest.toml` waits
+for the owner's approval, and the licence decision belongs to the owner.**
 
-No image is committed. No image has been downloaded. `manifest.toml` lists no file. The identification cases of
-the reference set (30 images of common houseplant genera, top-three candidates must contain the true genus) are
-marked `blocked` in `tests/ai/reference/set/identify.json` until the owner adopts a source below, or another.
-`scripts/fetch_reference_images.py` refuses to run while no source is adopted.
+No image is committed and none has been downloaded. `manifest.toml` lists 33 Commons files of 18 houseplant
+genera (`status = "proposed"`). The identification cases of the reference set (top-three candidates must
+contain the true genus) are read from the manifest: they stay blocked until its status is `adopted`, which is a
+one-line change. `scripts/fetch_reference_images.py` refuses to run on any status but `adopted`.
+
+## Selection rules (the owner's, 2026-12-04)
+
+- Source: Wikimedia Commons only, hand-picked, read through the Commons API (`prop=imageinfo`, `extmetadata`),
+  no image downloaded to make the list.
+- Licences accepted: CC0, public domain, CC BY and CC BY-SA (any version). Rejected: GFDL-only, any NC or ND
+  variant, and any file whose licence name or licence URL is missing or unclear (three public-domain files
+  without a licence URL were rejected for that).
+- Photos: about 30 or more, at least 12 genera of the seed table, each a whole potted or indoor plant; no
+  herbarium sheets, no close-ups of one flower, no landscapes where avoidable.
+- Genus label: from the file's own Commons category (`category` in the manifest), never from the dev's guess.
+- Per file the manifest records: file page URL, direct file URL, genus, author, licence name, licence URL and
+  category. The author is the file's Artist field with markup removed; email addresses are removed from author
+  fields (the Commons Artist field of `File:Crassula_ovata_+_Florero.jpg` carried one, so its author is given as
+  "Arch. Attilio Mileto" only).
+- The files were chosen from names, descriptions and categories. The dev has not seen the pixels, so the owner
+  should look at each file page before adopting.
 
 What would be done with an image: it is downloaded to a git-ignored folder, sent as a photo in a request to the
 Anthropic API during a live run (`scripts/run_live_eval.py --approved`), and compared with its genus label. It is
@@ -14,7 +32,7 @@ not republished and the repository does not hold it. The notes below are the dev
 
 ## Candidates
 
-### 1. Wikimedia Commons, one file at a time (best fit for a small labelled set)
+### 1. Wikimedia Commons, one file at a time (chosen by the owner)
 
 - Page: https://commons.wikimedia.org/wiki/Commons:Licensing and
   https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia
@@ -27,8 +45,8 @@ not republished and the repository does not hold it. The notes below are the dev
 - Assessment: every file has its own licence (CC BY, CC BY-SA, CC0 or public domain); the licence of each file
   must be recorded in the manifest, with author and file page URL. Sending an unmodified file to an API for
   scoring is a use all those licences allow, provided the credit is kept in the manifest. Share-alike binds only
-  adaptations that are shared, and nothing here is shared. Needs a person to pick about 30 files and read each
-  file page (genus label from the file's own category). Not done: it needs the owner's choice of files.
+  adaptations that are shared, and nothing here is shared. The 33 files are proposed in `manifest.toml`
+  and wait for the owner's approval.
 
 ### 2. iNaturalist Open Data (research-grade observations, AWS)
 
@@ -79,14 +97,15 @@ uses), the Plant Village and Oxford Flowers datasets (not houseplant genera), co
 
 ## What the owner decides
 
-1. Whether any of these (most likely candidate 1, about 30 hand-picked Commons files) is acceptable.
-2. Who picks the files, and who checks each licence against its file page.
-3. Whether attribution is kept only in `manifest.toml` (a private evaluation use) or also in the report.
+1. Whether the proposed list may be adopted (set `status = "adopted"` in `manifest.toml`), after looking at the
+   file pages.
+2. Whether attribution is kept only in `manifest.toml` (a private evaluation use) or also in the report.
 
 Until then the identification part of the reference set is blocked, and the report says so.
 
 ## Rules this folder keeps
 
-- An image enters `manifest.toml` only with its file URL, expected genus, author, licence name and licence URL.
+- An image enters `manifest.toml` only with its file page URL, file URL, expected genus, author, licence name,
+  licence URL and category.
 - A licence that restricts commercial use or derivatives (any NC or ND variant) does not qualify.
 - Nothing is committed here except `LICENCE.md` and `manifest.toml`; downloaded images go to a git-ignored folder.

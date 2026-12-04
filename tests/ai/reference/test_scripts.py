@@ -26,6 +26,17 @@ from tests.ai.reference.harness import Harness
 from tests.fakes.claude_client import FakeClaudeClient, Usage, ok
 from tests.fakes.factories_edges import decision_output
 
+FULL = (  # one complete image table (an http file URL: the https check refuses it)
+    "[[image]]\n"
+    'page_url = "https://commons.wikimedia.org/wiki/File:A.jpg"\n'
+    'url = "http://x.org/a.jpg"\n'
+    'genus = "ficus"\n'
+    'author = "A"\n'
+    'licence = "CC BY 4.0"\n'
+    'licence_url = "https://creativecommons.org/licenses/by/4.0/"\n'
+    'category = "Category:Ficus"\n'
+)
+
 
 def boom() -> object:
     raise AssertionError("the real client must not be built")
@@ -247,28 +258,35 @@ async def test_an_unknown_plant_is_refused(harness: Harness, tmp_path: Path) -> 
 
 
 # --- fetch_reference_images ----------------------------------------------------------------------
-def test_the_image_fetcher_refuses_while_no_source_is_adopted(
+def test_the_image_fetcher_refuses_while_the_manifest_is_only_proposed(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert fetch_reference_images.main([]) == 2
     err = capsys.readouterr().err
-    assert "refusing to download" in err and "blocked" in err and "LICENCE.md" in err
+    assert "refusing to download" in err and "proposed" in err and "LICENCE.md" in err
     assert fetch_reference_images.refusal() is not None
+
+
+@pytest.mark.parametrize("status", ["blocked", "proposed", "approved", "ready", "Adopted"])
+def test_the_image_fetcher_accepts_only_the_adopted_status(tmp_path: Path, status: str) -> None:
+    manifest = tmp_path / "manifest.toml"
+    manifest.write_text(
+        f'status = "{status}"\n' + FULL.replace("http://", "https://"), encoding="utf-8"
+    )
+    assert status in (fetch_reference_images.refusal(manifest) or "")
+    manifest.write_text(
+        'status = "adopted"\n' + FULL.replace("http://", "https://"), encoding="utf-8"
+    )
+    assert fetch_reference_images.refusal(manifest) is None  # complete and adopted: nothing refuses
 
 
 @pytest.mark.parametrize(
     ("body", "why"),
     [
-        ('status = "ready"\n', "lists no image"),
-        (
-            'status = "ready"\n[[image]]\nurl = "https://x.org/a.jpg"\ngenus = "ficus"\n',
-            "lacks author",
-        ),
-        (
-            'status = "ready"\n[[image]]\nurl = "http://x.org/a.jpg"\ngenus = "ficus"\nauthor = "A"\n'
-            'licence = "CC BY 4.0"\nlicence_url = "https://creativecommons.org/licenses/by/4.0/"\n',
-            "no https URL",
-        ),
+        ('status = "adopted"\n', "lists no image"),
+        ('status = "adopted"\n[[image]]\nurl = "https://x.org/a.jpg"\ngenus = "ficus"\n', "author"),
+        ('status = "adopted"\n' + FULL, "no https URL"),
+        ('status = "adopted"\n' + FULL.replace('category = "Category:Ficus"\n', ""), "category"),
     ],
 )
 def test_the_image_fetcher_refuses_an_image_without_a_recorded_licence(

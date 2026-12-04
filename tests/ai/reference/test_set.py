@@ -3,11 +3,17 @@ written situations and marks identification blocked; no image is committed."""
 
 from __future__ import annotations
 
+import re
+import shutil
+import tomllib
 from collections import Counter
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
+from urllib.parse import unquote
 
 import pytest
+from scripts.fetch_reference_images import REQUIRED
 
 from plantnurse.ai.evaluation.cases import (
     FIXED_ROSTER,
@@ -16,15 +22,18 @@ from plantnurse.ai.evaluation.cases import (
     REQUIRED_TAGS,
     DecisionCase,
     DiagnosisCase,
+    IdentifyCase,
     ReferenceSet,
     RouterCase,
+    image_file_name,
+    load_set,
     problems,
 )
 from plantnurse.ai.evaluation.recordings import Recordings
 from plantnurse.ai.router import Entry, lexical, words
 from plantnurse.ai.species_seed import load_seed
 from plantnurse.domain.ids import PlantId
-from tests.ai.reference.conftest import REFERENCE_DIR
+from tests.ai.reference.conftest import REFERENCE_DIR, SET_DIR
 
 IMAGES = REFERENCE_DIR / "images"
 
@@ -117,21 +126,90 @@ def test_every_seed_row_has_a_profile_case(reference_set: ReferenceSet) -> None:
     assert profiled == set(load_seed().rows)
 
 
-def test_identification_is_blocked_pending_the_licence_decision(
+def test_identification_is_blocked_while_the_manifest_is_only_proposed(
     reference_set: ReferenceSet,
 ) -> None:
     assert set(reference_set.blocked) == {"identify"}
-    assert (
-        "owner" in reference_set.blocked["identify"]
-        and "LICENCE.md" in reference_set.blocked["identify"]
-    )
+    why = reference_set.blocked["identify"]
+    assert "owner" in why and "LICENCE.md" in why and "proposed" in why
 
 
-def test_no_image_is_committed_and_the_licence_file_says_no_source_is_adopted() -> None:
+def test_no_image_is_committed_and_the_licence_file_says_the_list_is_proposed() -> None:
     files = sorted(p.name for p in IMAGES.iterdir())
     assert files == ["LICENCE.md", "manifest.toml"]
     text = (IMAGES / "LICENCE.md").read_text(encoding="utf-8")
-    assert "no source is adopted" in text and "belongs to the owner" in text
-    assert "creativecommons.org/licenses/by/4.0" in text and "commons.wikimedia.org" in text
-    manifest = (IMAGES / "manifest.toml").read_text(encoding="utf-8")
-    assert 'status = "blocked"' in manifest and "image = []" in manifest
+    assert "proposed, not adopted" in text and "belongs to the owner" in text
+    assert "Wikimedia Commons" in text and "CC BY-SA" in text and "GFDL-only" in text
+    assert "creativecommons.org/licenses/by/4.0" in text
+
+
+def manifest() -> dict[str, Any]:
+    return tomllib.loads((IMAGES / "manifest.toml").read_text(encoding="utf-8"))
+
+
+ACCEPTED = re.compile(r"^(CC0|CC BY(-SA)? \d\.\d)$")
+
+
+def test_the_proposed_manifest_follows_the_selection_rules() -> None:
+    data = manifest()
+    images = data["image"]
+    assert data["status"] == "proposed" and data["source"] == "Wikimedia Commons"
+    genera = {i["genus"] for i in images}
+    assert len(images) >= 30 and len(genera) >= 12
+    assert genera <= {r.key for r in load_seed().rows.values() if " " not in r.key}
+    assert len({i["url"] for i in images}) == len(images)
+    for i in images:
+        assert all(i.get(k) for k in REQUIRED), i["page_url"]
+        assert ACCEPTED.match(i["licence"]), i["licence"]  # no NC, ND, GFDL-only or unnamed licence
+        assert i["licence_url"].startswith(
+            ("https://creativecommons.org/", "http://creativecommons.org/")
+        )
+        assert i["page_url"].startswith("https://commons.wikimedia.org/wiki/File:")
+        assert i["url"].startswith("https://upload.wikimedia.org/")
+        assert (
+            i["category"].removeprefix("Category:").removeprefix("Potted ").split(" ")[0].lower()
+            == i["genus"]
+        )
+        assert "@" not in i["author"]  # no personal address in the repository
+
+
+def test_the_image_file_name_is_the_path_without_query_or_escapes() -> None:
+    url = (
+        "https://upload.wikimedia.org/wikipedia/commons/3/3f/Philodendron_Scandens_-_Micka%C3%ABl_-_1.jpg"
+        "?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
+    )
+    assert image_file_name(url) == "Philodendron_Scandens_-_Mickaël_-_1.jpg"
+    assert image_file_name("https://x.org/a/b%20c.jpg") == "b c.jpg"
+
+
+def test_authors_keep_their_ampersands_and_carry_no_email() -> None:
+    authors = {i["page_url"].split("File:", 1)[1]: i["author"] for i in manifest()["image"]}
+    assert authors["Starr_080103-1176_Monstera_deliciosa.jpg"] == "Forest & Kim Starr"
+    assert authors["Crassula_ovata_%2B_Florero.jpg"] == "Arch. Attilio Mileto"
+    assert all("@" not in a and "<" not in a and "&amp;" not in a for a in authors.values())
+
+
+def test_adopting_the_manifest_is_one_line_and_turns_it_into_identification_cases(
+    tmp_path: Path,
+) -> None:
+    set_dir = tmp_path / "set"
+    shutil.copytree(SET_DIR, set_dir)
+    shutil.copytree(IMAGES, tmp_path / "images")
+    adopted = (
+        (IMAGES / "manifest.toml")
+        .read_text(encoding="utf-8")
+        .replace('status = "proposed"', 'status = "adopted"', 1)
+    )
+    (tmp_path / "images" / "manifest.toml").write_text(adopted, encoding="utf-8")
+    ref = load_set(set_dir)
+    cases = [c for c in ref.cases if isinstance(c, IdentifyCase)]
+    assert "identify" not in ref.blocked and len(cases) == len(manifest()["image"]) >= 30
+    assert {c.genus for c in cases} == {i["genus"] for i in manifest()["image"]}
+    assert all(c.image_files[0].startswith(f"{c.genus}/") and c.licence for c in cases)
+    for c in cases:  # the plain file name: no query string, no percent escapes
+        assert not {"?", "&", "%"} & set(c.image_files[0]), c.image_files
+    names = {i["page_url"].split("File:", 1)[1] for i in manifest()["image"]}
+    assert {c.image_files[0].split("/", 1)[1].replace(" ", "_") for c in cases} == {
+        unquote(n) for n in names
+    }
+    assert problems(ref, list(load_seed().rows)) == []
