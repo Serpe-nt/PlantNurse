@@ -1928,6 +1928,113 @@ class TasksConformance:
         )
         assert await arr.bundle.care.entries(pid(arr, "aloe")) == ()
 
+    async def _open_check(self, subject: Subject[Tasks], plant: str, key: str) -> OccurrenceId:
+        return await occurrence(
+            arr_of(subject),
+            subject,
+            plant,
+            TaskKind.check,
+            key=key,
+            origin=TaskOrigin.first_check,
+            earliest=0,
+            latest=1,
+        )
+
+    async def test_a_completion_lists_the_occurrences_its_care_entry_resolved(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        arr = arr_of(subject)
+        water, revision = await self._ready_watering(subject)
+        check = await self._open_check(subject, "monstera", "check-1")
+        elsewhere = await self._open_check(subject, "aloe", "check-2")
+        done = await subject.impl.complete(
+            arr.helper, water, revision, self._watered(), operation_id=op(1)
+        )
+        assert isinstance(done, Completed)
+        assert (await subject.impl.get(check)).state is TaskState.done
+        assert (await subject.impl.get(elsewhere)).state is TaskState.open
+        (event,) = [e for e in await arr.events("occurrence_resolved") if e.occurrence_id == water]
+        assert event.resolved_occurrence_ids == (check,)
+        assert [
+            e for e in await arr.events("occurrence_resolved") if e.occurrence_id == check
+        ] == []  # listed in the completion's event, never a second one
+
+    async def test_a_completion_that_resolves_nothing_else_lists_none(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        arr = arr_of(subject)
+        water, revision = await self._ready_watering(subject)
+        await subject.impl.complete(
+            arr.helper, water, revision, self._watered(), operation_id=op(1)
+        )
+        chore = await occurrence(
+            arr,
+            subject,
+            "aloe",
+            TaskKind.rotate,
+            key="r",
+            origin=TaskOrigin.recurrence,
+            earliest=-7,
+            latest=7,
+        )
+        await subject.impl.complete(
+            arr.helper,
+            chore,
+            0,
+            CompletionInput(response=TaskResponse.done),
+            operation_id=op(2),
+        )
+        events = [
+            e for e in await arr.events("occurrence_resolved") if e.occurrence_id in (water, chore)
+        ]
+        assert len(events) == 2 and all(e.resolved_occurrence_ids == () for e in events)
+
+    async def test_a_reading_completion_lists_the_occurrences_its_reading_resolved(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        arr = arr_of(subject)
+        first = await self._open_check(subject, "monstera", "check-1")
+        second = await self._open_check(subject, "monstera", "check-2")
+        done = await subject.impl.complete(
+            arr.helper,
+            first,
+            0,
+            CompletionInput(
+                response=TaskResponse.reading,
+                check_kind=CheckKind.finger_depth,
+                level=ReadingLevel.moist,
+            ),
+            operation_id=op(1),
+        )
+        assert isinstance(done, Completed)
+        assert (await subject.impl.get(second)).state is TaskState.done
+        (event,) = [e for e in await arr.events("occurrence_resolved") if e.occurrence_id == first]
+        assert event.resolved_occurrence_ids == (second,)
+
+    async def test_answering_a_claim_lists_the_occurrences_its_care_entry_resolved(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        arr = arr_of(subject)
+        water, _ = await self._ready_watering(subject)
+        check = await self._open_check(subject, "monstera", "check-1")
+        await subject.impl.claim(arr.helper, water)
+        await subject.impl.answer_claim(arr.helper, water, watered=True)
+        assert (await subject.impl.get(check)).state is TaskState.done
+        (event,) = [e for e in await arr.events("occurrence_resolved") if e.occurrence_id == water]
+        assert event.resolved_occurrence_ids == (check,)
+
+    async def test_bulk_completed_lists_the_occurrences_its_care_entries_resolved(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        arr = arr_of(subject)
+        first, _ = await self._ready_watering(subject, "monstera")
+        second, _ = await self._ready_watering(subject, "sansevieria")
+        check = await self._open_check(subject, "sansevieria", "check-1")
+        await subject.impl.complete_bulk(arr.helper, (first, second), operation_id=op(1))
+        assert (await subject.impl.get(check)).state is TaskState.done
+        (event,) = await arr.events("bulk_completed")
+        assert event.resolved_occurrence_ids == (check,)
+
     async def test_a_removed_claimant_releases_their_claims(self, subject: Subject[Tasks]) -> None:
         arr = arr_of(subject)
         occ = await occurrence(arr, subject, "monstera", key="w")

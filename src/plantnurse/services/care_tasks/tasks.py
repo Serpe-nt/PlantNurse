@@ -104,6 +104,7 @@ class _Outcome:
     closed_diagnosis: DiagnosisId | None = None
     closed_symptoms: tuple[SymptomId, ...] = ()
     reading: ReadingRecorded | None = None
+    resolved: tuple[OccurrenceId, ...] = ()  # other open occurrences the care entry resolved
     stays_open: bool = False  # "Not yet" on a watering: the reading is the record, the task waits
 
 
@@ -261,6 +262,7 @@ class TasksService:
         *,
         closed_diagnosis: DiagnosisId | None = None,
         closed_symptoms: tuple[SymptomId, ...] = (),
+        resolved: tuple[OccurrenceId, ...] = (),
     ) -> Occurrence:
         assert row.resolved_via is not None
         revision = await bump_care_state_revision(tx, PlantId(row.plant_id))
@@ -277,6 +279,7 @@ class TasksService:
             record_ref=row.resolved_record,
             closed_diagnosis_id=closed_diagnosis,
             closed_symptom_ids=closed_symptoms,
+            resolved_occurrence_ids=resolved,
             care_state_revision=revision,
         )
         return occurrence_of(row)
@@ -419,6 +422,7 @@ class TasksService:
                     row,
                     closed_diagnosis=out.closed_diagnosis,
                     closed_symptoms=out.closed_symptoms,
+                    resolved=out.resolved,
                 )
             done = Completed(
                 occurrence=occurrence, record_ref=out.record, care_state_revision=revision
@@ -469,7 +473,7 @@ class TasksService:
         out = _Outcome()
 
         async def entry(care_kind: CareKind, **extra: Any) -> None:
-            care, _ = await add_care_entry(
+            care, resolved = await add_care_entry(
                 tx,
                 plant_id=plant_id,
                 member_id=member,
@@ -482,6 +486,7 @@ class TasksService:
                 **extra,
             )
             out.record, out.entry_id = f"care:{care.id}", care.id
+            out.resolved = tuple(sorted(resolved))
 
         if resp.response is TaskResponse.reading:
             assert resp.check_kind is not None
@@ -502,6 +507,7 @@ class TasksService:
             if kind in CLAIMABLE_KINDS:  # "Not yet": the engine re-dates the task
                 out.stays_open = True
                 return out
+            out.resolved = tuple(sorted(result.resolved_occurrence_ids))
         elif kind in CLAIMABLE_KINDS:
             care_kind = CareKind.water if kind is TaskKind.water else CareKind.refill
             await entry(care_kind, amount_ml=resp.amount_ml)
@@ -589,6 +595,7 @@ class TasksService:
                 confirmed.append(oid)
         completed: list[Completed] = []
         entry_ids: list[CareEntryId] = []
+        side_resolved: set[OccurrenceId] = set()
         async with self._d.uow.transaction() as tx:
             stored = await tx.session.get(OperationRow, operation_id)
             if stored is not None:
@@ -613,6 +620,7 @@ class TasksService:
                 )
                 assert out.entry_id is not None
                 entry_ids.append(CareEntryId(out.entry_id))
+                side_resolved.update(out.resolved)
                 revision = await bump_care_state_revision(tx, PlantId(row.plant_id))
                 completed.append(
                     Completed(
@@ -642,6 +650,7 @@ class TasksService:
                 entry_ids=tuple(entry_ids),
                 plant_ids=tuple(sorted({c.occurrence.plant_id for c in completed})),
                 member_id=actor.member_id,
+                resolved_occurrence_ids=tuple(sorted(side_resolved)),
             )
             return result
 

@@ -287,6 +287,7 @@ class OccurrenceResolvedEvent(Event):     # occurrence_resolved
     record_ref: str | None                # the record written, in the form of Occurrence.resolved_record ("care:<id>", "reading:<id>", "growth:<id>", "attachment:<id>"); None when none
     closed_diagnosis_id: DiagnosisId | None    # symptom_gone: the diagnosis it closed
     closed_symptom_ids: tuple[SymptomId, ...]  # symptom_gone: the symptoms it closed
+    resolved_occurrence_ids: tuple[OccurrenceId, ...] = ()  # other open occurrences the care entry or reading written resolved (not occurrence_id)
     care_state_revision: int
 
 class BulkCompletedEvent(Event):          # bulk_completed
@@ -295,6 +296,7 @@ class BulkCompletedEvent(Event):          # bulk_completed
     entry_ids: tuple[CareEntryId, ...]
     plant_ids: tuple[PlantId, ...]
     member_id: MemberId
+    resolved_occurrence_ids: tuple[OccurrenceId, ...] = ()  # other open occurrences the care entries resolved (none of occurrence_ids)
 
 class OccurrenceSnoozedEvent(Event):      # occurrence_snoozed
     occurrence_id: OccurrenceId
@@ -333,7 +335,7 @@ class ClaimExpiredEvent(Event):           # claim_expired
 | `claim_released` | `release_claim`, `answer_claim` | bot |
 | `claim_expired` | `expire_claims` | engine (claim question to the claimant), bot ("claimed, not confirmed") |
 
-Occurrences resolved or cancelled as a side effect of another call are listed in that call's event, never as a separate `occurrence_resolved`: logged care (`care_logged.resolved_occurrence_ids`), a reading (`reading_recorded.resolved_occurrence_ids`), an intake answer (`resolved_occurrence_ids` of `placement_changed`, `plant_facts_changed`, `fact_state_changed` or `care_logged`), an archive (`plant_archived.cancelled_occurrence_ids`), an undo or void (`voided`). A completion or snooze ends the occurrence's claim with no `claim_released`; claims released by another call are listed in its event (`reading_recorded.released_claim_ids`, `member_removed.released_occurrence_ids`). Symptoms and a diagnosis closed by a `symptom_gone` answer are listed in `occurrence_resolved` (`closed_symptom_ids`, `closed_diagnosis_id`), with no `symptom_closed` or `diagnosis_closed`.
+Occurrences resolved or cancelled as a side effect of another call are listed in that call's event, never as a separate `occurrence_resolved`: logged care (`care_logged.resolved_occurrence_ids`), a reading (`reading_recorded.resolved_occurrence_ids`), a completion or a claim answer whose care entry or reading resolves other open occurrences (`occurrence_resolved.resolved_occurrence_ids`, never the completed occurrence itself), an intake answer (`resolved_occurrence_ids` of `placement_changed`, `plant_facts_changed`, `fact_state_changed` or `care_logged`), an archive (`plant_archived.cancelled_occurrence_ids`), an undo or void (`voided`). A completion or snooze ends the occurrence's claim with no `claim_released`; claims released by another call are listed in its event (`reading_recorded.released_claim_ids`, `member_removed.released_occurrence_ids`). Symptoms and a diagnosis closed by a `symptom_gone` answer are listed in `occurrence_resolved` (`closed_symptom_ids`, `closed_diagnosis_id`), with no `symptom_closed` or `diagnosis_closed`.
 
 ### Engine and nudges
 
