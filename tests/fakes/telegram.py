@@ -50,6 +50,7 @@ from aiogram.methods import (
     SendMediaGroup,
     SendMessage,
     SendPhoto,
+    SendRichMessage,
     TelegramMethod,
 )
 from aiogram.types import (
@@ -338,6 +339,8 @@ class RecordingSession(BaseSession):
             ).as_(bot)
         if isinstance(m, SendMessage):
             return self._send(bot, m, text=m.text, photo=None)
+        if isinstance(m, SendRichMessage):
+            return self._send(bot, m, text=rich_html(m.rich_message), photo=None)
         if isinstance(m, SendPhoto):
             return self._send(bot, m, text=m.caption or "", photo=self._upload(m.photo))
         if isinstance(m, SendMediaGroup):
@@ -569,3 +572,39 @@ class RecordingSession(BaseSession):
             raise AssertionError(
                 f"call to a chat that is not private: {type(call).__name__} chat_id={chat_id}"
             )
+
+
+_RICH_TAGS = {
+    "RichTextBold": "b",
+    "RichTextItalic": "i",
+    "RichTextUnderline": "u",
+    "RichTextStrikethrough": "s",
+    "RichTextCode": "code",
+}
+
+
+def _rich_inline(node: Any) -> str:
+    if isinstance(node, str):
+        return node.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    if isinstance(node, list):
+        return "".join(_rich_inline(n) for n in node)
+    inner = _rich_inline(node.text)
+    tag = _RICH_TAGS.get(type(node).__name__)
+    if tag:
+        return f"<{tag}>{inner}</{tag}>"
+    url = getattr(node, "url", None)
+    return f'<a href="{url}">{inner}</a>' if url else inner
+
+
+def _rich_block(b: Any) -> list[str]:
+    if hasattr(b, "items"):  # a list block: one bullet line per item
+        return [f"• {' '.join(' '.join(_rich_block(x)) for x in item.blocks)}" for item in b.items]
+    return [_rich_inline(b.text)]
+
+
+def rich_html(message: Any) -> str:
+    """A sendRichMessage body as the HTML text a plain send of it would carry (bullets as "• " lines)."""
+    lines: list[str] = []
+    for b in message.blocks or []:
+        lines += _rich_block(b)
+    return "\n".join(lines)
