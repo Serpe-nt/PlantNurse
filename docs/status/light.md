@@ -17,7 +17,7 @@ Main merged into `track/light` before T32/T43 (merge 7240a51) and before T27 (ma
 | T20 Weather | dev-sun (a9756b5b982196db6) | 2026-12-03 13:06 UTC | 2026-12-03 13:27 UTC | PASS after 2 rounds (round 1: rain clipped to placement, archive holes ≤ 1% stored as gaps, retry backoff 15 min → 24 h; round 2: clip to the start of the unbroken outdoor run) | **yes**, commits 14c9c26, 1c454db (pipeline stub test fix after T27 added `weather.pipeline`) | Household, Inventory, Care: fakes; T11 real; foundation DB, events, state real |
 | T27 Light pipeline | dev-sun (adcc1b144f1c5ae27) | 2026-12-03 13:45 UTC (paused 14:05–17:30 UTC on a usage limit, resumed same agent) | 2026-12-03 17:40 UTC | PASS after 1 round (failed heatmap run keeps its queued rerun; trigger behaviour tests; heatmap ORM moved into `store.py`) | **yes**, commit 1f81eaa | T11, T15, T20 real; Inventory, Household: fakes; DB, events real |
 | T32 Image renderers | dev-sun (a74e743f2ff23be96) | 2026-12-03 18:09 UTC | 2026-12-03 18:29 UTC | PASS after 1 round (outdoor strip sizing and marker fit with spec tests; one legend-cap source; render files 600, dirs 700; `map-2`) | **yes**, commit b17e91e | Services, Engine, CareAdvisor, Light, ArtLibrary: fakes; render_cache real |
-| T43 Generated art | dev-sun (aadae396b5223929c) | 2026-12-03 18:09 UTC | 2026-12-03 18:23 UTC | PASS (first round) | **yes**, commit aa0f5ec | Household, Inventory: fakes; DB, outbox real; Meta via recorded-shape fixtures |
+| T43 Generated art | dev-sun (aadae396b5223929c) | 2026-12-03 18:09 UTC | 2026-12-03 18:23 UTC | PASS (first round) | **yes**, commits aa0f5ec, a3996bc (live test network override; no-key tests hermetic; Lead-reviewed diff) | Household, Inventory: fakes; DB, outbox real; Meta via recorded-shape fixtures |
 
 ## Manifests
 
@@ -324,6 +324,8 @@ Fonts: DejaVu Sans regular and bold with `LICENSE_DEJAVU` in `render/fonts/` (co
 
 - T32: draws with Pillow only; next action from `Engine.guarded_advice` (Tasks not consumed); tested against `FakeLight`, not the real T27 Light, so the first real wiring check is in the end-to-end work. Cosmetic leftovers: two-digit legend numbers fill their indoor marker; `_write_atomic` assumes `DATA_DIR` exists. Real T43 art behind the card's panel has not been seen.
 
+- 2026-12-04: the owner's first live Meta run failed on the network block before any request was sent (no spend); fixed in a3996bc, rerun pending.
+
 ## Lead decisions
 
 - T15 versioning: follow the brief (`INTEGRATION_VERSION` in `light/integration/constants.py` with its own pinned test; `model_key()` there extends T11's `m.c` key with `.i<INTEGRATION_VERSION>`), not the contract wording that would bump T11's `CONSTANTS_VERSION`. Same invalidation effect; filed as light-001.
@@ -345,3 +347,4 @@ None.
 | [light-003](../requests/light-003.md) | Light suite vs contract: fresh-room heatmap lifecycle; `monthly_dli` in a real wiring | T27 arrange suppresses creation events and stores `monthly_dli` as the profile row | open |
 | [light-004](../requests/light-004.md) | Meta `size` is aspect-only; `ART_SIZES` exact-size rule (set native sizes, or resize after an aspect check) | T43 fails closed on a size mismatch; renderers use the flat style | open |
 | [light-005](../requests/light-005.md) | `render.md` rule 3: `LIBRARY_VERSIONS` lists matplotlib; T32 uses Pillow only (optionally add FreeType/raqm) | `LIBRARY_VERSIONS = {"pillow": ...}` | open |
+| [light-006](../requests/light-006.md) | `tests/conftest.py` `_no_network` blocks live tests too (affects ai live tests) | `tests/art/test_live.py` overrides `_no_network` locally | open |
