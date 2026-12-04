@@ -80,6 +80,11 @@ Order: T12 → T21 → T25 → T31 and T36 together → T51.
 - T31 live tests written, not run: three chat turns about $0.05, guard-checked turn about $0.015, router call about $0.005, turn plus summary about $0.02 (about $0.09).
 - T31 follow-ups for T51: (1) the change note diffs raw lines, so a multi-line user note that changes partly can put an unfenced, escaped fragment into the system message; diff whole fenced entries instead; (2) add `images` to `layout.Turn` (T12 file) and drop the `ChatGateway._body` shim in `sessions.py`; (3) the live cache test asserts too little (record the 1 h write on turn 1 and reads above 0 later); (4) tune fuzzy matching on real names ("water" matches "Walter" at 90.9).
 
+## Owner decisions (2026-12-04)
+
+- **Identification image set: Wikimedia Commons, hand-picked.** The dev picks about 30 files and records each file's licence, author and category; the owner approves the list before anything is downloaded. Only CC0, public domain, CC BY and CC BY-SA files qualify.
+- **Seed rows:** the owner approved these watering classes: `dracaena trifasciata` (snake plant) and `peperomia` drought-tolerant; `spathiphyllum`, `alocasia` and `saintpaulia` moisture-loving. Only those values are approved, so the rows stay `reviewed = false`. The full seed review is still due before release.
+
 ## Live verification (2026-12-04, owner-approved)
 
 The owner supplied the keys and asked for everything to be tested live. The key was passed to commands as `ANTHROPIC_API_KEY` from `CLAUDE_API_KEY` and never printed. Fixes: 66af50e.
