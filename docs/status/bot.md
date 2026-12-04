@@ -57,9 +57,6 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
 
 - Dev agent: dev-bot, agent a5c7d259dd6632dbe
 - Dispatched: 2026-12-03 17:52 UTC, together with T44, after merging `main` into `track/bot`. Builds on T13, T22, T26 from this branch.
-- Report received: —
-- Review verdict: —
-- Ready to merge: no
 - Split: none needed; built whole.
 - Report received: 2026-12-03 18:34 UTC (22 files; 421 tests across the package)
 - Review verdict: round 1 FAIL (2026-12-03 18:41): chrome row on pushed messages (§8 rule 12); "Topped up" not in care-rules §8; photo-wait priority below T44's chat; weak tests for per-kind responses, observation, evidence line, handled-by notice, snooze, stranger tap; subscriber wiring untested; unbounded test wait. Sent back.
