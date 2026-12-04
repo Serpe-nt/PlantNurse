@@ -324,7 +324,7 @@ Fonts: DejaVu Sans regular and bold with `LICENSE_DEJAVU` in `render/fonts/` (co
 
 - T32: draws with Pillow only; next action from `Engine.guarded_advice` (Tasks not consumed); tested against `FakeLight`, not the real T27 Light, so the first real wiring check is in the end-to-end work. Cosmetic leftovers: two-digit legend numbers fill their indoor marker; `_write_atomic` assumes `DATA_DIR` exists. Real T43 art behind the card's panel has not been seen.
 
-- 2026-12-04: the owner's first live Meta run failed on the network block before any request was sent (no spend); fixed in a3996bc, rerun pending.
+- 2026-12-04: owner ran the live Meta test ($0.01): key accepted; 4:5 request returned 1408×1760 (exact ratio, larger than 1024×1280), so the exact-size rule rejects every image. Recorded in light-004 with a recommendation to accept ratio-matching larger images and resize. Do not run `generate_missing` until the Chief decides.
 
 ## Lead decisions
 
