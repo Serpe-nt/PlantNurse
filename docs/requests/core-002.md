@@ -16,3 +16,7 @@ Filed by the core Track Lead on 2026-12-03, from the T34 review. Changes what us
 1. Confirm the T34 reading above (contract sentence in `care-advisor.md` §6 for the stall clock).
 2. Broaden `PositiveSign` with an `observed_better` value (and decide whether `worse` blocks an upgrade), with fakes and the CareAdvisor suite updated.
 3. Narrow it: observed answers never count; T34 drops the stall-clock use.
+
+## Decision (Chief)
+
+Chief, 2026-12-04. Put to the owner (PLAN 13.7: it changes when an Opus second opinion and an upgrade suggestion appear). T34 keeps its reading meanwhile. The answer is written here when it comes.

@@ -41,6 +41,7 @@ The full `make check` passes on the `foundation` commit.
 | 2026-12-03 | core T30 test follow-up (30dc3ca) and T35 (35804a8), bot T40 (4aa5abc) | hashed operation ID form set to T40's (2bb00be); web-ops T33a still held for T33b | green (3774 passed) |
 | 2026-12-03 | ai T51 (d09d167; ai track complete) | first full check failed: `ai/reference.py` read the system clock (`test_only_clock_py_reads_the_system_clock`); fixed on `main` with an injected clock (3b24fcc); web-ops T33a still held for T33b | green after the fix (3888 passed) |
 | 2026-12-03 | nothing ready (core T34, T37 and bot T50 in progress; web-ops T33a held for T33b) | bot-007 and bot-008 answered (7855f39); core-002 put to the owner | not run: no merge; for 7855f39 ruff, mypy on `src/` and `tests/foundation`, `tests/domain`, `tests/bot` green (1088 passed) |
+| 2026-12-04 | core T34 (2c26032) | `plantnurse.care` added to `PACKAGES`; core-003 answered (730872f; real `care_tasks` changed on `main`); core-002 still with the owner; web-ops T33a held for T33b | green (4038 passed) |
 
 ## Contract changes
 
@@ -76,6 +77,7 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `render.md` rule 3: `LIBRARY_VERSIONS` = Pillow, FreeType, raqm (c1f3a46). | light (changed on `main`) |
 | `bot-framework.md` §9.2: `TelegramOut.call(..., *, retry_after=True, timed=False)`; rule 8 and §13 rule 2 say how the nudge sink uses them (7855f39). | bot (T50 matches) |
 | `bot-framework.md` §3, §8 rule 13: optional `Screen.on_open`, awaited once when `open` or `home` moves to a screen from another; default added to `domain/bot_framework.py` (7855f39). | bot (navigator, T50) |
+| `events.md`: `resolved_occurrence_ids` on `occurrence_resolved` and `bulk_completed` for side-effect resolutions of a completion (730872f). | core (services changed on `main`; T37 planning may read it), bot (nudge handlers should read it) |
 | `bot-framework.md` §5 rule 4: suffixed operation IDs for several writes on one message; past 64 characters `"tg:" + sha256[:40]` (c1f3a46, form amended 2bb00be). | bot (T40 matches) |
 
 ## Notes for tracks
@@ -99,12 +101,14 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 - **Live evaluation spend** (PLAN 13.7, 9.7): `scripts/run_live_pack.py --approved` (about $2 to $3) and `scripts/run_live_eval.py --approved` choose the `daily_decision` effort from data; they need the owner's approval.
 - **Meta art live check** (light-004): `tests/art/test_live.py --run-live` spends about $0.01; optional since art accepts results by aspect ratio.
 
-## Open defects (Chief-owned files, none blocking)
+## Open defects
+
+- **bot track:** read `resolved_occurrence_ids` of `occurrence_resolved` and `bulk_completed` (730872f) so every copy of an occurrence resolved as a side effect shows done. (Chief-owned files, none blocking)
 
 - T01: the minimal runner retries a failing nightly backup every tick (needs a retry gap); the outbox is never pruned and replay rescans it all; the supervisor takes the lock before logging is configured, so an unwritable `DATA_DIR` exits 1 unlogged; missing tests for `allowed_updates` after registration, a non-`getUpdates` 409 and a skipped local time; a `free_port` race in the subprocess tests.
 - T02: no test asserts the required indexes by name; some plant-keyed tables (photo_attachments, notes, health_log, growth_entries) have no plant index (fine at household size); no `SpeciesKey` normaliser.
 - **ai track:** `tests/ai/test_ledger_queries.py::test_every_query_answers_in_under_half_a_second_on_a_synthetic_year` asserts wall-clock time and failed once inside a full `make check` under load (passes alone). Make it robust (a looser bound, or mark it and run it outside the full check).
-- The full `make check` now takes about 11 minutes (3774 tests), and pytest warnings rose from 134 to 408 with this pass's merges; not yet looked into.
+- The full `make check` now takes about 12 minutes (4038 tests), and pytest warnings rose from 134 to 408 with this pass's merges; not yet looked into.
 - `FakeInventory.place` does not carry over `canopy_width_m` when the input gives none; the real `Inventory.place` does.
 - Tests: `tests/conftest.py` loads `plugin_edges` after import, so pytest warns it cannot rewrite its asserts.
 
@@ -133,5 +137,6 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `docs/requests/bot-006.md` (suffixed operation IDs) | accepted (c1f3a46); hash form amended to T40's (2bb00be) |
 | `docs/requests/bot-007.md` (call send rules) | accepted with T50's names `retry_after`, `timed` (7855f39); decision goes into the file when track/bot merges |
 | `docs/requests/bot-008.md` (screen on-open hook) | accepted (7855f39); the navigator calls `on_open` per §8 rule 13; decision goes into the file when track/bot merges |
-| `docs/requests/core-002.md` (observed answers in the health rules) | asked the owner 2026-12-03 (PLAN 13.7: changes when a second opinion or an upgrade is suggested); T34 keeps its reading meanwhile |
+| `docs/requests/core-002.md` (observed answers in the health rules) | with the owner since 2026-12-03 (PLAN 13.7); T34 merged with its reading |
+| `docs/requests/core-003.md` (side-effect resolutions of a completion) | accepted and widened to readings and bulk (730872f) |
 | `docs/requests/web-ops-003.md` (on `track/web`, not yet on `main`) | decided (a5bd92e): 1 accepted, `advice` null for archived plants; 2 accepted, light fake `room_id=` and `height_source=` (drop `mirror_into_light`); 3 declined, `value_error` with the field path stays. The Chief writes this into the file when T33 merges |

@@ -13,3 +13,12 @@ A field `resolved_occurrence_ids: tuple[OccurrenceId, ...]` on `OccurrenceResolv
 ## Workaround in use
 
 T34's `Pests.sync()` reads the state of every occurrence it tracks (and the resolving care entry for the answer) on `occurrence_resolved`, `care_logged` and its daily job, instead of relying on events. Other consumers re-read occurrence state when they re-plan.
+
+## Decision (Chief)
+
+Chief, 2026-12-04. **Accepted, and widened.** Commit 730872f.
+
+- `OccurrenceResolvedEvent.resolved_occurrence_ids: tuple[OccurrenceId, ...] = ()`: other open occurrences the care entry or reading written by `complete` or `answer_claim` resolved, sorted, never the completed occurrence. A "Not yet" reading on a watering emits only `reading_recorded`, which already lists them.
+- `BulkCompletedEvent.resolved_occurrence_ids`: the same, the sorted union over the batch (the bulk path had the same gap).
+- Real `services/care_tasks/tasks.py`, the fake and five `TasksConformance` cases changed together on `main`; the core track need not fill it.
+- Consumers: the bot's `occurrence_resolved` and `bulk_completed` handlers and T37's planning should read the field instead of re-reading; T34's `Pests.sync()` workaround may stay.
