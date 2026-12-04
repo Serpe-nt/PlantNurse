@@ -46,7 +46,7 @@ async def test_a_reply_to_another_plants_message_answers_about_it(kit: ChatKit) 
     assert kit.routed[-1].reply == MappedReply(kind="mapped", plant_id=fern)
     assert kit.requests[-1].plant_id == fern
     answer = kit.bot_messages(ADMIN)[-1]
-    assert answer.text.split("\n")[0] == "About the Fern:"
+    assert answer.text.split("\n")[0] == "About Fern:"
     assert await store.active(MemberId(h.ids["alex"])) == basil  # the active plant stays as it was
 
     await kit.tap(ADMIN, answer, "Save to notes")
@@ -69,8 +69,8 @@ async def test_the_same_message_id_in_two_chats_maps_to_two_plants(kit: ChatKit)
     await kit.reply(ADMIN, admin_screen, "how is it?")
     await kit.reply(HELPER, helper_screen, "how is it?")
 
-    assert kit.bot_messages(ADMIN)[-1].text.startswith("About the Fern:")
-    assert kit.bot_messages(HELPER)[-1].text.startswith("About the Basil:")
+    assert kit.bot_messages(ADMIN)[-1].text.startswith("About Fern:")
+    assert kit.bot_messages(HELPER)[-1].text.startswith("About Basil:")
     assert [r.plant_id for r in kit.requests] == [kit.plant("fern"), kit.plant("basil")]
 
 
@@ -92,7 +92,7 @@ async def test_a_reply_to_a_care_message_is_passed_the_plants_it_showed(kit: Cha
     await kit.tap(ADMIN, pick, "Aloe")
     assert kit.requests[-1].plant_id == aloe
     assert kit.requests[-1].text == "thanks, how much?"
-    assert kit.bot_messages(ADMIN)[-1].text.startswith("About the Aloe:")
+    assert kit.bot_messages(ADMIN)[-1].text.startswith("About Aloe:")
 
 
 async def test_a_reply_to_the_navigation_screen_never_resolves_silently(kit: ChatKit) -> None:
@@ -141,7 +141,7 @@ async def test_ask_pages_the_whole_roster_eight_at_a_time(
     assert kit.requests[-1].plant_id is not None
     assert kit.requests[-1].text == "hello there"
     answer = kit.bot_messages(ADMIN)[-1]
-    assert answer.text.startswith("About the Plant 18:")
+    assert answer.text.startswith("About Plant 18:")
     assert page3.message_id not in [
         m.message_id for m in kit.bot_messages(ADMIN)
     ]  # the list is gone
@@ -188,7 +188,7 @@ async def test_a_pick_of_four_shows_four_buttons(
         "Fern four",
     ]
     await kit.tap(ADMIN, pick, "Fern three")
-    assert kit.bot_messages(ADMIN)[-1].text.startswith("About the Fern three:")
+    assert kit.bot_messages(ADMIN)[-1].text.startswith("About Fern three:")
 
 
 async def test_the_active_plant_takes_a_plain_text(kit: ChatKit) -> None:

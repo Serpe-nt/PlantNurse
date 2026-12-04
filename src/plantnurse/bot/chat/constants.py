@@ -21,9 +21,9 @@ PENDING_KEY: Final = "chat_pending:"  # a question waiting for the member to pic
 PHOTO_KEY: Final = "chat_photo:"  # a photo sent in chat, and whether the next text is its question
 
 # Copy
-HEADER_LINE: Final = "Talking about the {name}. Send a message or a photo."
-LEFT_LINE: Final = "Left the chat about the {name}."
-ABOUT_LINE: Final = "About the {name}:"
+HEADER_LINE: Final = "Talking about {name}. Send a message or a photo."
+LEFT_LINE: Final = "Left the chat about {name}."
+ABOUT_LINE: Final = "About {name}:"
 PICK_LINE: Final = "Which plant is this about?"
 GENERAL_LABEL: Final = "Not about one plant"
 REFUSED_LINE: Final = "I can't help with that one. Your care log and reminders still work."
@@ -33,7 +33,7 @@ OUTAGE_LINE: Final = (
 STALE_PICK_LINE: Final = "That question is out of date. Please send it again."
 STALE_PHOTO_LINE: Final = "That photo is out of date. Please send it again."
 ASK_PHOTO_LINE: Final = "What would you like to know about the photo? Send your question."
-PHOTO_OFFER_LINE: Final = "Got your photo of the {name}. What next?"
+PHOTO_OFFER_LINE: Final = "Got your photo of {name}. What next?"
 ONE_PHOTO_LINE: Final = "I can look at one photo at a time, so I used the first."
 NOT_A_PHOTO_LINE: Final = "That did not look like a photo. Please send it as a photo."
 ADMIN_ONLY_LINE: Final = "Only the admin can change this."

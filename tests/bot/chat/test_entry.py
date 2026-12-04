@@ -26,7 +26,7 @@ async def test_ask_sets_the_active_plant_for_that_member_only(kit: ChatKit) -> N
 
     await kit.press(ADMIN, AskCb(plant_id=kit.plant("monstera")).pack())
     header = kit.bot_messages(ADMIN)[-1]
-    assert header.text == "Talking about the Monstera. Send a message or a photo."
+    assert header.text == "Talking about Monstera. Send a message or a photo."
     assert [b.text for b in kit.buttons_of(header)] == ["👋 Leave"]
     assert await store.active(alex) == kit.plant("monstera")
     assert await store.active(anna) is None
@@ -39,7 +39,7 @@ async def test_ask_sets_the_active_plant_for_that_member_only(kit: ChatKit) -> N
     assert await store.active(alex) is None
     assert await store.active(anna) == kit.plant("fern")  # another member's chat is never affected
     left = next(m for m in kit.bot_messages(ADMIN) if m.message_id == header.message_id)
-    assert left.text == "Left the chat about the Monstera."
+    assert left.text == "Left the chat about Monstera."
     assert left.rows == ()
 
 

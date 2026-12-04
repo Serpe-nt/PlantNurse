@@ -61,7 +61,7 @@ def photo_part(message: Message) -> tuple[str, str] | None:
 def op_id(chat_id: int, message_id: int, unique_id: str) -> str:
     """A photo's operation ID: a repeated tap adds nothing (at most 64 characters, hashed if longer)."""
     raw = f"tg:{chat_id}:{message_id}:{unique_id}"
-    return raw if len(raw) <= 64 else "tg:" + hashlib.sha256(raw.encode()).hexdigest()[:40]
+    return raw if len(raw) <= 64 else "tgh:" + hashlib.sha256(raw.encode()).hexdigest()[:60]
 
 
 def photo_fallback(store: ChatStore) -> Any:
@@ -195,7 +195,7 @@ async def on_photo_choice(
             await out.edit(chat_id, offer_id, View(text=failure_line(exc)))
             return
         await store.clear_photo(actor.member_id)
-        await out.edit(chat_id, offer_id, View(text=f"🩺 Diagnosing the {name} with your photo."))
+        await out.edit(chat_id, offer_id, View(text=f"🩺 Diagnosing {name} with your photo."))
         if nav.has_screen(TRIAGE):
             await nav.open(TRIAGE, TriageParams(plant_id=plant_id, photo_id=ids[0]))
         return
@@ -213,9 +213,7 @@ async def on_photo_choice(
         await out.edit(chat_id, offer_id, View(text=ASK_PHOTO_LINE + extra))
         return
     await store.clear_photo(actor.member_id)
-    await out.edit(
-        chat_id, offer_id, View(text=f"💬 Asking about your photo of the {name}.{extra}")
-    )
+    await out.edit(chat_id, offer_id, View(text=f"💬 Asking about your photo of {name}.{extra}"))
     await answer_about(
         deps=deps,
         out=out,

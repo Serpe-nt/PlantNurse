@@ -164,7 +164,7 @@ async def claim_view(c: Ctx, nudge: Nudge) -> View:
     if pending:
         oid = occ.id
         return View(
-            text=f"❓ Did you {verb} the {name}?",
+            text=f"❓ Did you {verb} {name}?",
             rows=(
                 (
                     Button(
@@ -179,8 +179,16 @@ async def claim_view(c: Ctx, nudge: Nudge) -> View:
         )
     if occ.state is TaskState.done:
         who = await c.who(occ.resolved_by)
-        return View(text=f"✅ Thanks. The {name} is done: {esc(who)} recorded it.", back=False)
-    return View(text=f"Okay, the {name} stays open.", back=False)
+        return View(text=f"✅ Thanks. {name} is done: {esc(who)} recorded it.", back=False)
+    return View(text=f"Okay, {name} stays open.", back=False)
+
+
+def month_name(month: str) -> str:
+    """ "2026-12" as "December 2026"; anything else as it came."""
+    year, _, number = month.partition("-")
+    if year.isdigit() and number.isdigit() and 1 <= int(number) <= 12:
+        return esc(date(int(year), int(number), 1).strftime("%B %Y"))
+    return esc(month)
 
 
 async def admin_view(c: Ctx, nudge: Nudge) -> View:
@@ -189,7 +197,7 @@ async def admin_view(c: Ctx, nudge: Nudge) -> View:
     p = content.payload
     rows: list[tuple[Button, ...]] = []
     if isinstance(p, SpendThresholdPayload):
-        text = f"💸 <b>Spend notice</b>\nAI spend for {esc(p.month)} is ${p.spend_usd:.2f}, over the ${p.threshold_usd:.2f} threshold."
+        text = f"💸 <b>Spend notice</b>\nAI spend for {month_name(p.month)} is ${p.spend_usd:.2f}, over the ${p.threshold_usd:.2f} threshold."
         rows.append(screen_row(c, "📊 Open stats", "stats") or screen_row(c, "🏠 Home", "home"))
     elif isinstance(p, NoRecipientPayload):
         name = await plant_name(c, p.plant_id) or "A plant"

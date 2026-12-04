@@ -118,7 +118,7 @@ async def test_the_claim_question_goes_to_the_claimant_only_and_yes_records_the_
     await runner.create(claim, ["anna"], key="claim:1")
     await runner.release()
     assert len(runner.h.session.messages(ADMIN)) == before_alex  # Alex gets nothing
-    assert "Did you water the Monstera?" in runner.text(HELPER)
+    assert "Did you water Monstera?" in runner.text(HELPER)
     await runner.tap(HELPER, "Yes, watered")
     assert len(waterings(runner)) == 1
     assert "done by Anna" in runner.text(ADMIN)

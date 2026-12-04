@@ -57,9 +57,6 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
 
 - Dev agent: dev-bot, agent a5c7d259dd6632dbe
 - Dispatched: 2026-12-03 17:52 UTC, together with T44, after merging `main` into `track/bot`. Builds on T13, T22, T26 from this branch.
-- Report received: —
-- Review verdict: —
-- Ready to merge: no
 - Split: none needed; built whole.
 - Report received: 2026-12-03 18:34 UTC (22 files; 421 tests across the package)
 - Review verdict: round 1 FAIL (2026-12-03 18:41): chrome row on pushed messages (§8 rule 12); "Topped up" not in care-rules §8; photo-wait priority below T44's chat; weak tests for per-kind responses, observation, evidence line, handled-by notice, snooze, stranger tap; subscriber wiring untested; unbounded test wait. Sent back.
@@ -85,10 +82,29 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
 
 - Dev agent: dev-bot, agent a3491c3e9dba7cc3e
 - Dispatched: 2026-12-03 19:01 UTC, after merging `main` into `track/bot`. Also carries the bot-006 hash alignment (`"tgh:" + sha256[:60]`) in the three `op_id` helpers.
-- Report received: —
-- Review verdict: —
-- Ready to merge: no
-- Split: dispatched whole; the dev may stop at the brief's split line (steps 1–3, 12–15 / 4–11).
+- Report received: 2026-12-03 19:36 UTC (45 paths incl. small edits to nudges/handlers.py, nudges/sink.py, plants/common.py, chat/photos.py, flows/join.py, tests/bot/nudges/test_wiring.py; 514 tests)
+- Review verdict: round 1 FAIL (2026-12-03 19:47): rich sends retried on 429 and had no delivery timeout (sink rule); `mark_seen` in `render`; `set_bot_profile.py` mypy errors; snapshots cover only T50 and a few core screens; wording audit not done for T22/T26/T40/T44; no working state on Render calls; one assertion that cannot fail. Sent back.
+- Round-2 report received 2026-12-03 22:40 UTC (64 paths; 524 tests; script mypy clean). Lead re-check 2026-12-04 11:44 UTC: same. Re-review dispatched.
+- Lead rulings: additive `retry_after`/timeout arguments on `TelegramOut.call` (bot-007); report marked seen by a "Got it" button, not on render (bot-008); T50 fixes T13's card-action opening to use the screen's own params model.
+- Round 2 **PASS** (2026-12-04 11:51). `make check-scope PKG=bot` 524 passed; `mypy scripts/set_bot_profile.py` clean.
+- Ready to merge: **yes**
+- Integrated against: fakes for Render, ArtLibrary, CareAdvisor, LedgerQueries, SpeciesKnowledge, NudgeStore, Light, Weather, Care, Household, Inventory, Tasks, Engine; `RecordingSession` (rich sends patched, bot-009).
+- Starting values chosen: working state after `WORKING_AFTER_S` = 2 s on any screen render; spend alert off by default (brief); art cap 500 (brief).
+- Deviations:
+  - The generic render working state lives in `ui/nav.py`, and `TelegramOut.call` has new `retry_after` and `timed` arguments (bot-007).
+  - The report is marked seen by a "Got it" button (bot-008).
+  - Card actions open with the target screen's params model.
+  - The room map is a screen behind a `room_actions` "Map" button.
+  - Regenerate rejects the shown asset, then regenerates it.
+  - A rich report sent from its button retries a 429. It is user-initiated, not the sink.
+  - Wording changes in other tasks' files: "the" dropped before plant names in chat and claim lines; the status word shown beside colour marks; the month name in the spend notice. The matching assertions in tests/bot/chat and tests/bot/nudges were updated.
+- Open notes, all outside T50:
+  - Re-opening Log care after "Logged" shows the stale result.
+  - A rejected stored file ID is never forgotten.
+  - `set_bot_profile.py` has never been run against Telegram; run `--dry-run` first.
+  - The invite-link step of onboarding needs a manual check that the link is shown.
+  - The `NO_BACK` exemptions in the snapshot test do not require a Cancel button.
+- Split: none needed; built whole.
 
 ## Requests
 
@@ -100,3 +116,6 @@ Track Lead: bot. Worktree `../plantnurse-bot`, branch `track/bot`. Tasks in orde
 | `docs/requests/bot-004.md` | Today annotation lines are plain text, escaped by Today | accepted (e368fbe); T13 already matched |
 | `docs/requests/bot-005.md` | List the `onboarding` destiny of `fsm_state` in contract §11 | accepted (a5bd92e); T22 already matched |
 | `docs/requests/bot-006.md` | Operation IDs with an action suffix on nudge and sheet buttons (§5 rule 4) | accepted (c1f3a46); hash form aligned in T50 |
+| `docs/requests/bot-007.md` | `TelegramOut.call` with no-retry and delivery-timeout options | open; added in T50 |
+| `docs/requests/bot-008.md` | An on-open hook for screens | open; "Got it" button in use |
+| `docs/requests/bot-009.md` | `SendRichMessage` in `RecordingSession`; working state in §9.6; card-action params in §8 | open; workarounds in place |

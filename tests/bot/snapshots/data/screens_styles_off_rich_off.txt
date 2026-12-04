@@ -1,0 +1,1329 @@
+=== home
+🌿 <b>PlantNurse</b>
+🟢 9 healthy · 🟡 2 stressed · 🔴 1 critical
+📅 Nothing is due today.
+🌱 12 plants have facts still to add
+--- keyboard
+📅 Today | callback | style=None | disabled=no ; 🪴 Plants | callback | style=None | disabled=no
+🏠 Rooms | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+🩺 Triage | callback | style=None | disabled=no ; 📋 Health report | callback | style=None | disabled=no
+🔔 My nudges | callback | style=None | disabled=no ; ⚙️ Settings | callback | style=None | disabled=no
+📊 Stats | callback | style=None | disabled=no ; ❓ Help | callback | style=None | disabled=no
+📱 Open app | webapp | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== report: none yet
+📋 <b>Health report</b>
+No report yet. The first one is built on the 1st of next month, and I will mention it in a care message.
+--- keyboard
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== home with the report badge
+🌿 <b>PlantNurse</b>
+🟢 9 healthy · 🟡 2 stressed · 🔴 1 critical
+📅 Nothing is due today.
+🌱 12 plants have facts still to add
+📋 <b>Report ready</b>: your monthly plant report is waiting. Open it from Health report.
+--- keyboard
+📅 Today | callback | style=None | disabled=no ; 🪴 Plants | callback | style=None | disabled=no
+🏠 Rooms | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+🩺 Triage | callback | style=None | disabled=no ; 📋 Health report | callback | style=None | disabled=no
+🔔 My nudges | callback | style=None | disabled=no ; ⚙️ Settings | callback | style=None | disabled=no
+📊 Stats | callback | style=None | disabled=no ; ❓ Help | callback | style=None | disabled=no
+📱 Open app | webapp | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== report
+📋 <b>Health report · November 2026</b>
+November: 1 recovering, 1 stable, 1 declining.
+📈 1 recovering · ▫️ 1 stable · 📉 1 declining
+
+📈 <b>Monstera</b>: recovering 🟢 · stressed to healthy
+📉 <b>Fern</b>: declining 🔴 · stressed to critical · declining for two months
+▫️ <b>Aloe</b>: stable 🟢
+
+<b>Risks</b>
+Opened: 1 (no drainage hole)
+Closed: none
+
+<b>Care items</b>
+Done on time: 14 · done late: 3 · skipped: 2
+--- keyboard
+✅ Got it | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== help
+❓ <b>Help</b>
+A short guide to PlantNurse. Pick a topic.
+--- keyboard
+🧭 Quick tour | callback | style=None | disabled=no
+🎨 What the icons mean | callback | style=None | disabled=no
+👆 How to check soil | callback | style=None | disabled=no
+🔐 Your data | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== help: tour 1
+👋 <b>Welcome to PlantNurse</b>
+1 of 3
+I help your household keep its plants alive. I know each plant&#x27;s room, its light and its care history, and I tell you what needs doing today.
+--- keyboard
+Next → | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== help: tour 2
+👋 <b>Care messages</b>
+2 of 3
+A care message lists what is due. Tap an item to log it, or tell me what you saw. If someone else already did it, you will see who and when, and you can still say you did it too.
+--- keyboard
+Next → | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== help: tour 3
+👋 <b>You decide what I send</b>
+3 of 3
+I write only when something needs doing. In My nudges you choose whether you get care messages, and whether urgent alerts such as frost reach you.
+--- keyboard
+✅ Done | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== help: icons
+🎨 <b>What the icons mean</b>
+
+<b>Health</b>
+🟢 healthy
+🟡 stressed
+🔴 critical
+
+<b>Light</b>
+🌑 too dark
+🌥️ low
+🌤️ good
+☀️ very bright
+🔥 scorch risk: strong sun could burn the leaves
+
+<b>Care</b>
+💧 water
+👆 check the soil
+🥄 feed
+🔄 rotate
+📷 send a photo
+
+<b>Other</b>
+🌱 a new plant, still settling in
+🧭 I am still learning this plant's rhythm
+💡 a suggestion: a person decides
+📦 archived
+🔒 not available right now
+
+Every icon sits beside a word, and every button says what it does.
+--- keyboard
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== help: soil
+👆 <b>How to check soil</b>
+The check depends on what the plant grows in.
+
+<b>Potting mix</b>
+Use a finger, or a wooden skewer in a deep pot.
+Dry · Moist · Wet
+
+<b>Bark</b>
+Lift the pot and look at the roots through the clear pot.
+Light and silvery · Still heavy or green · Wet
+
+<b>Clay pebbles with a reservoir</b>
+Look at the water level indicator.
+Empty · Low · Fine
+
+<b>Water only</b>
+Nothing to check. Change or top up the water on schedule.
+--- keyboard
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== help: data
+🔐 <b>Your data</b>
+
+<b>Where it goes</b>
+Plant photos, plant chat and care context go to Anthropic. City coordinates go to Open-Meteo. Scenery prompts go to Meta only while art is on. Photos go to Pl@ntNet only while that switch is on.
+Right now art is off and Pl@ntNet is off.
+
+<b>Deleting</b>
+A photo can be deleted by whoever sent it for 24 hours, or by the admin. The admin can archive or delete a plant for good. When a member is removed the admin can delete their chat history; their name stays on care history.
+
+<b>Backups</b>
+Backups keep deleted data for up to 14 days. Anthropic&#x27;s retention follows its own policy.
+
+<b>Weather</b>
+Weather data by Open-Meteo.com
+Weather history: Generated using Copernicus Climate Change Service information.
+--- keyboard
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== stats: this month
+📊 <b>Stats · December 2026</b>
+Cost $0.06 · 25 calls
+Tokens: 17,500 in, 2,500 out, 7,500 read from cache
+
+<b>Spend by route and model</b>
+• chat · claude-sonnet-5-5: $0.06
+
+<b>Cache reads, share of input</b>
+• chat: 30.0% of 25 calls
+⚠️ chat: only 30.0% of input was read from cache over 25 calls; expected at least 60.0%.
+
+<b>Messages resolved at each router stage</b>
+• reply mapped: 0
+• active plant: 0
+• lexical: 0
+• pick: 0
+• model: 0
+• general: 0
+
+<b>Cost per plant</b>
+• Pelargonium: $0.06 (25 calls)
+
+<b>Care days per week, last 8 weeks</b>
+Mon 12 Oct · 0
+Mon 19 Oct · 0
+Mon 26 Oct · 0
+Mon 2 Nov · 0
+Mon 9 Nov · 0
+Mon 16 Nov · 0
+Mon 23 Nov · 0
+Mon 30 Nov · 0
+
+🖼 Pictures generated: 0 of 500 allowed
+--- keyboard
+◀ Last month | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== stats: last month
+📊 <b>Stats · November 2026</b>
+Cost $0.00 · 0 calls
+Tokens: 0 in, 0 out, 0 read from cache
+
+<b>Spend by route and model</b>
+Nothing yet.
+
+<b>Cache reads, share of input</b>
+Nothing yet.
+
+<b>Messages resolved at each router stage</b>
+• reply mapped: 0
+• active plant: 0
+• lexical: 0
+• pick: 0
+• model: 0
+• general: 0
+--- keyboard
+This month ▶ | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== light: a good spot [photo]
+☀️ <b>Light · Monstera</b>
+🌤️ <b>good</b> for this plant (estimate)
+Daily light in the growing season: about 8.0 mol/m² a day (estimate).
+The care figures for this species are an estimate: not reviewed yet.
+Plant height used: 0.4 m (estimate: nobody entered it)
+
+This spot suits it.
+--- keyboard
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== light: a stepped move [photo]
+☀️ <b>Light · Monstera</b>
+🌤️ <b>good</b> for this plant (estimate)
+Daily light in the growing season: about 8.0 mol/m² a day (estimate).
+The care figures for this species are an estimate: not reviewed yet.
+Plant height used: 0.4 m (estimate: nobody entered it)
+
+Better spots for this plant:
+• Living room: on the sill of the south window: ☀️ very bright, daily light about 20.0 mol/m² (estimate)
+    Step: First 7 days here, then the final spot.
+🔥 From March this spot gets strong direct sun; move it back from the window before then.
+--- keyboard
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== light: no adequate spot [photo]
+☀️ <b>Light · Orchid</b>
+🌑 <b>too dark</b> for this plant (estimate)
+Daily light in the growing season: about 0.8 mol/m² a day (estimate).
+The care figures for this species are an estimate: not reviewed yet.
+Plant height used: 1.0 m (estimate: nobody entered it)
+
+No spot in your home is bright enough for this plant.
+--- keyboard
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== light: dark months [photo]
+☀️ <b>Light · Pothos</b>
+🌥️ <b>low</b> for this plant (estimate)
+Daily light in the growing season: about 1.0 mol/m² a day (estimate).
+The care figures for this species are an estimate: not reviewed yet.
+Plant height used: 0.9 m (estimate: nobody entered it)
+
+This is the brightest spot you have.
+• Bedroom: right by the east window: daily light about 5.0 mol/m² (estimate)
+--- keyboard
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== light: no city [photo]
+☀️ <b>Light · Fern</b>
+Light needs a room for this plant. Move it into a room first.
+Light needs your city. The admin can set it in Settings.
+--- keyboard
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== history [photo]
+🕘 <b>History · Fern</b>
+• Soil check: Dry · Tue 1 Dec 06:05 · by Anna
+• Watered · Tue 1 Dec 06:00 · by Anna
+--- keyboard
+🗑 Void: Soil check: Dry | callback | style=None | disabled=no
+🗑 Void: Watered | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== history: void confirmation
+🗑 <b>Void this entry?</b>
+Soil check: Dry · Tue 1 Dec 06:05 · by Anna
+It stays in the list marked voided, and the plant&#x27;s schedule is recalculated.
+--- keyboard
+🗑 Void entry | callback | style=None | disabled=no
+Keep it | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== history: after the void [photo]
+Voided.
+
+🕘 <b>History · Fern</b>
+• Soil check: Dry · Tue 1 Dec 06:05 · by Anna · voided
+• Watered · Tue 1 Dec 06:00 · by Anna
+--- keyboard
+🗑 Void: Watered | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== art: nothing waiting
+🖼 <b>Art</b>
+Art is on.
+Pictures generated: 0 of 500 allowed · 0 waiting for a decision
+Nothing is waiting for a decision.
+
+Plant portrait: waiting for Meta&#x27;s data-retention terms.
+Species names and scenery descriptions are sent to Meta to generate decorative images.
+--- keyboard
+✨ Generate missing (22) | callback | style=None | disabled=no
+Turn art off | callback | style=None | disabled=no
+🔒 Plant portrait | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== art: generate confirmation
+⚠️ <b>This spends Meta credit</b>
+This asks Meta to draw up to 22 new pictures. Each picture costs about $0.01.
+Pictures generated: 0 of 500 allowed · 0 waiting for a decision
+--- keyboard
+Yes, spend the credit | callback | style=None | disabled=no
+Cancel | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== art: one waiting [photo]
+🖼 <b>Art</b>
+Art is on.
+Pictures generated: 22 of 500 allowed · 22 waiting for a decision
+
+<b>Waiting: bot profile picture 1</b> (try 1) · 1 of 22
+Check for stray letters, numbers or watermarks before approving
+
+Plant portrait: waiting for Meta&#x27;s data-retention terms.
+Species names and scenery descriptions are sent to Meta to generate decorative images.
+--- keyboard
+✅ Approve | callback | style=None | disabled=no ; ✖ Reject | callback | style=None | disabled=no
+🔁 Regenerate this one | callback | style=None | disabled=no ; Next ▶ | callback | style=None | disabled=no
+Turn art off | callback | style=None | disabled=no
+🔒 Plant portrait | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== art: regenerate confirmation
+⚠️ <b>This spends Meta credit</b>
+This rejects the picture shown and asks Meta to draw a new one. Each picture costs about $0.01.
+Pictures generated: 22 of 500 allowed · 22 waiting for a decision
+--- keyboard
+Yes, spend the credit | callback | style=None | disabled=no
+Cancel | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== spend alert
+💸 <b>Spend alert</b>
+I tell you once when this month's AI cost passes the amount you pick.
+Now: off
+This month so far: $0.06
+--- keyboard
+$5 a month | callback | style=None | disabled=no ; $10 a month | callback | style=None | disabled=no
+$20 a month | callback | style=None | disabled=no ; $50 a month | callback | style=None | disabled=no
+✓ Off | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== card: intake question first
+❓ <b>Monstera</b> · Its spot
+How far from the window does it stand?
+--- keyboard
+On the sill | callback | style=None | disabled=no ; Under 1 m | callback | style=None | disabled=no
+1 to 2 m | callback | style=None | disabled=no ; 2 to 3 m | callback | style=None | disabled=no
+Over 3 m | callback | style=None | disabled=no
+I don't know | callback | style=None | disabled=no ; Not now | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== card with its evidence [photo]
+🟢 <b>Monstera</b>
+🌿 Monstera deliciosa (estimate)
+📍 Living room
+🟢 Status: healthy
+Light: 🌤️ good (estimate)
+💧 <b>Next:</b> Water
+• Soil reported dry today at 06:05 by Anna
+How: About 1250–2100 ml, soak and drain.
+🧪 Care profile: estimate, not reviewed yet
+--- keyboard
+💬 Ask | callback | style=None | disabled=no ; 👆 Check soil | callback | style=None | disabled=no
+📝 Log care | callback | style=None | disabled=no ; 🩺 Diagnose | callback | style=None | disabled=no
+📷 New photo | callback | style=None | disabled=no ; 🖼 Photos | callback | style=None | disabled=no
+✏️ Edit | callback | style=None | disabled=no ; 🔎 Second opinion | callback | style=None | disabled=no
+☀️ Light | callback | style=None | disabled=no ; 🕘 History | callback | style=None | disabled=no
+🧐 This profile looks wrong | callback | style=None | disabled=no
+📱 Open in app | webapp | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== settings
+⚙️ <b>Settings</b>
+📍 City: Berlin, Germany
+🕗 Care round 08:00 · evening reminder 19:00
+🌙 Quiet hours 22:00 to 07:00 · routine cut-off 20:00
+--- keyboard
+📍 City | callback | style=None | disabled=no ; 🕗 Times | callback | style=None | disabled=no
+📆 Care days | callback | style=None | disabled=no ; 🌙 Quiet-week note | callback | style=None | disabled=no
+👥 Members | callback | style=None | disabled=no ; 🖼 Art | callback | style=None | disabled=no
+💸 Spend alert | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== plants
+🪴 <b>Plants</b> · All
+🟢 <b>Basil</b> · healthy
+      Nothing planned
+🟡 <b>Pelargonium</b> · stressed
+      Nothing planned
+🟢 <b>Rosemary</b> · healthy
+      Nothing planned
+🟢 <b>Aloe</b> · healthy
+      Nothing planned
+🟡 <b>Fern</b> · stressed
+      Water Wed 9 Dec (estimate)
+🟢 <b>Plant 9</b> · healthy
+      Nothing planned
+🟢 <b>Tradescantia</b> · healthy
+      Nothing planned
+🔴 <b>Calathea</b> · critical
+      Nothing planned
+--- keyboard
+✓ All | callback | style=None | disabled=no ; Needs attention | callback | style=None | disabled=no ; By room | callback | style=None | disabled=no
+🟢 Basil | callback | style=None | disabled=no
+🟡 Pelargonium | callback | style=None | disabled=no
+🟢 Rosemary | callback | style=None | disabled=no
+🟢 Aloe | callback | style=None | disabled=no
+🟡 Fern | callback | style=None | disabled=no
+🟢 Plant 9 | callback | style=None | disabled=no
+🟢 Tradescantia | callback | style=None | disabled=no
+🔴 Calathea | callback | style=None | disabled=no
+1/2 | callback | style=None | disabled=no ; Next → | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== today
+📅 <b>Today</b> · Tue 1 Dec
+
+<b>Living room</b>
+💧 Water · <b>Monstera</b>
+
+<b>Upcoming</b>
+Next care day: Tue 1 Dec · 1 plant (estimate)
+• Monstera: Water Tue 1 Dec
+• Fern: Water Wed 9 Dec (estimate)
+--- keyboard
+💧 Water · Monstera | callback | style=None | disabled=no
+🧭 Soil walk | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== settings
+⚙️ <b>Settings</b>
+📍 City: Berlin, Germany
+🕗 Care round 08:00 · evening reminder 19:00
+🌙 Quiet hours 22:00 to 07:00 · routine cut-off 20:00
+--- keyboard
+📍 City | callback | style=None | disabled=no ; 🕗 Times | callback | style=None | disabled=no
+📆 Care days | callback | style=None | disabled=no ; 🌙 Quiet-week note | callback | style=None | disabled=no
+👥 Members | callback | style=None | disabled=no ; 🖼 Art | callback | style=None | disabled=no
+💸 Spend alert | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== settings: city
+📍 <b>City</b>
+Berlin, Germany
+--- keyboard
+📍 Change city | callback | style=None | disabled=no
+Use no city | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== settings: city, asking
+📍 <b>Your city</b>
+Type the name of your city and send it.
+I use your city for the weather and the sun. Nothing else is sent.
+--- keyboard
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== settings: city, which one
+📍 <b>Your city</b>
+Which one is yours?
+--- keyboard
+Berlin, Germany | callback | style=None | disabled=no
+Berlin, Connecticut, United States | callback | style=None | disabled=no
+🔎 Search again | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== settings: city, confirm
+📍 <b>Your city</b>
+Use <b>Berlin, Connecticut, United States</b>?
+I use your city for the weather and the sun. Nothing else is sent.
+--- keyboard
+✅ Yes, use it | callback | style=None | disabled=no
+↩ Pick another | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== settings: times
+🕗 <b>Times</b>
+Tap one to change it.
+
+A frost alert can arrive at any hour. Other urgent alerts wait for the end of quiet hours.
+--- keyboard
+Care round · 08:00 | callback | style=None | disabled=no
+Evening reminder · 19:00 | callback | style=None | disabled=no
+Quiet hours start · 22:00 | callback | style=None | disabled=no
+Quiet hours end · 07:00 | callback | style=None | disabled=no
+Routine cut-off · 20:00 | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== settings: a time
+🕗 <b>Care round</b> · now 08:00
+When the daily care message arrives.
+Pick an hour, or type another time.
+--- keyboard
+00:00 | callback | style=None | disabled=no ; 01:00 | callback | style=None | disabled=no ; 02:00 | callback | style=None | disabled=no ; 03:00 | callback | style=None | disabled=no ; 04:00 | callback | style=None | disabled=no ; 05:00 | callback | style=None | disabled=no
+06:00 | callback | style=None | disabled=no ; 07:00 | callback | style=None | disabled=no ; ✅ 08:00 | callback | style=None | disabled=no ; 09:00 | callback | style=None | disabled=no ; 10:00 | callback | style=None | disabled=no ; 11:00 | callback | style=None | disabled=no
+12:00 | callback | style=None | disabled=no ; 13:00 | callback | style=None | disabled=no ; 14:00 | callback | style=None | disabled=no ; 15:00 | callback | style=None | disabled=no ; 16:00 | callback | style=None | disabled=no ; 17:00 | callback | style=None | disabled=no
+18:00 | callback | style=None | disabled=no ; 19:00 | callback | style=None | disabled=no ; 20:00 | callback | style=None | disabled=no ; 21:00 | callback | style=None | disabled=no ; 22:00 | callback | style=None | disabled=no ; 23:00 | callback | style=None | disabled=no
+✏️ Type a time | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== settings: typing a time
+🕗 <b>Care round</b> · now 08:00
+When the daily care message arrives.
+Type a time like 07:30 and send it.
+--- keyboard
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== settings: a time that does not read
+Send a time like 07:30.
+
+🕗 <b>Care round</b> · now 08:00
+When the daily care message arrives.
+Type a time like 07:30 and send it.
+--- keyboard
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== settings: care days
+📆 <b>Care days</b>
+Any day
+I try to group care on these days. None chosen means any day.
+--- keyboard
+Mon | callback | style=None | disabled=no ; Tue | callback | style=None | disabled=no ; Wed | callback | style=None | disabled=no ; Thu | callback | style=None | disabled=no
+Fri | callback | style=None | disabled=no ; Sat | callback | style=None | disabled=no ; Sun | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== settings: care days, one chosen
+📆 <b>Care days</b>
+Wed
+I try to group care on these days. None chosen means any day.
+--- keyboard
+Mon | callback | style=None | disabled=no ; Tue | callback | style=None | disabled=no ; ✅ Wed | callback | style=None | disabled=no ; Thu | callback | style=None | disabled=no
+Fri | callback | style=None | disabled=no ; Sat | callback | style=None | disabled=no ; Sun | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== settings: quiet-week note
+🌙 <b>Quiet-week note</b>: <b>on</b>
+After a week with nothing to do, I send one short note.
+--- keyboard
+Turn off | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== members
+👥 <b>Members</b>
+Alex (you) · admin
+Anna · helper
+--- keyboard
+🔗 Invite someone | callback | style=None | disabled=no
+Remove Anna | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== members: invite link made
+👥 <b>Members</b>
+Alex (you) · admin
+Anna · helper
+
+<b>Waiting to be used</b>
+🔗 Invite link · expires Thu 3 Dec 06:06
+--- keyboard
+🔗 Invite someone | callback | style=None | disabled=no
+Revoke · expires Thu 3 Dec 06:06 | callback | style=None | disabled=no
+Remove Anna | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== members: remove, first question
+👥 Remove <b>Anna</b>?
+They lose access at once and their claims are released.
+--- keyboard
+Remove Anna | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== members: remove, chats question
+👥 Also delete <b>Anna</b>'s chat transcripts and summaries?
+Their name stays on care history.
+--- keyboard
+Delete their chats too | callback | style=None | disabled=no
+Keep their chats | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== my nudges
+🔔 <b>My nudges</b>
+The bot writes only when something needs doing.
+
+Care messages: <b>on</b>
+Covers care messages, evening reminders and the quiet-week note.
+
+Urgent alerts: <b>on</b>
+Frost, heat and the like.
+--- keyboard
+🔕 Turn off care messages | callback | style=None | disabled=no
+🔕 Turn off urgent alerts | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== my nudges: care messages off
+🔔 <b>My nudges</b>
+The bot writes only when something needs doing.
+
+Care messages: <b>off</b>
+Covers care messages, evening reminders and the quiet-week note.
+
+Urgent alerts: <b>on</b>
+Frost, heat and the like.
+--- keyboard
+🔔 Turn on care messages | callback | style=None | disabled=no
+🔕 Turn off urgent alerts | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== rooms
+🏠 <b>Rooms</b>
+<b>Living room</b> · 5 plants
+<b>Bedroom</b> · 4 plants
+<b>Balcony</b> · 3 plants
+--- keyboard
+Living room | callback | style=None | disabled=no ; Bedroom | callback | style=None | disabled=no
+Balcony | callback | style=None | disabled=no
+🆕 Add room | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== room
+🏠 <b>Living room</b>
+2 windows facing south, east
+5 plants
+🔴 Calathea · critical
+🟢 Monstera · healthy
+🟢 Orchid · healthy
+🟢 Pothos · healthy
+🟢 Sansevieria · healthy
+--- keyboard
+🔴 Calathea | callback | style=None | disabled=no
+🟢 Monstera | callback | style=None | disabled=no
+🟢 Orchid | callback | style=None | disabled=no
+🟢 Pothos | callback | style=None | disabled=no
+🟢 Sansevieria | callback | style=None | disabled=no
+🧭 Soil walk | callback | style=None | disabled=no ; 🗺 Map | callback | style=None | disabled=no
+📱 Open in app | webapp | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== room map [photo]
+🗺 <b>Living room</b>
+Marks show where plants stand and how much light each one gets.
+--- keyboard
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== room setup: name
+🏠 <b>New room</b>
+What is the room called?
+
+Exact sizes and positions are edited in the Mini App.
+--- keyboard
+Living room | callback | style=None | disabled=no ; Bedroom | callback | style=None | disabled=no
+Kitchen | callback | style=None | disabled=no ; Bathroom | callback | style=None | disabled=no
+Office | callback | style=None | disabled=no ; Balcony | callback | style=None | disabled=no
+✏️ Type another name | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== room setup: where
+🏠 <b>New room</b>
+<b>Living room</b>
+Where is it?
+
+Exact sizes and positions are edited in the Mini App.
+--- keyboard
+🛋 Indoor room | callback | style=None | disabled=no
+🌤 Balcony or outdoor spot | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== room setup: compass
+🏠 <b>New room</b>
+<b>Living room</b> · indoor
+Which way does it face?
+Stand facing out of the window.
+Read the direction on your phone's compass.
+
+Exact sizes and positions are edited in the Mini App.
+--- keyboard
+NW · 315° | callback | style=None | disabled=no ; N · 0° | callback | style=None | disabled=no ; NE · 45° | callback | style=None | disabled=no
+W · 270° | callback | style=None | disabled=no ; E · 90° | callback | style=None | disabled=no
+SW · 225° | callback | style=None | disabled=no ; S · 180° | callback | style=None | disabled=no ; SE · 135° | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== room setup: window size
+🏠 <b>New room</b>
+<b>Living room</b> · indoor · facing S
+How big is the window?
+
+Exact sizes and positions are edited in the Mini App.
+--- keyboard
+Small | callback | style=None | disabled=no ; Medium | callback | style=None | disabled=no
+Large | callback | style=None | disabled=no ; Balcony door | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== room setup: outside
+🏠 <b>New room</b>
+<b>Living room</b> · indoor · facing S
+What is outside the window?
+
+Exact sizes and positions are edited in the Mini App.
+--- keyboard
+Open sky | callback | style=None | disabled=no
+Partly blocked | callback | style=None | disabled=no
+Heavily blocked | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== room setup: balcony compass
+🏠 <b>New room</b>
+<b>Balcony</b> · balcony or outdoor spot
+Which way does it face?
+Stand facing out of the window.
+Read the direction on your phone's compass.
+
+Exact sizes and positions are edited in the Mini App.
+--- keyboard
+NW · 315° | callback | style=None | disabled=no ; N · 0° | callback | style=None | disabled=no ; NE · 45° | callback | style=None | disabled=no
+W · 270° | callback | style=None | disabled=no ; E · 90° | callback | style=None | disabled=no
+SW · 225° | callback | style=None | disabled=no ; S · 180° | callback | style=None | disabled=no ; SE · 135° | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== room setup: balcony, above
+🏠 <b>New room</b>
+<b>Balcony</b> · balcony or outdoor spot · facing NW
+Is there a slab or balcony above?
+
+Exact sizes and positions are edited in the Mini App.
+--- keyboard
+Yes, something is above | callback | style=None | disabled=no
+No, open above | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== room setup: balcony, outside
+🏠 <b>New room</b>
+<b>Balcony</b> · balcony or outdoor spot · facing NW
+What is the railing like?
+
+Exact sizes and positions are edited in the Mini App.
+--- keyboard
+Solid | callback | style=None | disabled=no ; Glass | callback | style=None | disabled=no ; Open | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== welcome tour: first step
+👋 <b>Welcome to PlantNurse</b>
+1 of 3
+I help your household keep its plants alive. I know each plant&#x27;s room, its light and its care history, and I tell you what needs doing today.
+--- keyboard
+Next → | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== welcome tour: second step
+👋 <b>Care messages</b>
+2 of 3
+A care message lists what is due. Tap an item to log it, or tell me what you saw. If someone else already did it, you will see who and when, and you can still say you did it too.
+--- keyboard
+Next → | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== welcome tour: last step
+👋 <b>You decide what I send</b>
+3 of 3
+I write only when something needs doing. In My nudges you choose whether you get care messages, and whether urgent alerts such as frost reach you.
+--- keyboard
+🔔 Open My nudges | callback | style=None | disabled=no
+✅ Go to Home | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== welcome tour: done, Home
+🌿 <b>PlantNurse</b>
+🟢 9 healthy · 🟡 2 stressed · 🔴 1 critical
+📅 Due today: 1
+🌱 12 plants have facts still to add
+📋 <b>Report ready</b>: your monthly plant report is waiting. Open it from Health report.
+--- keyboard
+📅 Today | callback | style=None | disabled=no ; 🪴 Plants | callback | style=None | disabled=no
+🏠 Rooms | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+🩺 Triage | callback | style=None | disabled=no ; 📋 Health report | callback | style=None | disabled=no
+🔔 My nudges | callback | style=None | disabled=no ; ❓ Help | callback | style=None | disabled=no
+📱 Open app | webapp | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== add plant: start
+🌱 <b>Add a plant</b>
+Send a photo, or up to ten in one album for one plant, and I will try to tell what it is.
+--- keyboard
+📝 Add without a photo | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== add plant: candidates
+🌱 <b>Add a plant</b>
+Is it one of these? These are guesses, not facts.
+--- keyboard
+Monstera deliciosa · 82% | callback | style=None | disabled=no
+Pothos x · 10% | callback | style=None | disabled=no
+None of these (type a name) | callback | style=None | disabled=no
+Not sure yet | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== add plant: where
+🌱 <b>Add a plant</b>
+Where does Monstera deliciosa live?
+--- keyboard
+↩ Same as the last plant | callback | style=None | disabled=no
+Living room | callback | style=None | disabled=no
+Bedroom | callback | style=None | disabled=no
+Balcony | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== add plant: added
+🌱 <b>Add a plant</b>
+✅ Added <b>Monstera deliciosa</b>.
+--- keyboard
+🪴 Open plant | callback | style=None | disabled=no
+🌱 Add several | callback | style=None | disabled=no
+Done | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== add plant: name
+🌱 <b>Add a plant</b>
+Type the plant's name.
+--- keyboard
+✖ Cancel | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== question: spot
+❓ <b>Monstera</b> · Its spot
+How far from the window does it stand?
+--- keyboard
+On the sill | callback | style=None | disabled=no ; Under 1 m | callback | style=None | disabled=no
+1 to 2 m | callback | style=None | disabled=no ; 2 to 3 m | callback | style=None | disabled=no
+Over 3 m | callback | style=None | disabled=no
+I don't know | callback | style=None | disabled=no ; Not now | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== question: height
+❓ <b>Monstera</b> · Its height
+Where does it stand?
+--- keyboard
+On the floor | callback | style=None | disabled=no ; On the sill | callback | style=None | disabled=no
+On a shelf | callback | style=None | disabled=no ; On a table | callback | style=None | disabled=no
+Type a height | callback | style=None | disabled=no
+I don't know | callback | style=None | disabled=no ; Not now | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== question: pot
+❓ <b>Monstera</b> · Its pot
+How big is the pot?
+--- keyboard
+Small | callback | style=None | disabled=no ; Medium | callback | style=None | disabled=no
+Large | callback | style=None | disabled=no ; Extra large | callback | style=None | disabled=no
+I don't know | callback | style=None | disabled=no ; Not now | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== question: medium
+❓ <b>Monstera</b> · Its growing medium
+What does it grow in?
+--- keyboard
+Potting soil | callback | style=None | disabled=no ; Bark | callback | style=None | disabled=no
+Clay pebbles with a reservoir | callback | style=None | disabled=no ; Water culture | callback | style=None | disabled=no
+I don't know | callback | style=None | disabled=no ; Not now | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== question: last_watering
+❓ <b>Monstera</b> · Its last watering
+When was it last watered?
+I will keep this as a reported estimate, not as care done in the app.
+--- keyboard
+Today | callback | style=None | disabled=no ; A few days ago | callback | style=None | disabled=no
+About a week ago | callback | style=None | disabled=no ; Longer ago | callback | style=None | disabled=no
+I don't know | callback | style=None | disabled=no ; Not now | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== question: new_to_home
+❓ <b>Monstera</b> · New to the home
+Is it new to your home? New plants get a two-week pest watch.
+--- keyboard
+Yes, it is new | callback | style=None | disabled=no ; No, it has been here a while | callback | style=None | disabled=no
+I don't know | callback | style=None | disabled=no ; Not now | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== check soil: question
+👆 <b>Monstera</b>
+How does the soil feel a finger deep (the top third of the pot)?
+Use a wooden skewer.
+--- keyboard
+Dry | callback | style=None | disabled=no ; Moist | callback | style=None | disabled=no ; Wet | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== check soil: recorded
+👆 <b>Monstera</b>
+✅ Recorded: Dry · 06:08 by Alex
+💧 A watering is due today. Tap Watered once you have done it.
+
+💧 <b>Now:</b> Water
+How: About 1250–2100 ml, soak and drain.
+--- keyboard
+💧 Watered | callback | style=None | disabled=no
+↩ Undo reading | callback | style=None | disabled=no
+👆 Another reading | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== log care: choose
+📝 <b>Monstera</b> · Log care
+What did you do? Real care is always recorded.
+--- keyboard
+💧 Water | callback | style=None | disabled=no ; 🥄 Feed | callback | style=None | disabled=no
+💨 Mist | callback | style=None | disabled=no ; 🔄 Rotate | callback | style=None | disabled=no
+🧽 Clean leaves | callback | style=None | disabled=no ; 🪴 Repot | callback | style=None | disabled=no
+🔍 Pest check | callback | style=None | disabled=no ; 🌱 New growth | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== log care: when
+📝 <b>Monstera</b> · Log care
+🥄 Feed: when did it happen?
+--- keyboard
+Now | callback | style=None | disabled=no ; Earlier today | callback | style=None | disabled=no ; Yesterday | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== log care: logged
+📝 <b>Monstera</b> · Log care
+✅ Logged: feed, now
+--- keyboard
+↩ Undo | callback | style=None | disabled=no
+📝 Log something else | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== new photo
+📷 <b>Monstera</b> · New photo
+Send a photo, or up to ten in one album. It goes on the plant's timeline.
+--- keyboard
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== new photo: added
+📷 <b>Monstera</b> · New photo
+✅ Added 1 photo to the timeline.
+--- keyboard
+🩺 Diagnose with this photo | callback | style=None | disabled=no
+📷 See the photos | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== photos [photo]
+📷 <b>Monstera</b> · photo 1 of 1
+Tue 1 Dec · Alex · on the timeline
+--- keyboard
+🗑 Delete photo | callback | style=None | disabled=no
+📷 New photo | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== edit plant
+✏️ <b>Monstera</b>
+📍 Living room
+🌿 Monstera deliciosa
+--- keyboard
+✏️ Rename | callback | style=None | disabled=no ; 🌿 Species | callback | style=None | disabled=no
+📍 Move to another room | callback | style=None | disabled=no
+📍 Spot | callback | style=None | disabled=no ; 🪴 Pot | callback | style=None | disabled=no ; 🌱 Medium | callback | style=None | disabled=no
+🔥 Near a radiator: no | callback | style=None | disabled=no
+🌧 Exposed to rain: no | callback | style=None | disabled=no
+📦 Archive | callback | style=None | disabled=no
+🗑 Delete for good | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== edit plant: rename
+✏️ <b>Monstera</b>
+Type the new name.
+--- keyboard
+✖ Cancel | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== edit plant: renamed
+Renamed.
+
+✏️ <b>Monty</b>
+📍 Living room
+🌿 Monstera deliciosa
+--- keyboard
+✏️ Rename | callback | style=None | disabled=no ; 🌿 Species | callback | style=None | disabled=no
+📍 Move to another room | callback | style=None | disabled=no
+📍 Spot | callback | style=None | disabled=no ; 🪴 Pot | callback | style=None | disabled=no ; 🌱 Medium | callback | style=None | disabled=no
+🔥 Near a radiator: no | callback | style=None | disabled=no
+🌧 Exposed to rain: no | callback | style=None | disabled=no
+📦 Archive | callback | style=None | disabled=no
+🗑 Delete for good | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== edit plant: archived
+Archived.
+
+✏️ 📦 <b>Monty</b>
+📍 Living room
+🌿 Monstera deliciosa
+--- keyboard
+✏️ Rename | callback | style=None | disabled=no ; 🌿 Species | callback | style=None | disabled=no
+📍 Move to another room | callback | style=None | disabled=no
+📍 Spot | callback | style=None | disabled=no ; 🪴 Pot | callback | style=None | disabled=no ; 🌱 Medium | callback | style=None | disabled=no
+🔥 Near a radiator: no | callback | style=None | disabled=no
+🌧 Exposed to rain: no | callback | style=None | disabled=no
+♻️ Restore | callback | style=None | disabled=no
+🗑 Delete for good | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== edit plant: delete
+✏️ <b>Monty</b>
+Delete this plant for good? Its readings, care history and photos go with it. This cannot be undone, and backups keep the data for up to 14 days.
+--- keyboard
+🗑 Yes, continue | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== edit plant: pot
+❓ <b>Monty</b> · Its pot
+How big is the pot?
+--- keyboard
+Small | callback | style=None | disabled=no ; Medium | callback | style=None | disabled=no
+Large | callback | style=None | disabled=no ; Extra large | callback | style=None | disabled=no
+I don't know | callback | style=None | disabled=no ; Not now | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== chat: header [pushed]
+Talking about Monty. Send a message or a photo.
+--- keyboard
+👋 Leave | callback | style=None | disabled=no
+
+=== triage: symptoms
+🩺 <b>Monty</b> · Triage
+What do you see? Tap everything that applies.
+--- keyboard
+Yellowing | callback | style=None | disabled=no ; Brown tips | callback | style=None | disabled=no
+Drooping | callback | style=None | disabled=no ; Soft stem | callback | style=None | disabled=no
+Leaf drop | callback | style=None | disabled=no ; Spots | callback | style=None | disabled=no
+Pests | callback | style=None | disabled=no ; Stretched growth | callback | style=None | disabled=no
+Other | callback | style=None | disabled=no
+Next → | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== triage: soil
+🩺 <b>Monty</b> · Triage
+A soil check helps a lot.
+How does the soil feel a finger deep (the top third of the pot)?
+Use a wooden skewer.
+--- keyboard
+Dry | callback | style=None | disabled=no ; Moist | callback | style=None | disabled=no ; Wet | callback | style=None | disabled=no
+Cannot check now | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== triage: ready
+🩺 <b>Monty</b> · Triage
+Send up to three photos of the problem, or go on without.
+--- keyboard
+🩺 Diagnose now | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== triage: the diagnosis card
+🩺 <b>Monty</b> · Triage
+✅ The diagnosis is above. Replies to it are about Monty.
+--- keyboard
+🪴 Open plant | callback | style=None | disabled=no
+🩺 Triage another | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== triage: which plant
+🩺 <b>Triage</b>
+Which plant needs a look? The most urgent come first.
+--- keyboard
+🔴 Calathea · critical | callback | style=None | disabled=no
+🟡 Fern · stressed | callback | style=None | disabled=no
+🟡 Pelargonium · stressed | callback | style=None | disabled=no
+🟢 Aloe · healthy | callback | style=None | disabled=no
+🟢 Basil · healthy | callback | style=None | disabled=no
+🟢 Monstera deliciosa · healthy | callback | style=None | disabled=no
+🟢 Monty · healthy | callback | style=None | disabled=no
+🟢 Orchid · healthy | callback | style=None | disabled=no
+1/2 | callback | style=None | disabled=no ; Next → | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== soil walk
+🧭 <b>Soil walk</b>
+Which room are you walking through?
+--- keyboard
+Living room | callback | style=None | disabled=no
+Bedroom | callback | style=None | disabled=no
+Balcony | callback | style=None | disabled=no
+← Back | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== care message [pushed]
+🌿 <b>Plant round</b> · Tue 1 Dec
+Your monthly plant report is ready — open it from Home.
+
+⚠️ <b>Needs attention · Bedroom</b>
+1. 👆 <b>Fern</b> (stressed) - check the soil first: top 2 cm.
+   Watered today at 06:00 by Anna. Probably ready Wed 9 Dec (estimate).
+<b>Living room</b>
+2. 💧 <b>Monty</b> - water. About 1250–2100 ml, soak and drain. (estimate)
+   Soil reported moist today at 06:09 by Alex.
+   ⏸ The latest check says not ready.
+--- keyboard
+1 👆 | callback | style=None | disabled=no ; 2 💧 | callback | style=None | disabled=no
+📱 Open app | webapp | style=None | disabled=no
+
+=== quiet-week note [pushed]
+🌿 All good. Next care day is likely Friday (3 plants).
+--- keyboard
+📅 Today | callback | style=None | disabled=no
+📱 Open app | webapp | style=None | disabled=no
+
+=== evening reminder [pushed]
+🌙 <b>Evening reminder</b> · Tue 1 Dec
+Still open today:
+
+<b>Living room</b>
+1. 💧 <b>Sansevieria</b> - water. About 400–650 ml, soak and drain. (estimate)
+--- keyboard
+1 💧 | callback | style=None | disabled=no
+📱 Open app | webapp | style=None | disabled=no
+
+=== urgent alert: frost [pushed]
+❄️ <b>Frost warning</b>
+Forecast: down to -2 °C from Tue 1 Dec 07:09. No limit is known for Basil; a generic one was used (estimate).
+--- keyboard
+👍 Acknowledge | callback | style=None | disabled=no
+🪴 Open Basil | callback | style=None | disabled=no
+
+=== claim question [pushed]
+❓ Did you water Aloe?
+--- keyboard
+Yes, watered | callback | style=None | disabled=no ; Not yet | callback | style=None | disabled=no
+
+=== admin notice: spend threshold [pushed]
+💸 <b>Spend notice</b>
+AI spend for December 2026 is $10.40, over the $10.00 threshold.
+--- keyboard
+📊 Open stats | callback | style=None | disabled=no
+
+=== action sheet: water [pushed]
+💧 <b>Rosemary</b> · Water
+About 400–650 ml, soak and drain. (estimate)
+--- keyboard
+💧 Watered | callback | style=None | disabled=no
+Not yet: moist below | callback | style=None | disabled=no
+Not yet: wet | callback | style=None | disabled=no
+🙋 I'll water this | callback | style=None | disabled=no
+😴 Snooze to tomorrow | callback | style=None | disabled=no
+← Back to the list | callback | style=None | disabled=no
+
+=== action sheet: check [pushed]
+👆 <b>Fern</b> (stressed) · Check the soil
+Watered today at 06:00 by Anna. Probably ready Wed 9 Dec (estimate).
+How does the top 2 cm of soil feel?
+Use a wooden skewer.
+--- keyboard
+Dry | callback | style=None | disabled=no ; Still moist | callback | style=None | disabled=no ; Wet | callback | style=None | disabled=no
+← Back to the list | callback | style=None | disabled=no
+
+=== action sheet: rotate [pushed]
+🔄 <b>Aloe</b> · Rotate
+--- keyboard
+✅ Done | callback | style=None | disabled=no
+😴 Snooze to tomorrow | callback | style=None | disabled=no
+← Back to the list | callback | style=None | disabled=no
+
+=== action sheet: pest_check [pushed]
+🔍 <b>Pelargonium</b> (stressed) · Check for pests
+--- keyboard
+Nothing found | callback | style=None | disabled=no ; Found something | callback | style=None | disabled=no
+← Back to the list | callback | style=None | disabled=no
+
+=== action sheet: follow_up [pushed]
+📌 <b>Calathea</b> (critical) · Follow up
+--- keyboard
+Better | callback | style=None | disabled=no ; Same | callback | style=None | disabled=no ; Worse | callback | style=None | disabled=no
+New growth | callback | style=None | disabled=no ; Symptom gone | callback | style=None | disabled=no
+← Back to the list | callback | style=None | disabled=no
+
+=== action sheet: photo_request [pushed]
+📷 <b>Pothos</b> · Send a photo
+--- keyboard
+📷 Send photo | callback | style=None | disabled=no ; Not now | callback | style=None | disabled=no
+← Back to the list | callback | style=None | disabled=no
+
+=== care message: several waterings [pushed]
+🌿 <b>Plant round</b> · Tue 1 Dec
+
+⚠️ <b>Needs attention · Balcony</b>
+1. 💧 <b>Pelargonium</b> (stressed) - water. About 400–650 ml, soak and drain. (estimate)
+<b>Living room</b>
+2. 💧 <b>Orchid</b> - water. Soak for 10–15 minutes, then drain, when the roots look light and silvery. (estimate)
+<b>Balcony</b>
+3. 💧 <b>Rosemary</b> - water. About 400–650 ml, soak and drain. (estimate)
+--- keyboard
+1 💧 | callback | style=None | disabled=no ; 2 💧 | callback | style=None | disabled=no ; 3 💧 | callback | style=None | disabled=no
+💧 Mark 3 waterings done | callback | style=None | disabled=no
+📱 Open app | webapp | style=None | disabled=no
+
+=== care message: mark all, preview [pushed]
+💧 <b>Mark 3 waterings done?</b>
+• Pelargonium
+• Orchid
+• Rosemary
+Checks, chores, follow-ups, photos and alerts stay open.
+--- keyboard
+✅ Yes, mark 3 done | callback | style=None | disabled=no ; Cancel | callback | style=None | disabled=no
+
+=== care message: mark all, done [pushed]
+Marked 3 waterings done.
+
+🌿 <b>Plant round</b> · Tue 1 Dec
+
+⚠️ <b>Needs attention · Balcony</b>
+1. ✅ <b>Pelargonium</b> - done by Anna at 08:11
+<b>Living room</b>
+2. ✅ <b>Orchid</b> - done by Anna at 08:11
+<b>Balcony</b>
+3. ✅ <b>Rosemary</b> - done by Anna at 08:11
+--- keyboard
+↩ Undo the batch | callback | style=None | disabled=no
+📱 Open app | webapp | style=None | disabled=no

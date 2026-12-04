@@ -126,7 +126,7 @@ class TriageScreen(Screen[TriageParams]):
         rows: list[tuple[Button, ...]] = [
             (
                 Button(
-                    label=f"{STATUS_MARK[p.status]} {p.nickname}",
+                    label=f"{STATUS_MARK[p.status]} {p.nickname} · {STATUS_WORD[p.status]}",
                     callback_data=TriCb(act="plant", plant_id=p.id).pack(),
                 ),
             )
