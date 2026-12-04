@@ -1,0 +1,15 @@
+.plant-head { display: flex; gap: 12px; align-items: center; }
+.plant-head h1 { margin: 0; }
+.plant-photo { flex: none; width: 88px; height: 88px; border-radius: 14px; object-fit: cover; background: var(--card); border: 1px solid var(--border); }
+.plant-photo-empty { display: flex; align-items: center; justify-content: center; text-align: center; font-size: 0.75rem; color: var(--hint); }
+.verdict { margin: 0 0 6px; font-size: 1.05rem; }
+.verdict .tag { margin-left: 8px; }
+.decision { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
+.risk { margin: 8px 0; }
+.plant-facts { margin: 0; }
+.plant-facts div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.plant-facts div:last-child { border-bottom: 0; }
+.plant-facts dt { color: var(--hint); }
+.plant-facts dd { margin: 0; text-align: right; }
+.history { list-style: none; margin: 0; padding: 0; }
+.history li { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: var(--tap); border-bottom: 1px solid var(--border); padding: 4px 0; }

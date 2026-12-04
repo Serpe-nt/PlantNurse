@@ -1,0 +1,40 @@
+/* Sun chart, light map and legend. Theme variables come from ui/ui.css. */
+.chart { margin: 8px 0; padding: 8px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); }
+.chart-title { margin: 0 0 4px; font-weight: 600; }
+.chart-svg { display: block; width: 100%; height: auto; }
+.chart .axis { stroke: var(--hint); stroke-width: 1; }
+.chart .axis-text { fill: var(--hint); font-size: 10px; }
+.chart .bar { fill: var(--accent); opacity: 0.75; }
+.chart .bar-current { stroke: var(--text); stroke-width: 2; }
+.chart .bar-selected { opacity: 1; stroke: var(--text); stroke-width: 2; stroke-dasharray: 3 2; }
+.chart .hit { fill: transparent; cursor: pointer; }
+.chart .threshold { stroke: var(--text); }
+.chart .threshold-good_growth { stroke-width: 2; }
+.chart .threshold-survival { stroke-width: 1.5; stroke-dasharray: 6 4; }
+.chart .threshold-text, .chart .now-text { fill: var(--text); font-size: 10px; paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
+.chart .now-text { font-weight: 700; }
+.month-chips { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 8px 0; }
+.month-chip { min-height: var(--tap); border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
+.month-chip[aria-pressed='true'] { border-color: var(--text); border-width: 2px; font-weight: 700; }
+.attribution { margin-top: 16px; }
+
+.heat-wrap { position: relative; margin: 8px 0; border: 1px solid var(--border); border-radius: 14px; background: var(--card); overflow: hidden; }
+.heat-canvas { display: block; touch-action: manipulation; }
+.legend { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.legend li { display: flex; align-items: center; gap: 10px; }
+.swatch { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--text); border-radius: 6px; font-weight: 700; font-size: 0.85rem; }
+.swatch-0 { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.35) 0 2px, transparent 2px 6px), repeating-linear-gradient(-45deg, rgba(255,255,255,.35) 0 2px, transparent 2px 6px) !important; }
+.swatch-1 { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.35) 0 2px, transparent 2px 6px) !important; }
+.swatch-2 { background-image: repeating-linear-gradient(90deg, rgba(0,0,0,.3) 0 2px, transparent 2px 6px) !important; }
+.swatch-3 { background-image: repeating-linear-gradient(0deg, rgba(0,0,0,.25) 0 2px, transparent 2px 8px) !important; }
+.swatch-4 { background-image: radial-gradient(rgba(0,0,0,.35) 1.5px, transparent 2px) !important; background-size: 8px 8px !important; }
+.heat-controls { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.heat-controls label { display: flex; flex-direction: column; gap: 4px; font-size: 0.875rem; color: var(--hint); }
+.heat-controls input[type='range'] { width: 100%; min-height: var(--tap); accent-color: var(--accent); }
+.heat-controls select { min-height: var(--tap); padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; }
+.segmented { display: flex; gap: 6px; }
+.segmented button { flex: 1; min-height: var(--tap); border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
+.segmented button[aria-pressed='true'] { border: 2px solid var(--text); font-weight: 700; }
+.spot-detail { margin: 8px 0; }
+.spot-list { list-style: none; margin: 0; padding: 0; }
+.spot-list .row { font-size: 0.875rem; border-bottom: 1px solid var(--border); }

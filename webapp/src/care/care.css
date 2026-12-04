@@ -1,0 +1,45 @@
+/* Care pieces shared by the dashboard and plant screens. Theme variables come from ui/ui.css. */
+.tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: var(--hint);
+  white-space: nowrap;
+}
+.tag-fact { border-style: solid; color: var(--text); }
+.tag-estimate { border-style: dashed; }
+.tag-must { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+.button.secondary { background: var(--card); color: var(--link); border: 1px solid var(--border); }
+.button:disabled { opacity: 0.5; cursor: default; }
+.section { margin: 18px 0 8px; }
+.hint { margin: 4px 0; color: var(--hint); font-size: 0.875rem; }
+.occ { margin: 8px 0; }
+.occ-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.occ-title { font-weight: 600; }
+.occ-claim { margin: 4px 0; font-weight: 600; }
+.occ-buttons, .notice-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.occ-buttons .button, .notice-buttons .button { flex: 1 1 auto; }
+.notice {
+  position: sticky;
+  top: var(--safe-top);
+  z-index: 5;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--card);
+}
+.notice p { margin: 0 0 6px; }
+.notice-title { font-weight: 600; }
+.notice-error { color: var(--danger); }
+.evidence { margin: 6px 0; padding-left: 18px; }
+.evidence li { margin: 4px 0; }
+.advice p { margin: 4px 0; }
+.advice-action { font-weight: 700; font-size: 1.05rem; }
+.advice-hold { font-weight: 600; }
+.quick-question { margin: 12px 0 0; font-weight: 600; }
+.alert { margin: 8px 0; border-color: var(--danger); }
+.alert-title { margin: 0 0 6px; font-weight: 700; }
+.link-row, .occ-title a, .alert-title a, .per-plant a { display: inline-flex; align-items: center; min-height: var(--tap); min-width: var(--tap); }
