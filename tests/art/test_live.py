@@ -12,10 +12,10 @@ from __future__ import annotations
 
 import io
 import os
+from collections.abc import Iterator
 
 import pytest
 from PIL import Image
-from pytest_socket import enable_socket
 
 from plantnurse.art.imagecheck import check_image
 from plantnurse.art.probe import check_meta_key
@@ -27,11 +27,16 @@ from plantnurse.domain.enums import ArtKind
 pytestmark = pytest.mark.live
 
 
+@pytest.fixture(autouse=True)
+def _no_network() -> Iterator[None]:
+    # Shadows the autouse fixture of tests/conftest.py for this module only: a live test needs the network.
+    yield
+
+
 async def test_one_real_image_and_the_key_check() -> None:
     key = os.environ.get("META_API_KEY")
     if not key:
         pytest.skip("META_API_KEY is not set")
-    enable_socket()
     import httpx
 
     async with httpx.AsyncClient() as client:
