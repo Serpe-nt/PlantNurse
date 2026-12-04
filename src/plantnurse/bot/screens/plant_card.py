@@ -82,13 +82,14 @@ class PlantCardScreen(Screen[PlantParams]):
                 "card_actions", action.key, partial(action.visible, ctx, plant)
             ):
                 continue
-            if action.screen is not None:
-                buttons.append(
+            target = reg.screen(action.screen) if action.screen is not None else None
+            if action.screen is not None and target is not None:
+                buttons.append(  # the target's own params model, so a paged screen starts on page 0
                     screen_button(
                         reg,
                         action.label,
                         action.screen,
-                        PlantParams(plant_id=plant.id),
+                        target.params_model.model_validate({"plant_id": int(plant.id)}),
                         intent=action.intent,
                     )
                 )

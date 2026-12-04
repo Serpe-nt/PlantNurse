@@ -10,7 +10,7 @@ from plantnurse.bot.screens import grid, soft_visible
 from plantnurse.bot.ui.callbacks import screen_button
 from plantnurse.bot.ui.links import room_app_url
 from plantnurse.bot.ui.text import esc
-from plantnurse.bot.ui.theme import STATUS_MARK
+from plantnurse.bot.ui.theme import STATUS_MARK, STATUS_WORD
 from plantnurse.container import Container
 from plantnurse.domain.bot_framework import (
     Button,
@@ -87,7 +87,7 @@ class RoomScreen(Screen[RoomParams]):
         lines.append(count_word(len(plants), "plant", "plants"))
         rows: list[tuple[Button, ...]] = []
         for p in plants:
-            lines.append(f"{STATUS_MARK[p.status]} {esc(p.nickname)}")
+            lines.append(f"{STATUS_MARK[p.status]} {esc(p.nickname)} · {STATUS_WORD[p.status]}")
             rows.append(
                 (
                     screen_button(

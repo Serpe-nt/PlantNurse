@@ -27,7 +27,7 @@ async def test_a_photo_offers_diagnose_and_ask_about_this_photo(kit: ChatKit) ->
     await kit.settle()
 
     offer = kit.bot_messages(ADMIN)[-1]
-    assert offer.text == "Got your photo of the Monstera. What next?"
+    assert offer.text == "Got your photo of Monstera. What next?"
     assert [b.text for b in kit.buttons_of(offer)] == ["🩺 Diagnose", "💬 Ask about this photo"]
     assert await timeline(kit) == []  # nothing is stored until the member chooses
 

@@ -79,7 +79,7 @@ OBSERVED: dict[str, ObservationKind] = {code: obs for code, obs, _ in OBSERVATIO
 def op_id(*parts: object) -> str:
     """An operation ID (at most 64 characters); a longer one is hashed, still deterministic."""
     raw = ":".join(str(p) for p in parts)
-    return raw if len(raw) <= 64 else "tg:" + hashlib.sha256(raw.encode()).hexdigest()[:40]
+    return raw if len(raw) <= 64 else "tgh:" + hashlib.sha256(raw.encode()).hexdigest()[:60]
 
 
 @dataclass

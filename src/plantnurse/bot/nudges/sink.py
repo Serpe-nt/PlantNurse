@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 
+from plantnurse.bot.insights.rich import send_view
 from plantnurse.bot.nudges.render import care_page, make_ctx, plan_pages, units_of
 from plantnurse.bot.nudges.runtime import Nudges
 from plantnurse.bot.nudges.singles import admin_view, alert_view, claim_view, quiet_view
@@ -79,7 +80,10 @@ class BotNudgeSink:
         sent: list[PageSent] = []
         for page_no, ids, view in views:
             try:
-                result = await out.send(chat_id, view, retry_after=False)
+                if nudge.kind is NudgeKind.care_message:  # the rich variant (flag off: plain)
+                    result = await send_view(out, deps.settings, chat_id, view, retry_after=False)
+                else:
+                    result = await out.send(chat_id, view, retry_after=False)
             except ValidationFailed as exc:
                 logger.error(
                     "nudge page not sendable", extra={"nudge_id": int(nudge.id), "field": exc.field}

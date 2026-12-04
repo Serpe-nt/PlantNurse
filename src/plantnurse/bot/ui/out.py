@@ -108,6 +108,8 @@ class _Op:
     future: asyncio.Future[Any]
     queued_at: datetime
     retry: bool = True
+    timed: bool = False  # a call that waits at most DEFAULTS.delivery_timeout, like a send
+    method: Any = None
     message_id: int | None = None
     view: View | None = None
     photo_hint: bool = False
@@ -315,12 +317,15 @@ class TelegramOut:
         attempts = 0
         while True:
             try:
-                result = await (self._timed(op) if op.kind == "send" else op.run(op))
+                result = await (self._timed(op) if op.kind == "send" or op.timed else op.run(op))
             except TelegramRetryAfter as exc:
                 until = self._pause(c, exc)
                 attempts += 1
-                if op.kind == "send" and not op.retry:
+                if not op.retry and op.kind == "send":
                     self._finish(c, op, SendResult(state=SendState.uncertain, error="retry_after"))
+                    return
+                if not op.retry and op.kind == "call":
+                    self._fail(c, op, exc)  # the caller sees the 429 and does not repeat it
                     return
                 if attempts >= RETRY_AFTER_MAX_ATTEMPTS:
                     self._fail(c, op, exc)
@@ -328,7 +333,10 @@ class TelegramOut:
                 await self._clock.sleep_until(until)
                 continue
             except _Timeout:
-                self._finish(c, op, SendResult(state=SendState.uncertain, error="network"))
+                if op.kind == "call":  # the same "no answer" a send reports as uncertain
+                    self._fail(c, op, TelegramNetworkError(op.method, "no answer in time"))
+                else:
+                    self._finish(c, op, SendResult(state=SendState.uncertain, error="network"))
                 return
             except (TelegramAPIError, ValidationFailed) as exc:
                 self._fail(c, op, exc)
@@ -559,14 +567,26 @@ class TelegramOut:
         self._enqueue(c, op)
         await op.future
 
-    async def call(self, chat_id: int, method: TelegramMethod[T]) -> T:
-        """Any method for that chat through the same queue; Telegram errors propagate."""
+    async def call(
+        self,
+        chat_id: int,
+        method: TelegramMethod[T],
+        *,
+        retry_after: bool = True,
+        timed: bool = False,
+    ) -> T:
+        """Any method for that chat through the same queue; Telegram errors propagate.
+
+        retry_after=False raises a 429 to the caller instead of waiting and repeating it; timed=True
+        raises TelegramNetworkError when there is no answer within the delivery timeout. Together they
+        make a call behave like send(retry_after=False)."""
         c = self._chat(chat_id)
 
         async def run(op: _Op) -> Any:
             return await self._bot(method)
 
-        op = _Op("call", run, self._new_future(), self._clock.now())
+        op = _Op("call", run, self._new_future(), self._clock.now(), retry=retry_after, timed=timed)
+        op.method = method
         self._enqueue(c, op)
         result: T = await op.future
         return result

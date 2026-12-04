@@ -167,6 +167,7 @@ async def make_ctx(rt: Nudges, viewer: Actor, *, reminder: bool = False) -> Ctx:
 
 def estimate_sentence(text: str) -> str:
     text = text.rstrip(". ")
+    text = text[:1].upper() + text[1:]  # it follows the fact's own sentence
     return text if ESTIMATE_WORD in text else f"{text} ({ESTIMATE_WORD})"
 
 

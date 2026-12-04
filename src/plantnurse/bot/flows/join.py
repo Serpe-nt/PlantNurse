@@ -9,6 +9,7 @@ from typing import Final
 from aiogram.types import Message
 
 from plantnurse.bot.flows.members import INVITE_PREFIX
+from plantnurse.bot.insights.help import tour_view
 from plantnurse.bot.registry import registry_of
 from plantnurse.bot.ui.callbacks import screen_button
 from plantnurse.bot.ui.nav import Navigator
@@ -20,6 +21,7 @@ from plantnurse.domain.actor import Actor
 from plantnurse.domain.bot_framework import (
     BotDeps,
     BotExtensions,
+    Button,
     ButtonIntent,
     Screen,
     ScreenContext,
@@ -54,47 +56,26 @@ class WelcomeTourScreen(Screen[TourParams]):
         self._c = container
 
     async def render(self, ctx: ScreenContext, params: TourParams) -> View:
+        """The three tour screens are the Help tour's (insights), with the joining member's buttons."""
         reg = registry_of(self._c)
-        head = "👋 <b>Welcome to PlantNurse</b>"
-        if params.step is TourStep.what:
-            text = (
-                f"{head}\n1 of 3\n"
-                "I help your household keep its plants alive. I know each plant's room, its light "
-                "and its care history, and I tell you what needs doing today."
-            )
+        steps = list(TourStep)
+        index = steps.index(params.step)
+        rows: tuple[tuple[Button, ...], ...]
+        if index < len(steps) - 1:
             nxt = screen_button(
                 reg,
                 "Next →",
                 "welcome_tour",
-                TourParams(step=TourStep.care),
+                TourParams(step=steps[index + 1]),
                 intent=ButtonIntent.main,
             )
-            return View(text=text, rows=((nxt,),), back=False)
-        if params.step is TourStep.care:
-            text = (
-                f"{head}\n2 of 3\n"
-                "Care messages list what is due. Tap an item to log it, or tell me what you "
-                "saw. If someone else already did it, you will see who and when, and you can "
-                "still say you did it too."
+            rows = ((nxt,),)
+        else:
+            rows = (
+                (screen_button(reg, "🔔 Open My nudges", "my_nudges"),),
+                (screen_button(reg, "✅ Go to Home", "home", intent=ButtonIntent.main),),
             )
-            nxt = screen_button(
-                reg,
-                "Next →",
-                "welcome_tour",
-                TourParams(step=TourStep.nudges),
-                intent=ButtonIntent.main,
-            )
-            return View(text=text, rows=((nxt,),), back=False)
-        text = (
-            f"{head}\n3 of 3\n"
-            "I write only when something needs doing. In My nudges you choose whether you get "
-            "care messages, and whether urgent alerts such as frost reach you."
-        )
-        rows = (
-            (screen_button(reg, "🔔 Open My nudges", "my_nudges"),),
-            (screen_button(reg, "✅ Go to Home", "home", intent=ButtonIntent.main),),
-        )
-        return View(text=text, rows=rows, back=False)
+        return await tour_view(ctx.deps, index, rows, back=False)
 
 
 def register(ext: BotExtensions) -> None:

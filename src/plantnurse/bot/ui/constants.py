@@ -29,6 +29,7 @@ FLOW_HINT_LINE: Final = "Use the buttons, or tap Cancel."
 PHOTO_POINTER_LINE: Final = "To add a plant from this photo, tap Add plant."
 SCREEN_STUB: Final = "Menu moved below."
 WORKING_LINE: Final = "Working on it…"
+WORKING_AFTER_S: Final = 2  # a screen that takes longer than this to render shows the working state
 
 # Refusal codes of the registry (ValidationFailed.reason); the field is the slot name.
 BAD_ENTRY: Final = "bad_entry"

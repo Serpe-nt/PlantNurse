@@ -1,0 +1,172 @@
+=== onboarding: welcome
+🌿 <b>Let's set up PlantNurse</b>
+Hi! I'm your household's plant nurse. I keep each plant's care on track and write only when something needs doing.
+
+Four quick steps: your city, a first room, a first plant, and who else helps. You can stop at any step and pick up again later.
+--- keyboard
+Let's start | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== onboarding: city
+🌿 <b>Let's set up PlantNurse</b>
+Step 1 of 4 · City
+Which city are you in? I use it for the weather and for how much sun your windows get. Skip it and everything else still works; light and weather will say they are not available.
+--- keyboard
+📍 Enter my city | callback | style=None | disabled=no
+Skip for now | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== onboarding: city, asking
+📍 <b>Your city</b>
+Type the name of your city and send it.
+I use your city for the weather and the sun. Nothing else is sent.
+--- keyboard
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== onboarding: city, which one
+📍 <b>Your city</b>
+Which one is yours?
+--- keyboard
+Berlin, Germany | callback | style=None | disabled=no
+Berlin, Connecticut, United States | callback | style=None | disabled=no
+🔎 Search again | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== onboarding: city, confirm
+📍 <b>Your city</b>
+Use <b>Berlin, Germany</b>?
+I use your city for the weather and the sun. Nothing else is sent.
+--- keyboard
+✅ Yes, use it | callback | style=None | disabled=no
+↩ Pick another | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== onboarding: room
+City set to Berlin, Germany.
+
+🌿 <b>Let's set up PlantNurse</b>
+Step 2 of 4 · First room
+Where do your plants live? A few taps tell me the window, so I can judge the light.
+--- keyboard
+🏠 Add a room | callback | style=None | disabled=no
+Skip for now | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== onboarding: room, name
+🏠 <b>New room</b>
+What is the room called?
+
+Exact sizes and positions are edited in the Mini App.
+--- keyboard
+Living room | callback | style=None | disabled=no ; Bedroom | callback | style=None | disabled=no
+Kitchen | callback | style=None | disabled=no ; Bathroom | callback | style=None | disabled=no
+Office | callback | style=None | disabled=no ; Balcony | callback | style=None | disabled=no
+✏️ Type another name | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== onboarding: room, where
+🏠 <b>New room</b>
+<b>Living room</b>
+Where is it?
+
+Exact sizes and positions are edited in the Mini App.
+--- keyboard
+🛋 Indoor room | callback | style=None | disabled=no
+🌤 Balcony or outdoor spot | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== onboarding: room, compass
+🏠 <b>New room</b>
+<b>Living room</b> · indoor
+Which way does it face?
+Stand facing out of the window.
+Read the direction on your phone's compass.
+
+Exact sizes and positions are edited in the Mini App.
+--- keyboard
+NW · 315° | callback | style=None | disabled=no ; N · 0° | callback | style=None | disabled=no ; NE · 45° | callback | style=None | disabled=no
+W · 270° | callback | style=None | disabled=no ; E · 90° | callback | style=None | disabled=no
+SW · 225° | callback | style=None | disabled=no ; S · 180° | callback | style=None | disabled=no ; SE · 135° | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== onboarding: room, window
+🏠 <b>New room</b>
+<b>Living room</b> · indoor · facing S
+How big is the window?
+
+Exact sizes and positions are edited in the Mini App.
+--- keyboard
+Small | callback | style=None | disabled=no ; Medium | callback | style=None | disabled=no
+Large | callback | style=None | disabled=no ; Balcony door | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== onboarding: room, outside
+🏠 <b>New room</b>
+<b>Living room</b> · indoor · facing S
+What is outside the window?
+
+Exact sizes and positions are edited in the Mini App.
+--- keyboard
+Open sky | callback | style=None | disabled=no
+Partly blocked | callback | style=None | disabled=no
+Heavily blocked | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== onboarding: plant
+Living room is ready. Fine-tune it in the Mini App.
+
+🌿 <b>Let's set up PlantNurse</b>
+Step 3 of 4 · First plant
+Send me a photo or a name and I will do the rest.
+--- keyboard
+🌱 Add my first plant | callback | style=None | disabled=no
+Skip for now | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== onboarding: invite
+🌿 <b>Let's set up PlantNurse</b>
+Step 4 of 4 · Household
+Who else looks after the plants? Each person gets an invite link that works once. Everyone chooses their own nudges.
+--- keyboard
+🔗 Invite someone | callback | style=None | disabled=no
+Finish | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== onboarding: invite link made
+🌿 <b>Let's set up PlantNurse</b>
+Step 4 of 4 · Household
+Who else looks after the plants? Each person gets an invite link that works once. Everyone chooses their own nudges.
+--- keyboard
+🔗 Invite someone | callback | style=None | disabled=no
+Finish | callback | style=None | disabled=no
+✖ Cancel | callback | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+
+=== onboarding: done
+Setup finished. 🌿
+
+🌿 <b>PlantNurse</b>
+No plants yet.
+📅 Nothing is due today.
+🧭 Still to set up: a first plant (Add plant).
+--- keyboard
+📅 Today | callback | style=None | disabled=no ; 🪴 Plants | callback | style=None | disabled=no
+🏠 Rooms | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
+🩺 Triage | callback | style=None | disabled=no ; 📋 Health report | callback | style=None | disabled=no
+🔔 My nudges | callback | style=None | disabled=no ; ⚙️ Settings | callback | style=None | disabled=no
+📊 Stats | callback | style=None | disabled=no ; ❓ Help | callback | style=None | disabled=no
+📱 Open app | webapp | style=None | disabled=no
+🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no

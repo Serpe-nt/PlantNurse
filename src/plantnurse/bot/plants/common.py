@@ -86,7 +86,7 @@ def op_id(*parts: object) -> str:
     raw = ":".join(str(p) for p in parts)
     if len(raw) <= 64:
         return raw
-    return "tg:" + hashlib.sha256(raw.encode()).hexdigest()[:40]
+    return "tgh:" + hashlib.sha256(raw.encode()).hexdigest()[:60]
 
 
 def message_id_of(query: CallbackQuery) -> int:

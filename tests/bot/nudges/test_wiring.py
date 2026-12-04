@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from datetime import date, timedelta
 
 from aiogram.exceptions import TelegramForbiddenError
@@ -146,6 +147,12 @@ def test_a_long_operation_id_is_hashed_to_fit() -> None:
     first = op_id("tg", 123456789012, 987654321, 55555555, 99999, "wat", 0, "still_moist")
     assert first == op_id("tg", 123456789012, 987654321, 55555555, 99999, "wat", 0, "still_moist")
     assert len(first) <= 64
+    long = op_id(
+        "tg", 123456789012, 987654321, 55555555, 99999, "wat", 0, "still_moist_for_a_long_while"
+    )
+    raw = "tg:123456789012:987654321:55555555:99999:wat:0:still_moist_for_a_long_while"
+    assert long == "tgh:" + hashlib.sha256(raw.encode()).hexdigest()[:60]
+    assert len(long) == 64
     assert op_id("tg", 1, 2, 3, 4, "wat", 0, "").startswith("tg:1:2:3:4:wat")
 
 
