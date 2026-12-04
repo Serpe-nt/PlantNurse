@@ -46,6 +46,7 @@ The full `make check` passes on the `foundation` commit.
 | 2026-12-04 | core T37 (503f3ec; core track complete) | core-004 decision written into its file; web-ops T33a held for T33b | green (4206 passed), but the check took 24.6 minutes (below) |
 | 2026-12-04 | core T30 performance follow-up (5579a2e) | coverage checked once per morning run; web-ops T33a held for T33b | green (4211 passed; check 20.0 minutes, was 24.6) |
 | 2026-12-04 | web-ops T24 follow-up (8f3ebdf, cherry-picked as 6860ca8 because `track/web` also holds T33a) | core-002 decided by the owner (d73ba5a); web-ops T33a held for T33b (resumed 14:25) | green (4214 passed; web 159) |
+| 2026-12-04 | core core-002 follow-up (fb44e8c), light T43 live-test follow-up (a3996bc), ai request ai-006 | light-006 and ai-006 answered: live tests get the network under `--run-live` (d0a821f); web-ops fa8c31f and 8b240f8 not yet marked ready, T33a held for T33b | green (4224 passed; web 159) |
 
 ## Contract changes
 
@@ -112,7 +113,6 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 
 ## Open defects
 
-- **core track:** core-002 (d73ba5a): make a `follow_up` or `rescue_checkpoint` answered `worse` block the upgrade suggestion like a symptom observation (`care-advisor.md` rule 6), with a test. The stall-clock part already matches T34.
 
 - **core track:** the two T37 simulations in `tests/engine/nudge_planning/test_simulation.py` still dominate the full check. T30's follow-up (5579a2e) cut `tests/engine/nudge_planning` from about 9 to about 5 minutes and the full check from 24.6 to 20 minutes; the rest is about 40 SQL statements per plant snapshot in `engine/guards/facts.py` `load_facts`, left by the core track as a later optimisation.
 
@@ -152,8 +152,9 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `docs/requests/bot-006.md` (suffixed operation IDs) | accepted (c1f3a46); hash form finally `tgh:` + 60 hex, as the bot code (6cf35da) |
 | `docs/requests/bot-007.md` (call send rules) | accepted with T50's names `retry_after`, `timed` (7855f39); decision written into the file |
 | `docs/requests/bot-008.md` (screen on-open hook) | accepted (7855f39); the navigator calls `on_open` per §8 rule 13; decision written into the file; navigator follow-up open (below) |
-| `docs/requests/core-002.md` (observed answers in the health rules) | owner decided 2026-12-04 (d73ba5a): stall clock as T34; a "worse" answer blocks an upgrade suggestion (core follow-up below) |
+| `docs/requests/core-002.md` (observed answers in the health rules) | owner decided 2026-12-04 (d73ba5a): stall clock as T34; a "worse" answer blocks an upgrade suggestion (done in fb44e8c) |
 | `docs/requests/core-003.md` (side-effect resolutions of a completion) | accepted and widened to readings and bulk (730872f) |
 | `docs/requests/bot-009.md` (rich sends in the fake; working state; card-action params) | accepted (6cf35da) |
 | `docs/requests/core-004.md` (planning readiness wording) | accepted (6cf35da); decision written into the file |
+| `docs/requests/light-006.md`, `docs/requests/ai-006.md` (live tests blocked by the network guard) | accepted (d0a821f) |
 | `docs/requests/web-ops-003.md` (on `track/web`, not yet on `main`) | decided (a5bd92e): 1 accepted, `advice` null for archived plants; 2 accepted, light fake `room_id=` and `height_source=` (drop `mirror_into_light`); 3 declined, `value_error` with the field path stays. The Chief writes this into the file when T33 merges |

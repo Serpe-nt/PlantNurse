@@ -16,4 +16,4 @@ Found when the owner ran `tests/art/test_live.py --run-live` on 2026-12-04: `Soc
 
 ## Decision (Chief)
 
-(open)
+Chief, 2026-12-04. **Accepted.** `tests/conftest.py` `_no_network` skips the loopback allow-list for a test marked `live` when `--run-live` is given; every other test stays blocked, also under `--run-live`. Checked both ways with a throwaway test (a plain test's connect is blocked, a live test's is not). Commit d0a821f. The per-track overrides (`tests/art/test_live.py`, `tests/ai/live/conftest.py`) are no longer needed and may be removed.
