@@ -2,15 +2,19 @@
 
 Track Lead for web-ops. Worktree `../plantnurse-web`, branch `track/web`. Tasks in order: T23, then T24, then T33; T41 runs alongside.
 
+**Track complete (2026-12-04 15:00 UTC).** Every web-ops task is reviewed, committed on `track/web` and ready to merge: T23, T24, T41, and T33 (as T33a + T33b, merge together). After the last merge of `main` (9442e94 and the merge before T33b's review) the scoped checks pass: `make check-scope PKG=web` 285 passed, `make check-scope PKG=deploy` 55 passed, `make check-web` 261 tests passed. The Lead reran `deploy/verify_container.sh` on `git archive 8a73a8a`: 32/32 PASS.
+
+Commits not yet on `main`: 8f3ebdf (T24 follow-up for web-ops-002), a1393aa (T33a), fa8c31f (T23 route-test fix), 8b240f8 (T24 light-map link), 8a73a8a (T33b), plus status and request docs.
+
 ## Tasks
 
 | Task | Dev | Agent ID | Dispatched | Report | Review | Ready | Commit |
 |---|---|---|---|---|---|---|---|
-| T23 Mini App backend and shell | dev-web | af60c78cbd3788106 | 2026-12-03 12:46 UTC | 12:59 UTC | PASS after one round of fixes (13:04 UTC) | yes | 265ab6a, ef332bc |
+| T23 Mini App backend and shell | dev-web | af60c78cbd3788106 | 2026-12-03 12:46 UTC | 12:59 UTC | PASS after one round of fixes (13:04 UTC) | yes | 265ab6a, ef332bc, fa8c31f |
 | T41 Deployment package | dev-ops | a00f9b548d53a20d0 | 2026-12-03 12:46 UTC | 13:00 UTC; container checks 13:08 UTC | PASS (13:11 UTC); follow-up PASS (13:14 UTC) | yes | 04e49bd, 7df0b27 |
-| T24 Mini App room editor | dev-web | aac00c8546d23a85f | 2026-12-03 13:05 UTC | 13:26 UTC | PASS after one round of fixes (13:35 UTC); follow-up for web-ops-002 PASS (2026-12-04 14:24 UTC) | yes | bf9f4ef, 8f3ebdf |
-| T33a Mini App screens II, backend (split) | dev-web | a269fd13aa59bd108 | 2026-12-03 13:36 UTC | 13:54 UTC | PASS after one round of fixes (13:59 UTC) | yes, with T33b | a1393aa |
-| T33b Mini App screens II, frontend (split) | dev-web | a0d70a4db9269ec87 | 2026-12-03 14:00 UTC; stopped 14:05 UTC (Lead out of usage); resumed 2026-12-04 14:25 UTC from existing files | pending | — | no | — |
+| T24 Mini App room editor | dev-web | aac00c8546d23a85f | 2026-12-03 13:05 UTC | 13:26 UTC | PASS after one round of fixes (13:35 UTC); follow-up for web-ops-002 PASS (2026-12-04 14:24 UTC) | yes | bf9f4ef, 8f3ebdf, 8b240f8 |
+| T33a Mini App screens II, backend (split) | dev-web | a269fd13aa59bd108 | 2026-12-03 13:36 UTC | 13:54 UTC | PASS after one round of fixes (13:59 UTC) | yes (merge with T33b) | a1393aa |
+| T33b Mini App screens II, frontend (split) | dev-web | a0d70a4db9269ec87 | 2026-12-03 14:00 UTC; resumed 2026-12-04 14:25 UTC | 2026-12-04 14:46 UTC | PASS after one round of fixes (14:53 UTC) | yes (merge with T33a) | 8a73a8a |
 
 ## Task details
 
@@ -25,7 +29,16 @@ Track Lead for web-ops. Worktree `../plantnurse-web`, branch `track/web`. Tasks 
 - Starting values: npm packages pinned exactly (Vite 8.4.1, TypeScript 7.0.2, Preact 11.2.0, Vitest 5.1.2). Gzipped bundle 11.55 KB.
 - Notes for the Chief: rate-limit state is in-process and resets on restart; a 403 `not_a_member` does not count toward the failed-auth limit; a route added with `add_api_route` outside `web/api/` discovery would not get the structural authentication.
 
-### T33a Mini App screens II, backend — reviewed, merge with T33b
+### T33b Mini App screens II, frontend — ready (merge with T33a)
+
+- Dev `dev-web` (agent a0d70a4db9269ec87); reviewer agent af3aa1bf34871c42a. Stopped once when the Lead ran out of usage and resumed from its files. Round 1 review FAIL: "I already watered it" after a "Not yet" tap resent the reading instead of a watering; claim, release, snooze and undo bypassed the write queue; evidence shown twice; a stale light map was replaced after 5 minutes. All fixed with tests; round 2 PASS.
+- Commit `8a73a8a`. Manifest (52 files): `webapp/src/care/`, `webapp/src/charts/`, `webapp/src/screens/{dashboard,plant,sun-chart,heatmap,timeline}/`. Exact list: `git show --stat 8a73a8a`.
+- Related small fixes, each reviewed PASS: T23 route tests no longer assume which screens exist (`fa8c31f`, `hasRoute(path, list?)`); T24 room screen links indoor rooms to `/rooms/<id>/heatmap` (`8b240f8`).
+- Integrated against: the HTTP contract and T33a's response models, with fixtures; not run against the real backend.
+- Accepted deviations: light-map highlighting uses only the server's `suitable` (`web-api.md` §10.14, §13 forbid computing it; the brief's wording is not followed); the light map is `/rooms/:id/heatmap`, reached from the room screen, plant detail and the dashboard; `?plant=` is lost on a cold start (T23's router rewrites the URL); archived plant: advice null, quick care hidden; client write queue 4 per 10 s per tab.
+- Known limits: sun chart SVG bar columns about 22 px wide (the 44 px month chips do the same job); manual check was headless Chromium at 360 px with fixtures in both themes, not a real Telegram client, the real backend or real heatmap data; contrast judged by eye. Gzipped bundle about 41.4 KB for the whole app.
+
+### T33a Mini App screens II, backend — ready (merge with T33b)
 
 - Dev `dev-web` (agent a269fd13aa59bd108); reviewer agent af0cc84963fcdbc8d. Round 1 review FAIL: archived plants returned null `best_spot` and `check` against `web-api.md` §10.12 and `care-advisor.md`; two tests weaker than their names. Fixed; round 2 PASS.
 - Commit `a1393aa`. Manifest (14 files): `src/plantnurse/web/screen_models.py`; `web/api/dashboard.py`, `plant_detail.py`, `light.py`, `heatmap.py`, `timeline.py`, `care.py`; `tests/web/screen_fixtures.py`, `test_dashboard_api.py`, `test_plant_detail_api.py`, `test_light_api.py`, `test_heatmap_api.py`, `test_timeline_api.py`, `test_care_api.py`.
