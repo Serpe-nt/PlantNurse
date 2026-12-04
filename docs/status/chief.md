@@ -49,6 +49,7 @@ The full `make check` passes on the `foundation` commit.
 | 2026-12-04 | core core-002 follow-up (fb44e8c), light T43 live-test follow-up (a3996bc), ai request ai-006 | light-006 and ai-006 answered: live tests get the network under `--run-live` (d0a821f); web-ops fa8c31f and 8b240f8 not yet marked ready, T33a held for T33b | green (4224 passed; web 159) |
 | 2026-12-04 | bot Chief follow-ups (f08e632), web-ops T33 (a1393aa T33a + 8a73a8a T33b), T23 fa8c31f, T24 8b240f8 (web-ops track complete) | web-ops-003 answer written into its file; ai `66af50e` held (no review) | green (4377 passed; web 261) |
 | 2026-12-04 | core snapshot speed-up (640bc96), bot status doc | `read_scope`/`read_session` written into `services.md` §1 rule 8 (ea837b5); ai `66af50e` and `5eb6775` held (no review) | green (4385 passed; check 18.2 minutes, was 20) |
+| 2026-12-04 | light live-test update (2448aa4, test and status only) | ai `66af50e`, `5eb6775`, `285fdce` still unreviewed, held | not run (live test file only); `make check-scope PKG=art` green |
 
 ## Contract changes
 
@@ -114,11 +115,11 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 - **Live evaluation spend:** done 2026-12-04 with the owner's approval by the ai Lead: live tests 18 of 18, `run_live_pack.py` $0.39, `run_live_eval.py` $1.14 plus a $0.17 re-run. The `daily_decision` effort choice is in the ai status.
 - **Genus seed table review** (PLAN 14): done by the owner 2026-12-04: every row marked reviewed as it stands, with the five watering classes the live run flagged corrected first. Pl@ntNet stays off.
 - **Bot profile photo:** `scripts/set_bot_profile.py` set the name, descriptions and commands live on 2026-12-04; run it again once an avatar is approved.
-- **Meta art live check** (light-004): `tests/art/test_live.py --run-live`, about $0.01; it failed on the network guard on 2026-12-04 (fixed in d0a821f) and can be run again.
+- **Meta art live check** (light-004): run by the owner 2026-12-04 ($0.01): the key works, and a 4:5 request returned 1408 × 1760, which the accept-and-resize rule (54b6723) now accepts. Portraits stay off until the owner turns art on.
 
 ## Open defects
 
-- **ai track:** `66af50e` (fixes from the owner-approved live runs: `decision_v2`, the cache watch's turn-2 rule, redesigned router and compare cases) is on `track/ai` with no review; have it reviewed and mark it ready. Then commit the live recordings from `data/reference_runs/2026-12-04*/` as the replay set for the kinds they cover (origin `live`, recorded date), keeping the authored ones only where no live answer exists; replay must stay green.
+- **ai track:** three commits on `track/ai` have no review: `66af50e` (fixes from the live runs: `decision_v2`, the cache watch's turn-2 rule, redesigned router and compare cases), `5eb6775` and `285fdce` (seed classes, the adopted Commons image set, its downloader, recorded live identification answers). Have them reviewed and mark them ready; then commit the live recordings as the replay set where a live answer exists.
 - **core track:** the full check is down to about 18 minutes after the snapshot speed-up (640bc96: about 19 statements per plant snapshot, was about 48; `tests/engine/nudge_planning` 207 s, was 314). Further levers named by the core Lead, not done: `Household.time_zone` and `Inventory.plant` called outside any read scope in the T35 and T37 planners. Not blocking.
 
 Chief-owned files, none blocking:
