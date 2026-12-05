@@ -9,9 +9,24 @@ import pytest
 
 import plantnurse.engine as engine_package
 from plantnurse.container import Container, Daily, EveryTick, JobRunner, SettingRef
+from plantnurse.domain import events as ev
 from plantnurse.domain.engine import CareGuard, DecisionStore, Engine
-from plantnurse.domain.enums import CheckKind, ReadingLevel, TaskKind
-from tests.engine.conftest import EngineWorld, build_container, fake_importlib
+from plantnurse.domain.enums import (
+    CheckKind,
+    DecisionAction,
+    PlantStatus,
+    ReadingLevel,
+    ResolvedVia,
+    TaskKind,
+    TaskOrigin,
+    TaskResponse,
+    TaskState,
+)
+from plantnurse.domain.ids import PlantId
+from plantnurse.domain.services import CompletionInput
+from plantnurse.engine.evaluation.jobs import EvaluationJobs
+from plantnurse.events import emit
+from tests.engine.conftest import EngineWorld, build_container, fake_importlib, proposal
 from tests.engine.support import MIN, past_calibration, read_ago
 
 SUBS = ("plantnurse.engine.care_windows", "plantnurse.engine.nudge_planning")
@@ -74,3 +89,73 @@ async def test_the_input_hash_ignores_the_day_and_follows_the_facts(
     assert await w.engine.input_hash(pid) != first
     state = await w.engine.evaluation_state(pid)
     assert state.guards.plant_id == pid
+
+
+# -- a check done with a reading queues a re-evaluation ----------------------------------------
+
+
+def spy_requests(monkeypatch: pytest.MonkeyPatch) -> list[PlantId]:
+    asked: list[PlantId] = []
+
+    async def request(self: EvaluationJobs, plant_id: PlantId) -> None:
+        asked.append(plant_id)
+
+    monkeypatch.setattr(EvaluationJobs, "request", request)
+    return asked
+
+
+async def test_a_check_completed_through_its_task_with_a_reading_queues_a_re_evaluation(
+    engine_world: EngineWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = engine_world
+    pid = await past_calibration(w, status=PlantStatus.critical)
+    w.advisor.reply = lambda s: proposal(s, action=DecisionAction.check_first, due_in_days=0)
+    await w.engine.evaluate_now(pid)
+    await w.drain()
+    (check,) = [o for o in await w.tasks.open_for_plant(pid) if o.kind is TaskKind.check]
+    asked = spy_requests(monkeypatch)
+    await w.tasks.complete(
+        w.admin,
+        check.id,
+        (await w.inventory.plant(pid)).care_state_revision,
+        CompletionInput(
+            response=TaskResponse.reading,
+            check_kind=CheckKind.finger_depth,
+            level=ReadingLevel.moist,
+        ),
+        operation_id="reading-by-task",
+    )
+    await w.drain()
+    assert pid in asked  # the reading_recorded event is not emitted on this path
+
+
+async def test_a_resolution_without_a_reading_queues_nothing_here(
+    engine_world: EngineWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = engine_world
+    pid = await past_calibration(w)
+    occ = await w.occurrence(pid, TaskKind.rotate, w.today)
+    await w.drain()  # the events of the set-up first
+    asked = spy_requests(monkeypatch)
+    for ref in ("care:1", None, "growth:1"):
+        async with w.db.transaction() as session:
+            await emit(
+                session,
+                ev.OccurrenceResolvedEvent(
+                    occurred_at=w.clock.now(),
+                    occurrence_id=occ,
+                    plant_id=pid,
+                    kind=TaskKind.rotate,
+                    origin=TaskOrigin.recurrence,
+                    state=TaskState.done,
+                    via=ResolvedVia.task,
+                    by=None,
+                    response=TaskResponse.done,
+                    record_ref=ref,
+                    closed_diagnosis_id=None,
+                    closed_symptom_ids=(),
+                    care_state_revision=0,
+                ),
+            )
+    await w.drain()
+    assert asked == []

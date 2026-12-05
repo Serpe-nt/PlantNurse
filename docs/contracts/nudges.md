@@ -340,7 +340,7 @@ class UrgentAlerts(Protocol):
 2. **Idempotent per key.** A key raised before returns the existing nudge unchanged (its first payload, recipients and release time), whatever its state, and creates nothing.
 3. The caller decides urgency: only alerts that need a person now are raised. An outdoor alert with `urgent` false (first qualifying hour more than `DEFAULTS.frost_urgent_within`, 12 h, away) is not raised; it feeds evaluation through `weather_alert` (`events.md`).
 4. Errors: `ValidationFailed("key", "format")` (not matching `KEY_PATTERN` or longer than 180 characters, so the prefixed key fits), `ValidationFailed("plant_ids", "empty")`, `ValidationFailed("plant_ids", "duplicate")`, `ValidationFailed("payload", "kind_mismatch")` (`payload.kind != kind`), `NotFound` for an unknown plant.
-5. Key formats (callers use these so repeats dedupe): `frost:<plant_id>:<local date>`, `heat:<plant_id>:<local date>`, `gust:<plant_id>:<local date>`, exactly `OutdoorAlert.key` (`light-weather.md`: the household date of the first qualifying hour); `overdue_trouble:<occurrence_id>` (once per occurrence); `pests_nearby:<plant_id>:<source_plant_id>` (once per infested plant and neighbour).
+5. Key formats (callers use these so repeats dedupe): `frost:<plant_id>:<local date>`, `heat:<plant_id>:<local date>`, `gust:<plant_id>:<local date>`, `OutdoorAlert.key` (`light-weather.md`: the household date of the first qualifying hour), except that one continuing episode keeps the key it started with (`care-advisor.md`, the `weather_alert` duty), so one cold night is one alert; `overdue_trouble:<occurrence_id>` (once per occurrence); `pests_nearby:<plant_id>:<source_plant_id>` (once per infested plant and neighbour).
 
 ## Protocol: AdminNotices
 

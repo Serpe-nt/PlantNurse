@@ -12,6 +12,7 @@ from plantnurse.domain import events as ev
 from plantnurse.domain.enums import PlanKind, TaskState, UrgentAlertKind
 from plantnurse.domain.errors import NotAvailable, NotFound
 from plantnurse.domain.ids import PlantId
+from plantnurse.domain.light_weather import OutdoorAlert
 from plantnurse.domain.nudges import FrostPayload, GustPayload, HeatPayload
 
 
@@ -85,6 +86,10 @@ class Handlers:
             return
 
     async def on_resolved(self, event: ev.OccurrenceResolvedEvent) -> None:
+        if event.record_ref is not None and event.record_ref.startswith("reading:"):
+            await self.evaluate(
+                event.plant_id
+            )  # a check done with a reading emits no reading_recorded
         if event.state is TaskState.done:
             await self._sync_pests()
 
@@ -112,8 +117,9 @@ class Handlers:
         await self.evaluate(event.plant_id)
 
     async def on_purged(self, event: ev.PlantPurgedEvent) -> None:
-        for key in await self.d.slist(f"dismissed:{event.plant_id}:"):
-            await self.d.sdel(key)
+        for prefix in (f"dismissed:{event.plant_id}:", f"weather_episode:{event.plant_id}:"):
+            for key in await self.d.slist(prefix):
+                await self.d.sdel(key)
         await self.a.reports.purge_plant(event.plant_id)
 
     # -- weather ---------------------------------------------------------------------------------
@@ -130,15 +136,17 @@ class Handlers:
                 found = await weather.outdoor_alerts(plant.id, profile.min_temperature_c)
             except NotAvailable:
                 continue
+            await self._forget_ended_episodes(plant.id, {a.kind for a in found})
             for alert in found:
+                alert_key = await self._episode_key(plant.id, alert)
                 async with self.d.c.db.transaction() as session:
                     first = await self.d.c.state_for(PACKAGE).set_if_absent(
-                        session, f"weather_alert:{alert.key}", {"at": self.d.now().isoformat()}
+                        session, f"weather_alert:{alert_key}", {"at": self.d.now().isoformat()}
                     )
                     if first:
                         await self.d.emit(
                             session, ev.WeatherAlertEvent,
-                            plant_id=plant.id, kind=alert.kind, urgent=alert.urgent, key=alert.key,
+                            plant_id=plant.id, kind=alert.kind, urgent=alert.urgent, key=alert_key,
                         )  # fmt: skip
                 if not alert.urgent or alerts is None:
                     continue
@@ -153,7 +161,32 @@ class Handlers:
                     payload = HeatPayload(max_temp_c=alert.value, first_hour=alert.first_hour_end)
                 else:
                     payload = GustPayload(max_gust_ms=alert.value, first_hour=alert.first_hour_end)
-                await alerts.raise_alert(alert.key, alert.kind, (plant.id,), payload)
+                await alerts.raise_alert(alert_key, alert.kind, (plant.id,), payload)
+
+    async def _episode_key(self, plant_id: PlantId, alert: OutdoorAlert) -> str:
+        """One key per weather episode. The weather key carries the date of the first qualifying hour in the
+        window, which moves past midnight while one cold night goes on; an alert whose first hour has already
+        started continues the episode this plant and kind last saw, and keeps that key."""
+        marker = f"weather_episode:{plant_id}:{alert.kind.value}"
+        now = self.d.now()
+        last = await self.d.sget(marker)
+        key: str = alert.key
+        if alert.first_hour_end - timedelta(hours=1) <= now and isinstance(last, dict):
+            last_key, last_at = last.get("key"), last.get("at")
+            if (
+                isinstance(last_key, str)
+                and isinstance(last_at, str)
+                and now - datetime.fromisoformat(last_at) <= k.WEATHER_ALERT_EPISODE_STALE
+            ):
+                key = last_key
+        await self.d.sset(marker, {"key": key, "at": now.isoformat()})
+        return key
+
+    async def _forget_ended_episodes(self, plant_id: PlantId, active: set[UrgentAlertKind]) -> None:
+        """A kind with no qualifying hour left in the window ended its episode."""
+        for kind in (UrgentAlertKind.frost, UrgentAlertKind.heat, UrgentAlertKind.gust):
+            if kind not in active:
+                await self.d.sdel(f"weather_episode:{plant_id}:{kind.value}")
 
     # -- jobs ------------------------------------------------------------------------------------
     async def job_risks(self, _now: datetime) -> None:

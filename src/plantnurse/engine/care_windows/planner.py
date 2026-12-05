@@ -32,7 +32,7 @@ from plantnurse.domain.enums import (
     TaskState,
 )
 from plantnurse.domain.errors import Conflict, NotFound
-from plantnurse.domain.ids import OccurrenceId, PlantId
+from plantnurse.domain.ids import OccurrenceId, PlantId, ReadingId
 from plantnurse.domain.services import (
     Care,
     CareEntry,
@@ -203,6 +203,12 @@ class Planner:
                 await self._supersede(occ)
             return
         cur = next((o for o in mine if o.kind is want.kind), None)
+        if (
+            cur is not None
+        ):  # one item per kind: an undo that reopened one beside a fresh one leaves one
+            for extra in mine:
+                if extra.kind is want.kind and extra.id != cur.id:
+                    await self._supersede(extra, by=cur.id)
         win = await self.part.window_for(want.kind, TaskOrigin.decision, plant_id, want.due)
         if cur is None:  # nothing of this kind: what is there is replaced
             if want.key is None:
@@ -243,21 +249,28 @@ class Planner:
 
     async def on_reading(self, event: ev.ReadingRecordedEvent) -> None:
         """A not-ready or wet reading sets the earliest day of the next check (care-rules.md 7.3)."""
-        plant = await self._plant(event.plant_id)
+        await self._apply_reading(
+            event.plant_id, event.reading_id, event.meaning, event.occurred_at
+        )
+
+    async def _apply_reading(
+        self, plant_id: PlantId, reading_id: ReadingId, meaning: ReadingMeaning, at: datetime
+    ) -> None:
+        plant = await self._plant(plant_id)
         if plant is None:
             return
-        if event.meaning is ReadingMeaning.ready:
+        if meaning is ReadingMeaning.ready:
             await self._del(self._floor_key(plant.id))
         else:
-            days = await self.deps.get(Engine).next_check_in_days(plant.id, event.meaning)
+            days = await self.deps.get(Engine).next_check_in_days(plant.id, meaning)
             if await self._troubled(plant.id):
                 days = min(k.TROUBLE_NEXT_CHECK_CAP_DAYS, days)
-            base = local_date(event.occurred_at, await self.deps.zone())
+            base = local_date(at, await self.deps.zone())
             await self._set(
                 self._floor_key(plant.id),
                 {
                     "not_before": (base + timedelta(days=days)).isoformat(),
-                    "reading_id": int(event.reading_id),
+                    "reading_id": int(reading_id),
                 },
             )
         await self.sync_plant(plant.id)
@@ -526,6 +539,19 @@ class Planner:
         return local_date(fallback, zone)
 
     async def on_resolved(self, event: ev.OccurrenceResolvedEvent) -> None:
+        if (
+            event.state is TaskState.done
+            and event.record_ref
+            and event.record_ref.startswith("reading:")
+        ):
+            # a check completed with a reading emits no reading_recorded (events.md section 2): re-date from it here
+            reading_id = ReadingId(int(event.record_ref.removeprefix("reading:")))
+            for reading in await self.deps.get(Care).readings(event.plant_id):
+                if reading.id == reading_id:
+                    await self._apply_reading(
+                        event.plant_id, reading_id, reading.meaning, event.occurred_at
+                    )
+                    break
         await self._after_resolved(event.plant_id, event.occurrence_id)
 
     async def _after_resolved(self, plant_id: PlantId, occurrence_id: OccurrenceId) -> None:

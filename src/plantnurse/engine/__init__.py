@@ -100,6 +100,16 @@ def register(container: Container) -> None:
             event_type, f"engine.reevaluate.{event_type.event_type}", queue_handler(_plants_of)
         )
     bus.subscribe(ev.VoidedEvent, "engine.reevaluate.voided", queue_handler(_plants_of))
+
+    async def resolved_with_reading(event: ev.OccurrenceResolvedEvent) -> None:
+        if event.record_ref and event.record_ref.startswith(
+            "reading:"
+        ):  # a check done with a reading
+            await jobs.request(event.plant_id)
+
+    bus.subscribe(
+        ev.OccurrenceResolvedEvent, "engine.reevaluate.resolved_reading", resolved_with_reading
+    )
     bus.subscribe(ev.PhotoAddedEvent, "engine.reevaluate.photo_added", queue_handler(_plants_of))
     bus.subscribe(ev.PlantCreatedEvent, "engine.evaluate_new_plant", jobs.on_plant_created)
     bus.subscribe(ev.PlantPurgedEvent, "engine.purge_plant", jobs.on_plant_purged)

@@ -328,7 +328,7 @@ class ClaimExpiredEvent(Event):           # claim_expired
 |---|---|---|
 | `occurrence_created` | `create` | engine (planning) |
 | `occurrence_redated` | `redate` | engine (planning), bot |
-| `occurrence_resolved` | `complete`, `answer_claim` (watered), `cancel`, `supersede` | engine (recurrence, re-evaluate, planning), care (pest rounds, inspections, pest watch, risk-fix state), bot (every copy shows done and by whom) |
+| `occurrence_resolved` | `complete`, `answer_claim` (watered), `cancel`, `supersede` | engine (recurrence, re-evaluate, planning), care (pest rounds, inspections, pest watch, risk-fix state; risks when `record_ref` is a reading), bot (every copy shows done and by whom) |
 | `bulk_completed` | `complete_bulk` | engine, bot |
 | `occurrence_snoozed` | `snooze` | engine (planning), bot |
 | `claim_made` | `claim` | bot ("Anna is on it" on every copy) |

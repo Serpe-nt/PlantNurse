@@ -19,13 +19,16 @@ from plantnurse.domain.enums import (
     StatusSource,
     TaskKind,
     TaskOrigin,
+    TaskResponse,
     TaskState,
     WateringSensitivity,
 )
 from plantnurse.domain.ids import PlantId
 from plantnurse.domain.services import (
+    CompletionInput,
     DiagnosisContent,
     FollowUpSpec,
+    NewOccurrence,
     Occurrence,
     UndoTarget,
 )
@@ -224,6 +227,53 @@ async def test_repeated_not_ready_readings_never_give_checks_on_consecutive_days
         dues.append((await only(w, pid, TaskKind.check)).due_on)
         w.clock.set(datetime.combine(dues[-1], w.clock.now().timetz()))
     assert all(b - a >= timedelta(days=2) for a, b in itertools.pairwise(dues)), dues
+
+
+async def test_a_check_completed_with_a_wet_reading_puts_the_next_check_two_days_out(
+    engine_world: EngineWorld,
+) -> None:
+    """Completing the check task emits occurrence_resolved only, never reading_recorded."""
+    w = engine_world
+    pid = await critical(w)
+    await evaluate(w, pid, action=DecisionAction.check_first, due_in_days=0)
+    asked = await only(w, pid, TaskKind.check)
+    assert asked.due_on == w.today
+    await w.tasks.complete(
+        w.admin,
+        asked.id,
+        (await w.inventory.plant(pid)).care_state_revision,
+        CompletionInput(response=TaskResponse.reading, check_kind=FD, level=WET),
+        operation_id="wet-from-task",
+    )
+    await w.drain()
+    assert (await w.tasks.get(asked.id)).state is TaskState.done
+    check = await only(w, pid, TaskKind.check)
+    assert check.id != asked.id and check.due_on >= w.today + 2 * DAY
+    assert check.source_ref is not None and check.source_ref.startswith("reading:")
+
+
+async def test_two_open_decision_items_of_one_kind_become_one(engine_world: EngineWorld) -> None:
+    """An undo reopens the original watering while the re-evaluation after its completion made a fresh one."""
+    w = engine_world
+    pid = await past_calibration(w)
+    await evaluate(w, pid, action=DecisionAction.water, due_in_days=0)
+    original = await only(w, pid, TaskKind.water)
+    await w.tasks.create(
+        SYSTEM,
+        NewOccurrence(
+            plant_id=pid,
+            kind=TaskKind.water,
+            origin=TaskOrigin.decision,
+            due_on=original.due_on,
+            earliest_on=original.earliest_on,
+            latest_on=original.latest_on,
+            idempotency_key="engine:decision:fresh:water",
+        ),
+    )
+    assert len(await occurrences_of(w, pid, TaskKind.water)) == 2
+    await planner_of(w).sync_plant(pid)
+    (left,) = await occurrences_of(w, pid, TaskKind.water)
+    assert left.id == original.id  # the older one stays; the other is superseded by it
 
 
 async def test_a_reading_event_delivered_again_changes_nothing(engine_world: EngineWorld) -> None:

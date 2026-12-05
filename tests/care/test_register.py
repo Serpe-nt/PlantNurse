@@ -21,9 +21,11 @@ from plantnurse.domain.enums import (
     PlantStatus,
     RiskCloseReason,
     StandingRiskKind,
+    TaskState,
     UrgentAlertKind,
 )
 from plantnurse.domain.errors import NotFound, PermissionDenied, ValidationFailed
+from plantnurse.domain.ids import PlantId
 from plantnurse.domain.light_weather import OutdoorAlert
 from plantnurse.domain.services import PlantFactsUpdate
 from tests.care.conftest import DAY, CareWorld
@@ -134,6 +136,116 @@ async def test_an_outdoor_alert_is_marked_once_and_raised_once(world: CareWorld)
     w.advance(days=15)
     await handlers.job_daily(w.clock.now())  # the markers age out after two weeks
     assert await w.advisor.d.slist("weather_alert:") == {}
+
+
+def _alert(
+    w: CareWorld, pid: Any, kind: UrgentAlertKind, first_in_h: int, day: date
+) -> OutdoorAlert:
+    return OutdoorAlert(
+        plant_id=pid, kind=kind, urgent=True,
+        first_hour_end=w.clock.now() + timedelta(hours=first_in_h),
+        local_date=day, value=-3.0, threshold=2.0, key=f"{kind.value}:{pid}:{day}",
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "kind", [UrgentAlertKind.frost, UrgentAlertKind.heat, UrgentAlertKind.gust]
+)
+async def test_one_weather_episode_across_midnight_raises_one_alert(
+    world: CareWorld, kind: UrgentAlertKind
+) -> None:
+    w = world
+    pid = await w.plant(outdoor=True)
+    handlers = Handlers(w.advisor)
+    event: Any = SimpleNamespace(occurred_at=w.clock.now(), plant_ids=(), plant_id=None)
+    first = _alert(w, pid, kind, 2, w.today)  # evening sync: the cold hours start in two hours
+    w.weather.alerts = [first]
+    await handlers.on_weather(event)
+    w.advance(
+        hours=6
+    )  # past midnight, the episode is running: the first hour in the window is this hour
+    w.weather.alerts = [_alert(w, pid, kind, 1, w.today + timedelta(days=1))]
+    await handlers.on_weather(event)
+    await w.drain()
+    assert list(w.alerts.raised) == [first.key]
+    assert await event_count(w, "weather_alert") == 1
+
+
+async def test_a_later_episode_and_a_gap_get_their_own_key(world: CareWorld) -> None:
+    w = world
+    pid = await w.plant(outdoor=True)
+    handlers = Handlers(w.advisor)
+    event: Any = SimpleNamespace(occurred_at=w.clock.now(), plant_ids=(), plant_id=None)
+    kind = UrgentAlertKind.frost
+    first = _alert(w, pid, kind, 2, w.today)
+    w.weather.alerts = [first]
+    await handlers.on_weather(event)
+    w.advance(hours=12)  # the night is over and the window shows tomorrow night: not started yet
+    tomorrow = _alert(w, pid, kind, 10, w.today + timedelta(days=1))
+    w.weather.alerts = [tomorrow]
+    await handlers.on_weather(event)
+    w.advance(hours=11)  # that one goes on after a sync saw nothing in between
+    w.weather.alerts = []
+    await handlers.on_weather(event)
+    w.advance(hours=1)
+    w.weather.alerts = [_alert(w, pid, kind, 1, w.today + timedelta(days=2))]
+    await handlers.on_weather(event)
+    assert (
+        len(w.alerts.raised) == 3
+        and first.key in w.alerts.raised
+        and tomorrow.key in w.alerts.raised
+    )
+
+
+async def test_a_check_completed_with_a_reading_evaluates_the_plants_risks(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid = await w.plant()
+    seen: list[PlantId] = []
+    real = w.advisor.evaluate_risks
+
+    async def spy(plant_id: PlantId) -> Any:
+        seen.append(plant_id)
+        return await real(plant_id)
+
+    w.advisor.evaluate_risks = spy  # type: ignore[method-assign]
+    handlers = Handlers(w.advisor)
+    for ref in ("care:3", None, "reading:7"):
+        event: Any = SimpleNamespace(plant_id=pid, state=TaskState.done, record_ref=ref)
+        await handlers.on_resolved(event)
+    assert seen == [pid]  # only the occurrence that wrote a reading
+
+
+async def test_an_episode_record_older_than_the_window_is_not_continued(world: CareWorld) -> None:
+    w = world
+    pid = await w.plant(outdoor=True)
+    handlers = Handlers(w.advisor)
+    event: Any = SimpleNamespace(occurred_at=w.clock.now(), plant_ids=(), plant_id=None)
+    kind = UrgentAlertKind.frost
+    first = _alert(w, pid, kind, 2, w.today)
+    w.weather.alerts = [first]
+    await handlers.on_weather(event)
+    w.advance(
+        hours=37
+    )  # past the 36 h window: the record is stale, a started hour is a new episode
+    later = _alert(w, pid, kind, 1, w.today + timedelta(days=1))
+    w.weather.alerts = [later]
+    await handlers.on_weather(event)
+    assert set(w.alerts.raised) == {first.key, later.key}
+
+
+async def test_purging_a_plant_deletes_its_episode_records_and_no_other_plants(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid = await w.plant()
+    mine, other = f"weather_episode:{pid}:frost", f"weather_episode:{pid}0:frost"  # 1 and 10
+    for key in (mine, other):
+        await w.advisor.d.sset(key, {"key": "x", "at": w.clock.now().isoformat()})
+    event: Any = SimpleNamespace(plant_id=pid)
+    await Handlers(w.advisor).on_purged(event)
+    assert set(await w.advisor.d.slist("weather_episode:")) == {other}
 
 
 # -- the AI is called for two things only -----------------------------------------------------

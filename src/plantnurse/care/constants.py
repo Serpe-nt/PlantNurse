@@ -73,5 +73,8 @@ HINT_SHALLOW_CM = 12.0  # starting value: below this a finger will do
 HINT_DEEP_CM = 25.0  # starting value: above this lift the pot
 
 # -- report and housekeeping (sections 8, 9) -----------------------------------------------------
+WEATHER_ALERT_EPISODE_STALE = timedelta(
+    hours=36
+)  # starting value: the forecast window; an older episode record is not continued
 WEATHER_ALERT_KEEP = timedelta(days=14)  # starting value: weather_alert markers older than this go
 REPORT_HOUR = (6, 30)  # owner default: the monthly job runs at this local time on the 1st
