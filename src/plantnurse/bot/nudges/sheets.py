@@ -311,7 +311,7 @@ async def render_sheet(
             line = evidence_line(advice)
             if line:
                 lines.append(esc(line))
-            lines += [f"⚠️ {esc(a.summary)}" for a in advice.alerts]
+            lines += [f"⚠️ {esc(s)}" for s in dict.fromkeys(a.summary for a in advice.alerts)]
         if wording is not None and occ.kind in (TaskKind.check, TaskKind.reservoir_check):
             lines += [esc(wording.question), esc(wording.method_hint)]
         if stale is not None:

@@ -117,7 +117,7 @@ def advice_lines(advice: GuardedAdvice) -> list[str]:
         head += f" · {fmt_date(advice.next_on)} (estimate)"
     lines = [head]
     lines += [f"⏸ {esc(h.reason)}" for h in advice.holds]
-    lines += [f"⚠️ {esc(a.summary)}" for a in advice.alerts]
+    lines += [f"⚠️ {esc(s)}" for s in dict.fromkeys(a.summary for a in advice.alerts)]
     if advice.action is DecisionAction.water and advice.technique:
         lines.append(f"How: {esc(advice.technique)}")
     return lines

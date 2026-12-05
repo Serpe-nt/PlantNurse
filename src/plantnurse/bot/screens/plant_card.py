@@ -194,7 +194,7 @@ class PlantCardScreen(Screen[PlantParams]):
             f"• {esc(e.summary)} ({ESTIMATE_WORD})" for e in advice.estimates[:ESTIMATE_LINES]
         ]
         lines += [f"⏸ {esc(h.reason)}" for h in advice.holds]
-        lines += [f"⚠️ {esc(a.summary)}" for a in advice.alerts]
+        lines += [f"⚠️ {esc(s)}" for s in dict.fromkeys(a.summary for a in advice.alerts)]
         if advice.technique:
             lines.append(f"How: {esc(advice.technique)}")
         return lines

@@ -116,6 +116,8 @@ async def rerender_page(rt: Nudges, page: NudgePage, touched: frozenset[Occurren
     """Redraw one copy after a change. A sheet open on an item that someone else just handled goes back to
     the list with a one-line notice; a sheet on another item stays as it is. A missing copy is skipped."""
     key = (page.chat_id, page.message_id)
+    if (await rt.deps.users.member(page.member_id)).removed_at is not None:
+        return  # flows/members stubbed this copy once; it is never edited again
     viewer = await rt.viewer(page.member_id)
     if rt.mem.bulk.pop(key, None) is not None:  # the preview is stale now: drop it and say so
         await show_list(rt, page, viewer, notice=LIST_CHANGED_LINE)

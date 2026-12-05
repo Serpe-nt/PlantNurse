@@ -230,7 +230,7 @@ async def head_phrase(c: Ctx, occ: Occurrence, plant: Plant) -> tuple[str, list[
     extras += [
         f"   ⏸ {esc(h.reason)}" for h in advice.holds if h.kind == "water" and kind in WATERINGS
     ]
-    extras += [f"   ⚠️ {esc(a.summary)}" for a in advice.alerts]
+    extras += [f"   ⚠️ {esc(s)}" for s in dict.fromkeys(a.summary for a in advice.alerts)]
     return text, extras
 
 
