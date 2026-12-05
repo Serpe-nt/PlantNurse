@@ -27,6 +27,24 @@ Stable API for T52 and T53 (read-only users of this module):
     tap_data(message, callback_data), repeat(update), received(), current(message), screen(), buttons(message),
     text_of(message), sent_texts.
 
+    Speed (nothing else about a world changes):
+    - The sun positions a world computes (about 2.5 s) are kept in a folder under the temp directory, named
+      by a hash of the light and weather code, and put into every later world's database when the household
+      loads. Set PLANTNURSE_E2E_NO_CACHE=1 to switch that off; delete <tmp>/plantnurse-e2e-cache to start cold.
+    - close() drops the app like a killed process instead of waiting for the jobs still running when the
+      test ended (a graceful stop is restart() without crash).
+    - conftest.py sets one BLAS thread: the light model's matrix work used 4x its time in spinning threads.
+
+    send_album delivers its parts together (see Harness.settle(together=True)); to deliver other queued
+    updates together (session.text, session.callback, a repeated album part), enqueue them on h.session and
+    call await h.settle(together=True).
+
+Determinism: events are dispatched only when the harness drains (settle, tick, advance_to, every Member
+action), in outbox order, one handler at a time; a commit does not wake a background dispatcher. So after
+calling a service directly (h.services.tasks.complete, ...) call await h.settle() before looking at what the
+event subscribers did (edited messages, planned nudges, decisions). Recorded Telegram traffic is the same
+from run to run (the 30-day healthy-month scenario gives one hash in every run).
+
 Time rules a test must allow for:
 
 - tap, tap_item, tap_data and repeat each advance the clock by TAP_GAP (1.5 s: the callback throttle plus 0.5 s)
@@ -49,7 +67,9 @@ import importlib.util
 import io
 import json
 import logging
+import os
 import re
+import tempfile
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -63,13 +83,17 @@ import httpx
 import respx
 from aiogram.types import InlineKeyboardButton, Update
 from sqlalchemy import Select, select
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 import plantnurse.app as app_module
+import plantnurse.engine.job_runner.runner as job_runner_module
 from plantnurse.app import App, build_app
 from plantnurse.clock import ManualClock, local_to_utc
 from plantnurse.config import DEFAULTS, Settings
 from plantnurse.container import EveryTick, Interval, Monthly, SettingRef, Weekly
-from plantnurse.db.models.services import CareEventRow
+from plantnurse.db.models.engine import JobRunRow
+from plantnurse.db.models.services import CareEventRow, LocationRow
+from plantnurse.db.models.weather import SunPositionRow
 from plantnurse.domain.actor import Actor, member_actor
 from plantnurse.domain.ai import (
     Chat,
@@ -98,6 +122,7 @@ from plantnurse.domain.services import (
     Tasks,
     Users,
 )
+from plantnurse.engine.constants import JOB_ORDER_WAIT
 from plantnurse.logging import configure_logging
 from tests.fakes.ai_routes import build_fake_ai
 from tests.fakes.art import FakeArtLibrary
@@ -118,7 +143,71 @@ HOUSEHOLD_ZONE = ZoneInfo(ZONE)
 ALEX_ID = ADMIN_TELEGRAM_ID
 ANNA_ID = HELPER_TELEGRAM_ID
 ITEM_LINE = re.compile(r"^(\d+)\. ")
+STARTUP_WAIT_MAX = timedelta(seconds=30)  # the longest clock wait restart() moves the clock across
 TAP_GAP = timedelta(seconds=DEFAULTS.callback_throttle.total_seconds() + 0.5)
+
+
+# --- the pure-computation cache --------------------------------------------------------------------
+# Sun positions per location and year are a pure function of the location, the year and the code that
+# computes them. The app computes a year once (about 2.5 s for the three archive years and the current
+# one) and stores it in its own database; every new world used to compute them again. The harness keeps
+# what a world computed in a folder named by a hash of that code and puts it into the next world's
+# database right after the location is set, as the rows the app would have written itself. The app
+# then finds the years stored and skips the computation. A missing or stale entry costs only the
+# computation; nothing here can change a result (a different code version is a different folder).
+
+
+def _compute_code_hash() -> str:
+    import numpy
+    import pvlib
+
+    root = Path(app_module.__file__).parent
+    digest = hashlib.sha256(f"{pvlib.__version__}|{numpy.__version__}".encode())
+    for sub in ("light", "weather"):
+        for path in sorted((root / sub).rglob("*.py")):
+            digest.update(path.relative_to(root).as_posix().encode())
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:16]
+
+
+_CACHE_DIR: Path | None = None
+
+
+def cache_enabled() -> bool:
+    """False when the environment variable PLANTNURSE_E2E_NO_CACHE is set (to see the cost without it)."""
+    return not os.environ.get("PLANTNURSE_E2E_NO_CACHE")
+
+
+def cache_dir() -> Path:
+    """The folder of computed light and sun data: next to the temp folder, one per version of the code."""
+    global _CACHE_DIR
+    if _CACHE_DIR is None:
+        _CACHE_DIR = Path(tempfile.gettempdir()) / "plantnurse-e2e-cache" / _compute_code_hash()
+    return _CACHE_DIR
+
+
+def _entry_path(kind: str, key: Sequence[object]) -> Path:
+    name = hashlib.sha256(json.dumps(list(key)).encode()).hexdigest()[:32]
+    return cache_dir() / kind / f"{name}.bin"
+
+
+def _write_entry(kind: str, key: Sequence[object], data: bytes) -> None:
+    path = _entry_path(kind, key)
+    head = json.dumps(list(key)).encode()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_bytes(len(head).to_bytes(4, "big") + head + data)
+    tmp.replace(path)  # atomic: another test process never sees half an entry
+
+
+def _read_entries(kind: str) -> list[tuple[list[Any], bytes]]:
+    found: list[tuple[list[Any], bytes]] = []
+    for path in sorted((cache_dir() / kind).glob("*.bin")):
+        raw = path.read_bytes()
+        size = int.from_bytes(raw[:4], "big")
+        found.append((json.loads(raw[4 : 4 + size]), raw[4 + size :]))
+    return found
+
 
 # Switch name -> the module that registers it. "weather" covers light too (light registers nothing).
 SWITCHES: Mapping[str, str] = {
@@ -302,11 +391,13 @@ class Member:
         await self._h.settle()
 
     async def send_album(self, n: int, caption: str | None = None) -> None:
+        """Send n photos as one album. Telegram delivers the parts together, so they reach the handlers
+        together (Harness.settle(together=True)): n photos make one album, not n single photos."""
         if caption:
             self.sent_texts.append(caption)
         updates = self._h.session.album(self.telegram_id, n, caption=caption)
         self.last_update = updates[-1]
-        await self._h.settle()
+        await self._h.settle(together=True)
 
     async def reply_to(self, message: RecordedMessage, text: str) -> None:
         self.sent_texts.append(text)
@@ -473,6 +564,7 @@ class Harness:
         self._clients: list[httpx.AsyncClient] = []
         self._baseline_tasks: set[asyncio.Task[Any]] = set()
         self._saved_logging: tuple[list[logging.Handler], int] | None = None
+        self._saved_budget: float | None = None
         self.fake_overrides: dict[type[object], object] = {}
 
     # -- construction ----------------------------------------------------------------------------
@@ -529,19 +621,36 @@ class Harness:
 
     async def start(self) -> None:
         self._capture_logs()
+        self._saved_budget = vars(job_runner_module)["JOB_FOREGROUND_BUDGET_S"]
+        # a real-time budget means nothing on a manual clock: a slow job (a loaded machine) would overlap
+        # the next simulated tick, so every tick waits for the jobs it launches
+        vars(job_runner_module)["JOB_FOREGROUND_BUDGET_S"] = None
         self.weather.router.start()
         self._baseline_tasks = set(asyncio.all_tasks())
         app = self._build()
-        await app.prepare()
-        await app.start(polling=False, scheduler=False, web=False)
+        await self._start_app(app)
 
     async def close(self) -> None:
+        """End the world. The apps are dropped the way a killed process is (see _kill): a graceful stop
+        waits for the jobs still running when the test ended (a heatmap job takes seconds), work nobody
+        looks at. The graceful path is covered by restart() without crash."""
         for client in self._clients:
             await client.aclose()
+        if self.apps:
+            await self._keep_computed_data()
         for app in self.apps:
-            await app.stop()
+            await self._kill(app)
         self.weather.router.stop()
+        if self._saved_budget is not None:
+            vars(job_runner_module)["JOB_FOREGROUND_BUDGET_S"] = self._saved_budget
         self._restore_logs()
+
+    async def _kill(self, app: App) -> None:
+        """Cancel everything the app started and close its database: no shutdown hooks, nothing awaited."""
+        for task in asyncio.all_tasks() - self._baseline_tasks - {asyncio.current_task()}:
+            task.cancel()
+        await asyncio.sleep(0)
+        await app.container.db.close()  # the file handles a killed process would release
 
     # -- logs ------------------------------------------------------------------------------------
     def _capture_logs(self) -> None:
@@ -614,8 +723,80 @@ class Harness:
         self.ids = await load_household(
             self.services, await self.admin_actor(), only=None if keys is None else set(keys)
         )
+        await self._seed_computed_data()  # before the first event handler or job could compute it
         await self.settle()
         return self.ids
+
+    async def _seed_computed_data(self) -> None:
+        """Put the sun positions earlier worlds computed (see the cache above) into this world's database."""
+        async with self.container.db.session() as session:
+            locations = (
+                await session.execute(
+                    select(
+                        LocationRow.id,
+                        LocationRow.latitude,
+                        LocationRow.longitude,
+                        LocationRow.elevation_m,
+                    )
+                )
+            ).all()
+        if not locations or not cache_enabled() or not cache_dir().is_dir():
+            return
+        where = {(lat, lon, elev): loc_id for loc_id, lat, lon, elev in locations}
+        stored = [(k, data) for k, data in _read_entries("sun") if (k[0], k[1], k[2]) in where]
+        if not stored:
+            return
+        now = self.clock.now()
+        async with self.container.db.transaction() as session:
+            for k, data in stored:
+                await session.execute(
+                    sqlite_insert(SunPositionRow)
+                    .values(
+                        location_id=where[(k[0], k[1], k[2])],
+                        year=k[3],
+                        scheme=k[4],
+                        model_version=k[5],
+                        data=data,
+                        created_at=now,
+                    )
+                    .on_conflict_do_nothing()
+                )
+
+    async def _keep_computed_data(self) -> None:
+        """Save the sun positions this world computed that the cache does not have yet."""
+        if not cache_enabled():
+            return
+        sun_key = (
+            LocationRow.latitude,
+            LocationRow.longitude,
+            LocationRow.elevation_m,
+            SunPositionRow.year,
+            SunPositionRow.scheme,
+            SunPositionRow.model_version,
+        )
+        try:
+            async with self.container.db.session() as session:
+                keys = (
+                    await session.execute(
+                        select(*sun_key).join(
+                            LocationRow, LocationRow.id == SunPositionRow.location_id
+                        )
+                    )
+                ).all()
+                for row in keys:
+                    key = list(row)
+                    if _entry_path("sun", key).exists():
+                        continue
+                    stmt = (
+                        select(SunPositionRow.data)
+                        .join(LocationRow, LocationRow.id == SunPositionRow.location_id)
+                        .where(
+                            *(column == value for column, value in zip(sun_key, key, strict=True))
+                        )
+                    )
+                    _write_entry("sun", key, (await session.execute(stmt.limit(1))).scalar_one())
+        except (RuntimeError, OSError):
+            return  # the database is already gone, or the folder is not writable: nothing to keep
 
     async def query(self, statement: Select[Any]) -> list[Any]:
         """Rows of a SELECT on the real database (tests read tables; no package is bypassed to write)."""
@@ -696,6 +877,15 @@ class Harness:
                     ):
                         continue
                     instant = local_to_utc(day, at, zone)
+                    if offset == 0 and job.after:
+                        # a job that runs after another and has not started yet is waiting for it: the job
+                        # runner tries it again at due + JOB_ORDER_WAIT, so that is a wake time
+                        retry = instant + JOB_ORDER_WAIT
+                        started = await self.query(
+                            select(JobRunRow).where(JobRunRow.run_key == f"{job.name}:{day}")
+                        )
+                        if retry > after and not started:
+                            found.append(retry)
                     if instant > after:
                         found.append(instant)
                         break
@@ -749,22 +939,34 @@ class Harness:
         await self.advance_to(self.clock.now() + delta)
 
     # -- the pipeline ------------------------------------------------------------------------------
-    async def _handle_updates(self) -> int:
+    async def _handle_updates(self, together: bool = False) -> int:
         bot, dispatcher = self.container.bot, self.container.dispatcher
         from aiogram.methods import GetUpdates
 
         handled = 0
         while self.session.pending_updates():
-            for update in await bot(GetUpdates(limit=100, timeout=0)):
+            updates = await bot(GetUpdates(limit=100, timeout=0))
+            if together:
+                # as the polling loop does: every update of one response is in its handler at once
+                tasks = [asyncio.ensure_future(dispatcher.feed_update(bot, u)) for u in updates]
+                await asyncio.sleep(0.05)  # real time: all of them are in before the first drain
+                await self._with_bot_drain(asyncio.gather(*tasks))
+                handled += len(updates)
+                continue
+            for update in updates:
                 await self._with_bot_drain(dispatcher.feed_update(bot, update))
                 handled += 1
         return handled
 
-    async def settle(self) -> None:
-        """Drain the outbox, fetch and handle every queued update, drain the bot's buffers, until quiet."""
+    async def settle(self, *, together: bool = False) -> None:
+        """Drain the outbox, fetch and handle every queued update, drain the bot's buffers, until quiet.
+        Updates are fed to the dispatcher one at a time, each handled and drained before the next. With
+        together=True every update fetched in one go is handed over at once instead, the way the polling
+        loop receives them in one getUpdates response: needed where parts of one thing must meet in the
+        handlers (an album's photos, three taps in one second). Send_album does this itself."""
         for _ in range(6):
             await self._drain_events_and_bot()
-            handled = await self._handle_updates()
+            handled = await self._handle_updates(together)
             await self._drain_events_and_bot()
             if not handled and not self.session.pending_updates():
                 break
@@ -792,13 +994,11 @@ class Harness:
         """Stop the app through its shutdown path (or, crash, drop it: no shutdown hooks) and start a new
         one on the same data directory, clock and transport. With at, the clock is set to it while the app
         is down (naive means household-local). The new app does what the scheduler loop does on start:
-        one tick at once, so a job that was due while it was down runs now."""
+        one tick at once, so a job that was due while it was down runs now. Events still in the outbox are
+        replayed during the start; a render wait they meet moves the clock on (see _while_moving_the_clock)."""
         old = self.app
         if crash:
-            for task in asyncio.all_tasks() - self._baseline_tasks - {asyncio.current_task()}:
-                task.cancel()
-            await asyncio.sleep(0)
-            await old.container.db.close()  # the file handles a killed process would release
+            await self._kill(old)
             self.apps.remove(old)
         else:
             await old.stop()
@@ -810,10 +1010,45 @@ class Harness:
             self.clock.set(target)
         self._baseline_tasks = set(asyncio.all_tasks())
         app = self._build()
+        await self._while_moving_the_clock(app, self._start_app(app))
+        # the real scheduler loop moves on from a job still running after the foreground budget, and a test
+        # may hold a job on purpose until the restart returns (test_p crash half-way): this one tick keeps
+        # the budget
+        vars(job_runner_module)["JOB_FOREGROUND_BUDGET_S"] = self._saved_budget
+        try:
+            await self.tick()
+        finally:
+            vars(job_runner_module)["JOB_FOREGROUND_BUDGET_S"] = None
+        return app
+
+    @staticmethod
+    async def _start_app(app: App) -> None:
         await app.prepare()
         await app.start(polling=False, scheduler=False, web=False)
-        await self.tick()
-        return app
+        # Events are dispatched only when the harness drains (settle, tick), never by the background task a
+        # commit wakes: that task runs between the steps of whatever committed, so which handler ran before
+        # which step (and so how many intermediate edits a message got) depended on the timing of the
+        # sqlite threads. The event bus has this switch for it.
+        app.container.events.enable_wake(False)
+
+    async def _while_moving_the_clock(self, app: App, work: Awaitable[None]) -> None:
+        """Await the start of a new app. It replays the outbox while it starts, and a handler that edits a
+        message waits for its render window, which on the manual clock ends only when the clock moves. So
+        while the start is waiting, drain the app's bot and move the clock to the end of the nearest short
+        wait (at most STARTUP_WAIT_MAX away: a wait of hours is not the start's). The clock moves only to
+        the end of a wait, never by a fixed step, so a start that waits for nothing leaves the clock alone."""
+        task = asyncio.ensure_future(work)
+        while True:
+            done, _ = await asyncio.wait({task}, timeout=0.02)
+            if done:
+                break
+            if app.container.has(BotDrain):
+                await app.container.get(BotDrain).drain()
+            now = self.clock.now()
+            waits = [t for t, _, f in self.clock._sleepers if not f.done() and t > now]
+            if waits and min(waits) - now <= STARTUP_WAIT_MAX:
+                self.clock.set(min(waits))
+        await task
 
     # -- Mini App --------------------------------------------------------------------------------
     def miniapp(self, member: Member) -> MiniApp:

@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager
-from pathlib import Path
-from typing import Any
+import os
 
-import pytest
+# One BLAS thread: the light model's matrix work gains nothing from 32 spinning threads (a run used 44 s of
+# CPU for 12 s of work) and they starve every other test process on the machine. Must be set before numpy loads.
+for _name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_name, "1")
 
-from tests.e2e.harness import Harness, start_harness
+from collections.abc import AsyncIterator, Callable  # noqa: E402
+from contextlib import AbstractAsyncContextManager  # noqa: E402
+from pathlib import Path  # noqa: E402
+from typing import Any  # noqa: E402
+
+import pytest  # noqa: E402
+
+from tests.e2e.harness import Harness, start_harness  # noqa: E402
 
 
 @pytest.fixture
