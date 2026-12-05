@@ -28,9 +28,11 @@ Stable API for T52 and T53 (read-only users of this module):
     text_of(message), sent_texts.
 
     Speed (nothing else about a world changes):
-    - The sun positions a world computes (about 2.5 s) are kept in a folder under the temp directory, named
-      by a hash of the light and weather code, and put into every later world's database when the household
-      loads. Set PLANTNURSE_E2E_NO_CACHE=1 to switch that off; delete <tmp>/plantnurse-e2e-cache to start cold.
+    - The sun positions a world computes (about 2.5 s) are kept in a folder under the temp directory (one
+      per user), named by a hash of the light and weather code, and put into every later world's database
+      when the household loads. That seeding writes the sun_positions table directly, around the weather
+      package, so a world starts with data its own code did not compute. Set PLANTNURSE_E2E_NO_CACHE=1 to
+      switch that off; delete <tmp>/plantnurse-e2e-cache-<uid> to start cold.
     - close() drops the app like a killed process instead of waiting for the jobs still running when the
       test ended (a graceful stop is restart() without crash).
     - conftest.py sets one BLAS thread: the light model's matrix work used 4x its time in spinning threads.
@@ -84,6 +86,7 @@ import respx
 from aiogram.types import InlineKeyboardButton, Update
 from sqlalchemy import Select, select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import SQLAlchemyError
 
 import plantnurse.app as app_module
 import plantnurse.engine.job_runner.runner as job_runner_module
@@ -143,6 +146,9 @@ HOUSEHOLD_ZONE = ZoneInfo(ZONE)
 ALEX_ID = ADMIN_TELEGRAM_ID
 ANNA_ID = HELPER_TELEGRAM_ID
 ITEM_LINE = re.compile(r"^(\d+)\. ")
+STARTUP_DEADLINE_S = (
+    120  # real seconds restart() waits for a new app to finish starting, then fails
+)
 STARTUP_WAIT_MAX = timedelta(seconds=30)  # the longest clock wait restart() moves the clock across
 TAP_GAP = timedelta(seconds=DEFAULTS.callback_throttle.total_seconds() + 0.5)
 
@@ -182,7 +188,11 @@ def cache_dir() -> Path:
     """The folder of computed light and sun data: next to the temp folder, one per version of the code."""
     global _CACHE_DIR
     if _CACHE_DIR is None:
-        _CACHE_DIR = Path(tempfile.gettempdir()) / "plantnurse-e2e-cache" / _compute_code_hash()
+        _CACHE_DIR = (
+            Path(tempfile.gettempdir())
+            / f"plantnurse-e2e-cache-{os.getuid()}"
+            / _compute_code_hash()
+        )
     return _CACHE_DIR
 
 
@@ -203,9 +213,14 @@ def _write_entry(kind: str, key: Sequence[object], data: bytes) -> None:
 def _read_entries(kind: str) -> list[tuple[list[Any], bytes]]:
     found: list[tuple[list[Any], bytes]] = []
     for path in sorted((cache_dir() / kind).glob("*.bin")):
-        raw = path.read_bytes()
-        size = int.from_bytes(raw[:4], "big")
-        found.append((json.loads(raw[4 : 4 + size]), raw[4 + size :]))
+        try:  # a corrupt or foreign file is not an entry: skip it
+            raw = path.read_bytes()
+            size = int.from_bytes(raw[:4], "big")
+            key = json.loads(raw[4 : 4 + size])
+        except (OSError, ValueError):
+            continue
+        if isinstance(key, list):
+            found.append((key, raw[4 + size :]))
     return found
 
 
@@ -625,25 +640,38 @@ class Harness:
         # a real-time budget means nothing on a manual clock: a slow job (a loaded machine) would overlap
         # the next simulated tick, so every tick waits for the jobs it launches
         vars(job_runner_module)["JOB_FOREGROUND_BUDGET_S"] = None
-        self.weather.router.start()
-        self._baseline_tasks = set(asyncio.all_tasks())
-        app = self._build()
-        await self._start_app(app)
+        try:
+            self.weather.router.start()
+            self._baseline_tasks = set(asyncio.all_tasks())
+            app = self._build()
+            await self._start_app(app)
+        except BaseException:  # a start that fails leaves nothing global behind
+            self._release_globals()
+            raise
+
+    def _release_globals(self) -> None:
+        """Give back what start() took from the process: the HTTP mock, the job budget, the log handlers."""
+        try:
+            self.weather.router.stop()
+        finally:
+            if self._saved_budget is not None:
+                vars(job_runner_module)["JOB_FOREGROUND_BUDGET_S"] = self._saved_budget
+                self._saved_budget = None
+            self._restore_logs()
 
     async def close(self) -> None:
         """End the world. The apps are dropped the way a killed process is (see _kill): a graceful stop
         waits for the jobs still running when the test ended (a heatmap job takes seconds), work nobody
         looks at. The graceful path is covered by restart() without crash."""
-        for client in self._clients:
-            await client.aclose()
-        if self.apps:
-            await self._keep_computed_data()
-        for app in self.apps:
-            await self._kill(app)
-        self.weather.router.stop()
-        if self._saved_budget is not None:
-            vars(job_runner_module)["JOB_FOREGROUND_BUDGET_S"] = self._saved_budget
-        self._restore_logs()
+        try:
+            for client in self._clients:
+                await client.aclose()
+            if self.apps:
+                await self._keep_computed_data()
+            for app in self.apps:
+                await self._kill(app)
+        finally:
+            self._release_globals()
 
     async def _kill(self, app: App) -> None:
         """Cancel everything the app started and close its database: no shutdown hooks, nothing awaited."""
@@ -795,7 +823,7 @@ class Harness:
                         )
                     )
                     _write_entry("sun", key, (await session.execute(stmt.limit(1))).scalar_one())
-        except (RuntimeError, OSError):
+        except (RuntimeError, OSError, SQLAlchemyError):
             return  # the database is already gone, or the folder is not writable: nothing to keep
 
     async def query(self, statement: Select[Any]) -> list[Any]:
@@ -1038,17 +1066,25 @@ class Harness:
         wait (at most STARTUP_WAIT_MAX away: a wait of hours is not the start's). The clock moves only to
         the end of a wait, never by a fixed step, so a start that waits for nothing leaves the clock alone."""
         task = asyncio.ensure_future(work)
-        while True:
-            done, _ = await asyncio.wait({task}, timeout=0.02)
-            if done:
-                break
-            if app.container.has(BotDrain):
-                await app.container.get(BotDrain).drain()
-            now = self.clock.now()
-            waits = [t for t, _, f in self.clock._sleepers if not f.done() and t > now]
-            if waits and min(waits) - now <= STARTUP_WAIT_MAX:
-                self.clock.set(min(waits))
-        await task
+        deadline = asyncio.get_running_loop().time() + STARTUP_DEADLINE_S
+        try:
+            while True:
+                done, _ = await asyncio.wait({task}, timeout=0.02)
+                if done:
+                    break
+                if asyncio.get_running_loop().time() > deadline:
+                    raise HarnessError(f"the app did not finish starting in {STARTUP_DEADLINE_S} s")
+                if app.container.has(BotDrain):
+                    await app.container.get(BotDrain).drain()
+                now = self.clock.now()
+                waits = [t for t, _, f in self.clock._sleepers if not f.done() and t > now]
+                if waits and min(waits) - now <= STARTUP_WAIT_MAX:
+                    self.clock.set(min(waits))
+            await task
+        finally:
+            if not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
 
     # -- Mini App --------------------------------------------------------------------------------
     def miniapp(self, member: Member) -> MiniApp:

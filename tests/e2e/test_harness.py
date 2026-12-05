@@ -499,3 +499,43 @@ async def test_a_job_waiting_for_its_predecessor_wakes_at_due_plus_the_order_wai
         h.container.jobs.add("t.dep", Daily(clock_time(8, 0)), ["t.pred"], dependent)
         await h.advance_to(h.local(0, 9, 0), exact=True)
         assert [t.astimezone(HOUSEHOLD_ZONE).time() for t in ran] == [clock_time(8, 30)]
+
+
+async def test_a_failing_start_or_close_still_gives_back_the_job_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner = importlib.import_module("plantnurse.engine.job_runner.runner")
+    before = vars(runner)["JOB_FOREGROUND_BUDGET_S"]
+
+    async def broken_start(app: Any) -> None:
+        raise RuntimeError("start failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Harness, "_start_app", staticmethod(broken_start))
+        with pytest.raises(RuntimeError, match="start failed"):
+            async with start_harness(tmp_path / "one", load=False):
+                pass
+    assert vars(runner)["JOB_FOREGROUND_BUDGET_S"] == before
+
+    real_kill = Harness._kill
+
+    async def kill_then_fail(self: Harness, app: Any) -> None:
+        await real_kill(self, app)
+        raise RuntimeError("close failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Harness, "_kill", kill_then_fail)
+        with pytest.raises(RuntimeError, match="close failed"):
+            async with start_harness(tmp_path / "two", load=False):
+                assert vars(runner)["JOB_FOREGROUND_BUDGET_S"] is None
+    assert vars(runner)["JOB_FOREGROUND_BUDGET_S"] == before
+
+
+def test_a_corrupt_or_foreign_cache_entry_is_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(harness_module, "_CACHE_DIR", tmp_path)
+    harness_module._write_entry("sun", [1, 2], b"data")
+    (tmp_path / "sun" / "bad.bin").write_bytes(b"\xff\xff\xff\xffnot json")
+    (tmp_path / "sun" / "foreign.bin").write_bytes((2).to_bytes(4, "big") + b"{}")
+    assert harness_module._read_entries("sun") == [([1, 2], b"data")]
