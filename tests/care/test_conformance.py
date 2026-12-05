@@ -6,20 +6,26 @@ from datetime import date
 
 import pytest
 
+from plantnurse.care.handlers import Handlers
 from plantnurse.domain.actor import Actor, member_actor
 from plantnurse.domain.care_advisor import CareAdvisor
 from plantnurse.domain.enums import (
     Drainage,
     GrowingMedium,
     IssueKey,
+    ObservationKind,
     PestType,
     PlantStatus,
     PotSize,
     Role,
+    SymptomKind,
+    TaskKind,
+    TaskOrigin,
+    TaskResponse,
     WateringSensitivity,
 )
 from plantnurse.domain.ids import DiagnosisId, PlantId
-from plantnurse.domain.services import Users
+from plantnurse.domain.services import CompletionInput, Users
 from tests.care.conftest import CareWorld
 from tests.contracts.care_advisor import CareAdvisorConformance
 from tests.contracts.subject import Subject
@@ -90,6 +96,31 @@ class Arrange:
         await self.w.inventory.archive(self.w.admin, plant_id)
 
     async def settle(self) -> None:
+        await self.w.drain()
+
+    async def record_symptom(self, plant_id: PlantId) -> None:
+        await self.w.health.record_symptom(self.w.admin, plant_id, SymptomKind.drooping)
+
+    async def record_growth(self, plant_id: PlantId) -> None:
+        await self.w.health.record_growth(self.w.admin, plant_id)
+
+    async def answer_worse(self, plant_id: PlantId) -> None:
+        made = await self.w.advisor.d.occurrence(
+            plant_id, TaskKind.rescue_checkpoint, TaskOrigin.rescue_checkpoint, self.w.today,
+            f"arranged:checkin:{self.w.clock.now().isoformat()}",
+            observation=ObservationKind.better,
+        )  # fmt: skip
+        await self.w.tasks.complete(
+            self.w.admin,
+            made.id,
+            0,
+            CompletionInput(response=TaskResponse.observed, observation=ObservationKind.worse),
+            operation_id=f"arranged-worse-{made.id}",
+        )
+
+    async def run_daily(self) -> None:
+        await self.w.drain()
+        await Handlers(self.w.advisor).job_daily(self.w.clock.now())
         await self.w.drain()
 
     def set_today(self, local_date: date) -> None:

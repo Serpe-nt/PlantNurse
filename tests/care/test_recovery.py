@@ -11,6 +11,7 @@ from PIL import Image
 from plantnurse.care.handlers import Handlers
 from plantnurse.care.wording import REPOT_HELD
 from plantnurse.domain.actor import SYSTEM
+from plantnurse.domain.care_advisor import UpgradeSuggestion
 from plantnurse.domain.enums import (
     ComparisonOutcome,
     DiagnosisAction,
@@ -29,6 +30,7 @@ from plantnurse.domain.enums import (
     TaskState,
 )
 from plantnurse.domain.errors import ValidationFailed
+from plantnurse.domain.events import UpgradeSuggestedEvent
 from plantnurse.domain.ids import AttachmentId, PlantId
 from plantnurse.domain.services import CompletionInput, DiagnosisActionItem, Photos, UndoTarget
 from tests.care.conftest import DAY, CareWorld
@@ -284,7 +286,7 @@ async def test_growth_and_two_clean_weeks_suggest_one_level_up_never_to_healthy(
     )
     assert suggestion.positive_sign is PositiveSign.growth and suggestion.key == "upgrade.stressed"
     assert suggestion.text.startswith("New growth on ") and "14 days" in suggestion.text
-    assert await w.advisor.upgrade_suggestion(pid) == suggestion  # one suggestion, kept
+    assert await w.advisor.upgrade_suggestion(pid) == suggestion  # no symptom since: kept
     await w.drain()
     # from stressed the next suggestion points to healthy
     await w.set_status(pid, PlantStatus.stressed)
@@ -302,6 +304,93 @@ async def test_a_symptom_on_day_ten_prevents_the_suggestion(world: CareWorld) ->
     w.advance(days=9)
     await w.health.record_symptom(w.admin, pid, SymptomKind.drooping)
     w.advance(days=5)  # 15 days after the start, 5 after the symptom
+    await jobs(w)
+    assert await w.advisor.upgrade_suggestion(pid) is None
+
+
+async def suggested_critical(w: CareWorld) -> tuple[PlantId, UpgradeSuggestion]:
+    pid = await critical_plant(w)
+    w.advance(days=1)
+    await w.health.record_growth(w.admin, pid)
+    w.advance(days=15)
+    await jobs(w)
+    suggestion = await w.advisor.upgrade_suggestion(pid)
+    assert suggestion is not None
+    return pid, suggestion
+
+
+async def test_a_symptom_after_the_suggestion_withdraws_it_even_before_the_daily_run(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid, _ = await suggested_critical(w)
+    w.advance(hours=3)
+    symptom = await w.health.record_symptom(w.admin, pid, SymptomKind.drooping)
+    assert await w.advisor.upgrade_suggestion(pid) is None  # no job ran in between
+    await w.health.close_symptom(w.admin, symptom.id)
+    assert await w.advisor.upgrade_suggestion(pid) is None  # a closed symptom was still observed
+    await jobs(w)
+    assert await w.advisor.upgrade_suggestion(pid) is None
+
+
+@pytest.mark.parametrize(
+    ("kind", "origin"),
+    [
+        (TaskKind.rescue_checkpoint, TaskOrigin.rescue_checkpoint),
+        (TaskKind.follow_up, TaskOrigin.diagnosis_follow_up),
+    ],
+)
+async def test_a_worse_answer_after_the_suggestion_withdraws_it(
+    world: CareWorld, kind: TaskKind, origin: TaskOrigin
+) -> None:
+    w = world
+    pid, first = await suggested_critical(w)
+    w.advance(hours=3)
+    await check_in(w, pid, ObservationKind.better, kind, origin)
+    assert await w.advisor.upgrade_suggestion(pid) == first  # a better answer changes nothing
+    w.advance(hours=1)  # the check-in key holds the time: a new answer is a new occurrence
+    await check_in(w, pid, ObservationKind.worse, kind, origin)
+    assert await w.advisor.upgrade_suggestion(pid) is None
+
+
+async def test_a_withdrawn_suggestion_is_made_again_after_a_new_sign_and_a_new_clean_period(
+    world: CareWorld,
+) -> None:
+    w = world
+    seen: list[UpgradeSuggestedEvent] = []
+
+    async def collect(event: UpgradeSuggestedEvent) -> None:
+        seen.append(event)
+
+    w.container.events.subscribe(UpgradeSuggestedEvent, "test.upgrades", collect)
+    pid, first = await suggested_critical(w)
+    w.advance(hours=3)
+    await w.health.record_symptom(w.admin, pid, SymptomKind.drooping)
+    at = w.clock.now()
+    await jobs(w)
+    w.advance(hours=1)
+    await w.health.record_growth(w.admin, pid)
+    w.clock.set(at + timedelta(days=14, minutes=-1))
+    await jobs(w)
+    assert await w.advisor.upgrade_suggestion(pid) is None  # the clean period is not over
+    w.clock.set(at + timedelta(days=14))
+    await jobs(w)
+    again = await w.advisor.upgrade_suggestion(pid)
+    assert again is not None and again.suggested_at == w.clock.now() > first.suggested_at
+    assert again.positive_sign_at > at and again.to_status is PlantStatus.stressed
+    await jobs(w)
+    assert await w.advisor.upgrade_suggestion(pid) == again  # kept again, exactly one
+    assert len(seen) == 2  # one event per suggestion made
+
+
+async def test_without_a_new_sign_a_withdrawn_suggestion_is_not_made_again(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid, _ = await suggested_critical(w)
+    w.advance(hours=3)
+    await check_in(w, pid, ObservationKind.worse)
+    w.advance(days=30)  # a long clean stretch, but no positive sign after the worse answer
     await jobs(w)
     assert await w.advisor.upgrade_suggestion(pid) is None
 

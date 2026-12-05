@@ -50,6 +50,7 @@ from plantnurse.domain.enums import (
     HealthLogKind,
     HeightPreset,
     IssueKey,
+    ObservationKind,
     PestPhase,
     PestType,
     PlanKind,
@@ -66,6 +67,7 @@ from plantnurse.domain.enums import (
     Role,
     StandingRiskKind,
     StatusSource,
+    SymptomKind,
     TaskKind,
     TaskOrigin,
     TaskResponse,
@@ -86,6 +88,7 @@ from plantnurse.domain.ids import (
 )
 from plantnurse.domain.presets import POT_DIAMETER_CM
 from plantnurse.domain.services import (
+    CompletionInput,
     DiagnosisCause,
     DiagnosisContent,
     NewOccurrence,
@@ -795,7 +798,29 @@ class FakeCareAdvisor:
         plant = self.s.plant(plant_id)
         p = self._active_protocol(plant_id, ProtocolKind.recovery)
         sug = p.suggested if p is not None else None
-        return sug if sug is not None and sug.from_status is plant.status else None
+        if sug is None or sug.from_status is not plant.status or self._withdrawn(plant_id, sug):
+            return None
+        return sug
+
+    def _worse_answers(self, plant_id: PlantId, since: datetime) -> list[datetime]:
+        """When check-ins (follow_up, rescue_checkpoint) of the plant were answered "worse" since then."""
+        return [
+            o.resolved_at
+            for o in self.s.occurrences.values()
+            if o.plant_id == plant_id
+            and o.kind in (TaskKind.follow_up, TaskKind.rescue_checkpoint)
+            and o.state is TaskState.done
+            and o.resolved_at is not None
+            and o.resolved_at >= since
+            and (o.payload or {}).get("observed") == "worse"
+        ]
+
+    def _withdrawn(self, plant_id: PlantId, sug: UpgradeSuggestion) -> bool:
+        """A symptom observed or a check-in answered worse since the suggestion (rule 6)."""
+        return any(
+            x.plant_id == plant_id and x.observed_at >= sug.suggested_at
+            for x in self.s.symptoms.values()
+        ) or bool(self._worse_answers(plant_id, sug.suggested_at))
 
     def run_daily(self) -> None:
         """The upgrade-suggestion part of the care.daily job (care-advisor.md section 6 rule 6)."""
@@ -805,7 +830,11 @@ class FakeCareAdvisor:
             if p.kind is not ProtocolKind.recovery or p.state is not ProtocolState.active:
                 continue
             plant = s.plant(p.plant_id)
-            if p.suggested is not None and p.suggested.from_status is plant.status:
+            if (
+                p.suggested is not None
+                and p.suggested.from_status is plant.status
+                and not self._withdrawn(plant.id, p.suggested)
+            ):
                 continue
             changes = [
                 h
@@ -818,6 +847,7 @@ class FakeCareAdvisor:
             ):
                 continue
             symptoms = [x.observed_at for x in s.symptoms.values() if x.plant_id == plant.id]
+            symptoms += self._worse_answers(plant.id, p.started_at)
             if any(now - at < DEFAULTS.upgrade_clean_period for at in symptoms):
                 continue
             since = max([p.started_at, *symptoms])
@@ -1412,6 +1442,45 @@ class FakeCareAdvisorArrange:
 
     async def settle(self) -> None:
         await self.advisor.settle()
+
+    async def record_symptom(self, plant_id: PlantId) -> None:
+        await self.sv.health.record_symptom(
+            await self._base.admin(), plant_id, SymptomKind.drooping
+        )
+
+    async def record_growth(self, plant_id: PlantId) -> None:
+        await self.sv.health.record_growth(await self._base.admin(), plant_id)
+
+    async def answer_worse(self, plant_id: PlantId) -> None:
+        """A rescue checkpoint made due today and answered "worse" now."""
+        admin = await self._base.admin()
+        now = self.clock.now()
+        window = await self.advisor._window(
+            TaskKind.rescue_checkpoint,
+            TaskOrigin.rescue_checkpoint,
+            plant_id,
+            self.sv.store.today(),
+        )
+        made = await self.sv.tasks.create(
+            SYSTEM,
+            window.model_copy(
+                update={
+                    "idempotency_key": f"arranged:checkin:{plant_id}:{now.isoformat()}",
+                    "observation": ObservationKind.better,
+                }
+            ),
+        )
+        await self.sv.tasks.complete(
+            admin,
+            made.id,
+            0,
+            CompletionInput(response=TaskResponse.observed, observation=ObservationKind.worse),
+            operation_id=f"arranged-worse-{made.id}",
+        )
+
+    async def run_daily(self) -> None:
+        await self.advisor.settle()
+        self.advisor.run_daily()
 
     def set_today(self, local_date: date) -> None:
         zone = self.sv.store.zone()

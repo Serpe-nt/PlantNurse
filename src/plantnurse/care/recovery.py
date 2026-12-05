@@ -318,9 +318,23 @@ class Recovery:
             },
         )
 
+    async def _withdrawn(self, plant_id: PlantId, suggested_at: datetime) -> bool:
+        """A symptom observed or a check-in answered worse since the suggestion (rule 6, withdrawal).
+
+        Read live, so a same-day symptom counts before the next daily run. A timestamp equal to
+        `suggested_at` cannot predate it: the daily run refuses to suggest after any symptom in the last
+        14 days, so `>=` is exact.
+        """
+        if await self.d.health.symptoms(plant_id, since=suggested_at, include_closed=True):
+            return True
+        return bool(await self._worse_at(plant_id, suggested_at))
+
     async def _upgrade(self, proto: Protocol, plant: Plant) -> None:
-        if proto.data.get("suggested") is not None:
-            return
+        kept = proto.data.get("suggested")
+        if kept is not None and not await self._withdrawn(
+            plant.id, datetime.fromisoformat(kept["suggested_at"])
+        ):
+            return  # a withdrawn suggestion falls through: the conditions are checked anew
         now, clean = self.d.now(), k.UPGRADE_CLEAN
         history = await self.d.health.status_history(plant.id)
         if not history or now - history[0].happened_at < clean:
@@ -367,6 +381,8 @@ class Recovery:
         proto = await self.active(plant_id)
         sug = proto.data.get("suggested") if proto is not None else None
         if not sug or PlantStatus(sug["from_status"]) is not plant.status:
+            return None
+        if await self._withdrawn(plant_id, datetime.fromisoformat(sug["suggested_at"])):
             return None
         to = PlantStatus(sug["to_status"])
         sign = PositiveSign(sug["positive_sign"])

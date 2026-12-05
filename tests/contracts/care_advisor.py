@@ -13,7 +13,12 @@ from typing import Any, Protocol, cast
 import pytest
 
 from plantnurse.domain.actor import SYSTEM, Actor
-from plantnurse.domain.care_advisor import CareAdvisor, CheckWording, StandingRisk
+from plantnurse.domain.care_advisor import (
+    CareAdvisor,
+    CheckWording,
+    StandingRisk,
+    UpgradeSuggestion,
+)
 from plantnurse.domain.enums import (
     BestSpotOutcome,
     Drainage,
@@ -22,6 +27,7 @@ from plantnurse.domain.enums import (
     PestPhase,
     PestType,
     PlantStatus,
+    PositiveSign,
     PotSize,
     ReadingMeaning,
     RescueState,
@@ -71,6 +77,10 @@ class CareAdvisorArrange(Protocol):
     async def member(self, role: Role) -> Actor: ...
     async def archive(self, plant_id: PlantId) -> None: ...
     async def settle(self) -> None: ...
+    async def record_symptom(self, plant_id: PlantId) -> None: ...
+    async def record_growth(self, plant_id: PlantId) -> None: ...
+    async def answer_worse(self, plant_id: PlantId) -> None: ...
+    async def run_daily(self) -> None: ...  # the daily job: suggests upgrades, among other things
     def set_today(self, local_date: date) -> None: ...
 
 
@@ -559,6 +569,51 @@ class CareAdvisorConformance:
         await arr.set_status(pid, PlantStatus.healthy)
         await arr.settle()
         assert await subject.impl.recovery_episode(pid) is None
+
+    async def _suggested(self, subject: Subject[CareAdvisor]) -> tuple[PlantId, UpgradeSuggestion]:
+        """A critical plant with growth and 14 clean days, after the daily job: one suggestion."""
+        arr = arr_of(subject)
+        pid = await arr.plant(status=PlantStatus.critical)
+        await arr.settle()
+        subject.clock.advance(DAY)
+        await arr.record_growth(pid)
+        subject.clock.advance(15 * DAY)
+        await arr.run_daily()
+        first = await subject.impl.upgrade_suggestion(pid)
+        assert first is not None and first.to_status is PlantStatus.stressed
+        assert first.positive_sign is PositiveSign.growth
+        return pid, first
+
+    @pytest.mark.parametrize("source", ["symptom", "worse_answer"])
+    async def test_a_suggestion_is_withdrawn_by_a_symptom_or_a_worse_answer_and_made_anew(
+        self, subject: Subject[CareAdvisor], source: str
+    ) -> None:
+        arr = arr_of(subject)
+        pid, first = await self._suggested(subject)
+        subject.clock.advance(
+            timedelta(hours=3)
+        )  # the same day: read time, before the next daily run
+        if source == "symptom":
+            await arr.record_symptom(pid)
+        else:
+            await arr.answer_worse(pid)
+        at = subject.clock.now()
+        assert await subject.impl.upgrade_suggestion(pid) is None
+        await arr.run_daily()
+        assert await subject.impl.upgrade_suggestion(pid) is None  # no sign yet, no clean period
+        subject.clock.advance(timedelta(hours=1))
+        await arr.record_growth(pid)  # a fresh positive sign after it
+        subject.clock.set(at + timedelta(days=14, minutes=-1))
+        await arr.run_daily()
+        assert await subject.impl.upgrade_suggestion(pid) is None  # 13 days 23 h 59 min
+        subject.clock.set(at + timedelta(days=14))
+        await arr.run_daily()
+        again = await subject.impl.upgrade_suggestion(pid)
+        assert again is not None and again.to_status is PlantStatus.stressed
+        assert again.suggested_at == at + timedelta(days=14) and again.suggested_at > at
+        assert again.positive_sign_at > first.positive_sign_at
+        await arr.run_daily()
+        assert await subject.impl.upgrade_suggestion(pid) == again  # one suggestion, kept
 
     # -- 8. report -------------------------------------------------------------------------------
 
