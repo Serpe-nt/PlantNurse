@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from plantnurse.bot.nudges.callbacks import NaAct, NaBack, NaUndo
 from plantnurse.bot.nudges.constants import BACK_TO_LIST
 from plantnurse.bot.nudges.render import ADVISED, OPEN, WATERINGS, Ctx, evidence_line
+from plantnurse.bot.nudges.runtime import Stale
 from plantnurse.bot.ui.text import esc
 from plantnurse.bot.ui.theme import (
     ACTION_WORD,
@@ -37,7 +38,7 @@ from plantnurse.domain.enums import (
     TaskState,
 )
 from plantnurse.domain.ids import OccurrenceId
-from plantnurse.domain.services import Occurrence, Plant, Reading, UndoTarget
+from plantnurse.domain.services import AdviceChanged, Occurrence, Plant, Reading, UndoTarget
 
 Surface = Literal["page", "screen"]
 DONE_KINDS = (
@@ -83,6 +84,23 @@ def act(
     return Button(label=label, intent=intent, callback_data=data)
 
 
+def already_watered(occ: Occurrence, rev: int) -> Button:
+    """The forced watering button: the member did it, whatever the advice now says."""
+    return act("💧 I already watered it", "wat", occ, rev, intent=ButtonIntent.done, force=True)
+
+
+def stale_changed(check: AdviceChanged) -> Stale:
+    return Stale(
+        kind="changed",
+        text=f"The advice has changed: {ACTION_WORD[check.current_action]}.",
+        evidence=tuple(e.summary for e in check.evidence),
+    )
+
+
+def stale_lines(stale: Stale) -> list[str]:
+    return [f"⚠️ {esc(stale.text)}", *[esc(e) for e in stale.evidence]]
+
+
 def reading_label(wording: CheckWording | None, reading: Reading) -> str | None:
     """The advisor's word for a reading's level; None when there is no wording (nothing is invented)."""
     if wording is None:
@@ -111,18 +129,7 @@ def responses(
         else:
             done_label = "Soaked and drained" if plant.medium is GrowingMedium.bark else "Watered"
         if forced:
-            rows.append(
-                (
-                    act(
-                        "💧 I already watered it",
-                        "wat",
-                        occ,
-                        rev,
-                        intent=ButtonIntent.done,
-                        force=True,
-                    ),
-                )
-            )
+            rows.append((already_watered(occ, rev),))
         else:
             rows.append((act(f"💧 {done_label}", "wat", occ, rev, intent=ButtonIntent.done),))
         if wording is not None:
@@ -195,6 +202,13 @@ async def resolved_block(
     deps = c.deps
     lines: list[str] = []
     rows: list[tuple[Button, ...]] = []
+    if occ.state is TaskState.superseded and occ.kind in WATERINGS:
+        # care-rules 5.3: a superseded watering is "advice changed", and real care is still recorded
+        advice = await deps.engine.guarded_advice(plant.id)
+        changed = AdviceChanged(
+            current_action=advice.action, evidence=(*advice.evidence, *advice.estimates)
+        )
+        return stale_lines(stale_changed(changed)), [(already_watered(occ, rev),)]
     if occ.state is not TaskState.done:
         return ["This one is no longer needed."], rows
     mine = occ.resolved_by is not None and occ.resolved_by == c.viewer.member_id
@@ -296,7 +310,7 @@ async def render_sheet(
         if wording is not None and occ.kind in (TaskKind.check, TaskKind.reservoir_check):
             lines += [esc(wording.question), esc(wording.method_hint)]
         if stale is not None:
-            lines += ["", f"⚠️ {esc(stale.text)}", *[esc(e) for e in stale.evidence]]
+            lines += ["", *stale_lines(stale)]
         if occ.claim is not None and occ.claim.state.value != "released":
             lines.append(
                 f"🙋 {esc(await c.who(occ.claim.member_id))} is on it"

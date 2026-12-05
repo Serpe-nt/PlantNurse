@@ -26,12 +26,11 @@ from plantnurse.bot.nudges.constants import (
 )
 from plantnurse.bot.nudges.pages import put, rerender_nudge, show_list, show_sheet
 from plantnurse.bot.nudges.render import OPEN, WATERINGS
-from plantnurse.bot.nudges.runtime import Nudges, PhotoWait, Stale
-from plantnurse.bot.nudges.sheets import OBSERVATIONS
+from plantnurse.bot.nudges.runtime import Nudges, PhotoWait
+from plantnurse.bot.nudges.sheets import OBSERVATIONS, stale_changed
 from plantnurse.bot.ui.constants import GONE_LINE
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
-from plantnurse.bot.ui.theme import ACTION_WORD
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.bot_framework import (
     BotDeps,
@@ -50,6 +49,7 @@ from plantnurse.domain.enums import (
     ObservationKind,
     TaskKind,
     TaskResponse,
+    TaskState,
 )
 from plantnurse.domain.errors import Conflict, NotFound, PermissionDenied, Refused, ValidationFailed
 from plantnurse.domain.ids import OccurrenceId
@@ -133,12 +133,10 @@ def intake_params(occ: Occurrence) -> IntakeQuestionParams | None:
         return None
 
 
-def stale_changed(check: AdviceChanged) -> Stale:
-    return Stale(
-        kind="changed",
-        text=f"The advice has changed: {ACTION_WORD[check.current_action]}.",
-        evidence=tuple(e.summary for e in check.evidence),
-    )
+async def log_watering(deps: BotDeps, actor: Actor, occ: Occurrence, op: str) -> None:
+    """A direct care entry for a real watering or refill that a task no longer takes."""
+    kind = CareKind.refill if occ.kind is TaskKind.refill else CareKind.water
+    await deps.care.log_care(actor, occ.plant_id, CareInput(kind=kind), operation_id=op)
 
 
 async def claimant_or_resolver(deps: BotDeps, result: AlreadyResolved) -> str:
@@ -230,8 +228,7 @@ def build_router(rt: Nudges) -> Router:
                 notice = SNOOZE_REFUSED_LINE
             await tap.draw(oid, stay=False, notice=notice)
         elif name == "too":
-            kind = CareKind.refill if occ.kind is TaskKind.refill else CareKind.water
-            await deps.care.log_care(actor, plant.id, CareInput(kind=kind), operation_id=op)
+            await log_watering(deps, actor, occ, op)
             await tap.draw(oid, stay=False, notice="Thank you, your watering is recorded too.")
         elif name in ("send", "retake"):
             rt.mem.photos.pop((tap.chat, oid), None)
@@ -279,6 +276,15 @@ def build_router(rt: Nudges) -> Router:
         else:
             response = CompletionInput(response=SIMPLE[cb.act])
         check = await deps.engine.can_complete(oid, cb.rev)
+        if (
+            cb.force
+            and isinstance(check, AlreadyResolved)
+            and check.state is TaskState.superseded
+            and occ.kind in WATERINGS
+        ):  # superseded = advice changed: the occurrence stays so, the watering is still recorded
+            await log_watering(deps, tap.actor, occ, op)
+            await tap.draw(oid, stay=False, notice="Thank you, your watering is recorded.")
+            return
         if isinstance(check, AdviceChanged) and not cb.force:
             rt.mem.stale[(tap.chat, oid)] = stale_changed(check)
             await tap.draw(oid, stay=True)
@@ -380,14 +386,14 @@ def build_router(rt: Nudges) -> Router:
             name = (await deps.inventory.plant(occ.plant_id)).nickname
         except NotFound:
             return "Skipped one that no longer exists."
-        if reason == "already_resolved":
+        if reason == "already_resolved" and occ.state is not TaskState.superseded:
             who = (
                 (await deps.users.member(occ.resolved_by)).display_name
                 if occ.resolved_by is not None
                 else "Someone"
             )
             return f"Skipped {name}: {who} already handled it."
-        if reason == "advice_changed":
+        if reason in ("advice_changed", "already_resolved"):  # the rest: superseded by new advice
             return f"Skipped {name}: the advice changed, check it first."
         return f"Skipped {name}: it is not a watering."
 
@@ -435,9 +441,19 @@ def build_router(rt: Nudges) -> Router:
     ) -> None:
         tap = await tap_of(rt, query, actor, ctx, nav)
         try:
-            await tap.deps.tasks.answer_claim(
-                actor, callback_data.occurrence_id, watered=callback_data.act == "yes"
-            )
+            occ = await tap.deps.tasks.get(callback_data.occurrence_id)
+            if callback_data.act == "yes" and occ.state is TaskState.superseded:
+                # advice changed meanwhile; "Yes, watered" is still real care (care-rules 5.3)
+                await log_watering(
+                    tap.deps,
+                    actor,
+                    occ,
+                    op_id("tg", tap.chat, tap.mid, occ.id, "cq"),
+                )
+            else:
+                await tap.deps.tasks.answer_claim(
+                    actor, callback_data.occurrence_id, watered=callback_data.act == "yes"
+                )
         except (Refused, Conflict, PermissionDenied) as exc:
             logger.info("claim answer refused", extra={"error_type": type(exc).__name__})
         if tap.page is not None:

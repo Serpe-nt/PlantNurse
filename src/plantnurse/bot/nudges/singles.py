@@ -180,6 +180,8 @@ async def claim_view(c: Ctx, nudge: Nudge) -> View:
     if occ.state is TaskState.done:
         who = await c.who(occ.resolved_by)
         return View(text=f"✅ Thanks. {name} is done: {esc(who)} recorded it.", back=False)
+    if occ.state in (TaskState.cancelled, TaskState.superseded):
+        return View(text=f"{name} is no longer on the list.", back=False)
     return View(text=f"Okay, {name} stays open.", back=False)
 
 

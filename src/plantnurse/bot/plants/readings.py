@@ -383,6 +383,15 @@ def _record_ref_id(ref: str | None) -> int | None:
 async def _stale_marker(
     deps: BotDeps, result: AlreadyResolved | AdviceChanged, occurrence: Occurrence
 ) -> dict[str, Any]:
+    if (
+        isinstance(result, AlreadyResolved)
+        and result.state is TaskState.superseded
+        and occurrence.kind in WATERINGS
+    ):  # care-rules 5.3: a superseded watering is "advice changed", not "handled"
+        advice = await deps.engine.guarded_advice(occurrence.plant_id)
+        result = AdviceChanged(
+            current_action=advice.action, evidence=(*advice.evidence, *advice.estimates)
+        )
     if isinstance(result, AlreadyResolved):
         zone = await deps.household.time_zone()
         who = await member_name(deps, result.by)
@@ -547,6 +556,28 @@ def build_router() -> Router:
         marker = dict(markers(data, "rd").get(key) or marker_value(ctx))
         if isinstance(result, Completed):
             marker.update(care_id=_record_ref_id(result.record_ref), stale=None)
+        elif (
+            callback_data.force
+            and isinstance(result, AlreadyResolved)
+            and result.state is TaskState.superseded
+            and occurrence.kind in WATERINGS
+        ):  # the occurrence stays superseded; the watering is still recorded
+            logged = await deps.care.log_care(
+                actor,
+                occurrence.plant_id,
+                CareInput(
+                    kind=CareKind.refill if occurrence.kind is TaskKind.refill else CareKind.water
+                ),
+                operation_id=op_id(
+                    "tg",
+                    query.from_user.id,
+                    message_id_of(query),
+                    occurrence.id,
+                    callback_data.rev,
+                    "forced",
+                ),
+            )
+            marker.update(care_id=int(logged.entry.id), stale=None)
         else:
             marker["stale"] = await _stale_marker(deps, result, occurrence)
         await set_marker(state, "rd", key, marker)

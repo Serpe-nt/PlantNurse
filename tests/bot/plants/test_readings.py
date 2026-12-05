@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from plantnurse.bot.plants.callbacks import ReadOccCb
@@ -231,3 +232,32 @@ async def test_a_task_reading_is_accepted_although_care_changed_meanwhile(
     await h.world.services.care.log_care(anna, plant, CareInput(kind=CareKind.mist))
     await press(h, ADMIN, old)  # a reading is a person's observation: never refused
     assert len(await h.world.services.care.readings(plant)) == 1
+
+
+async def test_a_superseded_must_do_watering_is_advice_changed_and_i_already_watered_it_records_once(
+    plants_harness: Harness,
+) -> None:
+    from plantnurse.domain.actor import SYSTEM
+
+    h = plants_harness
+    plant = PlantId(h.ids["monstera"])
+    await h.make_due("monstera")
+    await open_check(h, "monstera")
+    await h.tap_and_pump(ADMIN, "Dry")
+    opened = [
+        o for o in await h.world.services.tasks.open_for_plant(plant) if o.kind is TaskKind.water
+    ]
+    await h.world.services.tasks.supersede(SYSTEM, opened[-1].id)
+    await h.tap_and_pump(ADMIN, "Watered")
+    assert "The advice has changed" in h.screen(ADMIN).text
+    assert "closed (superseded)" not in h.screen(ADMIN).text
+    data = h.button(ADMIN, "I already watered it").callback_data
+    assert data is not None
+    mid = h.screen(ADMIN).message_id
+    for _ in range(2):
+        h.session.callback(ADMIN, mid, data)
+        h.clock.advance(timedelta(seconds=2))
+        await h.pump()
+    entries = [e for e in await h.world.services.care.entries(plant) if e.voided_at is None]
+    assert [e.kind for e in entries] == [CareKind.water]
+    assert (await h.world.services.tasks.get(opened[-1].id)).state is TaskState.superseded
