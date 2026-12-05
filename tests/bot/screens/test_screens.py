@@ -9,6 +9,7 @@ import pytest
 
 from plantnurse.bot.ui.text import esc
 from plantnurse.bot.ui.theme import LIGHT_MARK, LIGHT_WORD, SCORCH_MARK
+from plantnurse.domain.engine import AdviceAlert
 from plantnurse.domain.enums import TaskKind
 from plantnurse.domain.ids import PlantId
 from tests.bot.conftest import ADMIN, HELPER, Harness
@@ -301,3 +302,20 @@ async def test_today_orders_same_room_tasks_the_same_whatever_order_they_arrive_
     text = rendered.pop()
     positions = [text.index(f"<b>{esc(n)}</b>") for n in sorted(keys, key=str.casefold)]
     assert positions == sorted(positions)
+
+
+async def test_the_plant_card_shows_a_repeated_alert_once(harness: Harness) -> None:
+    h = harness
+    real = h.world.engine.guarded_advice
+    line = "A plant in trouble has a care task two days overdue."
+
+    async def twice(plant_id: Any) -> Any:
+        advice = await real(plant_id)
+        alert = AdviceAlert(kind="urgent", summary=line)
+        return advice.model_copy(update={"alerts": (alert, alert, *advice.alerts)})
+
+    h.world.engine.guarded_advice = twice  # type: ignore[method-assign]
+    await start(h)
+    await h.tap_and_pump(ADMIN, "Plants")
+    await h.tap_and_pump(ADMIN, "Fern")
+    assert h.screen(ADMIN).text.count(line) == 1

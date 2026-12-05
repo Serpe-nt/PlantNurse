@@ -110,10 +110,14 @@ async def test_two_simultaneous_completions_make_one_entry_and_one_handled_by_no
     await runner.h.pump()
     await runner.emit()
     assert len(waterings(runner)) == 1
+    # either tap may win the race: read the winner from the one entry
+    winner_id = waterings(runner)[0].member_id
+    winner, loser = (HELPER, ADMIN) if winner_id == runner.member("anna") else (ADMIN, HELPER)
+    name = "Anna" if winner == HELPER else "Alex"
     texts = {uid: runner.text(uid) for uid in (HELPER, ADMIN)}
-    assert all("done by Anna" in t for t in texts.values())
-    assert "already handled" not in texts[HELPER]  # the winner sees no notice
-    assert texts[ADMIN].count("Anna already handled Monstera.") == 1  # the other one sees it once
+    assert all(f"done by {name}" in t for t in texts.values())
+    assert "already handled" not in texts[winner]  # the winner sees no notice
+    assert texts[loser].count(f"{name} already handled Monstera.") == 1  # the other sees it once
 
 
 async def test_an_old_item_button_still_acts_on_its_own_occurrence_after_renumbering(
