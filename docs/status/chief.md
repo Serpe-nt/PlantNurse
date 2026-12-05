@@ -75,7 +75,7 @@ The full `make check` passes on the `foundation` commit.
 | 43a5644, a19bf16 | T42b-f harness: restart, albums, sun cache, determinism (bus wake off), no real-time job budget, waiting-job wake, release on failure | PASS |
 | 8139c97 | T52a care and nudge scenarios B, C, D, I, J, K and T52b M, P, S, T, U, V, W | PASS (both halves) |
 
-**Full check at 8139c97:** green. Lint and mypy are clean (856 files), `pytest -n 16` gave 4604 passed and 3 skipped in 6 minutes 7 seconds, and the web check is green. **E2E at a19bf16:** `pytest tests/e2e -n 16` passed three times in a row, 84 passed each run, about 6 minutes 25 seconds each (PLAN §16 item 1).
+**Full check at 8139c97:** green. Lint and mypy are clean (856 files), `pytest -n 16` gave 4604 passed and 3 skipped in 6 minutes 7 seconds, and the web check is green. **E2E at a19bf16:** `pytest tests/e2e -n 16` passed three times in a row, 84 passed each run, about 6 minutes 25 seconds each (PLAN §16 item 1). **Container and Nginx at b4090bb:** `deploy/verify_container.sh` gave 32 PASS (image builds, UID 10001, offline `/healthz` green, a killed loop exits non-zero and Docker restarts it, a second instance refuses the lock, backup, restore and doctor in the image, no secret in the image or logs), and `deploy/verify_nginx.sh` gave 8 PASS (§16 items 2 and 3). All §16 items are met locally; pushing and deploying wait for the owner.
 
 **Parallel tests.** The owner approved pytest-xdist on 2026-12-05 (MIT, test only). `make check` runs `pytest -n $(PYTEST_WORKERS) --dist worksteal` (16 by default; `PYTEST_WORKERS=0` runs in one process). A trial at the R5b commit ran 4536 tests in about 4.5 minutes, against 18 serially. Two e2e tests hung there because that commit lacked the harness restart fix.
 
