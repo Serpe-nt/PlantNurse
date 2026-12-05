@@ -6,7 +6,6 @@ Built on T42's harness (tests/e2e/harness.py, read-only). Fixtures that other mo
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import hashlib
 import html
@@ -15,13 +14,13 @@ import json
 import re
 from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from PIL import Image
 
-from plantnurse.domain.bot_framework import BotDrain
 from plantnurse.domain.enums import GrowingMedium, HeightPreset, PotSize
 from plantnurse.domain.ids import PlantId, RoomId
 from plantnurse.domain.services import NewPlant, PlacementInput
@@ -46,7 +45,7 @@ def script_species(h: Harness, **kwargs: object) -> None:
 async def add_plant(
     h: Harness,
     nickname: str,
-    room_key: str,
+    room_key: str | int,
     x_m: float,
     y_m: float,
     preset: HeightPreset = HeightPreset.table,
@@ -58,7 +57,7 @@ async def add_plant(
     is created and placed as of that moment (the clock is put there and back), so its light can be computed
     for the days before today."""
     admin = await h.admin_actor()
-    room = RoomId(h.ids[room_key])
+    room = RoomId(h.ids[room_key] if isinstance(room_key, str) else room_key)
     now = h.clock.now()
     if since is not None:
         h.clock.set(since)
@@ -77,6 +76,16 @@ async def add_plant(
 def serve_forecast(h: Harness, name: str) -> None:
     """Serve a forecast file of fixtures_2/ in place of the harness's December one. Call before the first sync."""
     h.weather._forecast = json.loads((FIXTURES_2 / name).read_text())
+
+
+def set_dni(h: Harness, values: Mapping[date, float], zone: ZoneInfo) -> None:
+    """In the served forecast, every daylight hour of each given local day gets this direct normal irradiance
+    (W/m2). Call before the first sync."""
+    hourly = h.weather._forecast["hourly"]
+    for i, stamp in enumerate(hourly["time"]):
+        day = datetime.fromtimestamp(stamp, UTC).astimezone(zone).date()
+        if day in values and (hourly["shortwave_radiation"][i] or 0) > 0:
+            hourly["direct_normal_irradiance"][i] = values[day]
 
 
 EXIF_GPS_IFD = 0x8825
@@ -125,21 +134,6 @@ def request_images(body: Mapping[str, Any]) -> list[bytes]:
 
     walk(body)
     return found
-
-
-async def crash_restart(h: Harness) -> None:
-    """Harness.restart(crash=True) for a crash with events still in the outbox. The new process replays the
-    outbox while it starts, and a handler that edits a message waits for its render window, which on the
-    manual clock only ends when the clock moves: so the clock moves a second at a time (and the bot is drained)
-    until the restart is through. Settle does the draining for every other wait; restart cannot."""
-    restart = asyncio.ensure_future(h.restart(crash=True))
-    for _ in range(120):
-        done, _pending = await asyncio.wait({restart}, timeout=0.05)
-        if done:
-            break
-        h.clock.advance(timedelta(seconds=1))
-        await h.container.get(BotDrain).drain()
-    await restart
 
 
 def utf16(text: str) -> int:

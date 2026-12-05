@@ -1,12 +1,13 @@
 """Scenario Q: weather stays out of indoor care.
 
-An all-indoor household lives through the recorded rain week (2.5 mm an hour for eight days, frost nights,
+An indoor household (and one balcony basil as a positive control) lives through the recorded rain week (2.5 mm an hour for eight days, frost nights,
 gusts; tests/e2e/system/fixtures_2/forecast_rain_week.json). Nothing outdoor happens: no alert, no inferred
 rain event, and no watering estimate moves.
 """
 
 from __future__ import annotations
 
+import json
 from datetime import date, timedelta
 
 from sqlalchemy import select
@@ -29,11 +30,14 @@ RAIN_DAYS = [date(2026, 12, d) for d in (4, 8)]
 async def test_rain_week_changes_nothing_indoors(e2e_factory: HarnessFactory) -> None:
     async with e2e_factory(load=False) as h:
         script_species(h)
-        ids = await h.load_household(only=INDOOR)
+        ids = await h.load_household(
+            only=[*INDOOR, "basil"]
+        )  # the balcony basil is the positive control
         await seed_cycles(
             h.services, "monstera", 3, 7, h.clock.now() - timedelta(days=7), clock=h.clock
         )
         plants = [PlantId(ids[k]) for k in INDOOR]
+        basil = PlantId(ids["basil"])
         engine, weather = h.container.get(Engine), h.container.get(Weather)
         store = h.container.get(NudgeStore)
         await h.tick()  # a dry first morning: the weather, the archive and the light arrive
@@ -53,19 +57,33 @@ async def test_rain_week_changes_nothing_indoors(e2e_factory: HarnessFactory) ->
         # no outdoor alert: none from Weather, no event, no nudge of the urgent kind on any day
         for p in plants:
             assert await weather.outdoor_alerts(p, 10.0) == ()
-        kinds = {r.event_type for r in await h.query(select(OutboxRow))}
-        assert not kinds & OUTDOOR_EVENTS, kinds & OUTDOOR_EVENTS
+        rows = await h.query(select(OutboxRow))
+        kinds = {r.event_type for r in rows}
         assert "weather_synced" in kinds  # the sync did run
+        outdoor = [
+            (r.event_type, json.loads(r.payload)) for r in rows if r.event_type in OUTDOOR_EVENTS
+        ]
+        # positive control: the same weather does reach the balcony basil, so the indoor result is not vacuous
+        assert {
+            p["kind"] for t, p in outdoor if t == "weather_alert" and p["plant_id"] == int(basil)
+        } >= {"frost", "gust"}
+        assert any(t == "environment_recorded" and p["kind"] == "rain" for t, p in outdoor)
+        assert [e.kind.value for e in await h.services.care.environment_events(basil)].count(
+            "rain"
+        ) >= 1
+        assert not {int(p["plant_id"]) for _, p in outdoor} & {int(p) for p in plants}
         day = date(2026, 12, 1)
+        weather_alerts = []
         while day <= date(2026, 12, 9):
             sent = await store.nudges_on(day)
             for n in sent:
-                if n.kind is NudgeKind.urgent_alert:
-                    assert n.content.payload.kind not in WEATHER_ALERTS, (
-                        day,
-                        n.content,
-                    )  # overdue care is not weather
+                if n.kind is NudgeKind.urgent_alert and n.content.payload.kind in WEATHER_ALERTS:
+                    weather_alerts.append(n)
+                    assert set(n.content.plant_ids) == {basil}, (day, n.content)  # only the balcony
             day += timedelta(days=1)
+        assert {n.content.payload.kind for n in weather_alerts} >= {
+            UrgentAlertKind.frost
+        }  # and it did get one
 
         # no inferred event: no environment event on any plant; no care entry appeared by itself
         for p in plants:

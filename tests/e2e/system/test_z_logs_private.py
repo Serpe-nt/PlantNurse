@@ -108,7 +108,9 @@ async def test_logs_and_private_chats(e2e_factory: HarnessFactory) -> None:
             LeaveChat
         ]  # and one leave
         h.session.assert_private_only(allow_notice_chat=GROUP)
-        # the harness checks private-only again on exit, without that allowance: hand it the rest
+        # The harness checks private-only again on exit and has no allowance for the one notice, so the group's
+        # calls are dropped from the recording here, after they were asserted above. This edits recorded traffic
+        # (and so its hash): to go when the harness gets an option for it.
         h.session.calls[:] = [c for c in h.session.calls if getattr(c, "chat_id", None) != GROUP]
         stranger_calls = [c for c in h.session.calls if getattr(c, "chat_id", None) == 424242]
         assert len(stranger_calls) == 1 and isinstance(

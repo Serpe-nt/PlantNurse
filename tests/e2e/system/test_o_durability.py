@@ -35,7 +35,7 @@ from plantnurse.domain.ids import OperationId, PlantId
 from plantnurse.domain.nudges import GustPayload, NudgeStore, UrgentAlerts
 from plantnurse.domain.services import CareInput, CompletionInput, NewOccurrence
 from tests.e2e.harness import Harness
-from tests.e2e.system.helpers_2 import HarnessFactory, crash_restart, script_species, traffic_hash
+from tests.e2e.system.helpers_2 import HarnessFactory, script_species, traffic_hash
 from tests.fakes.household import seed_cycles
 
 DAY1 = date(2026, 12, 1)
@@ -133,8 +133,12 @@ async def test_durability(e2e_factory: HarnessFactory) -> None:
             operation_id=OperationId("o:rotate"),
         )
         await care.log_care(actor, monstera, CareInput(kind=CareKind.water))
-        # committed, with its events in the outbox and nothing dispatched yet: the process dies right here
-        await crash_restart(h)
+        # committed, with its events in the outbox and nothing dispatched yet: the process dies right here.
+        # The premise: neither Anna's copy nor the dossier has seen it.
+        assert "done by" not in "\n".join(m.text for m in await h.care_message_pages(anna))
+        (unchanged,) = await h.query(select(DossierRow).where(DossierRow.plant_id == monstera))
+        assert unchanged.inputs_hash == stored_before.inputs_hash and unchanged.text == text_before
+        await h.restart(crash=True)
         copy = "\n".join(m.text for m in await h.care_message_pages(anna))
         assert "Monstera</b> - done by Alex" in copy  # Anna's copy shows it
         assert "Monstera</b> - done by Alex" in "\n".join(

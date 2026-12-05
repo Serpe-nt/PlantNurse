@@ -310,3 +310,60 @@ async def _pages_alive(h: Harness, member, nudge_id, store):  # type: ignore[no-
         for p in await store.pages(nudge_id)
         if p.chat_id == member.telegram_id and p.message_id in present
     ]
+
+
+async def test_pages_near_the_limit(e2e_factory: HarnessFactory) -> None:
+    """Fourteen water items with 38-character emoji names, all claimed by a member with a 64-unit emoji name.
+
+    A care-message page is sized for each item's worst state (a done line and a claim line with 64-unit names
+    on top of the open lines), so a real page stays well under 4,096 units by design: the best a real page
+    reaches here is about 1,160. Today has no such reserve, and with this many items it comes to about 3,975
+    units and cuts the list ("and N more"), which is what keeps the 4,096 limit under test.
+    """
+    async with e2e_factory(load=False) as h:
+        alex = h.alex
+        script_species(h)
+        await h.load_household(only=[])
+        await h.services.users.touch_profile(alex.telegram_id, "🌿🪴🌱🍃🌵🌸🌼🌻" * 4)
+        actor = await h.actor_of(alex)
+        made = []
+        for i in range(14):
+            plant = await add_plant(
+                h, long_name(i), "living_room", 0.5 + (i % 8) * 0.5, 1.0 + i // 8
+            )
+            made.append(
+                await h.services.tasks.create(
+                    SYSTEM,
+                    NewOccurrence(
+                        plant_id=plant,
+                        kind=TaskKind.water,
+                        origin=TaskOrigin.recurrence,
+                        due_on=DAY1,
+                        earliest_on=DAY1 - timedelta(days=7),
+                        latest_on=DAY1,
+                        idempotency_key=f"e2e:n2:{i}",
+                    ),
+                )
+            )
+        await h.advance_to(h.local(DAY1, 7, 30), exact=False)
+        await h.advance_to(h.local(DAY1, 8, 0), exact=False)
+        for occ in made:
+            await h.services.tasks.claim(actor, occ.id)
+        await h.settle()
+        pages = await h.care_message_pages(alex)
+        sizes = [utf16(p.text) for p in pages]
+        assert len(pages) >= 4 and max(sizes) > 1000, sizes  # many pages, each well filled
+        assert all(s <= MESSAGE_LIMIT for s in sizes)
+        assert (
+            sum(p.text.count("is on it") for p in pages) == 14
+        )  # every claim shows, on its own page
+        today = await alex.today()
+        assert 3000 < utf16(today) <= MESSAGE_LIMIT, utf16(
+            today
+        )  # near the limit, and over it never
+        assert "…and" in today and "more in Plants" in today  # the list is cut, not the message
+        for member in (alex, h.anna):
+            assert all(
+                utf16(m.text) <= MESSAGE_LIMIT for m in h.session.messages(member.telegram_id)
+            )
+        print("TRAFFIC N2", traffic_hash(h))

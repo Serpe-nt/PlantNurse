@@ -26,7 +26,13 @@ from plantnurse.domain.enums import (
 from plantnurse.domain.ids import PlantId, RoomId
 from plantnurse.domain.light_weather import Light, Weather
 from plantnurse.domain.services import ObstructionProfile, RoomGeometry, WindowInput
-from tests.e2e.system.helpers_2 import HarnessFactory, add_plant, script_species, traffic_hash
+from tests.e2e.system.helpers_2 import (
+    HarnessFactory,
+    add_plant,
+    script_species,
+    set_dni,
+    traffic_hash,
+)
 
 BERLIN = ZoneInfo("Europe/Berlin")
 
@@ -65,31 +71,51 @@ async def test_light(e2e_factory: HarnessFactory) -> None:
         light, weather = h.container.get(Light), h.container.get(Weather)
         advisor = h.container.get(CareAdvisor)
         living = RoomId(ids["living_room"])
+        west = await h.services.inventory.create_room(await h.admin_actor(), west_room())
+        # two days of the recording with every daylight hour just under and at the 120 W/m2 sun-hour threshold
+        under, at_threshold = date(2026, 11, 26), date(2026, 11, 27)
+        set_dni(h, {under: 119.9, at_threshold: 120.0}, BERLIN)
         await (
             h.tick()
         )  # the first tick: the weather archive (three recorded years) and the forecast
         assert h.weather.requests.count("archive") == 3
         assert 12 in await weather.dark_months()  # December is a dark month in the archive
 
-        # 1. A spot with no beam at all still gets light: reflected room light is an additive term
+        # 1. A spot that sees no window gets no beam, and still gets light: reflected room light is an additive term.
+        # The plant stands against the window wall, so the window is not in its view at all (no sun, sky or
+        # ground through it); a plant across the room, on the same day, does get the beam.
         since = h.clock.now() - timedelta(days=10)
+        blind = await add_plant(h, "Blind", west.id, 0.0, 2.0, HeightPreset.floor, since=since)
+        for the_day in (date(2026, 5, 10), date(2026, 6, 21), date(2026, 8, 1)):
+            assert (
+                await light.evaluate_spot(west.id, 0.0, 2.0, 0.1, the_day.month, on=the_day)
+            ).beam_substeps == 0
+            assert (
+                await light.evaluate_spot(west.id, 2.5, 2.0, 0.1, the_day.month, on=the_day)
+            ).beam_substeps > 0
+        day = date(2026, 11, 28)  # a clear day of the recording
+        run = await light.compute_light(day)
+        assert blind in run.written
+        recent = {
+            d.local_date: d
+            for d in (await light.recent_light(blind, LightClass.low_light, days=7)).days
+        }
+        mine = recent[day]
+        assert mine.beam == 0.0 and mine.direct_sun_hours == 0.0  # no beam: it sees no window
+        assert mine.reflected > 0.0 and mine.dli_level > 0.0  # but the lit room still lights it
+        # a corner of the lit living room, out of the beam in December, is not too dark for a low-light plant
         corner = await add_plant(
             h, "Corner", "living_room", 0.3, 0.0, HeightPreset.floor, since=since
         )
-        today = h.clock.now().astimezone(BERLIN).date()
-        day = today - timedelta(days=2)
-        run = await light.compute_light(day)
-        assert corner in run.written
-        recent = await light.recent_light(corner, LightClass.low_light, days=7)
-        mine = next(d for d in recent.days if d.local_date == day)
-        assert (
-            mine.beam == 0.0 and mine.direct_sun_hours == 0.0
-        )  # no direct sun in the corner in December
-        assert mine.reflected > 0.0 and mine.dli_level > 0.0  # but the lit room still lights it
+        await light.compute_light(day)
+        mine = next(
+            d
+            for d in (await light.recent_light(corner, LightClass.low_light, days=7)).days
+            if d.local_date == day
+        )
+        assert mine.beam == 0.0 and mine.reflected > 0.0
         verdict = await light.light_verdict(corner, LightClass.low_light, SunTolerance.low)
-        assert (
-            verdict.band is not LightBand.too_dark
-        )  # a lit room is never too dark for a low-light plant
+        assert verdict.band is not LightBand.too_dark
         assert verdict.growing_season_dli >= verdict.thresholds.survival_min > 0
 
         # 2. Direct-sun hours need the beam to reach the plant and DNI of at least 120 W/m2
@@ -100,6 +126,8 @@ async def test_light(e2e_factory: HarnessFactory) -> None:
         )  # cloud 0 and 100 % in the recording
         await light.compute_light(clear)
         await light.compute_light(overcast)
+        await light.compute_light(under)
+        await light.compute_light(at_threshold)
         days = {
             d.local_date: d
             for d in (await light.recent_light(window_plant, LightClass.low_light, 7)).days
@@ -114,9 +142,10 @@ async def test_light(e2e_factory: HarnessFactory) -> None:
             days[overcast].direct_sun_hours == 0.0
         )  # an overcast day: DNI under the threshold, none
         assert days[overcast].beam == 0.0 < days[clear].beam
+        # the threshold itself: 119.9 W/m2 all day is no direct sun, 120.0 is
+        assert days[under].direct_sun_hours == 0.0 < days[at_threshold].direct_sun_hours
 
         # 3. The east window's direct-sun hours all fall before solar noon; a west-facing case's after
-        west = await h.services.inventory.create_room(await h.admin_actor(), west_room())
         for the_day in (date(2026, 5, 10), date(2026, 6, 21), date(2026, 8, 1)):
             for x, y in ((4.8, 2.0), (4.5, 1.5), (4.8, 2.6)):
                 east_spot = await light.evaluate_spot(living, x, y, 0.8, the_day.month, on=the_day)
