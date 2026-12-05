@@ -1,6 +1,6 @@
 # Chief Lead status
 
-Updated 2026-12-03.
+Updated 2026-12-05.
 
 ## What may start
 
@@ -52,7 +52,36 @@ The full `make check` passes on the `foundation` commit.
 | 2026-12-04 | light live-test update (2448aa4, test and status only) | ai `66af50e`, `5eb6775`, `285fdce` still unreviewed, held | not run (live test file only); `make check-scope PKG=art` green |
 | 2026-12-05 | ai live-run follow-ups (66af50e, 5eb6775, 285fdce; reviewed by the Chief's reviewer: PASS, ai scoped 761 passed) | conflict in `ai/reference.py` resolved (keeps `clock` and `image_dir`); `ai-routes.md` chat rule 4 says how turn 2 is checked; every track's tasks are on `main` | green (4440 passed; web 261) |
 
-## Contract changes
+### Release phase (2026-12-05)
+
+`main` and the `foundation` tag were pushed to origin at 5228096. After that, the end-to-end tasks and the release fixes:
+
+| Commit | Task | Review |
+|---|---|---|
+| 6c8f611, 2691aca | T53b-2 `docs/ACCEPTANCE.md` | PASS |
+| 07f0008 | T53b-1 `scripts/seed_demo.py` | PASS |
+| b3a5cae | R1 deploy fixes (`.dockerignore` hides nested `.env`, profile script in the image, restore test) | PASS; container check 31 PASS |
+| 39f7c58 | R2 bot: plan steps from `current_plan`, upgrade suggestion line and button | PASS |
+| d6894bb, 72c25b3, faa3cdf | R3: a superseded watering is "advice changed" and offers "I already watered it" (`care-rules.md` §5 rule 3) | PASS |
+| 07e8333 | T42 e2e harness and first integration test | PASS |
+| cc164ad, 937eaf0 | T53a2 system scenarios N, O, Q, R, X, Y, Z | PASS |
+| 3aedddf | R4 deterministic ordering of Today, triage and history | PASS |
+| a60a91b, f6fa4e6 | R6, R6b: an upgrade suggestion is withdrawn by a later symptom or a "worse" answer | PASS |
+| 46ba9c1, b8465d3 | R7, R7b: a date-guard refusal never escapes an AI route | PASS |
+| 8ea789f, 089ae69 | R5, R5b: a removed member's pages stay stubbed; alert lines deduplicated; the shared-completion test accepts either winner | PASS |
+| e6075b7 | T53a1 system scenarios A, E, F, G, H, L | PASS |
+| 2120b0a | R8: one urgent alert per weather episode; a check done through its task re-dates and re-evaluates; undo leaves one open item | PASS after missing tests were added |
+| d266f6e | pytest-xdist; `make check` on 16 workers | owner-approved |
+| 43a5644, a19bf16 | T42b-f harness: restart, albums, sun cache, determinism (bus wake off), no real-time job budget, waiting-job wake, release on failure | PASS |
+| 8139c97 | T52a care and nudge scenarios B, C, D, I, J, K and T52b M, P, S, T, U, V, W | PASS (both halves) |
+
+**Full check at 8139c97:** green. Lint and mypy are clean (856 files), `pytest -n 16` gave 4604 passed and 3 skipped in 6 minutes 7 seconds, and the web check is green. **E2E at a19bf16:** `pytest tests/e2e -n 16` passed three times in a row, 84 passed each run, about 6 minutes 25 seconds each (PLAN §16 item 1).
+
+**Parallel tests.** The owner approved pytest-xdist on 2026-12-05 (MIT, test only). `make check` runs `pytest -n $(PYTEST_WORKERS) --dist worksteal` (16 by default; `PYTEST_WORKERS=0` runs in one process). A trial at the R5b commit ran 4536 tests in about 4.5 minutes, against 18 serially. Two e2e tests hung there because that commit lacked the harness restart fix.
+
+**E2E time budget.** The briefs' "under 2 minutes per suite" is replaced by: no single e2e test over 5 minutes, and the suite runs under xdist. The longest are scenario I's onboarding (about 276 s at `-n 6`) and healthy month (about 218 s); watch them.
+
+**Harness determinism.** The harness switches off the event bus's background wake, so events are dispatched only when the harness drains, in outbox order. This made the 30-day month's traffic identical across runs. A test that calls a service directly must `await h.settle()` before it expects subscribers to have run.
 
 All are in `main` at the `foundation` tag, so tracks start with them.
 
@@ -92,6 +121,12 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 | `care-advisor.md` rules 6, 7 and `care-rules.md` §11.5: check-in answers in the health rules, owner decision (d73ba5a). | core (T34 code: "worse" blocks an upgrade) |
 | `services.md` §1 rule 8: `plantnurse.services` exports `read_scope` and `read_session` (database helpers, no protocol) for the engine's snapshot reads (ea837b5). | core |
 | `bot-framework.md` §5 rule 4: suffixed operation IDs for several writes on one message; past 64 characters `"tg:" + sha256[:40]` (c1f3a46, form amended 2bb00be). | bot (T40 matches) |
+| `ai-routes.md` chat rule 4: turn 2 is checked only for a system-entry read and the write-share limit; from turn 3 every turn reads at least the previous turn's prefix (f661b08). | ai |
+| `care-rules.md` §5 rule 3: a watering or refill occurrence the engine superseded counts as "advice changed"; the surface offers "I already watered it", a direct `Care.log_care` (d6894bb). | bot, web-ops |
+| `care-advisor.md` §6 rule 6: an upgrade suggestion is withdrawn once a symptom is observed or recorded, or a check-in is answered `worse`, after its `suggested_at` (a60a91b, f6fa4e6). | core (care) |
+| `ai-routes.md` rule 8: `dossier_text` logs a date-guard refusal and returns the stored dossier, or raises `NotAvailable`; `DateGuardViolation` never escapes (46ba9c1). | ai |
+| `nudges.md` §8 rule 6: a page sent to a member since removed is never re-rendered (8ea789f). | bot |
+| `care-advisor.md` §9 and §11, `nudges.md` key rule 5: one frost, heat or gust episode keeps its first key (`weather_episode:<plant_id>:<kind>`); `care-advisor.md` §2.2 rule 7, `engine.md` rule 8 and `events.md`: a reading recorded by completing a task arrives as `occurrence_resolved` with a reading `record_ref`, and the engine and care risks act on it (2120b0a). | core (care, engine) |
 
 ## Notes for tracks
 
@@ -121,6 +156,7 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 ## Open defects
 
 - **ai track:** `docs/status/ai.md` line 93 still says the seed rows stay unreviewed; the later owner decision (all rows reviewed) supersedes it. Cosmetic.
+- **e2e follow-ups (release phase):** the engine raises one alert per overdue occurrence on each evaluation, hidden at render only by R5's deduplication; a weather episode with a warm hour mid-night after midnight gets a second key (rare); the harness reads the private `ManualClock._sleepers`; scenario Z would like an `allow_notice_chat` harness option; standing instructions can be lost when the first `ensure` in `set_fields` refuses (very low risk); `CALIBRATING_MARK` in the bot is unused; a removed member who rejoins makes their stubbed pages eligible for re-render again (no "stubbed" marker).
 - **core track:** the full check is down to about 18 minutes after the snapshot speed-up (640bc96: about 19 statements per plant snapshot, was about 48; `tests/engine/nudge_planning` 207 s, was 314). Further levers named by the core Lead, not done: `Household.time_zone` and `Inventory.plant` called outside any read scope in the T35 and T37 planners. Not blocking.
 
 Chief-owned files, none blocking:
