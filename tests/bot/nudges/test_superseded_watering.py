@@ -110,3 +110,82 @@ async def test_yes_watered_on_a_superseded_claim_question_still_records_the_wate
     )  # after the question went out
     await runner.tap(HELPER, "Yes, watered", emit=False)
     assert len(waterings(runner)) == 1
+
+
+async def pending_question(runner: Runner) -> CareItem:
+    """A claim question out to Anna for an open watering whose claim expired."""
+    item = await runner.item("monstera")
+    await runner.open_claim(item)
+    runner.h.clock.advance(timedelta(hours=2, minutes=1))
+    await runner.world.services.tasks.expire_claims(runner.h.clock.now())
+    await runner.create(question(runner, item), ["anna"], key="claim:r")
+    await runner.release()
+    assert "Did you water Monstera?" in runner.text(HELPER)
+    return item
+
+
+async def test_a_claim_question_rerendered_after_supersession_offers_i_already_watered_it(
+    runner: Runner,
+) -> None:
+    item = await pending_question(runner)
+    await runner.world.services.tasks.supersede(SYSTEM, item.occurrence_id)
+    await runner.emit()  # the event re-renders the question
+    text = runner.text(HELPER)
+    assert "The advice has changed" in text and "no longer on the list" not in text
+    data = runner.h.button(HELPER, "I already watered it").callback_data
+    assert data is not None and len(data.encode()) <= 64
+    mid = runner.h.screen(HELPER).message_id
+    await runner.tap_data(HELPER, mid, data)
+    await runner.tap_data(HELPER, mid, data)
+    assert len(waterings(runner)) == 1
+    assert "is recorded" in runner.text(HELPER)
+    assert not any("already watered" in label for label in runner.labels(HELPER))
+    occ = await runner.world.services.tasks.get(item.occurrence_id)
+    assert occ.state is TaskState.superseded
+
+
+async def test_another_care_kind_does_not_hide_i_already_watered_it(runner: Runner) -> None:
+    item = await pending_question(runner)
+    await runner.world.services.tasks.supersede(SYSTEM, item.occurrence_id)
+    await runner.world.services.care.log_care(
+        runner.actor("anna"), item.plant_id, CareInput(kind=CareKind.mist)
+    )
+    await runner.emit()  # the re-render sees the mist, which is not a watering
+    assert any("I already watered it" in label for label in runner.labels(HELPER))
+    assert "is recorded" not in runner.text(HELPER)
+
+
+async def test_a_claim_question_for_a_cancelled_watering_says_no_longer_on_the_list(
+    runner: Runner,
+) -> None:
+    item = await pending_question(runner)
+    await runner.world.services.tasks.cancel(
+        runner.actor("alex", Role.admin), item.occurrence_id, reason="plant moved"
+    )
+    await runner.emit()
+    assert "Monstera is no longer on the list." in runner.text(HELPER)
+    assert runner.labels(HELPER) == []
+
+
+async def test_a_claim_answer_for_a_vanished_occurrence_does_not_crash(runner: Runner) -> None:
+    item = await pending_question(runner)
+    data = runner.h.button(HELPER, "Yes, watered").callback_data
+    assert data is not None
+    runner.world.services.store.occurrences.pop(item.occurrence_id)
+    await runner.tap_data(HELPER, runner.h.screen(HELPER).message_id, data)
+    assert waterings(runner) == []
+
+
+async def test_bulk_skips_a_superseded_watering_with_the_advice_changed_line(
+    runner: Runner,
+) -> None:
+    items = [await runner.item("monstera"), await runner.item("sansevieria")]
+    await runner.create(await runner.care_content(items), ["alex", "anna"])
+    await runner.release()
+    await runner.tap(HELPER, "Mark 2 waterings done")
+    await runner.world.services.tasks.supersede(SYSTEM, items[0].occurrence_id)
+    await runner.tap(HELPER, "Yes, mark", emit=False)
+    text = runner.text(HELPER)
+    assert "Skipped Monstera: the advice changed, check it first." in text
+    assert "Marked 1 watering done." in text
+    assert len(waterings(runner)) == 1

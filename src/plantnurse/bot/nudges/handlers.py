@@ -441,7 +441,7 @@ def build_router(rt: Nudges) -> Router:
     ) -> None:
         tap = await tap_of(rt, query, actor, ctx, nav)
         try:
-            occ = await tap.deps.tasks.get(callback_data.occurrence_id)
+            occ = await tap.deps.tasks.get(callback_data.occurrence_id)  # NotFound: handled below
             if callback_data.act == "yes" and occ.state is TaskState.superseded:
                 # advice changed meanwhile; "Yes, watered" is still real care (care-rules 5.3)
                 await log_watering(
@@ -454,7 +454,7 @@ def build_router(rt: Nudges) -> Router:
                 await tap.deps.tasks.answer_claim(
                     actor, callback_data.occurrence_id, watered=callback_data.act == "yes"
                 )
-        except (Refused, Conflict, PermissionDenied) as exc:
+        except (Refused, Conflict, PermissionDenied, NotFound) as exc:
             logger.info("claim answer refused", extra={"error_type": type(exc).__name__})
         if tap.page is not None:
             nudge = await tap.deps.nudge_store.get(tap.page.nudge_id)

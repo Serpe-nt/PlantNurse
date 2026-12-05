@@ -222,7 +222,12 @@ async def test_the_note_goes_to_the_species_method_once_and_the_screen_shows_it_
         await asyncio.sleep(0.005)
     assert len(seen) == 1
     ih.clock.advance(timedelta(seconds=9))
-    await asyncio.sleep(0.1)
+    for _ in range(
+        400
+    ):  # bounded poll: under load the render and action tasks may not have run yet
+        if WORKING_LINE in ih.screen(ADMIN).text and len(ih.calls_of(SendChatAction)) >= 2:
+            break
+        await asyncio.sleep(0.005)
     assert WORKING_LINE in ih.screen(ADMIN).text
     assert len(ih.calls_of(SendChatAction)) >= 2
     gate.set()

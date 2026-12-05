@@ -26,7 +26,7 @@ from plantnurse.bot.ui.theme import (
     fmt_time,
 )
 from plantnurse.config import DEFAULTS
-from plantnurse.domain.bot_framework import Button, ButtonIntent, View
+from plantnurse.domain.bot_framework import BotDeps, Button, ButtonIntent, View
 from plantnurse.domain.care_advisor import CheckWording
 from plantnurse.domain.enums import (
     GrowingMedium,
@@ -37,7 +37,7 @@ from plantnurse.domain.enums import (
     TaskOrigin,
     TaskState,
 )
-from plantnurse.domain.ids import OccurrenceId
+from plantnurse.domain.ids import OccurrenceId, PlantId
 from plantnurse.domain.services import AdviceChanged, Occurrence, Plant, Reading, UndoTarget
 
 Surface = Literal["page", "screen"]
@@ -95,6 +95,15 @@ def stale_changed(check: AdviceChanged) -> Stale:
         text=f"The advice has changed: {ACTION_WORD[check.current_action]}.",
         evidence=tuple(e.summary for e in check.evidence),
     )
+
+
+async def advice_changed_lines(deps: BotDeps, plant_id: PlantId) -> list[str]:
+    """The current position of a plant whose watering was superseded: the engine's own words."""
+    advice = await deps.engine.guarded_advice(plant_id)
+    changed = AdviceChanged(
+        current_action=advice.action, evidence=(*advice.evidence, *advice.estimates)
+    )
+    return stale_lines(stale_changed(changed))
 
 
 def stale_lines(stale: Stale) -> list[str]:
@@ -204,11 +213,7 @@ async def resolved_block(
     rows: list[tuple[Button, ...]] = []
     if occ.state is TaskState.superseded and occ.kind in WATERINGS:
         # care-rules 5.3: a superseded watering is "advice changed", and real care is still recorded
-        advice = await deps.engine.guarded_advice(plant.id)
-        changed = AdviceChanged(
-            current_action=advice.action, evidence=(*advice.evidence, *advice.estimates)
-        )
-        return stale_lines(stale_changed(changed)), [(already_watered(occ, rev),)]
+        return await advice_changed_lines(deps, plant.id), [(already_watered(occ, rev),)]
     if occ.state is not TaskState.done:
         return ["This one is no longer needed."], rows
     mine = occ.resolved_by is not None and occ.resolved_by == c.viewer.member_id

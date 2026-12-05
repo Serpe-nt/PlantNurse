@@ -6,7 +6,8 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from plantnurse.bot.nudges.callbacks import NaCq
-from plantnurse.bot.nudges.render import Ctx, ack_button
+from plantnurse.bot.nudges.render import WATERINGS, Ctx, ack_button
+from plantnurse.bot.nudges.sheets import advice_changed_lines
 from plantnurse.bot.ui.callbacks import screen_button
 from plantnurse.bot.ui.links import app_url
 from plantnurse.bot.ui.text import esc
@@ -18,7 +19,7 @@ from plantnurse.domain.bot_framework import (
     PlantParams,
     View,
 )
-from plantnurse.domain.enums import ClaimState, TaskKind, TaskState
+from plantnurse.domain.enums import CareKind, ClaimState, TaskKind, TaskState
 from plantnurse.domain.errors import NotFound
 from plantnurse.domain.ids import PlantId
 from plantnurse.domain.nudges import (
@@ -180,6 +181,29 @@ async def claim_view(c: Ctx, nudge: Nudge) -> View:
     if occ.state is TaskState.done:
         who = await c.who(occ.resolved_by)
         return View(text=f"✅ Thanks. {name} is done: {esc(who)} recorded it.", back=False)
+    if occ.state is TaskState.superseded and occ.kind in WATERINGS:
+        # care-rules 5.3: advice changed; the real watering can still be recorded, once
+        kind = CareKind.refill if occ.kind is TaskKind.refill else CareKind.water
+        since = await c.deps.care.entries(content.plant_id, since=content.expired_at)
+        if any(
+            e.member_id == content.member_id and e.kind is kind and e.voided_at is None
+            for e in since
+        ):
+            return View(text=f"✅ Thanks. Your {verb} of {name} is recorded.", back=False)
+        lines = [f"❓ {name}", *await advice_changed_lines(c.deps, content.plant_id)]
+        return View(
+            text="\n".join(lines),
+            rows=(
+                (
+                    Button(
+                        label="💧 I already watered it",
+                        intent=ButtonIntent.done,
+                        callback_data=NaCq(act="yes", occurrence_id=occ.id).pack(),
+                    ),
+                ),
+            ),
+            back=False,
+        )
     if occ.state in (TaskState.cancelled, TaskState.superseded):
         return View(text=f"{name} is no longer on the list.", back=False)
     return View(text=f"Okay, {name} stays open.", back=False)
