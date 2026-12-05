@@ -50,6 +50,7 @@ The full `make check` passes on the `foundation` commit.
 | 2026-12-04 | bot Chief follow-ups (f08e632), web-ops T33 (a1393aa T33a + 8a73a8a T33b), T23 fa8c31f, T24 8b240f8 (web-ops track complete) | web-ops-003 answer written into its file; ai `66af50e` held (no review) | green (4377 passed; web 261) |
 | 2026-12-04 | core snapshot speed-up (640bc96), bot status doc | `read_scope`/`read_session` written into `services.md` §1 rule 8 (ea837b5); ai `66af50e` and `5eb6775` held (no review) | green (4385 passed; check 18.2 minutes, was 20) |
 | 2026-12-04 | light live-test update (2448aa4, test and status only) | ai `66af50e`, `5eb6775`, `285fdce` still unreviewed, held | not run (live test file only); `make check-scope PKG=art` green |
+| 2026-12-05 | ai live-run follow-ups (66af50e, 5eb6775, 285fdce; reviewed by the Chief's reviewer: PASS, ai scoped 761 passed) | conflict in `ai/reference.py` resolved (keeps `clock` and `image_dir`); `ai-routes.md` chat rule 4 says how turn 2 is checked; every track's tasks are on `main` | green (4440 passed; web 261) |
 
 ## Contract changes
 
@@ -119,14 +120,14 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 
 ## Open defects
 
-- **ai track:** three commits on `track/ai` have no review: `66af50e` (fixes from the live runs: `decision_v2`, the cache watch's turn-2 rule, redesigned router and compare cases), `5eb6775` and `285fdce` (seed classes, the adopted Commons image set, its downloader, recorded live identification answers). Have them reviewed and mark them ready; then commit the live recordings as the replay set where a live answer exists.
+- **ai track:** `docs/status/ai.md` line 93 still says the seed rows stay unreviewed; the later owner decision (all rows reviewed) supersedes it. Cosmetic.
 - **core track:** the full check is down to about 18 minutes after the snapshot speed-up (640bc96: about 19 statements per plant snapshot, was about 48; `tests/engine/nudge_planning` 207 s, was 314). Further levers named by the core Lead, not done: `Household.time_zone` and `Inventory.plant` called outside any read scope in the T35 and T37 planners. Not blocking.
 
 Chief-owned files, none blocking:
 
 - T01: the minimal runner retries a failing nightly backup every tick (needs a retry gap); the outbox is never pruned and replay rescans it all; the supervisor takes the lock before logging is configured, so an unwritable `DATA_DIR` exits 1 unlogged; missing tests for `allowed_updates` after registration, a non-`getUpdates` 409 and a skipped local time; a `free_port` race in the subprocess tests.
 - T02: no test asserts the required indexes by name; some plant-keyed tables (photo_attachments, notes, health_log, growth_entries) have no plant index (fine at household size); no `SpeciesKey` normaliser.
-- The full `make check` takes about 18 minutes (4385 tests); see the core item above, and pytest warnings rose from 134 to 408 with this pass's merges; not yet looked into.
+- The full `make check` takes about 18 minutes (4440 tests); see the core item above, and pytest warnings rose from 134 to 408 with this pass's merges; not yet looked into.
 - `FakeInventory.place` does not carry over `canopy_width_m` when the input gives none; the real `Inventory.place` does.
 - Tests: `tests/conftest.py` loads `plugin_edges` after import, so pytest warns it cannot rewrite its asserts.
 
