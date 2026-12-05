@@ -1,11 +1,13 @@
 SHELL := bash
 .SHELLFLAGS := -eu -o pipefail -c
 UV ?= uv
+# Parallel test workers for the full check (pytest-xdist); PYTEST_WORKERS=0 runs in one process.
+PYTEST_WORKERS ?= 16
 
 .PHONY: check check-scope check-web test lint run migrate
 
 check: lint
-	$(UV) run pytest
+	$(UV) run pytest -n $(PYTEST_WORKERS) --dist worksteal
 	$(MAKE) check-web
 
 # Scoped gate for one package: ruff, mypy (errors reported only for the given paths) and its tests.
