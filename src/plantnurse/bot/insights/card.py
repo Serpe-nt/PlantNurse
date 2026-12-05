@@ -11,10 +11,12 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, Message, TelegramObject
 
-from plantnurse.bot.insights.callbacks import WrongAct, WrongCb
+from plantnurse.bot.insights.callbacks import UpgradeCb, WrongAct, WrongCb
 from plantnurse.bot.insights.constants import (
     NO_SPECIES_LINE,
     NOT_ALLOWED_LINE,
+    UPGRADE_CHANGED,
+    UPGRADE_LABEL,
     WRONG_ASK,
     WRONG_DONE,
     WRONG_LABEL,
@@ -25,7 +27,7 @@ from plantnurse.bot.insights.constants import (
 from plantnurse.bot.insights.images import render_photo
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
-from plantnurse.bot.ui.theme import ESTIMATE_WORD
+from plantnurse.bot.ui.theme import ESTIMATE_WORD, STATUS_WORD, SUGGESTION_MARK
 from plantnurse.container import Container
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.bot_framework import (
@@ -41,6 +43,8 @@ from plantnurse.domain.bot_framework import (
     ScreenContext,
     View,
 )
+from plantnurse.domain.care_advisor import UpgradeSuggestion
+from plantnurse.domain.enums import StatusSource
 from plantnurse.domain.errors import AIError, NotAvailable, NotFound, Refused, ValidationFailed
 from plantnurse.domain.ids import PlantId
 from plantnurse.domain.services import Plant
@@ -75,6 +79,24 @@ async def profile_line(ctx: ScreenContext, plant: Plant) -> tuple[str, ...]:
     if profile is None or profile.reviewed:
         return ()
     return (f"{PROFILE_MARK} Care profile: {ESTIMATE_WORD}, not reviewed yet",)
+
+
+def upgrade_lines(
+    shown: dict[int, UpgradeSuggestion],
+) -> Callable[[ScreenContext, Plant], Awaitable[tuple[str, ...]]]:
+    """The advisor's upgrade suggestion, admin only. `shown` tells this render's action it exists."""
+
+    async def lines(ctx: ScreenContext, plant: Plant) -> tuple[str, ...]:
+        if not ctx.actor.is_admin:
+            return ()
+        suggestion = await ctx.deps.care_advisor.upgrade_suggestion(plant.id)
+        if suggestion is None:
+            shown.pop(int(plant.id), None)
+            return ()
+        shown[int(plant.id)] = suggestion
+        return (f"{SUGGESTION_MARK} {esc(suggestion.text)}",)
+
+    return lines
 
 
 async def card_image(ctx: ScreenContext, plant: Plant) -> PhotoRef | None:
@@ -153,6 +175,31 @@ def build_router() -> Router:
         await state.update_data(wrong_plant_id=int(plant.id))
         await nav.open(WRONG_SCREEN, PlantParams(plant_id=plant.id))
 
+    @router.callback_query(UpgradeCb.filter())
+    async def on_upgrade(
+        query: CallbackQuery, callback_data: UpgradeCb, actor: Actor, deps: BotDeps, nav: Navigator
+    ) -> None:
+        if not actor.is_admin:  # a button this member never saw
+            await nav.refresh(notice=NOT_ALLOWED_LINE)
+            return
+        plant_id = PlantId(callback_data.plant_id)
+        suggestion = await deps.care_advisor.upgrade_suggestion(plant_id)
+        if suggestion is None or suggestion.to_status is not callback_data.to:
+            await nav.refresh(notice=UPGRADE_CHANGED)  # an old button: record nothing
+            return
+        try:
+            await deps.health.set_status(
+                actor,
+                plant_id,
+                suggestion.to_status,
+                reason=suggestion.text,
+                source=StatusSource.admin,
+            )
+        except Refused:  # the status moved under us
+            await nav.refresh(notice=UPGRADE_CHANGED)
+            return
+        await nav.refresh(notice=f"Marked {STATUS_WORD[suggestion.to_status]}.")
+
     @router.message(WrongStates.note, F.text)
     async def on_note(
         message: Message, actor: Actor, deps: BotDeps, nav: Navigator, state: FSMContext
@@ -194,6 +241,20 @@ def register(ext: BotExtensions) -> None:
     ext.screens.add(WrongProfileScreen(container))
     ext.routers.add(build_router())
     ext.card_image.set(card_image)
+    ext.callbacks.add(UpgradeCb)
+    shown: dict[int, UpgradeSuggestion] = {}  # card_lines run before card_actions in one render
+    ext.card_lines.add(CardLinesEntry(key="upgrade", order=18, lines=upgrade_lines(shown)))
+    ext.card_actions.add(
+        CardAction(
+            key="upgrade",
+            label=UPGRADE_LABEL,
+            order=95,
+            callback=lambda plant: UpgradeCb(
+                plant_id=int(plant.id), to=shown[int(plant.id)].to_status
+            ).pack(),
+            visible=lambda ctx, plant: ctx.actor.is_admin and int(plant.id) in shown,
+        )
+    )
     ext.card_lines.add(CardLinesEntry(key="risks", order=20, lines=risk_lines))
     ext.card_lines.add(CardLinesEntry(key="profile_estimate", order=15, lines=profile_line))
     ext.card_actions.add(CardAction(key="light", label="☀️ Light", order=90, screen="light"))

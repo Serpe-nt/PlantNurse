@@ -44,6 +44,8 @@ async def test_the_icon_page_explains_every_icon_with_a_word(ih: Harness) -> Non
     text = await topic(ih, HelpTopic.icons)
     for word in ("healthy", "stressed", "critical", "too dark", "scorch risk", "archived"):
         assert word in text
+    assert "new growth" in text
+    assert "a new plant" not in text and "still learning" not in text  # no card draws those marks
 
 
 async def test_the_tour_has_three_steps_that_end_in_done_and_work_for_a_helper(ih: Harness) -> None:

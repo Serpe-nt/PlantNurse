@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
 from aiogram.methods import SendChatAction, SendMessage
 
+from plantnurse.bot.plants.callbacks import RescueCb
 from plantnurse.bot.plants.common import FlowStore
 from plantnurse.bot.plants.constants import HELD_FEED
 from plantnurse.bot.plants.triage import split_text
@@ -19,6 +20,7 @@ from plantnurse.bot.ui.theme import ACTION_WORD, STATUS_MARK, STATUS_WORD
 from plantnurse.domain.actor import SYSTEM
 from plantnurse.domain.ai import DiagnoseOutput
 from plantnurse.domain.bot_framework import CheckSoilParams, TriageParams
+from plantnurse.domain.care_advisor import PlanStepView, PlanView
 from plantnurse.domain.enums import (
     DecisionAction,
     DiagnosisAction,
@@ -311,9 +313,119 @@ async def test_rescue_plan_is_offered_only_for_a_critical_result(plants_harness:
     await h.world.services.health.record_plan(SYSTEM, plant, PlanKind.rescue, staged_plan())
     h.session.callback(ADMIN, card.message_id, rescue.callback_data or "")
     await go(h)
+    # a recorded plan is only ever shown through the advisor's guarded view; the fake has none yet
+    assert "being prepared" in h.screen(ADMIN).text
+    h.world.advisor.current_plan = plan_of(  # type: ignore[method-assign]
+        plant, step(0, DiagnosisAction.withhold_water, "Let the soil dry out.")
+    )
+    h.session.callback(ADMIN, card.message_id, rescue.callback_data or "")
+    await go(h)
     plan = h.screen(ADMIN)
     assert "rescue plan" in plan.text and "Let the soil dry out." in plan.text
     assert await h.world.services.message_map.lookup(ADMIN, plan.message_id) == plant
+
+
+def step(day: int, action: DiagnosisAction, wording: str, reason: str | None = None) -> Any:
+    return PlanStepView(
+        day_offset=day,
+        due_on=date(2026, 12, 1) + timedelta(days=day),
+        action=action,
+        wording=wording,
+        observation=None,
+        held=reason is not None or wording in HELD_WORDS,
+        held_reason=reason,
+        occurrence_id=None,
+    )
+
+
+HELD_WORDS = ("Check the soil first", "No feeding for now")
+
+
+def plan_of(plant: PlantId, *steps: Any, kind: PlanKind = PlanKind.rescue) -> Any:
+    async def current_plan(plant_id: PlantId) -> PlanView:
+        return PlanView(
+            plant_id=plant,
+            plan_kind=kind,
+            health_log_id=None,
+            diagnosis_id=None,
+            starts_on=date(2026, 12, 1),
+            steps=tuple(steps),
+            standing_instructions="Keep it bright.",
+        )
+
+    return current_plan
+
+
+async def open_rescue_plan(h: Harness) -> RecordedMessage:
+    h.ai.arrange.script("diagnose", ok(diagnose_output()))
+    plant = PlantId(h.ids["fern"])
+    h.session.text(ADMIN, "/start")
+    await h.pump()
+    await press(h, ADMIN, RescueCb(plant_id=plant).pack())
+    return h.screen(ADMIN)
+
+
+async def test_a_held_repot_step_shows_its_reason_and_is_not_an_instruction(
+    plants_harness: Harness,
+) -> None:
+    h = plants_harness
+    plant = PlantId(h.ids["fern"])
+    h.world.advisor.current_plan = plan_of(  # type: ignore[method-assign]
+        plant,
+        step(0, DiagnosisAction.repot, "Repot into fresh mix today.", "Repotting adds stress."),
+        step(3, DiagnosisAction.observe, "Check the new leaves."),
+    )
+    text = (await open_rescue_plan(h)).text
+    assert "On hold (repot): Repotting adds stress." in text
+    assert "Repot into fresh mix today" not in text
+    assert "Check the new leaves." in text and "Keep it bright." in text
+
+
+async def test_a_water_step_the_guards_block_is_not_shown_as_water_now(
+    plants_harness: Harness,
+) -> None:
+    h = plants_harness
+    plant = PlantId(h.ids["fern"])
+    h.world.advisor.current_plan = plan_of(  # type: ignore[method-assign]
+        plant, step(0, DiagnosisAction.water, "Check the soil first")
+    )
+    text = (await open_rescue_plan(h)).text
+    assert "On hold (water): Check the soil first" in text
+    assert "Water now" not in text and "Water thoroughly" not in text
+
+
+async def test_no_guarded_plan_keeps_the_being_prepared_line(plants_harness: Harness) -> None:
+    h = plants_harness
+    plant = PlantId(h.ids["fern"])
+    # a raw rescue plan on record must not be printed when the advisor has no view of it
+    await h.world.services.health.record_plan(SYSTEM, plant, PlanKind.rescue, staged_plan())
+    text = (await open_rescue_plan(h)).text
+    assert "being prepared" in text and "Let the soil dry out." not in text
+
+
+async def test_a_second_opinion_plan_is_shown_through_the_same_guarded_view(
+    plants_harness: Harness,
+) -> None:
+    h = plants_harness
+    plant = PlantId(h.ids["monstera"])
+    h.world.advisor.current_plan = plan_of(  # type: ignore[method-assign]
+        plant,
+        step(0, DiagnosisAction.repot, "Repot at once.", "Keep it in one place for two weeks."),
+        kind=PlanKind.second_opinion,
+    )
+    revised = second_opinion_output(holds=False)
+    opinion = revised.opinion.model_copy(update={"revised_plan": staged_plan()})
+    h.ai.arrange.script("rescue_plan", ok(revised.model_copy(update={"opinion": opinion})))
+    h.session.text(ADMIN, "/start")
+    await h.pump()
+    await press(h, ADMIN, f"cgo:cc:{int(plant)}")
+    await h.tap_and_pump(ADMIN, "Not now")  # the first open asks a fact
+    await press(h, ADMIN, f"cgo:cc:{int(plant)}")
+    await h.tap_and_pump(ADMIN, "Second opinion")
+    text = next(m for m in h.session.messages(ADMIN) if "second opinion" in m.text).text
+    assert "Revised plan" in text
+    assert "On hold (repot): Keep it in one place for two weeks." in text
+    assert "Repot at once" not in text and "Let the soil dry out." not in text
 
 
 async def test_an_extra_photo_is_attached_to_the_diagnosis(plants_harness: Harness) -> None:

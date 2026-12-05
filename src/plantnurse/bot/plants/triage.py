@@ -55,6 +55,7 @@ from plantnurse.domain.bot_framework import (
     TriageParams,
     View,
 )
+from plantnurse.domain.care_advisor import PlanView
 from plantnurse.domain.engine import GuardedAdvice
 from plantnurse.domain.enums import (
     DecisionAction,
@@ -72,7 +73,6 @@ from plantnurse.domain.services import (
     DiagnosisContent,
     Plant,
     ReadingInput,
-    StagedPlan,
 )
 
 logger = logging.getLogger(__name__)
@@ -372,14 +372,26 @@ async def send_card(
             await deps.message_map.record(chat_id, sent.message_id, plant.id)
 
 
-def staged_plan_blocks(plan: StagedPlan, head: str) -> list[str]:
+def plan_view_blocks(plan: PlanView, head: str) -> list[str]:
+    """The plan as the care advisor guards it now: a held step is marked on hold, never an instruction."""
     blocks = [head]
-    for stage in plan.stages:
-        day = "Today" if stage.day_offset == 0 else f"Day {stage.day_offset}"
-        blocks.append(f"• {day}: {esc(stage.wording)}")
+    for step in plan.steps:
+        day = "Today" if step.day_offset == 0 else f"Day {step.day_offset}"
+        if step.held:
+            what = step.action.value.replace("_", " ")
+            blocks.append(f"• {day}: ⏸ On hold ({what}): {esc(step.held_reason or step.wording)}")
+        else:
+            blocks.append(f"• {day}: {esc(step.wording)}")
     if plan.standing_instructions:
         blocks.append(esc(plan.standing_instructions))
     return blocks
+
+
+PLAN_HEAD: dict[PlanKind, str] = {
+    PlanKind.rescue: "rescue plan",
+    PlanKind.second_opinion: "revised plan",
+    PlanKind.staged: "recovery plan",
+}
 
 
 async def _diagnose(
@@ -642,8 +654,8 @@ def build_router() -> Any:
         assert query.message is not None
         chat_id = query.message.chat.id
         plant = await deps.inventory.plant(callback_data.plant_id)
-        entry = await deps.health.latest_plan(plant.id, PlanKind.rescue)
-        if entry is None or entry.payload is None:
+        view = await deps.care_advisor.current_plan(plant.id)
+        if view is None:
             await out.send(
                 chat_id,
                 View(
@@ -652,8 +664,8 @@ def build_router() -> Any:
                 persist=False,
             )
             return
-        plan = StagedPlan.model_validate(entry.payload)
-        blocks = staged_plan_blocks(plan, f"🛟 <b>{esc(plant.nickname)}</b> · rescue plan")
+        head = f"🛟 <b>{esc(plant.nickname)}</b> · {PLAN_HEAD[view.plan_kind]}"
+        blocks = plan_view_blocks(view, head)
         for text in split_text(blocks):
             sent = await out.send(chat_id, View(text=text))
             if sent.message_id is not None:

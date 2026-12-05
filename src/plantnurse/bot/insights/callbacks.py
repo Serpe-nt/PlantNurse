@@ -6,6 +6,8 @@ from enum import StrEnum
 
 from aiogram.filters.callback_data import CallbackData
 
+from plantnurse.domain.enums import PlantStatus
+
 
 class WrongAct(StrEnum):
     ask = "ask"
@@ -17,6 +19,13 @@ class WrongCb(CallbackData, prefix="iwr"):
 
     act: WrongAct
     plant_id: int
+
+
+class UpgradeCb(CallbackData, prefix="iug"):
+    """Apply the care advisor's upgrade suggestion; `to` is the status the button was drawn for."""
+
+    plant_id: int
+    to: PlantStatus
 
 
 class VoidKind(StrEnum):

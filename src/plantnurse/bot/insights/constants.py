@@ -9,7 +9,6 @@ REPORT_PLANTS_PER_PAGE: Final = 10  # plants listed on one page of the health re
 REPORT_BADGE: Final = (
     "📋 <b>Report ready</b>: your monthly plant report is waiting. Open it from Health report."
 )
-NEW_REPORT_MARK: Final = "🆕"  # on the Health report button while this member has not opened it
 SPEND_PRESETS: Final = (5, 10, 20, 50)  # soft spend thresholds on offer, in US dollars a month
 STATS_WEEKS: Final = 8  # weeks of care days shown in Stats
 WRONG_NOTE_MAX: Final = 300  # characters of the note for "This profile looks wrong"
@@ -25,6 +24,8 @@ WRONG_UNAVAILABLE: Final = (
 WRONG_DONE: Final = "Profile rebuilt. It is an estimate until the admin reviews it."
 NO_SPECIES_LINE: Final = "Name the species first, then I can rebuild its profile."
 NOT_ALLOWED_LINE: Final = "Only the household admin can do that."
+UPGRADE_LABEL: Final = "💡 Apply suggestion"
+UPGRADE_CHANGED: Final = "That suggestion has changed, so nothing was recorded."
 VOID_ASK: Final = "It stays in the list marked voided, and the plant's schedule is recalculated."
 VOID_DONE: Final = "Voided."
 ART_OFF_LINE: Final = "Art is off. Turn it on to use approved pictures."

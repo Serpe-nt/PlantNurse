@@ -7,10 +7,12 @@ from datetime import timedelta
 
 from aiogram.methods import EditMessageMedia, SendChatAction, SendPhoto
 
-from plantnurse.bot.insights.callbacks import WrongAct, WrongCb
-from plantnurse.bot.insights.constants import WRONG_LABEL
+from plantnurse.bot.insights.callbacks import UpgradeCb, WrongAct, WrongCb
+from plantnurse.bot.insights.constants import UPGRADE_CHANGED, UPGRADE_LABEL, WRONG_LABEL
 from plantnurse.bot.ui.constants import WORKING_LINE
 from plantnurse.domain.bot_framework import PlantParams
+from plantnurse.domain.care_advisor import UpgradeSuggestion
+from plantnurse.domain.enums import PlantStatus, PositiveSign, StatusSource
 from plantnurse.domain.ids import PlantId, SpeciesKey
 from tests.bot.insights.conftest import (
     ADMIN,
@@ -50,6 +52,102 @@ async def test_the_card_shows_each_standing_risk_with_its_fix_until_it_is_resolv
     text = ih.screen(ADMIN).text
     assert risks[0].fix.replace("'", "&#x27;") not in text  # resolved: gone
     assert risks[1].fix.replace("'", "&#x27;") in text  # the other is still standing
+
+
+SUGGESTION_TEXT = "New growth on Tue 1 Dec and no new symptoms for 14 days: mark it stressed?"
+
+
+async def arrange_suggestion(h: Harness, *, current: list[bool] | None = None) -> None:
+    """A critical plant with the advisor's critical-to-stressed suggestion (current[0] False: gone)."""
+    admin = await h.world.admin()
+    await h.world.services.health.set_status(
+        admin, PlantId(MONSTERA), PlantStatus.critical, reason="arranged", source=StatusSource.admin
+    )
+    live = current if current is not None else [True]
+
+    async def upgrade_suggestion(plant_id: PlantId) -> UpgradeSuggestion | None:
+        plant = await h.world.services.inventory.plant(plant_id)
+        if not live[0] or plant.status is not PlantStatus.critical:
+            return None
+        now = h.clock.now()
+        return UpgradeSuggestion(
+            plant_id=plant_id,
+            from_status=PlantStatus.critical,
+            to_status=PlantStatus.stressed,
+            positive_sign=PositiveSign.growth,
+            positive_sign_at=now,
+            suggested_at=now,
+            key="upgrade.stressed",
+            text=SUGGESTION_TEXT,
+        )
+
+    h.world.advisor.upgrade_suggestion = upgrade_suggestion  # type: ignore[method-assign]
+
+
+async def status_changes(h: Harness) -> int:
+    return len(await h.world.services.health.status_history(PlantId(MONSTERA)))
+
+
+async def test_the_admin_sees_the_upgrade_suggestion_and_its_action_a_helper_sees_neither(
+    ih: Harness,
+) -> None:
+    await arrange_suggestion(ih)
+    await open_card(ih, ADMIN, MONSTERA)
+    assert SUGGESTION_TEXT in ih.screen(ADMIN).text
+    assert UPGRADE_LABEL in labels(ih, ADMIN)
+    await open_card(ih, HELPER, MONSTERA)
+    assert SUGGESTION_TEXT not in ih.screen(HELPER).text
+    assert UPGRADE_LABEL not in labels(ih, HELPER)
+
+
+async def test_no_suggestion_means_no_line_and_no_action(ih: Harness) -> None:
+    await open_card(ih, ADMIN, MONSTERA)
+    assert UPGRADE_LABEL not in labels(ih, ADMIN)
+
+
+async def test_pressing_the_suggestion_sets_the_status_once_with_the_text_as_reason(
+    ih: Harness,
+) -> None:
+    await arrange_suggestion(ih)
+    await open_card(ih, ADMIN, MONSTERA)
+    before = await status_changes(ih)
+    data = next(b.callback_data for b in ih.buttons(ADMIN) if b.text == UPGRADE_LABEL)
+    assert data is not None and len(data.encode()) <= 64
+    await press(ih, ADMIN, data)
+    plant = await ih.world.services.inventory.plant(PlantId(MONSTERA))
+    assert plant.status is PlantStatus.stressed
+    assert await status_changes(ih) == before + 1
+    (latest,) = (await ih.world.services.health.status_history(PlantId(MONSTERA)))[:1]
+    assert latest.reason == SUGGESTION_TEXT and latest.source is StatusSource.admin
+    await press(ih, ADMIN, data)  # the same button again: the suggestion is spent
+    assert await status_changes(ih) == before + 1
+    assert UPGRADE_CHANGED in ih.screen(ADMIN).text
+
+
+async def test_a_stale_press_says_it_changed_and_records_nothing(ih: Harness) -> None:
+    live = [True]
+    await arrange_suggestion(ih, current=live)
+    await open_card(ih, ADMIN, MONSTERA)
+    data = next(b.callback_data for b in ih.buttons(ADMIN) if b.text == UPGRADE_LABEL)
+    assert data is not None
+    live[0] = False  # the advisor withdrew it after the card was drawn
+    before = await status_changes(ih)
+    await press(ih, ADMIN, data)
+    assert UPGRADE_CHANGED in ih.screen(ADMIN).text
+    assert await status_changes(ih) == before
+    assert (
+        await ih.world.services.inventory.plant(PlantId(MONSTERA))
+    ).status is PlantStatus.critical
+    assert UPGRADE_LABEL not in labels(ih, ADMIN)  # redrawn without it
+
+
+async def test_a_helpers_crafted_upgrade_callback_records_nothing(ih: Harness) -> None:
+    await arrange_suggestion(ih)
+    await open_card(ih, HELPER, MONSTERA)
+    before = await status_changes(ih)
+    await press(ih, HELPER, UpgradeCb(plant_id=MONSTERA, to=PlantStatus.stressed).pack())
+    assert "Only the household admin" in ih.screen(HELPER).text
+    assert await status_changes(ih) == before
 
 
 def sent_photos(h: Harness) -> list[object]:

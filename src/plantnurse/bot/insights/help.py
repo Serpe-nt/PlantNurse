@@ -12,7 +12,6 @@ from plantnurse.bot.ui.callbacks import screen_button
 from plantnurse.bot.ui.text import esc
 from plantnurse.bot.ui.theme import (
     ARCHIVED_MARK,
-    CALIBRATING_MARK,
     LIGHT_MARK,
     LIGHT_WORD,
     LOCK_MARK,
@@ -119,8 +118,7 @@ def icons_text() -> str:
     lines += [
         "",
         "<b>Other</b>",
-        f"{NEW_MARK} a new plant, still settling in",
-        f"{CALIBRATING_MARK} I am still learning this plant's rhythm",
+        f"{NEW_MARK} new growth, in a care entry",
         f"{SUGGESTION_MARK} a suggestion: a person decides",
         f"{ARCHIVED_MARK} archived",
         f"{LOCK_MARK} not available right now",
