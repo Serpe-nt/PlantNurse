@@ -816,9 +816,9 @@ class FakeCareAdvisor:
         ]
 
     def _withdrawn(self, plant_id: PlantId, sug: UpgradeSuggestion) -> bool:
-        """A symptom observed or a check-in answered worse since the suggestion (rule 6)."""
+        """A symptom observed or recorded, or a check-in answered worse, since the suggestion (rule 6)."""
         return any(
-            x.plant_id == plant_id and x.observed_at >= sug.suggested_at
+            x.plant_id == plant_id and max(x.observed_at, x.recorded_at) >= sug.suggested_at
             for x in self.s.symptoms.values()
         ) or bool(self._worse_answers(plant_id, sug.suggested_at))
 
@@ -1443,9 +1443,11 @@ class FakeCareAdvisorArrange:
     async def settle(self) -> None:
         await self.advisor.settle()
 
-    async def record_symptom(self, plant_id: PlantId) -> None:
+    async def record_symptom(
+        self, plant_id: PlantId, *, observed_at: datetime | None = None
+    ) -> None:
         await self.sv.health.record_symptom(
-            await self._base.admin(), plant_id, SymptomKind.drooping
+            await self._base.admin(), plant_id, SymptomKind.drooping, observed_at=observed_at
         )
 
     async def record_growth(self, plant_id: PlantId) -> None:

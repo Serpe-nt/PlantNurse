@@ -333,6 +333,20 @@ async def test_a_symptom_after_the_suggestion_withdraws_it_even_before_the_daily
     assert await w.advisor.upgrade_suggestion(pid) is None
 
 
+async def test_a_symptom_recorded_after_the_suggestion_withdraws_it_though_observed_before(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid, first = await suggested_critical(w)
+    w.advance(days=1)
+    await w.health.record_symptom(
+        w.admin, pid, SymptomKind.drooping, observed_at=first.suggested_at - timedelta(days=3)
+    )
+    assert await w.advisor.upgrade_suggestion(pid) is None  # observed before, recorded after
+    await jobs(w)
+    assert await w.advisor.upgrade_suggestion(pid) is None
+
+
 @pytest.mark.parametrize(
     ("kind", "origin"),
     [

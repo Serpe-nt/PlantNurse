@@ -7,7 +7,7 @@ of sections 3 and 4 are written out here, so a real implementation cannot drift 
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Protocol, cast
 
 import pytest
@@ -77,7 +77,9 @@ class CareAdvisorArrange(Protocol):
     async def member(self, role: Role) -> Actor: ...
     async def archive(self, plant_id: PlantId) -> None: ...
     async def settle(self) -> None: ...
-    async def record_symptom(self, plant_id: PlantId) -> None: ...
+    async def record_symptom(
+        self, plant_id: PlantId, *, observed_at: datetime | None = None
+    ) -> None: ...  # observed_at None: now
     async def record_growth(self, plant_id: PlantId) -> None: ...
     async def answer_worse(self, plant_id: PlantId) -> None: ...
     async def run_daily(self) -> None: ...  # the daily job: suggests upgrades, among other things
@@ -583,6 +585,17 @@ class CareAdvisorConformance:
         assert first is not None and first.to_status is PlantStatus.stressed
         assert first.positive_sign is PositiveSign.growth
         return pid, first
+
+    async def test_a_symptom_recorded_after_the_suggestion_withdraws_it_though_observed_before(
+        self, subject: Subject[CareAdvisor]
+    ) -> None:
+        arr = arr_of(subject)
+        pid, first = await self._suggested(subject)
+        subject.clock.advance(DAY)
+        await arr.record_symptom(pid, observed_at=first.suggested_at - 3 * DAY)
+        assert await subject.impl.upgrade_suggestion(pid) is None
+        await arr.run_daily()
+        assert await subject.impl.upgrade_suggestion(pid) is None  # not made again at once
 
     @pytest.mark.parametrize("source", ["symptom", "worse_answer"])
     async def test_a_suggestion_is_withdrawn_by_a_symptom_or_a_worse_answer_and_made_anew(

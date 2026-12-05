@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
@@ -98,8 +98,12 @@ class Arrange:
     async def settle(self) -> None:
         await self.w.drain()
 
-    async def record_symptom(self, plant_id: PlantId) -> None:
-        await self.w.health.record_symptom(self.w.admin, plant_id, SymptomKind.drooping)
+    async def record_symptom(
+        self, plant_id: PlantId, *, observed_at: datetime | None = None
+    ) -> None:
+        await self.w.health.record_symptom(
+            self.w.admin, plant_id, SymptomKind.drooping, observed_at=observed_at
+        )
 
     async def record_growth(self, plant_id: PlantId) -> None:
         await self.w.health.record_growth(self.w.admin, plant_id)

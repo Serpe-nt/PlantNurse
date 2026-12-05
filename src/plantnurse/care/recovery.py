@@ -319,13 +319,17 @@ class Recovery:
         )
 
     async def _withdrawn(self, plant_id: PlantId, suggested_at: datetime) -> bool:
-        """A symptom observed or a check-in answered worse since the suggestion (rule 6, withdrawal).
+        """A symptom observed or recorded, or a check-in answered worse, since the suggestion (rule 6).
 
-        Read live, so a same-day symptom counts before the next daily run. A timestamp equal to
-        `suggested_at` cannot predate it: the daily run refuses to suggest after any symptom in the last
-        14 days, so `>=` is exact.
+        Read live, so a same-day symptom counts before the next daily run. A backdated symptom
+        recorded after the suggestion counts too: it falsifies "no new symptoms for 14 days". A
+        timestamp equal to `suggested_at` cannot predate it (the daily run refuses to suggest after
+        any symptom in the last 14 days), so `>=` is exact.
         """
-        if await self.d.health.symptoms(plant_id, since=suggested_at, include_closed=True):
+        if any(
+            suggested_at <= max(s.observed_at, s.recorded_at)
+            for s in await self.d.health.symptoms(plant_id, include_closed=True)
+        ):
             return True
         return bool(await self._worse_at(plant_id, suggested_at))
 
