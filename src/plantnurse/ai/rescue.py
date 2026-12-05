@@ -191,8 +191,15 @@ class RescuePlanner:
             diagnosis_id=None if diagnosis is None else diagnosis[0],
             protocol_id=episode_id,
         )
-        await self._dossiers.set_fields(plant_id, standing=output.plan.standing_instructions)
+        await self._set_standing(plant_id, output.plan.standing_instructions)
         return entry
+
+    async def _set_standing(self, plant_id: PlantId, standing: str) -> None:
+        """The plan is already recorded; a refused rebuild leaves the stored dossier and the next ensure retries."""
+        try:
+            await self._dossiers.set_fields(plant_id, standing=standing)
+        except DateGuardViolation:
+            logger.error("dossier rebuild refused after a plan", extra={"plant_id": int(plant_id)})
 
     async def _rescue_from_stored(
         self, plant: Plant, episode_id: ProtocolId, stored: StoredAnalysis
@@ -310,7 +317,7 @@ class RescuePlanner:
         )
         revised = output.opinion.revised_plan
         if revised is not None:
-            await self._dossiers.set_fields(plant_id, standing=revised.standing_instructions)
+            await self._set_standing(plant_id, revised.standing_instructions)
         return entry
 
     async def _opinion_from_stored(

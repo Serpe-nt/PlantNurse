@@ -3,11 +3,13 @@ second opinion and dossier text. The protocol's permission and not-found rules a
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Final, Protocol
 
 from plantnurse.ai.diagnose import Diagnoser
 from plantnurse.ai.dossier import Dossiers
+from plantnurse.ai.errors import DateGuardViolation
 from plantnurse.ai.rescue import RescuePlanner
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.ai import (
@@ -20,8 +22,11 @@ from plantnurse.domain.ai import (
     RescueUnavailable,
     SecondOpinionResult,
 )
-from plantnurse.domain.enums import SecondOpinionReason
+from plantnurse.domain.enums import SecondOpinionReason, UnavailableReason
+from plantnurse.domain.errors import NotAvailable
 from plantnurse.domain.ids import AttachmentId, PlantId, ProtocolId
+
+logger = logging.getLogger(__name__)
 
 # --- starting values -----------------------------------------------------------------------------
 SECOND_OPINION_DAYS: Final = (
@@ -73,4 +78,11 @@ class SqlPlantIntelligence:
         return await self._rescuer.second_opinion(plant_id, reason, actor)
 
     async def dossier_text(self, plant_id: PlantId) -> Dossier:
-        return (await self._dossiers.ensure(plant_id)).dto()
+        try:
+            return (await self._dossiers.ensure(plant_id)).dto()
+        except DateGuardViolation:  # ai-routes.md 8: the stored dossier, or NotAvailable when none
+            logger.error("dossier rebuild refused", extra={"plant_id": int(plant_id)})
+            stored = await self._dossiers.get(plant_id)
+            if stored is None:
+                raise NotAvailable(UnavailableReason.not_computed) from None
+            return stored.dto()
