@@ -75,7 +75,8 @@ async def entries_of(deps: BotDeps, plant_id: PlantId) -> list[Entry]:
     readings = await deps.care.readings(plant_id, include_voided=True)
     merged: list[Entry] = [(e.happened_at, VoidKind.care, e) for e in care]
     merged += [(r.happened_at, VoidKind.reading, r) for r in readings]
-    return sorted(merged, key=lambda item: item[0], reverse=True)
+    # newest first; equal times fall back to kind and id so the order never depends on the sources
+    return sorted(merged, key=lambda item: (item[0], item[1].value, int(item[2].id)), reverse=True)
 
 
 async def entry_text(deps: BotDeps, plant_id: PlantId, item: Entry, zone: str) -> str:

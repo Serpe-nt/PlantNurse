@@ -61,7 +61,24 @@ class TodayScreen(Screen[NoParams]):
         groups: dict[RoomId | None, list[Occurrence]] = {}
         for o in shown:
             groups.setdefault(room_of(plants[o.plant_id]), []).append(o)
-        order = sorted(groups, key=lambda r: (r is None, rooms.get(r, "") if r is not None else ""))
+        # due_on has no contractual order: sort every room's tasks into a total one
+        for items in groups.values():
+            items.sort(
+                key=lambda o: (
+                    plants[o.plant_id].nickname.casefold(),
+                    o.plant_id,
+                    o.kind.value,
+                    o.id,
+                )
+            )
+        order = sorted(
+            groups,
+            key=lambda r: (
+                r is None,
+                rooms.get(r, "") if r is not None else "",
+                r if r is not None else 0,
+            ),
+        )
         lines = ["📅 <b>Today</b> · " + fmt_date(ctx.today)]
         sheet = reg.single("task_sheet")
         sheet_screen = reg.screen(sheet) if sheet is not None else None

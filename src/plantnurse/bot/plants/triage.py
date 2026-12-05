@@ -121,7 +121,9 @@ class TriageScreen(Screen[TriageParams]):
 
     async def _list(self, ctx: ScreenContext, page_no: int) -> View:
         plants = await ctx.deps.inventory.plants()
-        ordered = sorted(plants, key=lambda p: (-list(PlantStatus).index(p.status), p.nickname))
+        ordered = sorted(
+            plants, key=lambda p: (-list(PlantStatus).index(p.status), p.nickname, p.id)
+        )
         page = paginate(ordered, page_no, SEVERITY_PAGE)
         rows: list[tuple[Button, ...]] = [
             (

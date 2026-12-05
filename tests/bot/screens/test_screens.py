@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import itertools
 from typing import Any
 
 import pytest
 
 from plantnurse.bot.ui.text import esc
 from plantnurse.bot.ui.theme import LIGHT_MARK, LIGHT_WORD, SCORCH_MARK
+from plantnurse.domain.enums import TaskKind
 from plantnurse.domain.ids import PlantId
 from tests.bot.conftest import ADMIN, HELPER, Harness
 from tests.bot.framework import pkg_slots
@@ -266,3 +268,36 @@ async def test_the_card_light_line_asks_for_the_species_when_there_is_no_profile
     await h.tap_and_pump(ADMIN, "Plants")
     await h.tap_and_pump(ADMIN, "Plant 9")  # the canonical plant with no species
     assert "Light: needs the species" in h.screen(ADMIN).text
+
+
+async def test_today_orders_same_room_tasks_the_same_whatever_order_they_arrive_in(
+    harness: Harness,
+) -> None:
+    h = harness
+    plants = await h.world.services.inventory.plants()
+    room = next(  # three plants of one room
+        r
+        for r in {p.placement.room_id for p in plants if p.placement}
+        if sum(1 for p in plants if p.placement and p.placement.room_id == r) >= 3
+    )
+    names = [p for p in plants if p.placement and p.placement.room_id == room][:3]
+    keys = {p.nickname: next(k for k, v in h.ids.items() if v == int(p.id)) for p in names}
+    for key in keys.values():
+        await h.make_due(key, TaskKind.risk_fix)
+    tasks = h.world.services.tasks
+    real = tasks.due_on
+    rendered: set[str] = set()
+    for order in itertools.permutations(range(3)):
+
+        async def shuffled(day: Any, *, include_overdue: bool = True, order: Any = order) -> Any:
+            got = list(await real(day, include_overdue=include_overdue))
+            return tuple(got[i] for i in order if i < len(got)) + tuple(got[3:])
+
+        tasks.due_on = shuffled  # type: ignore[method-assign]
+        await start(h)
+        await h.tap_and_pump(ADMIN, "Today")
+        rendered.add(h.screen(ADMIN).text)
+    assert len(rendered) == 1
+    text = rendered.pop()
+    positions = [text.index(f"<b>{esc(n)}</b>") for n in sorted(keys, key=str.casefold)]
+    assert positions == sorted(positions)
