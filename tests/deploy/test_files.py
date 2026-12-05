@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -88,16 +89,74 @@ def test_the_dockerfile_runs_unprivileged_with_no_secrets_and_no_node() -> None:
 def test_dockerignore_keeps_secrets_and_data_out_of_the_image() -> None:
     lines = text(".dockerignore").splitlines()
     for entry in (
-        ".env",
-        ".env.*",
-        "!.env.example",
+        "**/.env",
+        "**/.env.*",
+        "!**/.env.example",
         "data/",
         ".git/",
         "**/node_modules/",
         "webapp/dist/",
     ):
         assert entry in lines, entry
-    assert lines.index("!.env.example") > lines.index(".env.*")
+    assert lines.index("!**/.env.example") > lines.index("**/.env.*")
+
+
+def dockerignored(path: str) -> bool:
+    """The last matching .dockerignore line wins; "!" re-includes. Enough of Docker's matcher for
+    the patterns this file uses: "**/" is any depth (or none), "*" and "?" stay inside one name."""
+    ignored = False
+    for line in text(".dockerignore").splitlines():
+        pattern = line.strip()
+        if not pattern or pattern.startswith("#"):
+            continue
+        negate = pattern.startswith("!")
+        pattern = pattern.removeprefix("!").rstrip("/")
+        regex = "".join(
+            "(?:.*/)?"
+            if part == "**/"
+            else ".*"
+            if part == "**"
+            else "[^/]*"
+            if part == "*"
+            else "[^/]"
+            if part == "?"
+            else re.escape(part)
+            for part in re.findall(r"\*\*/|\*\*|\*|\?|[^*?]+", pattern)
+        )
+        if re.fullmatch(regex + "(?:/.*)?", path):
+            ignored = not negate
+    return ignored
+
+
+def test_dockerignore_excludes_env_files_at_any_depth_and_keeps_the_examples() -> None:
+    for secret in (
+        ".env",
+        ".env.local",
+        "webapp/.env",
+        "webapp/.env.production",
+        "webapp/.env.production.local",
+        "a/b/c/.env.local",
+    ):
+        assert dockerignored(secret), secret
+    for kept in (".env.example", "webapp/.env.example", "src/plantnurse/app.py"):
+        assert not dockerignored(kept), kept
+
+
+def test_the_image_copies_only_the_scripts_the_container_runs() -> None:
+    final = text("Dockerfile").split("AS runtime", 1)[1]
+    copied = {
+        Path(src).name
+        for line in final.splitlines()
+        if line.startswith("COPY ") and "--from" not in line
+        for src in line.split()[1:-1]
+        if src.startswith("scripts")
+    }
+    assert copied == {"backup.py", "restore.py", "doctor.py", "set_bot_profile.py"}
+    assert "COPY scripts " not in final and "scripts/ " not in final
+    # whatever the runbook and the verify script run inside the container must be in the image
+    used = set(re.findall(r"python scripts/(\w+\.py)", text("docs/RUNBOOK.md")))
+    used |= set(re.findall(r"python scripts/(\w+\.py)", text("deploy/verify_container.sh")))
+    assert used <= copied, used - copied
 
 
 def test_env_is_ignored_by_git() -> None:

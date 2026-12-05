@@ -119,6 +119,22 @@ intent of each step stays the same.
    curl -s http://127.0.0.1:8087/healthz
    ```
    **Success:** JSON starting with `{"status":"ok"`. Polling may say `starting` for the first minute. Then `docker compose ps` says `healthy`.
+8. Set the bot's public profile (name, description, short description and the five commands). It
+   uses `TELEGRAM_BOT_TOKEN` from the container's environment; you type no token. Run it once now
+   that the bot is healthy, and again only when the wording or the avatar changes (Telegram limits
+   profile changes). First a dry run, which makes no network call and sends nothing:
+   ```
+   docker compose exec -T plantnurse python scripts/set_bot_profile.py --dry-run
+   ```
+   **Success:** it prints the name, the descriptions and the five commands, and exits 0. Read them,
+   then run it for real:
+   ```
+   docker compose exec -T plantnurse python scripts/set_bot_profile.py
+   ```
+   **Success:** one line per step (name, description, short description, commands) and exit code 0.
+   It sets a profile photo only if you have approved an avatar picture in the bot under
+   Settings, then Art; with none approved it skips the photo, which is normal. If a step fails the
+   others still run and the exit code is 1: read the line, then run it again later.
 
 **When something fails:** run `docker compose logs --tail 50`. `invalid settings: NAME (...)` means
 that `.env` line is missing or malformed (the value is never printed). `another PlantNurse instance

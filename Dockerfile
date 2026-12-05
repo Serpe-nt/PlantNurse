@@ -37,7 +37,8 @@ RUN groupadd --gid 10001 plantnurse \
 COPY --from=venv /opt/venv /opt/venv
 WORKDIR /srv/plantnurse
 COPY src ./src
-COPY scripts ./scripts
+# Only the scripts the runbook runs inside the container; the live and evaluation scripts call the network.
+COPY scripts/backup.py scripts/restore.py scripts/doctor.py scripts/set_bot_profile.py ./scripts/
 COPY alembic.ini ./
 COPY --from=web /build/webapp/dist ./webapp/dist
 USER 10001:10001

@@ -1,7 +1,8 @@
 # Secrets and local data never enter the build context.
-.env
-.env.*
-!.env.example
+# "**/" so a webapp/.env (VITE_* values) cannot reach the web build stage either.
+**/.env
+**/.env.*
+!**/.env.example
 data/
 claude.zip
 .claude/
