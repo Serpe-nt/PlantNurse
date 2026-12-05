@@ -121,7 +121,11 @@ class Diagnoser:
                 raise ValidationFailed("attachment_ids", "other_plant")
             views.append(attachment.view_type.value)
         images = await fetch(ports.photos, ids, Route.diagnose, {Route.diagnose: self._spec})
-        dossier = await self._dossiers.ensure(plant.id)
+        try:
+            dossier = await self._dossiers.ensure(plant.id)
+        except DateGuardViolation:  # a volatile value reached the dossier: the non-model path
+            logger.error("diagnose dossier refused", extra={"plant_id": int(plant.id)})
+            return self._unavailable(plant.id, "invalid_output")
         guard = await build_guard(ports, self._clock, plant)
         recent = await self._recent(plant)
         note = (request.note or "").strip() or None

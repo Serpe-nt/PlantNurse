@@ -16,6 +16,7 @@ from typing import Final
 
 from plantnurse.ai.conversations import Conv, Conversations, Msg, NewMsg
 from plantnurse.ai.dossier import Dossiers
+from plantnurse.ai.errors import DateGuardViolation
 from plantnurse.ai.fence import entries, fence
 from plantnurse.ai.gateway import CallContext, Discard, Gateway, RouteResult
 from plantnurse.ai.guard_check import GuardChecker
@@ -175,6 +176,14 @@ class SqlChat:
             items.append(new)
             if note is not None:
                 items.append(Item(ChatRole.system, note))
+        except DateGuardViolation:  # a volatile value reached the dossier: no request
+            logger.error(
+                "chat dossier refused by the date guard",
+                extra={"conversation_id": int(conv.id), "plant_id": request.plant_id},
+            )
+            await self._end(conv)
+            yield TurnUnavailable(kind="unavailable", reason="unavailable")
+            return
         except (
             NotFound,
             ReplayBroken,

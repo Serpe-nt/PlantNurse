@@ -138,7 +138,11 @@ class PhotoComparer:
         images: RouteImages,
     ) -> ComparisonResult:
         ports = self._ports
-        dossier = await self._dossiers.ensure(plant.id)
+        try:
+            dossier = await self._dossiers.ensure(plant.id)
+        except DateGuardViolation:  # a volatile value reached the dossier: the non-model path
+            logger.error("photo_compare dossier refused", extra={"plant_id": int(plant.id)})
+            return self._inconclusive(plant.id, earlier.id, later.id, "invalid_output")
         zone = ZoneInfo(await ports.household.time_zone())
 
         def line(label: str, a: Attachment) -> str:

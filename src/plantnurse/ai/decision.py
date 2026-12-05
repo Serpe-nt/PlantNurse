@@ -108,7 +108,11 @@ class SqlDecisionAdvisor:
         )
 
     async def advise(self, state: EvaluationState) -> DecisionProposal | AdvisorFailure:
-        dossier = await self._dossiers.ensure(state.plant_id)
+        try:
+            dossier = await self._dossiers.ensure(state.plant_id)
+        except DateGuardViolation:  # a volatile value reached the dossier: the non-model path
+            logger.error("daily_decision dossier refused", extra={"plant_id": int(state.plant_id)})
+            return self._failure(state, "invalid_output")
         parts = Parts(
             dossier=dossier.text,
             input_text=state_text(state),

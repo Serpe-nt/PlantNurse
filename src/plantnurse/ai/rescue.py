@@ -389,7 +389,11 @@ class RescuePlanner:
         images: RouteImages,
         input_text: str,
     ) -> tuple[BaseModel, str | None, bool] | RescueUnavailable:
-        dossier = await self._dossiers.ensure(plant.id)
+        try:
+            dossier = await self._dossiers.ensure(plant.id)
+        except DateGuardViolation:  # a volatile value reached the dossier: the non-model path
+            logger.error("rescue dossier refused", extra={"plant_id": int(plant.id)})
+            return self._unavailable(plant.id, "invalid_output")
         guard = await build_guard(self._ports, self._clock, plant)
         parts = Parts(
             dossier=dossier.text,

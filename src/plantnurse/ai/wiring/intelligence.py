@@ -15,6 +15,7 @@ from plantnurse.ai.analyses import Analyses
 from plantnurse.ai.deletion import Deletion
 from plantnurse.ai.diagnose import Diagnoser
 from plantnurse.ai.dossier import Dossiers
+from plantnurse.ai.errors import DateGuardViolation
 from plantnurse.ai.gateway import Gateway
 from plantnurse.ai.guard_context import Ports
 from plantnurse.ai.identify import Identifier
@@ -84,6 +85,10 @@ def register(container: Container) -> None:
             return
         except NotAvailable:  # a service is down; the next read rebuilds
             logger.warning("dossier rebuild skipped: a service is not available")
+        except DateGuardViolation:  # a volatile value in the dossier: keep the stored one
+            logger.error(
+                "dossier rebuild refused by the date guard", extra={"plant_id": int(plant_id)}
+            )
 
     def handler[E: Event](plant_of: Callable[[E], PlantId]) -> Callable[[E], Awaitable[None]]:
         async def run(event: E) -> None:
