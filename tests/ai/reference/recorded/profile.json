@@ -138,7 +138,7 @@
         "water_quality_note": null,
         "water_quality_sensitive": false,
         "watering_method": "Water when the top 2 cm are dry.",
-        "watering_sensitivity": "average"
+        "watering_sensitivity": "moisture_loving"
       }
     },
     "profile-aloe": {
@@ -1501,7 +1501,7 @@
         "water_quality_note": null,
         "water_quality_sensitive": false,
         "watering_method": "Water when the top 2 cm are dry.",
-        "watering_sensitivity": "average"
+        "watering_sensitivity": "drought_tolerant"
       }
     },
     "profile-phalaenopsis": {
@@ -1689,7 +1689,7 @@
         "water_quality_note": null,
         "water_quality_sensitive": false,
         "watering_method": "Water when the top 2 cm are dry.",
-        "watering_sensitivity": "average"
+        "watering_sensitivity": "moisture_loving"
       }
     },
     "profile-schefflera": {
@@ -1877,7 +1877,7 @@
         "water_quality_note": null,
         "water_quality_sensitive": false,
         "watering_method": "Water when the top 2 cm are dry.",
-        "watering_sensitivity": "average"
+        "watering_sensitivity": "moisture_loving"
       }
     },
     "profile-strelitzia": {

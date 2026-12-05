@@ -13,12 +13,13 @@ import importlib
 from pathlib import Path
 from typing import Any, Final, Literal
 
-from plantnurse.ai.evaluation.cases import ReferenceSet, load_set
+from plantnurse.ai.evaluation.cases import IdentifyCase, ReferenceSet, load_set
 from plantnurse.ai.evaluation.recordings import Recordings, load_recordings, save_recordings
 from plantnurse.ai.evaluation.scoring import ReferenceCount, ReferenceReport, format_report, score
 from plantnurse.clock import Clock, SystemClock
 
 __all__ = [
+    "DEFAULT_IMAGE_DIR",
     "DEFAULT_SET_DIR",
     "ReferenceCount",
     "ReferenceReport",
@@ -32,6 +33,9 @@ __all__ = [
 DEFAULT_SET_DIR: Final[Path] = (
     Path(__file__).resolve().parents[3] / "tests" / "ai" / "reference" / "set"
 )
+# Where scripts/fetch_reference_images.py puts the photographs of the adopted manifest (git-ignored).
+DEFAULT_IMAGE_DIR: Final[Path] = Path(__file__).resolve().parents[3] / "data" / "reference_images"
+NOT_FETCHED = "reference images not fetched (run scripts/fetch_reference_images.py)"
 NEEDS_REPOSITORY = (
     "the reference set and its harness live in the repository's tests/ folder: run from the repository root "
     "with PYTHONPATH=. (an installed package does not carry them)"
@@ -68,6 +72,7 @@ async def replay_reference_set(
     record_to: Path | None = None,
     only_kinds: frozenset[str] | None = None,
     clock: Clock | None = None,
+    image_dir: Path = DEFAULT_IMAGE_DIR,
 ) -> ReferenceReport:
     """Counts per route and check. `recordings_dir` defaults to `recorded/` next to `set_dir`; in live mode
     `record_to` receives the answers (one file per case kind). `only_kinds` limits the run to those kinds."""
@@ -78,7 +83,24 @@ async def replay_reference_set(
     recordings: Recordings | None = None
     if mode == "replay":
         recordings = load_recordings(recordings_dir or set_dir.parent / "recorded")
-    result = await _run(ref, client if mode == "live" else None, recordings, only_kinds)
+    skipped: tuple[str, ...] = ()
+    left_out: frozenset[str] = frozenset()
+    wanted = [
+        c
+        for c in ref.cases
+        if isinstance(c, IdentifyCase) and (only_kinds is None or "identify" in only_kinds)
+    ]
+    absent = [c for c in wanted if not all((image_dir / f).is_file() for f in c.image_files)]
+    if absent and mode == "live":  # before any money is spent
+        raise ReferenceUnavailable(
+            f"{len(absent)} of {len(wanted)} identification images are missing from {image_dir}: {NOT_FETCHED}"
+        )
+    if absent:  # replay never depends on the downloaded images: say so and go on
+        skipped = (f"{NOT_FETCHED}; identify cases not run: {len(wanted)}",)
+        left_out = frozenset({"identify"})
+    result = await _run(
+        ref, client if mode == "live" else None, recordings, only_kinds, left_out, image_dir
+    )
     before, after, unguarded = score(result.grades)
     if mode == "live" and record_to is not None:
         for kind in sorted(set(result.kinds.values())):
@@ -96,6 +118,7 @@ async def replay_reference_set(
         after_guards=after,
         cost_micros=result.cost_micros if mode == "live" else 0,
         blocked=tuple(f"{kind} ({why})" for kind, why in sorted(ref.blocked.items())),
+        skipped=skipped,
         unguarded=unguarded,
         recording_origin="" if recordings is None else recordings.origin,
     )
@@ -106,7 +129,12 @@ async def _run(
     client: Any | None,
     recordings: Recordings | None,
     only_kinds: frozenset[str] | None,
+    left_out: frozenset[str],
+    image_dir: Path,
 ) -> Any:
     harness = load_harness()
-    async with harness.Harness(client, recordings) as h:
-        return await h.run(ref, None if only_kinds is None else (lambda c: c.kind in only_kinds))
+    async with harness.Harness(client, recordings, image_dir=image_dir) as h:
+        return await h.run(
+            ref,
+            lambda c: c.kind not in left_out and (only_kinds is None or c.kind in only_kinds),
+        )

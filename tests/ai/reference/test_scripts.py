@@ -9,7 +9,9 @@ import re
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote, unquote
 
+import httpx
 import pytest
 from scripts import export_eval_cases, fetch_reference_images, run_live_eval, run_live_pack
 
@@ -25,6 +27,17 @@ from tests.ai.reference.conftest import REFERENCE_DIR, SET_DIR
 from tests.ai.reference.harness import Harness
 from tests.fakes.claude_client import FakeClaudeClient, Usage, ok
 from tests.fakes.factories_edges import decision_output
+
+FULL = (  # one complete image table (an http file URL: the https check refuses it)
+    "[[image]]\n"
+    'page_url = "https://commons.wikimedia.org/wiki/File:A.jpg"\n'
+    'url = "http://x.org/a.jpg"\n'
+    'genus = "ficus"\n'
+    'author = "A"\n'
+    'licence = "CC BY 4.0"\n'
+    'licence_url = "https://creativecommons.org/licenses/by/4.0/"\n'
+    'category = "Category:Ficus"\n'
+)
 
 
 def boom() -> object:
@@ -247,28 +260,53 @@ async def test_an_unknown_plant_is_refused(harness: Harness, tmp_path: Path) -> 
 
 
 # --- fetch_reference_images ----------------------------------------------------------------------
-def test_the_image_fetcher_refuses_while_no_source_is_adopted(
-    capsys: pytest.CaptureFixture[str],
+def test_the_image_fetcher_refuses_while_the_manifest_is_only_proposed(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    assert fetch_reference_images.main([]) == 2
+    manifest = tmp_path / "manifest.toml"
+    manifest.write_text(
+        'status = "proposed"\nreason = "waiting"\n' + FULL.replace("http://", "https://"),
+        encoding="utf-8",
+    )
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200)
+
+    code = fetch_reference_images.main(
+        ["--manifest", str(manifest), "--target", str(tmp_path / "out")],
+        transport=httpx.MockTransport(handler),
+    )
     err = capsys.readouterr().err
-    assert "refusing to download" in err and "blocked" in err and "LICENCE.md" in err
-    assert fetch_reference_images.refusal() is not None
+    assert code == 2 and seen == []  # no request is made
+    assert "refusing to download" in err and "proposed" in err and "LICENCE.md" in err
+
+
+def test_the_committed_manifest_is_adopted_and_complete() -> None:
+    assert fetch_reference_images.refusal() is None
+
+
+@pytest.mark.parametrize("status", ["blocked", "proposed", "approved", "ready", "Adopted"])
+def test_the_image_fetcher_accepts_only_the_adopted_status(tmp_path: Path, status: str) -> None:
+    manifest = tmp_path / "manifest.toml"
+    manifest.write_text(
+        f'status = "{status}"\n' + FULL.replace("http://", "https://"), encoding="utf-8"
+    )
+    assert status in (fetch_reference_images.refusal(manifest) or "")
+    manifest.write_text(
+        'status = "adopted"\n' + FULL.replace("http://", "https://"), encoding="utf-8"
+    )
+    assert fetch_reference_images.refusal(manifest) is None  # complete and adopted: nothing refuses
 
 
 @pytest.mark.parametrize(
     ("body", "why"),
     [
-        ('status = "ready"\n', "lists no image"),
-        (
-            'status = "ready"\n[[image]]\nurl = "https://x.org/a.jpg"\ngenus = "ficus"\n',
-            "lacks author",
-        ),
-        (
-            'status = "ready"\n[[image]]\nurl = "http://x.org/a.jpg"\ngenus = "ficus"\nauthor = "A"\n'
-            'licence = "CC BY 4.0"\nlicence_url = "https://creativecommons.org/licenses/by/4.0/"\n',
-            "no https URL",
-        ),
+        ('status = "adopted"\n', "lists no image"),
+        ('status = "adopted"\n[[image]]\nurl = "https://x.org/a.jpg"\ngenus = "ficus"\n', "author"),
+        ('status = "adopted"\n' + FULL, "no https URL"),
+        ('status = "adopted"\n' + FULL.replace('category = "Category:Ficus"\n', ""), "category"),
     ],
 )
 def test_the_image_fetcher_refuses_an_image_without_a_recorded_licence(
@@ -281,3 +319,392 @@ def test_the_image_fetcher_refuses_an_image_without_a_recorded_licence(
 
 def test_the_committed_set_dir_is_the_one_the_scripts_default_to() -> None:
     assert SET_DIR == REFERENCE_DIR / "set"
+
+
+# --- the downloader (a mock transport: no network) -----------------------------------------------
+def adopted_manifest(tmp_path: Path, *files: str) -> Path:
+    body = 'status = "adopted"\n'
+    for name in files:
+        body += (
+            "[[image]]\n"
+            f'page_url = "https://commons.wikimedia.org/wiki/File:{name}"\n'
+            f'url = "https://upload.wikimedia.org/wikipedia/commons/a/ab/{name}?utm_source=x&utm_campaign=y"\n'
+            'genus = "ficus"\nauthor = "A"\nlicence = "CC0"\n'
+            'licence_url = "https://creativecommons.org/publicdomain/zero/1.0/"\n'
+            'category = "Category:Ficus"\n'
+        )
+    path = tmp_path / "manifest.toml"
+    path.write_text(body, encoding="utf-8")
+    return path
+
+
+class Server:
+    """A mock Commons: the API answers a thumbnail URL per title, the upload host answers by file name. A value of
+    `answers` may be a list: its responses are given one per request, the last one repeating."""
+
+    def __init__(
+        self,
+        answers: dict[str, httpx.Response | list[httpx.Response]],
+        *,
+        api: list[httpx.Response] | None = None,
+        narrow: frozenset[str] = frozenset(),
+        unknown: frozenset[str] = frozenset(),
+        thumb_host: str = "https://thumb.wikimedia.org",
+    ) -> None:
+        self.thumb_host = thumb_host
+        self.answers, self.api, self.narrow, self.unknown = (
+            answers,
+            list(api or []),
+            narrow,
+            unknown,
+        )
+        self.seen: list[httpx.Request] = []
+
+    def listing(self, request: httpx.Request) -> httpx.Response:
+        pages = []
+        for title in request.url.params["titles"].split("|"):
+            name = title.removeprefix("File:")
+            if name in self.unknown:
+                pages.append({"title": title, "missing": True})
+                continue
+            quoted = quote(name.replace(" ", "_"))
+            original = f"https://upload.wikimedia.org/wikipedia/commons/a/ab/{quoted}"
+            thumb = f"{self.thumb_host}/wikipedia/commons/thumb/a/ab/{quoted}/1920px-{quoted}"
+            pages.append(
+                {
+                    "title": title,
+                    "imageinfo": [
+                        {"url": original, "thumburl": original if name in self.narrow else thumb}
+                    ],
+                }
+            )
+        return httpx.Response(200, json={"query": {"pages": pages}})
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.seen.append(request)
+        if request.url.host == "commons.wikimedia.org":
+            return self.api.pop(0) if self.api else self.listing(request)
+        name = (
+            unquote(request.url.path.rsplit("/", 1)[-1]).removeprefix("1920px-").replace("_", " ")
+        )
+        answer = self.answers.get(name, httpx.Response(404))
+        if isinstance(answer, list):
+            return answer.pop(0) if len(answer) > 1 else answer[0]
+        return answer
+
+    @property
+    def api_calls(self) -> list[httpx.Request]:
+        return [r for r in self.seen if r.url.host == "commons.wikimedia.org"]
+
+    @property
+    def hosts(self) -> list[str]:
+        return [r.url.host for r in self.seen]
+
+    @property
+    def downloads(self) -> list[httpx.Request]:
+        return [
+            r for r in self.seen if r.url.host in {"upload.wikimedia.org", "thumb.wikimedia.org"}
+        ]
+
+
+JPEG = {"content-type": "image/jpeg"}
+
+
+def run_fetch(manifest: Path, target: Path, server: Server) -> tuple[int, list[float]]:
+    pauses: list[float] = []
+    code = fetch_reference_images.main(
+        ["--manifest", str(manifest), "--target", str(target)],
+        transport=httpx.MockTransport(server),
+        sleep=pauses.append,
+    )
+    return code, pauses
+
+
+def test_the_downloader_writes_each_file_by_genus_and_plain_name(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manifest = adopted_manifest(tmp_path, "A.jpg", "B%20c.jpg")
+    server = Server(
+        {
+            "A.jpg": httpx.Response(200, content=b"\xff\xd8a", headers=JPEG),
+            "B c.jpg": httpx.Response(
+                200, content=b"\x89PNGb", headers={"content-type": "image/png"}
+            ),
+        }
+    )
+    code, pauses = run_fetch(manifest, tmp_path / "out", server)
+    assert code == 0
+    assert (tmp_path / "out" / "ficus" / "A.jpg").read_bytes() == b"\xff\xd8a"
+    assert (tmp_path / "out" / "ficus" / "B c.jpg").read_bytes() == b"\x89PNGb"
+    assert not list((tmp_path / "out").rglob("*.part"))
+    assert pauses == [
+        fetch_reference_images.PAUSE_S
+    ]  # a pause between the two requests, none before the first
+    assert {r.headers["user-agent"] for r in server.seen} == {"PlantNurse-reference-builder/1.0"}
+    assert "fetched 2, already present 0, failed 0" in capsys.readouterr().out
+
+
+def test_a_file_already_present_is_skipped_without_a_request(tmp_path: Path) -> None:
+    manifest = adopted_manifest(tmp_path, "A.jpg")
+    target = tmp_path / "out"
+    (target / "ficus").mkdir(parents=True)
+    (target / "ficus" / "A.jpg").write_bytes(b"old")
+    server = Server({})
+    assert run_fetch(manifest, target, server) == (0, [])
+    assert (
+        server.seen == [] and (target / "ficus" / "A.jpg").read_bytes() == b"old"
+    )  # not even the API
+
+
+@pytest.mark.parametrize(
+    ("response", "why"),
+    [
+        (
+            httpx.Response(200, content=b"<html>", headers={"content-type": "text/html"}),
+            "not image/jpeg or image/png",
+        ),
+        (httpx.Response(200, content=b"x"), "content type missing"),
+        (
+            httpx.Response(
+                200, content=b"x", headers={**JPEG, "content-length": str(25 * 1024 * 1024 + 1)}
+            ),
+            "byte limit",
+        ),
+        (httpx.Response(404), "404"),
+        (httpx.Response(500), "500"),
+    ],
+)
+def test_a_bad_response_is_reported_and_the_run_carries_on_and_exits_non_zero(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    response: httpx.Response,
+    why: str,
+) -> None:
+    manifest = adopted_manifest(tmp_path, "Bad.jpg", "Good.jpg")
+    server = Server(
+        {"Bad.jpg": response, "Good.jpg": httpx.Response(200, content=b"ok", headers=JPEG)}
+    )
+    code, _ = run_fetch(manifest, tmp_path / "out", server)
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "FAILED Bad.jpg" in captured.err and why in captured.err
+    assert (tmp_path / "out" / "ficus" / "Good.jpg").is_file()  # it carried on
+    assert not (tmp_path / "out" / "ficus" / "Bad.jpg").exists()
+    assert "fetched 1, already present 0, failed 1" in captured.out
+
+
+def test_a_body_over_the_limit_without_a_declared_length_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(fetch_reference_images, "MAX_BYTES", 10)
+    manifest = adopted_manifest(tmp_path, "Big.jpg")
+    server = Server({"Big.jpg": httpx.Response(200, content=b"x" * 11, headers=JPEG)})
+    code, _ = run_fetch(manifest, tmp_path / "out", server)
+    assert code == 1 and "over the 10 byte limit" in capsys.readouterr().err
+    assert not (tmp_path / "out" / "ficus" / "Big.jpg").exists()
+
+
+def test_a_connection_error_is_reported_like_any_other_failure(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def broken(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no route", request=request)
+
+    manifest = adopted_manifest(tmp_path, "A.jpg")
+    code = fetch_reference_images.main(
+        ["--manifest", str(manifest), "--target", str(tmp_path / "out")],
+        transport=httpx.MockTransport(broken),
+        sleep=lambda _: None,
+    )
+    assert code == 1 and "FAILED A.jpg: thumbnail lookup: ConnectError" in capsys.readouterr().err
+
+
+def test_a_name_that_could_leave_the_folder_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manifest = adopted_manifest(tmp_path, "..%2F..%2Fevil.jpg")
+    server = Server({})
+    code, _ = run_fetch(manifest, tmp_path / "out", server)
+    assert (
+        code == 1 and "unsafe genus or file name" in capsys.readouterr().err and server.seen == []
+    )
+
+
+# --- thumbnails and the 429 ----------------------------------------------------------------------
+def test_one_api_call_names_the_thumbnails_and_the_file_keeps_its_original_name(
+    tmp_path: Path,
+) -> None:
+    manifest = adopted_manifest(tmp_path, "A.jpg", "B%20c.jpg")
+    server = Server(
+        {
+            "A.jpg": httpx.Response(200, content=b"a", headers=JPEG),
+            "B c.jpg": httpx.Response(200, content=b"b", headers=JPEG),
+        }
+    )
+    assert run_fetch(manifest, tmp_path / "out", server)[0] == 0
+    (call,) = server.api_calls  # both titles in one call
+    params = call.url.params
+    assert (params["prop"], params["iiprop"], params["iiurlwidth"]) == ("imageinfo", "url", "1920")
+    assert params["titles"] == "File:A.jpg|File:B c.jpg"
+    assert fetch_reference_images.THUMB_WIDTH == 1920  # a standard step, at most 2560
+    paths = [r.url.path for r in server.downloads]
+    assert all("/thumb/" in p and "/1920px-" in p for p in paths) and not any(
+        "utm_" in str(r.url) for r in server.downloads
+    )
+    assert sorted(p.name for p in (tmp_path / "out" / "ficus").iterdir()) == [
+        "A.jpg",
+        "B c.jpg",
+    ]  # the original names
+
+
+def test_a_file_narrower_than_the_width_is_fetched_at_its_original_url(tmp_path: Path) -> None:
+    manifest = adopted_manifest(tmp_path, "Small.jpg")
+    server = Server(
+        {"Small.jpg": httpx.Response(200, content=b"s", headers=JPEG)},
+        narrow=frozenset({"Small.jpg"}),
+    )
+    assert run_fetch(manifest, tmp_path / "out", server)[0] == 0
+    assert "/thumb/" not in server.downloads[0].url.path
+    assert (tmp_path / "out" / "ficus" / "Small.jpg").read_bytes() == b"s"
+
+
+def test_a_title_the_api_does_not_know_is_a_failure_and_the_rest_goes_on(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manifest = adopted_manifest(tmp_path, "Gone.jpg", "Here.jpg")
+    server = Server(
+        {"Here.jpg": httpx.Response(200, content=b"h", headers=JPEG)},
+        unknown=frozenset({"Gone.jpg"}),
+    )
+    code, _ = run_fetch(manifest, tmp_path / "out", server)
+    assert (
+        code == 1
+        and "FAILED Gone.jpg: ValueError: the Commons API returned no image"
+        in capsys.readouterr().err
+    )
+    assert (tmp_path / "out" / "ficus" / "Here.jpg").is_file()
+
+
+def test_titles_go_to_the_api_fifty_at_a_time(tmp_path: Path) -> None:
+    names = [f"F{n}.jpg" for n in range(120)]
+    manifest = adopted_manifest(tmp_path, *names)
+    server = Server({n: httpx.Response(200, content=b"x", headers=JPEG) for n in names})
+    assert run_fetch(manifest, tmp_path / "out", server)[0] == 0
+    assert [len(r.url.params["titles"].split("|")) for r in server.api_calls] == [50, 50, 20]
+
+
+def test_a_429_with_retry_after_waits_that_long_then_succeeds(tmp_path: Path) -> None:
+    manifest = adopted_manifest(tmp_path, "A.jpg")
+    busy = httpx.Response(429, headers={"retry-after": "7"})
+    server = Server({"A.jpg": [busy, httpx.Response(200, content=b"a", headers=JPEG)]})
+    code, waits = run_fetch(manifest, tmp_path / "out", server)
+    assert code == 0 and waits == [7.0]
+    assert (
+        len(server.downloads) == 2 and (tmp_path / "out" / "ficus" / "A.jpg").read_bytes() == b"a"
+    )
+
+
+def test_a_429_on_the_api_call_is_retried_too(tmp_path: Path) -> None:
+    manifest = adopted_manifest(tmp_path, "A.jpg")
+    server = Server(
+        {"A.jpg": httpx.Response(200, content=b"a", headers=JPEG)},
+        api=[httpx.Response(429, headers={"retry-after": "3"})],
+    )
+    code, waits = run_fetch(manifest, tmp_path / "out", server)
+    assert code == 0 and waits == [3.0] and len(server.api_calls) == 2
+
+
+def test_a_429_without_retry_after_backs_off_exponentially_to_a_cap_then_gives_up(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(fetch_reference_images, "BACKOFF_CAP_S", 5.0)
+    manifest = adopted_manifest(tmp_path, "A.jpg")
+    server = Server({"A.jpg": httpx.Response(429)})
+    code, waits = run_fetch(manifest, tmp_path / "out", server)
+    assert waits == [2.0, 4.0, 5.0, 5.0]  # doubling, capped; four retries after the first try
+    assert len(server.downloads) == fetch_reference_images.RETRIES + 1
+    assert code == 1 and "still rate limited after 4 retries" in capsys.readouterr().err
+    assert not (tmp_path / "out" / "ficus" / "A.jpg").exists()
+
+
+def test_a_huge_retry_after_is_capped(tmp_path: Path) -> None:
+    manifest = adopted_manifest(tmp_path, "A.jpg")
+    busy = httpx.Response(429, headers={"retry-after": "86400"})
+    server = Server({"A.jpg": [busy, httpx.Response(200, content=b"a", headers=JPEG)]})
+    assert run_fetch(manifest, tmp_path / "out", server)[1] == [
+        fetch_reference_images.RETRY_AFTER_CAP_S
+    ]
+
+
+def test_thumbnails_come_from_thumb_wikimedia_org_and_no_other_host_is_followed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ok_manifest = adopted_manifest(tmp_path, "A.jpg")
+    server = Server({"A.jpg": httpx.Response(200, content=b"a", headers=JPEG)})
+    assert run_fetch(ok_manifest, tmp_path / "out", server)[0] == 0
+    assert {r.url.host for r in server.downloads} == {"thumb.wikimedia.org"}
+    for bad in (
+        "https://evil.example",
+        "http://thumb.wikimedia.org",
+        "https://thumb.wikimedia.org.evil.example",
+    ):
+        server = Server({"A.jpg": httpx.Response(200, content=b"a", headers=JPEG)}, thumb_host=bad)
+        code, _ = run_fetch(ok_manifest, tmp_path / bad.replace("/", "_"), server)
+        assert code == 1 and "unexpected thumbnail host" in capsys.readouterr().err
+        assert server.downloads == []
+
+
+# --- redirects stay on the image hosts; a bad Retry-After is not a wait ---------------------------
+def test_a_redirect_off_the_allowed_hosts_is_refused_before_it_is_requested_and_nothing_is_written(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    manifest = adopted_manifest(tmp_path, "A.jpg")
+    away = httpx.Response(302, headers={"location": "https://evil.example/a.jpg"})
+    server = Server({"A.jpg": away})
+    code, _ = run_fetch(manifest, tmp_path / "out", server)
+    assert code == 1 and "unexpected host in https://evil.example/a.jpg" in capsys.readouterr().err
+    assert "evil.example" not in server.hosts  # never even asked
+    assert not list((tmp_path / "out").rglob("*"))
+
+
+@pytest.mark.parametrize(
+    "target", ["http://thumb.wikimedia.org/a.jpg", "https://thumb.wikimedia.org@evil.example/a.jpg"]
+)
+def test_a_redirect_to_plain_http_or_through_user_info_is_refused(
+    tmp_path: Path, target: str
+) -> None:
+    manifest = adopted_manifest(tmp_path, "A.jpg")
+    server = Server({"A.jpg": httpx.Response(302, headers={"location": target})})
+    code, _ = run_fetch(manifest, tmp_path / "out", server)
+    assert code == 1 and server.hosts.count("evil.example") == 0
+    assert not list((tmp_path / "out").rglob("*.jpg"))
+
+
+def test_a_redirect_between_the_two_allowed_hosts_still_works(tmp_path: Path) -> None:
+    manifest = adopted_manifest(tmp_path, "A.jpg")
+    hop = httpx.Response(
+        302,
+        headers={
+            "location": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/A.jpg/1920px-A.jpg"
+        },
+    )
+    server = Server(
+        {"A.jpg": [hop, httpx.Response(200, content=b"a", headers=JPEG)]},
+        thumb_host="https://upload.wikimedia.org",
+    )
+    assert run_fetch(manifest, tmp_path / "out", server)[0] == 0
+    assert server.hosts[1:] == ["upload.wikimedia.org", "thumb.wikimedia.org"]
+    assert (tmp_path / "out" / "ficus" / "A.jpg").read_bytes() == b"a"
+
+
+@pytest.mark.parametrize(
+    "header", ["-5", "nan", "inf", "-inf", "Wed, 21 Oct 2026 07:28:00 GMT", ""]
+)
+def test_a_negative_or_non_finite_retry_after_falls_back_to_the_backoff(
+    tmp_path: Path, header: str
+) -> None:
+    manifest = adopted_manifest(tmp_path, "A.jpg")
+    busy = httpx.Response(429, headers={"retry-after": header})
+    server = Server({"A.jpg": [busy, httpx.Response(200, content=b"a", headers=JPEG)]})
+    code, waits = run_fetch(manifest, tmp_path / "out", server)
+    assert code == 0 and waits == [fetch_reference_images.BACKOFF_S]

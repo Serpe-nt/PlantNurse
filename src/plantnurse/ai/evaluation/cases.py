@@ -8,10 +8,12 @@ status is `blocked` has no usable cases (the image sets wait for the owner's lic
 from __future__ import annotations
 
 import json
+import tomllib
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Annotated, Any, Final, Literal
+from urllib.parse import unquote, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -33,7 +35,7 @@ from plantnurse.domain.enums import (
 
 # Minimum case counts per kind (the brief's table). A starting value: the owner may raise them.
 MINIMUMS: Final[Mapping[str, int]] = {
-    "identify": 30,  # blocked until the owner decides on a licensed image source
+    "identify": 30,  # photographs of the adopted manifest (the brief's minimum)
     "unknown": 5,
     "care_and_diagnosis": 40,  # decision + diagnosis + compare cases together
     "profile": 44,  # every seed genus (and species row) of ai/data/genus_seed.csv
@@ -246,10 +248,56 @@ def load_set(set_dir: Path) -> ReferenceSet:
             blocked[file.kind] = file.blocked_reason or "blocked"
             continue
         cases += [_ADAPTER.validate_python(raw) for raw in file.cases]
+    if not any(c.kind == "identify" for c in cases):
+        manifest_cases, why = _identify_from_manifest(set_dir.parent / "images" / "manifest.toml")
+        cases += manifest_cases
+        if why is not None:
+            blocked["identify"] = why
     ids = Counter(c.id for c in cases)
     if dupes := sorted(i for i, n in ids.items() if n > 1):
         raise ValueError(f"duplicate case ids: {dupes}")
     return ReferenceSet(cases=tuple(cases), blocked=blocked)
+
+
+def image_file_name(url: str) -> str:
+    """The plain file name of a manifest file URL: the last segment of its path, percent-decoded, with no query
+    string (Commons adds `?utm_...` to the URLs of the API). The case builder and the downloader both use it."""
+    return unquote(urlsplit(url).path.rsplit("/", 1)[-1])
+
+
+def _identify_from_manifest(manifest: Path) -> tuple[list[AnyCase], str | None]:
+    """The identification cases of `images/manifest.toml`: its images when its status is "adopted" (the owner's
+    one-line decision), otherwise none and the reason they are blocked. No manifest: nothing, not even a reason."""
+    if not manifest.is_file():
+        return [], None
+    data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+    status = str(data.get("status", "blocked"))
+    if status != "adopted":
+        reason = str(data.get("reason", "no image source adopted"))
+        return [], f"{reason} (manifest status: {status}; see tests/ai/reference/images/LICENCE.md)"
+    seen: Counter[str] = Counter()
+    cases: list[AnyCase] = []
+    for image in data.get("image", []):
+        genus = str(image["genus"])
+        seen[genus] += 1
+        name = image_file_name(str(image["url"]))
+        licence = f"{image['licence']} ({image['licence_url']}), by {image['author']}"
+        cases.append(
+            IdentifyCase(
+                id=f"identify-{genus}-{seen[genus]}",
+                title=f"A potted {genus} from Wikimedia Commons",
+                source=Source(
+                    name=str(data.get("source", "Wikimedia Commons")),
+                    ref=str(image["page_url"]),
+                    url=str(image["page_url"]),
+                    note=f"{licence}; genus read from {image['category']}",
+                ),
+                image_files=(f"{genus}/{name}",),
+                genus=genus,
+                licence=licence,
+            )
+        )
+    return cases, None
 
 
 def problems(ref: ReferenceSet, seed_keys: Sequence[str]) -> list[str]:

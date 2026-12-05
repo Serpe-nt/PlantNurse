@@ -1,4 +1,4 @@
-"""The seed table and the synonym list (acceptance 9, 10): loaded, validated, sourced, unreviewed."""
+"""The seed table and the synonym list (acceptance 9, 10): loaded, validated, sourced, reviewed by the owner."""
 
 from __future__ import annotations
 
@@ -20,9 +20,10 @@ def test_the_seed_table_loads_with_at_least_forty_rows() -> None:
     assert len(table.rows) >= 40
 
 
-def test_every_row_has_a_source_and_is_unreviewed() -> None:
+def test_every_row_has_a_source_and_was_reviewed_by_the_owner() -> None:
     for row in load_seed().rows.values():
-        assert row.reviewed is False, row.key
+        assert row.reviewed is True, row.key
+        assert "reviewed by the owner 2026-12-04" in row.source, row.key
         assert "RHS" in row.source and "ASPCA" in row.source, (
             row.key
         )  # one named reference per column

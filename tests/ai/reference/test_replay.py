@@ -13,7 +13,7 @@ import pytest
 from plantnurse.ai.evaluation.scoring import ReferenceCount, ReferenceReport, format_report
 from plantnurse.ai.reference import replay_reference_set
 from plantnurse.domain.enums import Route
-from tests.ai.reference.conftest import RECORDED_DIR, SET_DIR
+from tests.ai.reference.conftest import FETCHED, IMAGES, RECORDED_DIR, SET_DIR
 
 # (route, check): (passed before guards, passed after guards, total). Pinned from the committed authored
 # recordings; the authored mistakes in them are listed beside the counts that show them.
@@ -51,6 +51,16 @@ BASELINE = {
 }
 
 
+# The identification lines of a replay with the photographs present: the committed live recordings (2026-12-04,
+# 30 files) scored. Without the photographs the kind is skipped and these lines are absent.
+IDENTIFY_BASELINE = {
+    ("identify", "calibration:0.00-0.50"): (1, 1, 1),
+    ("identify", "calibration:0.50-0.80"): (12, 12, 12),
+    ("identify", "calibration:0.80-1.00"): (17, 17, 17),
+    ("identify", "identify_top3"): (30, 30, 30),
+}
+
+
 def counts(report: ReferenceReport) -> dict[tuple[str, str], tuple[int, int, int]]:
     after = {(c.route, c.check): c for c in report.after_guards}
     return {
@@ -61,25 +71,27 @@ def counts(report: ReferenceReport) -> dict[tuple[str, str], tuple[int, int, int
 
 def assert_baseline(report: ReferenceReport) -> None:
     """The regression test of the replay: the committed recordings keep their committed scores."""
-    assert counts(report) == BASELINE
+    assert counts(report) == (BASELINE | IDENTIFY_BASELINE if FETCHED else BASELINE)
 
 
 async def test_the_committed_recordings_score_as_pinned() -> None:
-    report = await replay_reference_set(SET_DIR)
+    report = await replay_reference_set(SET_DIR, image_dir=IMAGES)
     assert report.mode == "replay" and report.cost_micros == 0
-    assert report.recording_origin == "authored"
+    assert (
+        report.recording_origin == "mixed"
+    )  # authored recordings and the live identification recordings
     assert_baseline(report)
 
 
 async def test_replay_twice_gives_identical_output() -> None:
-    first = await replay_reference_set(SET_DIR)
-    second = await replay_reference_set(SET_DIR)
+    first = await replay_reference_set(SET_DIR, image_dir=IMAGES)
+    second = await replay_reference_set(SET_DIR, image_dir=IMAGES)
     assert first == second
     assert format_report(first) == format_report(second)
 
 
 async def test_decision_diagnosis_and_chat_are_scored_before_and_after_the_guards() -> None:
-    report = await replay_reference_set(SET_DIR)
+    report = await replay_reference_set(SET_DIR, image_dir=IMAGES)
     by = counts(report)
     # the guards act: they lift the decision and chat scores and remove the contradictions
     assert by[("daily_decision", "decision_no_contradiction")][:2] == (20, 24)
@@ -95,17 +107,21 @@ async def test_decision_diagnosis_and_chat_are_scored_before_and_after_the_guard
 
 
 async def test_calibration_is_reported_as_counts_correct_out_of_counts_per_bucket() -> None:
-    text = format_report(await replay_reference_set(SET_DIR))
+    text = format_report(await replay_reference_set(SET_DIR, image_dir=IMAGES))
     assert "diagnose confidence 0.80-1.00: 9 of 9 correct" in text
     assert "diagnose confidence 0.50-0.80: 7 of 7 correct" in text
     assert "diagnose confidence 0.00-0.50: 1 of 1 correct" in text
 
 
 async def test_the_report_says_what_it_measures_and_what_is_blocked() -> None:
-    text = format_report(await replay_reference_set(SET_DIR))
-    assert "recordings: authored" in text
+    text = format_report(await replay_reference_set(SET_DIR, image_dir=IMAGES))
+    assert "recordings: mixed" in text
     assert "authored recordings test the pipeline and the scorer, not a model" in text
-    assert "blocked: identify (" in text and "licence decision belongs to the owner" in text
+    assert "blocked:" not in text  # the manifest is adopted: identification is skipped, not blocked
+    skipped = "skipped: reference images not fetched (run scripts/fetch_reference_images.py)"
+    assert (
+        skipped in text
+    ) is not FETCHED  # skipped cleanly without the photographs, run with them
 
 
 # --- the formatter ------------------------------------------------------------------------------
@@ -116,7 +132,7 @@ _BUCKET = re.compile(r"\b\d\.\d\d-\d\.\d\d\b")
 def assert_counts_only(text: str) -> None:
     assert "%" not in text
     for line in text.splitlines()[1:]:
-        if line.startswith(("recordings:", "authored", "blocked:", "cost:")):
+        if line.startswith(("recordings:", "authored", "blocked:", "skipped:", "cost:")):
             continue
         assert _PAIR.search(line), line  # every figure is a count out of a total
         bare = _BUCKET.sub("", _PAIR.sub("", line))
@@ -126,7 +142,7 @@ def assert_counts_only(text: str) -> None:
 
 
 async def test_the_formatter_never_prints_a_percentage_or_a_total_less_zero() -> None:
-    assert_counts_only(format_report(await replay_reference_set(SET_DIR)))
+    assert_counts_only(format_report(await replay_reference_set(SET_DIR, image_dir=IMAGES)))
 
 
 def test_the_formatter_on_zero_counts_keeps_the_total() -> None:
@@ -169,7 +185,7 @@ async def test_a_wrong_recording_raises_the_contradiction_count_and_fails_the_re
     wilted["action"] = "water"  # "water" for the wilted plant in wet mix
     path.write_text(json.dumps(data), encoding="utf-8")
 
-    report = await replay_reference_set(SET_DIR, recordings_dir=recorded)
+    report = await replay_reference_set(SET_DIR, image_dir=IMAGES, recordings_dir=recorded)
     by = counts(report)
     passed_before, passed_after, total = by[("daily_decision", "decision_no_contradiction")]
     assert (
@@ -189,7 +205,7 @@ async def test_a_missing_recording_is_an_error_not_a_zero(tmp_path: Path) -> Non
     shutil.copytree(RECORDED_DIR, recorded)
     (recorded / "router.json").unlink()
     with pytest.raises(KeyError, match="router-"):
-        await replay_reference_set(SET_DIR, recordings_dir=recorded)
+        await replay_reference_set(SET_DIR, image_dir=IMAGES, recordings_dir=recorded)
 
 
 async def test_a_stale_recording_is_an_error(tmp_path: Path) -> None:
@@ -200,4 +216,4 @@ async def test_a_stale_recording_is_an_error(tmp_path: Path) -> None:
     data["answers"]["router-basil-by-name"] = {"router": {"choice": "ask", "plant_number": None}}
     path.write_text(json.dumps(data), encoding="utf-8")  # a lexical case never asks the model
     with pytest.raises(AssertionError, match="never used"):
-        await replay_reference_set(SET_DIR, recordings_dir=recorded)
+        await replay_reference_set(SET_DIR, image_dir=IMAGES, recordings_dir=recorded)

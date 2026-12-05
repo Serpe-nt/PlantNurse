@@ -41,6 +41,7 @@ class ReferenceReport(BaseModel):
     after_guards: tuple[ReferenceCount, ...]
     cost_micros: int  # 0 in replay mode
     blocked: tuple[str, ...] = ()  # kinds that could not run (the image sets), with the reason
+    skipped: tuple[str, ...] = ()  # kinds left out of a replay because their images are not fetched
     unguarded: tuple[str, ...] = ()  # checks no guard can change: printed once
     recording_origin: str = (
         ""  # "authored", "live" or "mixed" (replay only): says what the numbers measure
@@ -112,6 +113,7 @@ def format_report(report: ReferenceReport) -> str:
     for b in report.before_guards:
         lines.append(_pair(b, after[(b.route, b.check)]))
     lines += [f"blocked: {entry}" for entry in report.blocked]
+    lines += [f"skipped: {entry}" for entry in report.skipped]
     if report.mode == "live":
         lines.append(f"cost: {report.cost_micros} micro-dollars")
     return "\n".join(lines) + "\n"

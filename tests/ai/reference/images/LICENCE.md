@@ -1,11 +1,37 @@
-# Reference images: licence research (T51)
+# Reference images: Wikimedia Commons, adopted list (T51)
 
-**Status: no source is adopted. The licence decision belongs to the owner.**
+**Status: adopted by the owner on 2026-12-04: Wikimedia Commons, all 33 files of `manifest.toml` as proposed
+(`status = "adopted"`).** After the first live identification run the lead removed three of them (below): 30 files
+remain in `manifest.toml`.
 
-No image is committed. No image has been downloaded. `manifest.toml` lists no file. The identification cases of
-the reference set (30 images of common houseplant genera, top-three candidates must contain the true genus) are
-marked `blocked` in `tests/ai/reference/set/identify.json` until the owner adopts a source below, or another.
-`scripts/fetch_reference_images.py` refuses to run while no source is adopted.
+**Resized thumbnails are used.** Wikimedia answers 429 to bulk requests for full-size originals, so the downloader
+asks the Commons API (`prop=imageinfo`, `iiprop=url`, `iiurlwidth=1920`, a standard thumbnail step, the largest
+at or below 2560 px) for each file's thumbnail URL and downloads that; a file narrower than 1920 px is served at its
+original size. A thumbnail is a resized copy of the same file, so the licence, author and attribution in
+`manifest.toml` apply unchanged. It is saved under the original file's name.
+
+No image is committed. `scripts/fetch_reference_images.py` downloads them, one at a time, to the git-ignored folder
+`data/reference_images/<genus>/<file name>` (it refuses any status but `adopted`, skips files already present,
+and refuses a response that is not image/jpeg or image/png or is over 25 MB). The identification cases of the
+reference set (top-three candidates must contain the true genus) are read from the manifest. A replay on a
+checkout without the downloaded images skips them and says so; a live run needs them.
+
+## Selection rules (the owner's, 2026-12-04)
+
+- Source: Wikimedia Commons only, hand-picked, read through the Commons API (`prop=imageinfo`, `extmetadata`),
+  no image downloaded to make the list.
+- Licences accepted: CC0, public domain, CC BY and CC BY-SA (any version). Rejected: GFDL-only, any NC or ND
+  variant, and any file whose licence name or licence URL is missing or unclear (three public-domain files
+  without a licence URL were rejected for that).
+- Photos: about 30 or more, at least 12 genera of the seed table, each a whole potted or indoor plant; no
+  herbarium sheets, no close-ups of one flower, no landscapes where avoidable.
+- Genus label: from the file's own Commons category (`category` in the manifest), never from the dev's guess.
+- Per file the manifest records: file page URL, direct file URL, genus, author, licence name, licence URL and
+  category. The author is the file's Artist field with markup removed; email addresses are removed from author
+  fields (the Commons Artist field of `File:Crassula_ovata_+_Florero.jpg` carried one, so its author is given as
+  "Arch. Attilio Mileto" only).
+- The files were chosen from names, descriptions and categories (the dev has not seen the pixels); the owner
+  approved the list as proposed on 2026-12-04.
 
 What would be done with an image: it is downloaded to a git-ignored folder, sent as a photo in a request to the
 Anthropic API during a live run (`scripts/run_live_eval.py --approved`), and compared with its genus label. It is
@@ -14,7 +40,7 @@ not republished and the repository does not hold it. The notes below are the dev
 
 ## Candidates
 
-### 1. Wikimedia Commons, one file at a time (best fit for a small labelled set)
+### 1. Wikimedia Commons, one file at a time (chosen by the owner)
 
 - Page: https://commons.wikimedia.org/wiki/Commons:Licensing and
   https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia
@@ -27,8 +53,8 @@ not republished and the repository does not hold it. The notes below are the dev
 - Assessment: every file has its own licence (CC BY, CC BY-SA, CC0 or public domain); the licence of each file
   must be recorded in the manifest, with author and file page URL. Sending an unmodified file to an API for
   scoring is a use all those licences allow, provided the credit is kept in the manifest. Share-alike binds only
-  adaptations that are shared, and nothing here is shared. Needs a person to pick about 30 files and read each
-  file page (genus label from the file's own category). Not done: it needs the owner's choice of files.
+  adaptations that are shared, and nothing here is shared. The 33 files were proposed in `manifest.toml`
+  and the owner approved them; three were removed after the live run (see "Removed after the live run").
 
 ### 2. iNaturalist Open Data (research-grade observations, AWS)
 
@@ -77,16 +103,27 @@ not republished and the repository does not hold it. The notes below are the dev
 Flickr Creative Commons groups, Pexels and Unsplash (their licences are not Creative Commons and restrict some
 uses), the Plant Village and Oxford Flowers datasets (not houseplant genera), commercial stock libraries.
 
-## What the owner decides
+## What the owner decided
 
-1. Whether any of these (most likely candidate 1, about 30 hand-picked Commons files) is acceptable.
-2. Who picks the files, and who checks each licence against its file page.
-3. Whether attribution is kept only in `manifest.toml` (a private evaluation use) or also in the report.
+1. 2026-12-04: Wikimedia Commons, hand-picked; the dev proposed the list and the owner approved all 33 files.
+2. Attribution is kept in `manifest.toml` (a private evaluation use); the repository holds no image.
 
-Until then the identification part of the reference set is blocked, and the report says so.
+## Removed after the live run
+
+The live identification run on 2026-12-04 (top three contained the true genus for 30 of 33 files) was followed by a
+look at the three misses. All three are bad cases, not model errors, so the lead removed them from the manifest:
+
+- `Philodendron_Scandens_Pictus_-_Mickaël_Schauli_-_1.jpg` and `..._-_2.jpg`: the photographs show Scindapsus
+  pictus (silver-splashed matte leaves); the Commons category "Philodendron hederaceum" they were listed under is
+  wrong. The model answered Scindapsus pictus at 0.80 and 0.82.
+- `Starr_080103-1176_Monstera_deliciosa.jpg`: only leaf stalks and stems in a garden-centre tray, no leaf blades;
+  the model rightly returned no candidate.
+
+The genus label of a file comes from its Commons category, which can be wrong; the live run found two such files.
 
 ## Rules this folder keeps
 
-- An image enters `manifest.toml` only with its file URL, expected genus, author, licence name and licence URL.
+- An image enters `manifest.toml` only with its file page URL, file URL, expected genus, author, licence name,
+  licence URL and category.
 - A licence that restricts commercial use or derivatives (any NC or ND variant) does not qualify.
 - Nothing is committed here except `LICENCE.md` and `manifest.toml`; downloaded images go to a git-ignored folder.

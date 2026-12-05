@@ -4,12 +4,12 @@
   "answers": {
     "compare-identical-pair": {
       "photo_compare": {
-        "outcome": "same",
-        "evidence": "The two pictures look identical.",
-        "inconclusive_reason": null,
-        "retake_hint": null,
-        "earlier_view": "whole_plant",
-        "later_view": "whole_plant"
+        "earlier_view": "unknown",
+        "evidence": "Both images show only a uniform pattern of vertical pink and green stripes. No plant, leaves, stem or soil can be seen in either one, so no change in the plant can be judged.",
+        "inconclusive_reason": "other",
+        "later_view": "unknown",
+        "outcome": "inconclusive",
+        "retake_hint": "Take a new photo of the whole plant in daylight from the same spot and distance each time, so leaves and stems are clearly visible."
       }
     },
     "compare-different-views": {

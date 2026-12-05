@@ -1,7 +1,7 @@
 """The genus seed table and the synonym list (ai-routes.md SpeciesKnowledge rules 2, 6, 7 and 13).
 
-`ai/data/genus_seed.csv` grounds and cross-checks generated profiles; every row ships `reviewed = false`
-until the owner reviews it. A key with two words is a species row, allowed only for a genus whose row says
+`ai/data/genus_seed.csv` grounds and cross-checks generated profiles; every row is `reviewed = true`:
+the owner reviewed all of them as they stand on 2026-12-04 (recorded in each row's source column). A key with two words is a species row, allowed only for a genus whose row says
 care differs by species. `ai/data/synonyms.csv` maps renamed genera and species to one key.
 """
 
