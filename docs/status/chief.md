@@ -88,6 +88,36 @@ The full `make check` passes on the `foundation` commit.
 
 **Full check after the final QA fixes:** green. Lint and mypy are clean (856 files). The parallel pass gave 4601 passed and 3 skipped in 6 minutes 21 seconds, and the timing pass 5 passed. The web check gave 261 passed.
 
+### Post-release QA round (2026-12-06)
+
+The owner asked for QA agents to hunt bugs and for fixes to be applied. Six read-only hunters (core, bot, ai, web-ops, light, foundation) reported 27 confirmed defects, each reproduced by a probe or traced in the code. The probes are in the session scratchpad. Every fix went through a dev agent and a reviewer, and the contracts were amended first where a rule was missing.
+
+| Commit | Fix | Review |
+|---|---|---|
+| 6388f83 | W1 web: ids and revisions above what SQLite holds gave 500, now 422; `amount_ml` at most 100,000; Mini App dates of instants use the household zone, not the UTC day (`web-api.md` §7 rule 5, §8) | PASS |
+| a1348e6 | F-B foundation: `httpx`, `httpx2`, `httpcore`, `anthropic` and `aiohttp` capped at WARNING (Open-Meteo URLs with coordinates and the typed city leaked at INFO, chat text and photos at DEBUG); migrations transactional per revision; restore creates directories 700 | PASS |
+| 7561c7d | L1 light: a newline or control character in a name crashed every render; weather sync skipped every other 3-hour slot; heatmap rows never pruned; sun times on the wrong date in zones 12 h or more from UTC; room-map caption overlap (renderer `map-3`) | PASS |
+| fa07bdd, ebfde4c | F-A foundation: the tick drains the outbox in the background with a 20 s foreground budget, so a slow AI subscriber no longer stalls jobs and the heartbeat; a 30 min hang guard per handler; a new or renamed subscriber no longer receives the whole event history (`subscriber_from:<name>` floors; ebfde4c fixed the run-time subscriber case that broke `test_durability`); blank secrets and a username with `@` refused | PASS (second round each) |
+| ca355aa | A1 ai: intake and approximate care labelled in the diagnose, second-opinion and weekly-review inputs; a weekly review whose apply failed is repaired with no second call (`applied=False` until applied); `sanitise` keeps line breaks and bullets, and an empty answer is unavailable, stored with replay=False; one identify call per key; one ledger row per batch item | PASS (second round) |
+| 4246785 | B1 bot: a stale setup state swallowed the admin's next text and sent it to the geocoder; the bot now leaves a group even if the notice fails; `working()` no longer aborts a nearly full screen; a photo download failure no longer leaves Add plant stuck | PASS |
+| 07fbc32 | C2 care: undoing a pest answer takes back its effects (handled list, counts, rounds, successors, a `found_something` with no answer since, a protocol that ended on it); a `voided` subscriber | PASS (third round) |
+| 9eb61f2 | C1 engine: a not-ready reading supersedes the ready-reading must-do (no escalation on a wet plant); an item already due is not re-dated, so its window and snooze limit hold; feed chores superseded while feed is held; recheck keys carry the decision ID; a narrowing window still re-dates | PASS (third round) |
+
+**Chief ruling (C1).** The first integration test expected the watering to stay in Today after Anna's not-ready reading, and to be overdue the next day. Under `care-rules.md` §4 (the latest reading wins) and §10 (an item that no longer applies is superseded), that was the old bug. The test now asserts that the watering advice changes and the item goes. PLAN §16 item 8 still holds. In the two-person run, "I already watered it" on a superseded watering records origin `app` (§5.3).
+
+**Contract amendments this round:** `web-api.md` §7 rule 5 and §8; `app.md` §5 rule 1, §9 rules 4 and 7, §10; `events.md` §1 rule 2 and the `care_protocol_started` row; `config.md` (secrets, username, `outbox_handler_timeout`); `domain.md` §8 (`subscriber_from:<name>`); `light-weather.md` Weather rule 5 and Light rule 16; `care-advisor.md` §9 subscribers.
+
+**Known limits left open (not blocking):**
+- ai: if `mark_applied` fails after a successful apply, the review can be recorded twice; an overtaken review row stays unapplied rather than superseded; the batch id lives in `ai_calls.diagnostics` (a column would be cleaner).
+- care: completed pest protocols keep an `ended_by` marker, read on each sync; protocols stored before this round cannot have an ending answer undone; reactivation writes the row directly instead of through a `Store.reactivate`.
+- bot: `chat/photos.py` fetch may lack the same guard (reviewer note, unconfirmed); a group whose leaveChat keeps failing retries on every join event.
+- web: `RoomGeometryIn.windows` has no length cap (admin only); a non-member's 403s are not rate limited (as the contract says).
+- light: room-map overlaps remain in extreme rooms (very thin, or 30 or more plants); `docs/status/light.md` still names `map-2`.
+- foundation: a migration can no longer run a PRAGMA that needs to be outside a transaction; a subscriber added in a startup hook on a restarted database gets floor 0.
+- engine: undoing a not-ready reading does not reopen the superseded must-do; the planner recreates a check instead.
+
+**Full check after the QA round (9eb61f2):** green. Lint and mypy are clean (864 files). The parallel pass gave 4731 passed and 3 skipped in 8 minutes 21 seconds; the timing pass 5 passed; the web check 262 passed. The whole e2e suite also ran on the committed fixes before C1 and C2 (one failure, `test_durability`, fixed by ebfde4c) and is part of this full check. `main` was pushed with the owner's standing approval for pushes.
+
 **Parallel tests.** The owner approved pytest-xdist on 2026-12-05 (MIT, test only). `make check` runs `pytest -n $(PYTEST_WORKERS) --dist worksteal -m 'not live and not timing'` (16 by default; `PYTEST_WORKERS=0` runs in one process), then the tests marked `timing` alone. A new test that asserts a wall-clock limit gets `@pytest.mark.timing`. A trial at the R5b commit ran 4536 tests in about 4.5 minutes, against 18 serially. Two e2e tests hung there because that commit lacked the harness restart fix.
 
 **E2E time budget.** The briefs' "under 2 minutes per suite" is replaced by: no single e2e test over 5 minutes, and the suite runs under xdist. The longest are scenario I's onboarding (about 276 s at `-n 6`) and healthy month (about 218 s); watch them.
