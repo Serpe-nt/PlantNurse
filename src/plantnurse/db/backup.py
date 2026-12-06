@@ -176,12 +176,20 @@ def prune_backups(settings: Settings, clock: Clock) -> tuple[Path, ...]:
     return tuple(removed)
 
 
+def _mkdir_700(path: Path) -> None:
+    """Create every missing directory down to `path` with mode 700 (mkdir's mode reaches only the
+    last component of parents=True)."""
+    for directory in reversed([path, *path.parents]):
+        if not directory.exists():
+            directory.mkdir(mode=0o700)
+
+
 def restore_backup(backup_dir: Path, target_data_dir: Path) -> RestoreResult:
     """Copy a backup into an empty data directory and check it (database integrity, and every
     file's content against the SHA-256 in its name). Reference checks belong to the owners."""
     if target_data_dir.exists() and any(target_data_dir.iterdir()):
         raise FileExistsError(f"{target_data_dir} is not empty")
-    target_data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _mkdir_700(target_data_dir)
     db_target = target_data_dir / DB_NAME
     shutil.copyfile(backup_dir / DB_NAME, db_target)
     os.chmod(db_target, 0o600)
@@ -200,7 +208,7 @@ def restore_backup(backup_dir: Path, target_data_dir: Path) -> RestoreResult:
                 continue
             relative = source.relative_to(backup_dir)
             target = target_data_dir / relative
-            target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            _mkdir_700(target.parent)
             shutil.copyfile(source, target)
             os.chmod(target, 0o600)
             restored += 1

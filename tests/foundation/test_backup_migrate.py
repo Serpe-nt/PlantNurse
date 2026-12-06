@@ -235,6 +235,59 @@ def test_upgrade_from_an_old_revision_writes_exactly_one_backup_first(
     assert revision_of(settings.db_path) == "0099_test"
 
 
+def _failing_location(tmp_path: Path, *, broken: bool) -> Path:
+    target = tmp_path / "migrations_scratch"
+    if not target.exists():
+        shutil.copytree(SCRIPT_LOCATION, target, ignore=shutil.ignore_patterns("__pycache__"))
+    boom = "    raise RuntimeError('crash mid migration')\n" if broken else ""
+    (target / "versions" / "0098_scratch.py").write_text(
+        f'''
+import sqlalchemy as sa
+from alembic import op
+
+revision = "0098_scratch"
+down_revision = "{HEAD}"
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    op.create_table("scratch_t", sa.Column("id", sa.Integer(), primary_key=True))
+    op.add_column("plants", sa.Column("scratch_c", sa.Integer(), nullable=True))
+{boom}
+
+def downgrade() -> None:
+    pass
+'''
+    )
+    return target
+
+
+def _schema(path: Path) -> tuple[bool, list[str]]:
+    conn = sqlite3.connect(path)
+    try:
+        table = conn.execute("SELECT 1 FROM sqlite_master WHERE name='scratch_t'").fetchone()
+        columns = [row[1] for row in conn.execute("PRAGMA table_info(plants)")]
+    finally:
+        conn.close()
+    return table is not None, columns
+
+
+def test_a_revision_that_fails_midway_leaves_nothing_behind_and_reruns(
+    settings: Settings, clock: ManualClock, tmp_path: Path
+) -> None:
+    upgrade_to_head(settings, clock)
+    before = _schema(settings.db_path)[1]
+    with pytest.raises(RuntimeError, match="crash mid migration"):
+        upgrade_to_head(settings, clock, script_location=_failing_location(tmp_path, broken=True))
+    assert _schema(settings.db_path) == (False, before)
+    assert "scratch_c" not in before and revision_of(settings.db_path) == HEAD
+    clock.advance(timedelta(minutes=5))
+    upgrade_to_head(settings, clock, script_location=_failing_location(tmp_path, broken=False))
+    assert _schema(settings.db_path) == (True, [*before, "scratch_c"])
+    assert revision_of(settings.db_path) == "0098_scratch"
+
+
 def test_failed_backup_stops_the_migration(
     make_settings: Callable[..., Settings], clock: ManualClock, tmp_path: Path
 ) -> None:

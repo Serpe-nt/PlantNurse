@@ -112,6 +112,19 @@ class _StripQuery(logging.Filter):
 _STDLIB_PROPAGATING = ("uvicorn", "uvicorn.error", "uvicorn.access", "aiogram", "sqlalchemy")
 
 
+# Their INFO and DEBUG records carry request URLs (coordinates, a typed city) and bodies (chat text,
+# photos), so they stay at WARNING whatever LOG_LEVEL says. httpx2 is the HTTP layer of the SDK.
+_FIXED_AT_WARNING = (
+    "sqlalchemy.engine",
+    "aiosqlite",
+    "httpx",
+    "httpx2",
+    "httpcore",
+    "anthropic",
+    "aiohttp",
+)
+
+
 def configure_logging(settings: Settings, stream: Any = None) -> None:
     """One JSON handler on the root logger; libraries propagate to it and keep no handlers."""
     handler = logging.StreamHandler(stream if stream is not None else sys.stdout)
@@ -131,10 +144,10 @@ def configure_logging(settings: Settings, stream: Any = None) -> None:
         access.removeFilter(old_filter)
     access.addFilter(_StripQuery())
 
-    # SQL text and parameters never reach a log, whatever LOG_LEVEL is. aiosqlite logs the call
-    # arguments at DEBUG, so it is held at WARNING too.
-    logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
-    logging.getLogger("aiosqlite").setLevel(logging.WARNING)
+    # SQL text and parameters never reach a log, whatever LOG_LEVEL is (aiosqlite logs call
+    # arguments at DEBUG), nor do HTTP client URLs and bodies.
+    for name in _FIXED_AT_WARNING:
+        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 def update_fields(update: Update) -> dict[str, int | str | None]:

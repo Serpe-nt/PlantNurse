@@ -135,6 +135,45 @@ def test_update_fields_for_a_callback_query() -> None:
     assert Chat(id=1, type="private").id == 1
 
 
+@pytest.mark.parametrize("level", ["DEBUG", "INFO"])
+async def test_http_clients_never_log_urls_or_bodies(
+    make_settings: Callable[..., Settings], stream: io.StringIO, level: str
+) -> None:
+    import anthropic
+    import httpx
+    import httpx2
+
+    configure_logging(make_settings(log_level=level), stream)
+    for name in ("httpx", "httpx2", "httpcore", "anthropic", "aiohttp"):
+        assert logging.getLogger(name).getEffectiveLevel() == logging.WARNING
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda r: httpx.Response(200, json={}))
+    ) as client:
+        await client.get("https://api.open-meteo.com/v1/search", params={"name": "Kreuzberg-city"})
+    async with httpx2.AsyncClient(
+        transport=httpx2.MockTransport(lambda r: httpx2.Response(200, json={}))
+    ) as client2:
+        await client2.post("https://example.test/v1/x?name=Kreuzberg-city", json={"t": "FERNTEXT"})
+    sdk = anthropic.AsyncAnthropic(
+        api_key="sk-ant-api03-dummy",
+        max_retries=0,
+        http_client=httpx2.AsyncClient(
+            transport=httpx2.MockTransport(lambda r: httpx2.Response(500, json={}))
+        ),
+    )
+    with pytest.raises(anthropic.APIStatusError):
+        await sdk.messages.create(
+            model="claude-sonnet-5-5",
+            max_tokens=5,
+            messages=[{"role": "user", "content": "FERNTEXT"}],
+        )
+    for name in ("httpx", "httpx2", "httpcore", "anthropic", "anthropic._base_client", "aiohttp"):
+        logging.getLogger(name).info("GET https://x.test/?name=Kreuzberg-city FERNTEXT")
+        logging.getLogger(name).debug("GET https://x.test/?name=Kreuzberg-city FERNTEXT")
+    output = stream.getvalue()
+    assert "Kreuzberg-city" not in output and "FERNTEXT" not in output
+
+
 async def test_sql_parameters_never_reach_the_log_even_at_debug(
     make_settings: Callable[..., Settings], stream: io.StringIO, tmp_path: Path
 ) -> None:

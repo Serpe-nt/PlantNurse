@@ -10,7 +10,7 @@ import pytest
 
 from plantnurse.clock import ManualClock
 from plantnurse.config import Settings
-from plantnurse.db.backup import create_backup
+from plantnurse.db.backup import create_backup, restore_backup
 
 
 def make_nested(settings: Settings) -> None:
@@ -41,6 +41,31 @@ def test_every_directory_in_a_backup_is_700(settings: Settings, clock: ManualClo
         "art/cd/ef",
     }
     assert all(stat.S_IMODE(p.stat().st_mode) == 0o700 for p in dirs)
+
+
+def test_every_directory_restore_creates_is_700(
+    settings: Settings, clock: ManualClock, tmp_path: Path
+) -> None:
+    settings.data_dir.mkdir(parents=True)
+    make_nested(settings)
+    backup = create_backup(settings, clock, "manual").path
+    target = tmp_path / "new_parent" / "restored"  # new_parent does not exist either
+    old = os.umask(0o022)
+    try:
+        restore_backup(backup, target)
+    finally:
+        os.umask(old)
+    dirs = [target.parent, target, *(p for p in target.rglob("*") if p.is_dir())]
+    assert {p.relative_to(target).as_posix() for p in dirs[2:]} >= {
+        "photos",
+        "photos/ab",
+        "art",
+        "art/cd",
+        "art/cd/ef",
+    }
+    assert all(stat.S_IMODE(p.stat().st_mode) == 0o700 for p in dirs)
+    files = [p for p in target.rglob("*") if p.is_file()]
+    assert len(files) == 4 and all(stat.S_IMODE(p.stat().st_mode) == 0o600 for p in files)
 
 
 def test_a_file_deleted_before_linking_is_skipped_and_not_counted(
