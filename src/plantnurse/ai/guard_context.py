@@ -21,11 +21,12 @@ from plantnurse.clock import Clock
 from plantnurse.domain.ai import SpeciesKnowledge, SpeciesProfile
 from plantnurse.domain.care_advisor import CareAdvisor
 from plantnurse.domain.engine import Engine, GuardedAdvice
-from plantnurse.domain.enums import GrowthSeason
+from plantnurse.domain.enums import CareOrigin, GrowthSeason
 from plantnurse.domain.errors import NotAvailable
 from plantnurse.domain.light_weather import Light, Weather
 from plantnurse.domain.services import (
     Care,
+    CareEntry,
     Evidence,
     Health,
     Household,
@@ -36,6 +37,18 @@ from plantnurse.domain.services import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def care_flags(entry: CareEntry) -> str:
+    """` (reported at intake, approximate)` for a care entry that is not a plain recorded fact, else ``.
+
+    Intake and approximate care reach the model labelled as estimates (CLAUDE.md, care-rules 2)."""
+    flags = [
+        *(["reported at intake"] if entry.origin is CareOrigin.intake else []),
+        *(["approximate"] if entry.approximate else []),
+    ]
+    return f" ({', '.join(flags)})" if flags else ""
+
 
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 

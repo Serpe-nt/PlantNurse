@@ -1,7 +1,7 @@
 """The Telegram HTML subset for chat answers (ai-routes.md Chat rule 6).
 
 `sanitise` keeps b, i, u, s, code, pre, a (with an http, https or tg href) and blockquote; every other tag is
-stripped, a closing tag without an opening one is dropped, a tag still open at the end is closed, and a bare
+stripped (a stripped block tag leaves a newline, an `li` a bullet, so words never run together), a closing tag without an opening one is dropped, a tag still open at the end is closed, and a bare
 less-than, greater-than or ampersand becomes its entity. Inside `pre` only `code` is kept. The model's own
 words are kept; nothing is added except the closing tags.
 """
@@ -16,6 +16,10 @@ _TAG = re.compile(r"<(/?)([A-Za-z][A-Za-z0-9-]*)((?:\s[^<>]*)?)/?>")
 _ENTITY = re.compile(r"&(?:amp|lt|gt|quot|#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6});")
 _HREF = re.compile(r"""\bhref\s*=\s*(?:"([^"<>]*)"|'([^'<>]*)')""", re.IGNORECASE)
 _SCHEMES = ("http://", "https://", "tg://")
+# stripped tags that end a line: what they leave behind instead of nothing
+_BREAKS = frozenset({"br", "p", "div"})  # a newline where they open and where they close
+_END_BREAKS = frozenset({"ul", "ol", "tr", "h1", "h2", "h3", "h4", "h5", "h6"})  # where they close
+_BLANKS = re.compile(r"\n{3,}")
 
 
 def _text(chunk: str) -> str:
@@ -61,6 +65,10 @@ def sanitise(text: str) -> str:
         pos = m.end()
         closing, name = bool(m.group(1)), m.group(2).lower()
         if name not in ALLOWED:
+            if name == "li" and not closing:
+                out.append("\n• ")
+            elif name in _BREAKS or (closing and name in _END_BREAKS):
+                out.append("\n")
             continue
         if closing:
             names = [n for n, _ in stack]
@@ -85,7 +93,7 @@ def sanitise(text: str) -> str:
     while stack:
         n, _ = stack.pop()
         out.append(f"</{n}>")
-    return "".join(out)
+    return _BLANKS.sub("\n\n", "".join(out)).strip("\n")
 
 
 def plain_text(sanitised: str) -> str:

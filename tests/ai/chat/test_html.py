@@ -18,7 +18,15 @@ CASES = [
     ("<b><i>x</b></i>", "<b><i>x</i></b>"),  # mis-nesting is repaired
     ("</b>stray close", "stray close"),
     ("a <script>alert(1)</script> b", "a alert(1) b"),  # unsupported tags go, their text stays
-    ("<h1>Title</h1><p>para</p><br/><img src=x onerror=y>", "Titlepara"),
+    # block tags leave newlines, never merged words
+    ("<h1>Title</h1><p>para</p><br/><img src=x onerror=y>", "Title\n\npara"),
+    ("Water:<br>one<br>two", "Water:\none\ntwo"),
+    ("<ul><li>Light</li><li>Water</li></ul>", "• Light\n• Water"),
+    ("Needs:<ol><li>a</li><li>b</li></ol>then", "Needs:\n• a\n• b\nthen"),
+    ("<p>a</p><p>b</p>", "a\n\nb"),
+    ("<div>a</div><div>b</div>", "a\n\nb"),
+    ("a<br><br><br><br>b", "a\n\nb"),  # runs of blank lines collapse
+    ("<br>", ""),
     ("<B>CAPS</B>", "<b>CAPS</b>"),
     ('<b onclick="x()">attrs go</b>', "<b>attrs go</b>"),
     (

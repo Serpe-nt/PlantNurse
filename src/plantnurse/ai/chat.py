@@ -233,6 +233,14 @@ class SqlChat:
             return
         assert isinstance(result.output, str)
         text = sanitise(result.output)
+        # nothing to show or replay (Chat rule 10): an empty text block would break the session
+        if not plain_text(text).strip():
+            logger.warning(
+                "chat answer empty after sanitising", extra={"conversation_id": int(conv.id)}
+            )
+            await self._store_failed(conv, snapshot, user_row, "", False, result)
+            yield TurnUnavailable(kind="unavailable", reason="unavailable")
+            return
         if t.plant is not None:
             gctx = CallContext(
                 plant_id=t.plant.id, member_id=t.member_id, conversation_id=conv.id,

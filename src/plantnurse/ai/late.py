@@ -67,11 +67,14 @@ class Late:
         plant_id: PlantId,
         plant_revision: int | None,
         applicable: bool,
+        defer_apply: bool = False,
     ) -> Stored:
         """Write the analyses row (insert-or-ignore, so a result delivered twice is stored once).
 
         Fallback-served results are used but never stored; a late one is dropped and logged. A stored result
-        is marked applied when it may be applied and superseded when it may not."""
+        is marked applied when it may be applied and superseded when it may not. With `defer_apply` it is
+        stored not applied; the caller sets `applied` (`Analyses.mark_applied`) once the effects happened,
+        so a stored row with `applied = False` and no `superseded` is a result still to apply."""
         if fallback_served or served_model != key.model:
             if not applicable:
                 logger.info(
@@ -84,7 +87,7 @@ class Late:
             served_model,
             plant_id=plant_id,
             plant_revision=plant_revision,
-            applied=applicable,
+            applied=applicable and not defer_apply,
             superseded=not applicable,
         )
         stored = await self._analyses.get(key)

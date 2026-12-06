@@ -342,7 +342,7 @@ class Gateway:
                         "ai batch result for an unknown custom_id", extra={"batch": batch_id}
                     )
                     continue
-                out[entry.custom_id] = await self._read_entry(spec, item, entry)
+                out[entry.custom_id] = await self._read_entry(spec, item, entry, batch_id)
         except AIError:
             raise
         except Exception as exc:
@@ -467,6 +467,12 @@ class Gateway:
         if record is None:
             return None
         try:
+            # a re-read of a batch's results adds no second row
+            batch_id = (record.diagnostics or {}).get("batch_id") if record.is_batch else None
+            if batch_id is not None and record.batch_custom_id is not None:
+                known = await self._ledger.batch_call_id(record.batch_custom_id, str(batch_id))
+                if known is not None:
+                    return known
             return await self._ledger.record_call(record)
         except Exception as exc:  # a ledger fault never turns into a failed call
             logger.error(
@@ -520,6 +526,7 @@ class Gateway:
         ttft_ms: int | None,
         shown: bool,
         batch_custom_id: str | None = None,
+        batch_id: str | None = None,
     ) -> RouteResult:
         outcome, output, clamped, category = self._interpret(spec, binding, message, postprocess)
         ttl: Literal["5m", "1h"] = (
@@ -545,7 +552,11 @@ class Gateway:
                 error_kind=None if outcome == "ok" else outcome,
                 response_id=message.id,
                 clamped_fields=clamped,
-                diagnostics=_diagnostics(message),
+                diagnostics=(
+                    _diagnostics(message)
+                    if batch_id is None
+                    else {**(_diagnostics(message) or {}), "batch_id": batch_id}
+                ),
             )
         )
         return RouteResult(
@@ -563,17 +574,19 @@ class Gateway:
         )
 
     async def _read_entry(
-        self, spec: RouteSpec, item: BatchItem, entry: Any
+        self, spec: RouteSpec, item: BatchItem, entry: Any, batch_id: str
     ) -> RouteResult | AIError:
         binding = self._bind(spec, item.binding)
         _, _, digest = self._body(spec, binding, item.parts, item.ctx, batch=True)
         started_at = self._clock.now()
         result = entry.result
+        marker = {"batch_id": batch_id}  # tells a re-read of this batch from another batch's item
         if result.type == "succeeded":
             try:
                 return await self._finish(
                     spec, binding, digest, item.ctx, started_at, result.message, item.postprocess,
                     latency_ms=None, ttft_ms=None, shown=False, batch_custom_id=entry.custom_id,
+                    batch_id=batch_id,
                 )  # fmt: skip
             except (
                 Exception
@@ -582,7 +595,7 @@ class Gateway:
                 await self._write(
                     self._record(
                         spec, binding, digest, item.ctx, started_at,
-                        is_batch=True, batch_custom_id=entry.custom_id,
+                        is_batch=True, batch_custom_id=entry.custom_id, diagnostics=marker,
                         error_kind=_error_kind(exc),
                     )
                 )  # fmt: skip
@@ -591,7 +604,7 @@ class Gateway:
         await self._write(
             self._record(
                 spec, binding, digest, item.ctx, started_at,
-                is_batch=True, batch_custom_id=entry.custom_id,
+                is_batch=True, batch_custom_id=entry.custom_id, diagnostics=marker,
                 error_kind="rejected" if rejected else "unavailable",
             )
         )  # fmt: skip

@@ -18,6 +18,7 @@ from plantnurse.ai.errors import DateGuardViolation
 from plantnurse.ai.fence import fence
 from plantnurse.ai.gateway import Binding, Gateway
 from plantnurse.ai.images import RouteImages, fetch
+from plantnurse.ai.late import Late
 from plantnurse.ai.layout import Parts, latest_prompt, load_prompt
 from plantnurse.ai.plantnet import MIN_SCORE, PlantNet, PlantNetHit
 from plantnurse.ai.routes import FENCE_CAPS, PROMPT_SHARED, ROUTES
@@ -97,6 +98,7 @@ class Identifier:
         species: SpeciesKnowledge,
         photos: Callable[[], Photos],
         plantnet: PlantNet | None = None,
+        late: Late | None = None,
         routes: Mapping[Route, RouteSpec] = ROUTES,
         binding: Binding | None = None,
     ) -> None:
@@ -105,6 +107,7 @@ class Identifier:
         self._species = species
         self._photos = photos
         self._plantnet = plantnet
+        self._late = late or Late(analyses)  # only its per-key lock is used here
         self._spec = routes[Route.identify]
         self._binding = binding or Binding(
             load_prompt(PROMPT_SHARED), latest_prompt(self._spec.prompt_name), schema.OUTPUT_MODEL
@@ -131,38 +134,42 @@ class Identifier:
             image_hashes=images.hashes,
             caption=text,
         )
-        stored = await self._analyses.get(key)
-        if stored is not None:
-            out = IdentifyOutput.model_validate(stored.result)
+        # one call per key: a second caller finds the stored answer
+        async with self._late.lock(key):
+            stored = await self._analyses.get(key)
+            if stored is not None:
+                out = IdentifyOutput.model_validate(stored.result)
+                return await self._answer(
+                    photos, ids, images, out, stored.served_model, from_cache=True
+                )
+            parts = Parts(
+                images=images.images,
+                input_text=NO_CAPTION
+                if text is None
+                else fence("caption", "user", text, FENCE_CAPS["caption"]),
+            )
+            try:
+                result = await self._gateway.run(
+                    Route.identify,
+                    parts,
+                    binding=self._binding,
+                    postprocess=schema.clamp(len(ids)),
+                )
+            except (
+                DateGuardViolation
+            ):  # a bug in a prompt or the layout: log it and take the non-model path
+                logger.error("identify request refused by the date guard")
+                return self._unknown(ids, "invalid_output", None)
+            answer = result.output
+            if not result.ok or not isinstance(answer, IdentifyOutput):
+                return self._unknown(ids, _reason(result.outcome), result.served_model)
+            if result.served_model == self._spec.model and not result.fallback_served:
+                await self._analyses.put(
+                    key, answer.model_dump(mode="json"), result.served_model or ""
+                )
             return await self._answer(
-                photos, ids, images, out, stored.served_model, from_cache=True
+                photos, ids, images, answer, result.served_model, from_cache=False
             )
-        parts = Parts(
-            images=images.images,
-            input_text=NO_CAPTION
-            if text is None
-            else fence("caption", "user", text, FENCE_CAPS["caption"]),
-        )
-        try:
-            result = await self._gateway.run(
-                Route.identify,
-                parts,
-                binding=self._binding,
-                postprocess=schema.clamp(len(ids)),
-            )
-        except (
-            DateGuardViolation
-        ):  # a bug in a prompt or the layout: log it and take the non-model path
-            logger.error("identify request refused by the date guard")
-            return self._unknown(ids, "invalid_output", None)
-        answer = result.output
-        if not result.ok or not isinstance(answer, IdentifyOutput):
-            return self._unknown(ids, _reason(result.outcome), result.served_model)
-        if result.served_model == self._spec.model and not result.fallback_served:
-            await self._analyses.put(key, answer.model_dump(mode="json"), result.served_model or "")
-        return await self._answer(
-            photos, ids, images, answer, result.served_model, from_cache=False
-        )
 
     # -- helpers ---------------------------------------------------------------------------------
     @staticmethod

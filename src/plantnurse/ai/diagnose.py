@@ -20,7 +20,7 @@ from plantnurse.ai.dossier import Dossiers, allow_list
 from plantnurse.ai.errors import DateGuardViolation
 from plantnurse.ai.fence import fence
 from plantnurse.ai.gateway import Binding, CallContext, Gateway
-from plantnurse.ai.guard_context import Ports, build_guard
+from plantnurse.ai.guard_context import Ports, build_guard, care_flags
 from plantnurse.ai.images import RouteImages, fetch
 from plantnurse.ai.late import Late
 from plantnurse.ai.layout import Parts, latest_prompt, load_prompt
@@ -207,7 +207,7 @@ class Diagnoser:
         for e in entries:
             amount = "" if e.amount_ml is None else f", {e.amount_ml} ml"
             strength = "" if e.strength is None else f", {e.strength.value} strength"
-            lines.append(f"- {day(e.happened_at)} {e.kind.value}{amount}{strength}")
+            lines.append(f"- {day(e.happened_at)} {e.kind.value}{amount}{strength}{care_flags(e)}")
         if not entries:
             lines.append("- none")
         lines.append(f"Readings in the last {RECENT_DAYS} days:")

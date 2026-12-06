@@ -13,7 +13,7 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.sqlite import insert
 
 from plantnurse.clock import Clock
@@ -134,6 +134,13 @@ class Analyses:
         )
         async with self._db.transaction() as session:
             await session.execute(statement)
+
+    async def mark_applied(self, key: AnalysisKey) -> None:
+        """Set `applied` on a stored row once its effects have happened (a row stored with `applied = False`)."""
+        async with self._db.transaction() as session:
+            await session.execute(
+                update(AnalysisRow).where(AnalysisRow.cache_key == key.digest).values(applied=True)
+            )
 
     async def discard_with_images(
         self, blob_hashes: Collection[str], *, unplanted: bool = False

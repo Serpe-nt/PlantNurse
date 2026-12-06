@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from plantnurse.ai.pricing import call_cost
@@ -132,6 +133,23 @@ class Ledger:
                     },
                 )
         return call_id
+
+    async def batch_call_id(self, custom_id: str, batch_id: str) -> AiCallId | None:
+        """The row already written for this item of this batch, so a re-read of its results adds none (cost
+        is counted once). The batch id rides in the row's `diagnostics` (no column for it); a custom_id
+        repeats across batches of one week, so it alone would drop a later batch's row."""
+        async with self._db.transaction() as session:
+            rows = (
+                await session.execute(
+                    select(AiCallRow.id, AiCallRow.diagnostics).where(
+                        AiCallRow.is_batch, AiCallRow.batch_custom_id == custom_id
+                    )
+                )
+            ).all()
+        for row_id, diagnostics in rows:
+            if isinstance(diagnostics, dict) and diagnostics.get("batch_id") == batch_id:
+                return AiCallId(row_id)
+        return None
 
     async def record_router_stage(self, stage: RouterStage, at: datetime) -> None:
         """Add one to the stage's count in `router_stages:<YYYY-MM>` (the household month of `at`)."""

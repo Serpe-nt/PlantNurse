@@ -17,11 +17,11 @@ from datetime import datetime, timedelta
 from typing import Final, Literal, cast
 from zoneinfo import ZoneInfo
 
-from plantnurse.ai.analyses import Analyses, AnalysisKey
+from plantnurse.ai.analyses import Analyses, AnalysisKey, StoredAnalysis
 from plantnurse.ai.dossier import Dossiers, allow_list
 from plantnurse.ai.fence import fence
 from plantnurse.ai.gateway import BatchItem, Binding, CallContext, Gateway, RouteResult
-from plantnurse.ai.guard_context import Ports, build_guard
+from plantnurse.ai.guard_context import Ports, build_guard, care_flags
 from plantnurse.ai.late import Late
 from plantnurse.ai.layout import Parts, latest_prompt, load_prompt
 from plantnurse.ai.routes import FENCE_CAPS, PROMPT_SHARED, ROUTES
@@ -127,8 +127,12 @@ class WeeklyReviewer:
                 continue
             try:
                 prep = await self._prepare(plant, week, now)
-                if await self._analyses.get(prep.key) is None:  # reuse before calling
+                stored = await self._analyses.get(prep.key)
+                if stored is None:  # reuse before calling
                     todo.append(prep)
+                else:  # stored but maybe never recorded (a crash or failure between the two writes)
+                    async with self._late.lock(prep.key):
+                        await self._repair(prep.key, plant.id, plant.revision, stored)
             except Exception as exc:  # one plant's trouble never stops the others
                 self._skipped(plant.id, exc)
         if self._mode == "batch" and todo:
@@ -251,6 +255,7 @@ class WeeklyReviewer:
         lines.extend(
             f"- {day(e.happened_at)} {e.kind.value}"
             + ("" if e.amount_ml is None else f", {e.amount_ml} ml")
+            + care_flags(e)
             for e in entries
         )
         lines.extend(["- none"] if not entries else [])
@@ -364,7 +369,9 @@ class WeeklyReviewer:
         plant_id, revision = _plant_of(item), cast(int, item["plant_revision"])
         key = self._key(plant_id, revision, week)
         async with self._late.lock(key):
-            if await self._analyses.get(key) is not None:  # delivered before: nothing to do twice
+            stored = await self._analyses.get(key)
+            if stored is not None:  # delivered before: nothing to call or apply twice
+                await self._repair(key, plant_id, revision, stored)
                 return
             if isinstance(outcome, RouteResult) and outcome.ok:
                 await self._land(key, plant_id, revision, outcome)
@@ -403,10 +410,31 @@ class WeeklyReviewer:
             plant_id=plant_id,
             plant_revision=revision,
             applicable=applicable,
+            defer_apply=True,
         )
         if applicable:
-            await self._ports.health.record_review(SYSTEM, plant_id, output.review)
-            await self._dossiers.set_fields(plant_id, digest=output.health_digest)
+            await self._apply(plant_id, output)
+            await self._analyses.mark_applied(key)
+
+    async def _apply(self, plant_id: PlantId, output: WeeklyReviewOutput) -> None:
+        """The digest first, then the review, so a retry of a failed apply repeats only idempotent steps."""
+        await self._dossiers.set_fields(plant_id, digest=output.health_digest)
+        await self._ports.health.record_review(SYSTEM, plant_id, output.review)
+
+    async def _repair(
+        self, key: AnalysisKey, plant_id: PlantId, revision: int, stored: StoredAnalysis
+    ) -> None:
+        """A stored result is applied only after `applied` is set, so one still not applied (and not
+        superseded) was never recorded: record it now, with no API call (the repair path of diagnose, compare
+        and rescue). Caller holds the key's lock."""
+        if (
+            stored.applied
+            or stored.superseded
+            or not await self._late.revision_open(self._ports.inventory, plant_id, revision)
+        ):
+            return
+        await self._apply(plant_id, WeeklyReviewOutput.model_validate(stored.result))
+        await self._analyses.mark_applied(key)
 
     @staticmethod
     def _skipped(plant_id: PlantId, exc: Exception) -> None:

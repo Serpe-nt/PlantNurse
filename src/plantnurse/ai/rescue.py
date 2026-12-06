@@ -23,7 +23,7 @@ from plantnurse.ai.dossier import Dossiers, allow_list
 from plantnurse.ai.errors import DateGuardViolation
 from plantnurse.ai.fence import fence
 from plantnurse.ai.gateway import Binding, CallContext, Gateway, Postprocess
-from plantnurse.ai.guard_context import Ports, build_guard
+from plantnurse.ai.guard_context import Ports, build_guard, care_flags
 from plantnurse.ai.images import RouteImages, fetch
 from plantnurse.ai.late import Late
 from plantnurse.ai.layout import Parts, latest_prompt, load_prompt
@@ -514,7 +514,9 @@ class RescuePlanner:
             await ports.care.entries(plant.id, since=since), key=lambda x: (x.happened_at, x.id)
         ):
             amount = "" if entry.amount_ml is None else f", {entry.amount_ml} ml"
-            lines.append(f"- {day(entry.happened_at)} {entry.kind.value}{amount}")
+            lines.append(
+                f"- {day(entry.happened_at)} {entry.kind.value}{amount}{care_flags(entry)}"
+            )
         stalled = await ports.health.latest_plan(plant.id)
         lines.append(
             "The plan that stalled: none"
