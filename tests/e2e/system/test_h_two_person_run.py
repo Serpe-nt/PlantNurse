@@ -188,7 +188,9 @@ async def test_tuesday_morning(
         assert "I already watered it" in offered
         await alex.tap(page, "I already watered it")
         kept = [r for r in await h.care_rows("fern", CareKind.water) if r.voided_at is None]
-        assert [(r.member_id, r.origin) for r in kept] == [(h.ids["alex"], CareOrigin.task)]
+        # the not-ready reading made the engine supersede the fern's watering, so this is not a
+        # completion: the watering is a direct Care.log_care with origin app (care-rules 5.3)
+        assert [(r.member_id, r.origin) for r in kept] == [(h.ids["alex"], CareOrigin.app)]
         h.assert_callbacks_answered_once()
         h.assert_private_only()
         h.assert_logs_clean_of_members()

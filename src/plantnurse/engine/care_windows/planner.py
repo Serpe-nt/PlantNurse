@@ -175,19 +175,46 @@ class Planner:
             want = _Want(
                 want.kind,
                 floor[0],
-                f"engine:recheck:{floor[1]}:{want.kind.value}",
+                # the decision is in the key: one superseded by a later "skip" must not block the next
+                f"engine:recheck:{floor[1]}:{want.kind.value}:{decision.id if decision else 0}",
                 f"reading:{floor[1]}",  # undoing the reading cancels the item made from it
             )
         return want
 
+    async def _drop_stale(
+        self, plant_id: PlantId, open_: tuple[Occurrence, ...]
+    ) -> tuple[Occurrence, ...]:
+        """Supersede what the guards no longer allow: a must-do watering after a veto or a later not-ready
+        reading (skip; a stale ready reading is "check first" and keeps its item) and a feed chore
+        while feeding is held (care-rules.md 4.8, 10). Returns what is still open."""
+        ready = [
+            o
+            for o in open_
+            if o.origin is TaskOrigin.ready_reading and o.kind in (TaskKind.water, TaskKind.refill)
+        ]
+        feeds = [o for o in open_ if o.kind is TaskKind.feed and o.origin is TaskOrigin.recurrence]
+        if not ready and not feeds:
+            return open_
+        advice = await self.deps.get(Engine).guarded_advice(plant_id)
+        gone = [
+            *(ready if advice.action is DecisionAction.skip else []),
+            *(feeds if advice.feed is FeedAdvice.held else []),
+        ]
+        for occ in gone:
+            await self._supersede(occ)
+        return tuple(o for o in open_ if o not in gone)
+
     async def sync_plant(self, plant_id: PlantId, today: date | None = None) -> None:
         """Bring the plant's watering or check occurrence in line with its current decision."""
         plant = await self._plant(plant_id)
-        if plant is None or plant.medium is GrowingMedium.water_culture:
-            return  # water culture has no checks; its water change is a recurrence
+        if plant is None:
+            return
         today = today or await self.deps.today()
         tasks = self.deps.get(Tasks)
         open_ = await tasks.open_for_plant(plant_id)
+        open_ = await self._drop_stale(plant_id, open_)
+        if plant.medium is GrowingMedium.water_culture:
+            return  # water culture has no checks; its water change is a recurrence
         mine = [o for o in open_ if o.origin is TaskOrigin.decision and o.kind in DECISION_KINDS]
         if any(o.origin in (TaskOrigin.first_check, TaskOrigin.ready_reading) for o in open_):
             for (
@@ -233,8 +260,12 @@ class Planner:
         same_window = (cur.earliest_on, cur.latest_on) == (win.earliest_on, win.latest_on)
         if cur.due_on == want.due and (same_window or cur.state is TaskState.snoozed):
             return
-        if cur.latest_on < today and want.due <= today:
-            return  # overdue stays overdue: the decision still says "now"
+        if (
+            cur.due_on <= today
+            and want.due <= today
+            and (cur.state is TaskState.snoozed or win.latest_on >= cur.latest_on)
+        ):
+            return  # due now or overdue stays as it is, only a narrower window goes through; no sliding
         try:
             await tasks.redate(
                 SYSTEM,

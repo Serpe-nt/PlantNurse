@@ -33,12 +33,13 @@ from plantnurse.domain.services import (
     UndoTarget,
 )
 from plantnurse.engine.care_windows import reconcile_occurrences
-from tests.engine.care_windows.conftest import occurrences_of, planner_of
+from tests.engine.care_windows.conftest import WindowsArrange, occurrences_of, planner_of
 from tests.engine.conftest import EngineWorld, proposal
 from tests.engine.support import AVG, MIN, past_calibration, read_ago
 
 FD = CheckKind.finger_depth
 DAY = timedelta(days=1)
+HOUR = timedelta(hours=1)
 WET = ReadingLevel.wet
 
 
@@ -130,6 +131,64 @@ async def test_an_overdue_item_stays_overdue_when_the_decision_still_says_now(
     again = await only(w, pid, TaskKind.water)
     assert (again.id, again.due_on, again.latest_on) == (occ.id, occ.due_on, occ.latest_on)
     assert again.latest_on < w.today  # still overdue: moving it each day would hide it
+
+
+async def test_a_reevaluation_on_the_latest_day_leaves_the_window_and_original_day_alone(
+    engine_world: EngineWorld,
+) -> None:
+    w = engine_world
+    pid = await past_calibration(w)
+    await evaluate(w, pid, action=DecisionAction.water, due_in_days=0)
+    occ = await only(w, pid, TaskKind.water)
+    w.clock.advance(DAY)  # its latest day
+    assert occ.latest_on == w.today
+    await evaluate(w, pid, action=DecisionAction.water, due_in_days=0)
+    again = await only(w, pid, TaskKind.water)
+    assert (again.id, again.due_on, again.earliest_on, again.latest_on) == (
+        occ.id,
+        occ.due_on,
+        occ.earliest_on,
+        occ.latest_on,
+    )
+    assert again.original_latest_on == occ.original_latest_on
+
+
+async def test_a_recheck_item_dropped_by_a_skip_decision_comes_back_with_the_next_water_decision(
+    engine_world: EngineWorld,
+) -> None:
+    w = engine_world
+    pid = await past_calibration(w)
+    await evaluate(w, pid, action=DecisionAction.water, due_in_days=0)
+    await read_ago(w, pid, FD, ReadingLevel.dry, timedelta(0))  # a must-do for today
+    w.clock.advance(MIN)
+    await read_ago(w, pid, FD, ReadingLevel.moist, timedelta(0))  # not ready: the must-do goes
+    await w.drain()
+    assert await occurrences_of(w, pid, TaskKind.water, origin=TaskOrigin.ready_reading) == []
+    recheck = await only(
+        w, pid, TaskKind.water
+    )  # the decision's watering, not before the floor day
+    assert recheck.due_on > w.today
+    await evaluate(w, pid, action=DecisionAction.skip)  # a later decision says "no water"
+    assert await occurrences_of(w, pid, TaskKind.water) == []
+    w.clock.advance(25 * HOUR)  # the 24-hour guard has lapsed
+    await evaluate(w, pid, action=DecisionAction.water, due_in_days=0)  # and then "water" again
+    assert (await only(w, pid, TaskKind.water)).due_on == recheck.due_on
+
+
+async def test_a_status_change_to_critical_on_the_due_day_narrows_the_window(
+    engine_world: EngineWorld,
+) -> None:
+    w = engine_world
+    pid = await past_calibration(w)
+    await evaluate(w, pid, action=DecisionAction.water, due_in_days=0)
+    occ = await only(w, pid, TaskKind.water)
+    assert (occ.due_on, occ.earliest_on, occ.latest_on) == (w.today, w.today - DAY, w.today + DAY)
+    await w.health.set_status(
+        w.admin, pid, PlantStatus.critical, reason="test", source=StatusSource.admin
+    )
+    await planner_of(w).sync_plant(pid)
+    narrowed = await only(w, pid, TaskKind.water)
+    assert (narrowed.id, narrowed.earliest_on, narrowed.latest_on) == (occ.id, w.today, w.today)
 
 
 async def test_a_status_change_to_critical_narrows_the_window_to_the_due_day(
@@ -340,6 +399,41 @@ async def test_a_ready_reading_on_a_critical_plant_opens_todays_must_do_and_a_vo
     await w.drain()
     assert (await w.tasks.get(occ.id)).state is TaskState.cancelled
     assert await occurrences_of(w, pid, TaskKind.water, origin=TaskOrigin.ready_reading) == []
+
+
+async def test_a_wet_reading_after_a_ready_one_supersedes_the_must_do_and_asks_for_a_check(
+    engine_world: EngineWorld,
+) -> None:
+    w = engine_world
+    pid = await critical(w)
+    w.clock.set(datetime(2026, 12, 1, 9, 0, tzinfo=UTC))
+    await read_ago(w, pid, FD, ReadingLevel.dry, timedelta(0))
+    must_do = await only(w, pid, TaskKind.water, origin=TaskOrigin.ready_reading)
+    w.clock.advance(MIN)
+    await read_ago(w, pid, FD, WET, timedelta(0))
+    await w.drain()
+    assert (await w.tasks.get(must_do.id)).state is TaskState.superseded
+    assert await occurrences_of(w, pid, TaskKind.water, origin=TaskOrigin.ready_reading) == []
+    check = await only(w, pid, TaskKind.check)
+    assert check.due_on >= w.today + 2 * DAY  # the floor after a veto, never today's must-do
+
+
+async def test_the_planner_supersedes_a_must_do_the_guards_forbid_but_keeps_a_stale_ready_one(
+    engine_world: EngineWorld,
+) -> None:
+    w = engine_world
+    pid = await critical(w)
+    arrange = WindowsArrange(w)
+    await read_ago(
+        w, pid, FD, ReadingLevel.dry, timedelta(hours=30)
+    )  # no longer fresh: check first
+    stale = await arrange.occurrence(pid, TaskKind.water, w.today, origin=TaskOrigin.ready_reading)
+    await planner_of(w).sync_plant(pid)
+    assert (await w.tasks.get(stale)).state is TaskState.open  # it stays: it is still a must-do
+    await read_ago(w, pid, FD, WET, MIN)
+    await planner_of(w).sync_plant(pid)
+    assert (await w.tasks.get(stale)).state is TaskState.superseded  # a veto forbids water
+    assert (await only(w, pid, TaskKind.check)).due_on >= w.today + 2 * DAY
 
 
 async def test_a_ready_reading_the_guards_still_hold_creates_nothing(

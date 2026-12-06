@@ -17,9 +17,11 @@ from plantnurse.domain.enums import (
     LazyFact,
     PlantStatus,
     ReadingLevel,
+    StatusSource,
     TaskKind,
     TaskOrigin,
     TaskResponse,
+    TaskState,
 )
 from plantnurse.domain.ids import OperationId, PlantId
 from plantnurse.domain.light_weather import Weather
@@ -154,6 +156,31 @@ async def test_feeding_only_in_the_species_months_and_never_for_a_critical_plant
     feed = (await chores(w, healthy))[TaskKind.feed]
     assert (feed.earliest_on, feed.latest_on) == (feed.due_on - 3 * DAY, feed.due_on + 7 * DAY)
     assert TaskKind.feed not in await chores(w, sick)  # the feed guard holds for a critical plant
+
+
+async def test_an_open_feed_chore_is_superseded_while_feeding_is_held_and_comes_back_after(
+    engine_world: EngineWorld,
+) -> None:
+    w = engine_world
+    pid = await w.new_plant()
+    w.clock.set(JUNE)
+    await run_job(w)
+    feed = (await chores(w, pid))[TaskKind.feed]
+    await w.health.set_status(
+        w.admin, pid, PlantStatus.stressed, reason="test", source=StatusSource.admin
+    )
+    await planner_of(w).sync_plant(pid)
+    await w.drain()
+    assert (await w.tasks.get(feed.id)).state is TaskState.superseded
+    assert TaskKind.feed not in await chores(w, pid)
+    await run_job(w)
+    assert TaskKind.feed not in await chores(w, pid)  # still held: none is made
+    await w.health.set_status(
+        w.admin, pid, PlantStatus.healthy, reason="test", source=StatusSource.admin
+    )
+    w.clock.advance(DAY)
+    await run_job(w)
+    assert TaskKind.feed in await chores(w, pid)
 
 
 async def test_completing_a_rotation_creates_the_next_from_the_day_it_happened_and_undo_cancels(

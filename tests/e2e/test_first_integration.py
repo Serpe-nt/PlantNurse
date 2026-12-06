@@ -38,7 +38,7 @@ from plantnurse.domain.enums import (
 )
 from plantnurse.domain.ids import PlantId
 from plantnurse.domain.nudges import NudgeStore
-from plantnurse.domain.services import NewOccurrence
+from plantnurse.domain.services import NewOccurrence, Tasks
 from tests.e2e.harness import Harness
 from tests.fakes.claude_client import ok
 from tests.fakes.factories_edges import decision_output, species_output
@@ -230,7 +230,9 @@ async def test_first_integration(
             assert "Monstera</b> - done by Alex" in list_text
         h.assert_callbacks_answered_once()
         today = await anna.today()
-        assert "Rotate · <b>Monstera</b>" not in today and "Water · <b>Monstera</b>" in today
+        # the rotation is done and Anna's "moist" made Alex's ready reading stale (care-rules 4: the latest
+        # reading wins; 10: an item that no longer applies is superseded): the must-do watering is gone
+        assert "Rotate · <b>Monstera</b>" not in today and "Water · <b>Monstera</b>" not in today
         assert (await history(h))["monstera"] == {CareKind.water: 4, CareKind.rotate: 1}
 
         # 5. Restart at 11:30 with the AI unavailable ---------------------------------------------------
@@ -285,14 +287,24 @@ async def test_first_integration(
         )
         assert len(anna_readings) == 1
         assert await count_waterings(h, "monstera") == seeded_waterings
+        # Anna's "moist" on day 1 (not ready) superseded the ready-reading must-do and put the next
+        # watering at the reading's day plus next_check_in_days (care-rules 7.3): Thursday 3 Dec, a plain
+        # decision item whose window opens on Wednesday (average class: a day early), so it is listed
+        # as coming up, not overdue, and nothing escalates
+        waterings = [
+            o
+            for o in await h.container.get(Tasks).open_for_plant(monstera)
+            if o.kind is TaskKind.water
+        ]
+        assert [(o.origin, o.due_on) for o in waterings] == [
+            (TaskOrigin.decision, DAY2 + timedelta(days=1))
+        ]
         for plant in ("fern", "unknown_plant"):
             assert await h.care_rows(plant) == []
         for member in (alex, anna):
             today = await member.today()
-            assert (
-                "Wed 2 Dec" in today
-                and "Water · <b>Monstera</b> · overdue since Tue 1 Dec" in today
-            )
+            assert "Wed 2 Dec" in today and "Water · <b>Monstera</b>" in today  # inside its window
+            assert "Water · <b>Monstera</b> · overdue" not in today  # but no longer the must-do
             assert (
                 "Check the soil · <b>Fern</b>" in today
                 and "Check the soil · <b>Plant 9</b>" in today

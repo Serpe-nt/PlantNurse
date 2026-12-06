@@ -7,6 +7,7 @@ from datetime import timedelta
 import pytest
 
 from plantnurse.domain.enums import (
+    DecisionAction,
     GrowingMedium,
     PlantStatus,
     TaskKind,
@@ -15,8 +16,9 @@ from plantnurse.domain.enums import (
     WateringSensitivity,
 )
 from plantnurse.domain.errors import Refused
-from tests.engine.care_windows.conftest import WindowsArrange
-from tests.engine.conftest import EngineWorld
+from tests.engine.care_windows.conftest import WindowsArrange, occurrences_of
+from tests.engine.conftest import EngineWorld, proposal
+from tests.engine.support import past_calibration
 
 DAY = timedelta(days=1)
 DRY, AVG, WET = (
@@ -45,6 +47,30 @@ async def test_a_cactus_watering_snoozes_up_to_three_days_past_its_latest_day(
     snoozed = await w.tasks.snooze(w.admin, occ, limit)  # the real Tasks service, end to end
     assert snoozed.state is TaskState.snoozed and snoozed.snoozed_until == limit
     assert snoozed.original_latest_on == w.today  # escalation still counts from the original day
+
+
+async def test_a_reevaluation_after_a_snooze_keeps_the_snooze_and_its_limit(
+    engine_world: EngineWorld,
+) -> None:
+    w = engine_world
+    cactus = await past_calibration(w, sensitivity=DRY)
+
+    async def evaluate() -> None:
+        w.advisor.reply = lambda s: proposal(s, action=DecisionAction.water, due_in_days=0)
+        await w.engine.evaluate_now(cactus)
+        await w.drain()
+
+    await evaluate()
+    (occ,) = await occurrences_of(w, cactus, TaskKind.water)
+    snoozed = await w.tasks.snooze(w.admin, occ.id, w.today + DAY)
+    limit = await w.engine.snooze_limit(occ.id)
+    w.clock.advance(DAY)  # the snoozed day: a new evaluation still says "water now"
+    await evaluate()
+    after = await w.tasks.get(occ.id)
+    assert after.state is TaskState.snoozed and after.snoozed_until == snoozed.snoozed_until
+    assert after.original_latest_on == snoozed.original_latest_on
+    assert await w.engine.snooze_limit(occ.id) == limit
+    assert after.latest_on == snoozed.latest_on
 
 
 async def test_a_second_snooze_cannot_pass_the_first_limit(engine_world: EngineWorld) -> None:
