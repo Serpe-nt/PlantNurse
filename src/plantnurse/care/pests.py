@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import math
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -12,6 +14,8 @@ from plantnurse.care import constants as k
 from plantnurse.care.deps import Deps
 from plantnurse.care.store import Protocol, Store
 from plantnurse.care.wording import date_text
+from plantnurse.db.models.care import CareProtocolRow
+from plantnurse.domain import events as ev
 from plantnurse.domain.actor import SYSTEM
 from plantnurse.domain.care_advisor import PestProtocolView
 from plantnurse.domain.enums import (
@@ -27,7 +31,7 @@ from plantnurse.domain.enums import (
     TaskState,
     UrgentAlertKind,
 )
-from plantnurse.domain.ids import DiagnosisId, OccurrenceId, PlantId
+from plantnurse.domain.ids import DiagnosisId, OccurrenceId, PlantId, ProtocolId
 from plantnurse.domain.nudges import PestsNearbyPayload
 from plantnurse.domain.services import CareEntry, Occurrence, Placement, Plant
 
@@ -46,6 +50,23 @@ def _near(a: Placement, b: Placement, radius: float) -> bool:
         return False
     d = _dist(a, b)
     return d is None or d <= radius
+
+
+def json_copy(value: Any) -> Any:
+    return json.loads(json.dumps(value))
+
+
+def _kind_of(name: str) -> TaskKind:
+    if name == "isolate":
+        return TaskKind.isolate
+    if name == "traps":
+        return TaskKind.set_traps
+    return TaskKind.pest_treatment if name.startswith("round:") else TaskKind.pest_inspection
+
+
+def _signature(occ: Occurrence) -> str:
+    """Changes when an occurrence is answered again after an undo."""
+    return f"{occ.resolved_record}|{occ.resolved_at}|{occ.response}"
 
 
 class Pests:
@@ -131,8 +152,14 @@ class Pests:
         await self._series(proto, plant, today, first=True)
         return proto
 
+    @staticmethod
+    def _gen(proto: Protocol) -> str:
+        """Key suffix after an undo cancelled occurrences: the same key would hand back the cancelled one."""
+        gen = int(proto.data.get("gen", 0))
+        return f":u{gen}" if gen else ""
+
     def _key(self, proto: Protocol, tail: str) -> str:
-        return f"care:pest:{proto.id}:{proto.data['series']}:{tail}"
+        return f"care:pest:{proto.id}:{proto.data['series']}:{tail}{self._gen(proto)}"
 
     async def _make(
         self,
@@ -234,25 +261,80 @@ class Pests:
             for proto in await self.s.protocols(state=ProtocolState.active):
                 if proto.kind in (ProtocolKind.pest, ProtocolKind.pest_watch):
                     await self._sync(proto)
+            # An undo can reopen the very answer that ended a protocol.
+            for proto in await self.s.protocols(state=ProtocolState.completed):
+                if proto.kind in (ProtocolKind.pest, ProtocolKind.pest_watch) and (
+                    "ended_by" in proto.data
+                ):
+                    await self._reopen_ended(proto)
+
+    async def _reopen_ended(self, proto: Protocol) -> None:
+        """A completed protocol whose ending answer was undone (or answered again) becomes active again."""
+        data = proto.data
+        oid = int(data["ended_by"])
+        occ = await self.d.tasks.get(OccurrenceId(oid))
+        sig = _signature(occ)
+        if not (
+            occ.state in OPEN
+            or (occ.state is TaskState.done and data.get("seen", {}).get(str(oid), sig) != sig)
+        ):
+            return
+        started = data.get("started", {}).get(str(oid))  # a watch finding started a protocol
+        blocked = (
+            proto.kind is ProtocolKind.pest and await self.active(proto.plant_id) is not None
+        ) or (started is not None and not await self._remove_started(ProtocolId(started)))
+        del data["ended_by"]
+        if blocked:  # something moved on since: the ending stands
+            await self.s.save(proto)
+            return
+        async with self.d.c.db.transaction() as s:
+            row = await s.get(CareProtocolRow, proto.id)
+            if row is None or row.state is not ProtocolState.completed:
+                return
+            row.state = ProtocolState.active
+            row.ended_at = None
+            row.data = data
+            await self.d.emit(
+                s,
+                ev.CareProtocolStartedEvent,
+                protocol_id=row.id,
+                plant_id=row.plant_id,
+                kind=row.kind,
+                pest_type=row.pest_type,
+            )
+        proto.state = ProtocolState.active
+        await self._sync(proto)  # unhandles the answer
 
     async def _sync(self, proto: Protocol) -> None:
         handled: list[int] = proto.data.setdefault("handled", [])
+        seen: dict[str, str] = proto.data.setdefault(
+            "seen", {}
+        )  # how each handled answer was resolved
         for _ in range(
             12
         ):  # an answer can create the next occurrence, which may be answered already
             moved = False
             for name, oid in sorted(proto.data.get("occ", {}).items(), key=lambda kv: kv[1]):
-                if oid in handled:
-                    continue
                 occ = await self.d.tasks.get(OccurrenceId(oid))
+                sig = _signature(occ)
+                if oid in handled:
+                    # Undo reopened it (open now), or reopened and answered again (resolved differently).
+                    if occ.state in OPEN or (
+                        occ.state is TaskState.done and seen.setdefault(str(oid), sig) != sig
+                    ):
+                        await self._unhandle(proto, name, occ)
+                        moved = True
+                    if oid in handled:
+                        continue
                 if occ.state is not TaskState.done:
                     continue
                 handled.append(oid)
+                seen[str(oid)] = sig
                 moved = True
                 found = await self._found(occ)
                 if name.startswith("neighbour:"):
                     if found:
-                        await self._neighbour_found(occ.plant_id, proto.plant_id, occ)
+                        await self._neighbour_found(proto, occ.plant_id, proto.plant_id, occ)
                     await self.s.save(proto)
                 elif proto.kind is ProtocolKind.pest_watch:
                     await self._watch_answer(proto, name, found)
@@ -263,6 +345,98 @@ class Pests:
                     return
             if not moved:
                 return
+
+    async def _unhandle(self, proto: Protocol, name: str, occ: Occurrence) -> None:
+        """Take back what an answer did once undo reopened it (care-rules 9.3): counts, rounds, successors."""
+        data = proto.data
+        data["handled"].remove(occ.id)
+        data.get("seen", {}).pop(str(occ.id), None)
+        successors: list[str] = []
+        if name.startswith("neighbour:"):
+            started = data.get("started", {}).pop(str(occ.id), None)
+            if started is not None:
+                await self._remove_started(ProtocolId(started))
+        elif proto.kind is ProtocolKind.pest_watch:
+            started = data.get("started", {}).pop(str(occ.id), None)
+            if started is not None:
+                await self._remove_started(ProtocolId(started))
+            n = int(name)
+            data["clean_done"] = [c for c in data["clean_done"] if c != n]
+            successors = [str(n + 1)] if n < len(k.PEST_WATCH_DAYS) else []
+        elif name.startswith("clean:"):
+            data["clean_done"] = [c for c in data["clean_done"] if c != int(name.split(":")[1])]
+            snap = data.get("restarts", {}).pop(str(occ.id), None)
+            if snap is not None:
+                await self._undo_restart(proto, snap)
+        elif name == "traps" or name.startswith("round:"):
+            rounds = k.PEST_SERIES[proto.pest_type or PestType.other][0]
+            n = 1 if name == "traps" else int(name.split(":")[1])
+            successors = (
+                [f"round:{n + 1}"]
+                if rounds and n < rounds
+                else [f"clean:{i}" for i in range(1, len(k.CLEAN_INSPECTION_DAYS) + 1)]
+            )
+            data["rounds_done"] = min(int(data["rounds_done"]), n - 1)
+            data["phase"] = (
+                PestPhase.traps if proto.pest_type is PestType.fungus_gnats else PestPhase.rounds
+            ).value
+            data["next_due_on"] = occ.due_on.isoformat()
+        for succ in successors:
+            oid = data["occ"].get(succ)
+            if oid is None:
+                continue
+            nxt = await self.d.tasks.get(OccurrenceId(oid))
+            if nxt.state in OPEN:
+                await self.d.tasks.cancel(SYSTEM, nxt.id, reason="undone")
+                del data["occ"][succ]
+                data["gen"] = int(data.get("gen", 0)) + 1  # a redo makes a fresh occurrence
+        await self.s.save(proto)
+
+    async def _answered(self, oids: Iterable[int]) -> bool:
+        for oid in oids:
+            if (await self.d.tasks.get(OccurrenceId(oid))).state is TaskState.done:
+                return True
+        return False
+
+    async def _cancel_undone(self, oids: Iterable[int]) -> None:
+        for oid in oids:
+            occ = await self.d.tasks.get(OccurrenceId(oid))
+            if occ.state in OPEN:
+                await self.d.tasks.cancel(SYSTEM, occ.id, reason="undone")
+
+    async def _remove_started(self, protocol_id: ProtocolId) -> bool:
+        """Take back the protocol a finding started; False when something was answered in it (it stays)."""
+        started = await self.s.protocol(protocol_id)
+        if started is None or started.state is not ProtocolState.active:
+            return True
+        oids = list(started.data.get("occ", {}).values())
+        if await self._answered(oids):
+            return False
+        await self._cancel_undone(oids)
+        await self.s.end(started, ProtocolState.cancelled)  # care_protocols rows are never deleted
+        return True
+
+    async def _undo_restart(self, proto: Protocol, snap: dict[str, Any]) -> None:
+        """An own finding undone: back to the series before it, unless the new series has an answer."""
+        data = proto.data
+        before = set(snap["occ"].values())
+        fresh = [
+            oid
+            for name, oid in data["occ"].items()
+            if not name.startswith("neighbour:") and oid not in before
+        ]
+        if await self._answered(fresh):
+            return
+        await self._cancel_undone(fresh)
+        data["occ"] = snap["occ"] | {
+            name: oid for name, oid in data["occ"].items() if name.startswith("neighbour:")
+        }
+        for key in ("series", "rounds_done", "clean_done", "phase", "next_due_on"):
+            data[key] = snap[key]
+        data["gen"] = int(data.get("gen", 0)) + 1  # superseded ones cannot reopen: make them again
+        plant_id = proto.plant_id
+        for name, due in snap["superseded"].items():
+            await self._make(proto, plant_id, _kind_of(name), date.fromisoformat(due), name)
 
     async def _entry(self, occ: Occurrence) -> CareEntry | None:
         ref = occ.resolved_record or ""
@@ -292,12 +466,13 @@ class Pests:
         rounds, lower, _ = k.PEST_SERIES[pest]
         if name.startswith("clean:"):
             if found:
-                await self._restart(proto)
+                await self._restart(proto, occ)
                 return
             n = int(name.split(":")[1])
             if n not in data["clean_done"]:
                 data["clean_done"] = sorted({*data["clean_done"], n})
             if len(data["clean_done"]) >= len(k.CLEAN_INSPECTION_DAYS):
+                data["ended_by"] = occ.id
                 await self.s.end(proto, ProtocolState.completed)
             else:
                 await self.s.save(proto)
@@ -327,15 +502,22 @@ class Pests:
         else:
             await self.s.save(proto)  # the isolate answer: keep `handled` honest
 
-    async def _restart(self, proto: Protocol) -> None:
+    async def _restart(self, proto: Protocol, found_at: Occurrence) -> None:
         """A finding at an own inspection: supersede the open own occurrences, round 1 (or traps) today."""
         data = proto.data
+        superseded: dict[str, str] = {}
+        # What an undo of this finding restores (see _undo_restart).
+        data.setdefault("restarts", {})[str(found_at.id)] = {
+            key: json_copy(data[key])
+            for key in ("series", "rounds_done", "clean_done", "phase", "next_due_on", "occ")
+        } | {"superseded": superseded}
         for name, oid in list(data["occ"].items()):
             if name.startswith("neighbour:"):
                 continue
             occ = await self.d.tasks.get(OccurrenceId(oid))
             if occ.state in OPEN:
                 await self.d.tasks.supersede(SYSTEM, occ.id)
+                superseded[name] = occ.due_on.isoformat()
         data["series"] = int(data["series"]) + 1
         data["rounds_done"] = 0
         data["clean_done"] = []
@@ -346,12 +528,14 @@ class Pests:
         await self._series(proto, plant, await self.d.today(), first=False)
 
     async def _neighbour_found(
-        self, plant_id: PlantId, source_id: PlantId, occ: Occurrence
+        self, source: Protocol, plant_id: PlantId, source_id: PlantId, occ: Occurrence
     ) -> None:
         sources = await self.s.protocols(plant_id=source_id, kind=ProtocolKind.pest)
         pest = sources[-1].pest_type if sources and sources[-1].pest_type else PestType.other
         plant = await self.d.inventory.plant(plant_id)
-        await self.start(plant, pest)
+        started = await self.start(plant, pest)
+        if started is not None:  # remembered so an undo can take it back; the caller saves
+            source.data.setdefault("started", {})[str(occ.id)] = started.id
         alerts = self.d.alerts
         if alerts is not None:
             await alerts.raise_alert(
@@ -392,7 +576,7 @@ class Pests:
             TaskKind.pest_check,
             TaskOrigin.pest_protocol,
             on + timedelta(days=k.PEST_WATCH_DAYS[index - 1]),
-            f"care:pest_watch:{proto.id}:{index}",
+            f"care:pest_watch:{proto.id}:{index}{self._gen(proto)}",
             source_ref=f"protocol:{proto.id}",
         )
         proto.data["occ"][str(index)] = occ.id
@@ -401,14 +585,20 @@ class Pests:
 
     async def _watch_answer(self, proto: Protocol, name: str, found: bool) -> None:
         plant = await self.d.inventory.plant(proto.plant_id)
+        oid = proto.data["occ"][name]
         if found:
             await self._cancel_open(proto)
+            proto.data["ended_by"] = oid
             await self.s.end(proto, ProtocolState.completed)
-            await self.start(plant, PestType.other)
+            started = await self.start(plant, PestType.other)
+            if started is not None:  # remembered so an undo can take it back
+                proto.data.setdefault("started", {})[str(oid)] = started.id
+                await self.s.save(proto)
             return
         clean = sorted({*proto.data["clean_done"], int(name)})
         proto.data["clean_done"] = clean
         if len(clean) >= len(k.PEST_WATCH_DAYS):
+            proto.data["ended_by"] = oid
             await self.s.end(proto, ProtocolState.completed)
             return
         on = plant.new_to_home_on or await self.d.today()

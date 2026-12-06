@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
+from sqlalchemy import select
+
+from plantnurse.db.models.services import TaskOccurrenceRow
 from plantnurse.domain.enums import (
     CareKind,
     CheckResult,
@@ -20,7 +24,7 @@ from plantnurse.domain.enums import (
     UrgentAlertKind,
 )
 from plantnurse.domain.ids import OccurrenceId, PlantId, RoomId
-from plantnurse.domain.services import CareInput, CompletionInput, Occurrence
+from plantnurse.domain.services import CareInput, CompletionInput, Occurrence, UndoTarget
 from tests.care.conftest import DAY, CareWorld
 
 K = TaskKind
@@ -305,3 +309,394 @@ async def test_a_plant_added_long_after_arrival_has_no_watch(world: CareWorld) -
     w = world
     pid = await w.plant(new_to_home_on=w.today - 30 * DAY)
     assert await watch_checks(w, pid) == []
+
+
+async def undo_answer(w: CareWorld, occ: Occurrence | OccurrenceId) -> None:
+    """Undo the care entry that resolved an occurrence (it reopens), then let the protocols catch up."""
+    oid = occ if isinstance(occ, int) else occ.id
+    done = await w.tasks.get(oid)
+    assert (done.resolved_record or "").startswith("care:")
+    result = await w.care.undo(
+        w.admin, UndoTarget(kind="care", id=int((done.resolved_record or "").split(":")[1]))
+    )
+    assert oid in result.reopened_occurrence_ids
+    await w.drain()  # the voided event reverses the answer; nothing else is called
+
+
+async def test_an_undone_neighbour_answer_can_be_answered_again_and_then_starts_the_protocol(
+    world: CareWorld,
+) -> None:
+    w = world
+    room = await w.room()
+    sick, near = await w.plant(), await w.plant()
+    await put(w, sick, room, 1.0, 1.0)
+    await put(w, near, room, 1.4, 1.0)
+    await infect(w, sick, PestType.thrips)
+    (inspection,) = await open_of(w, near, K.pest_inspection)
+    await finish(w, inspection, TaskResponse.nothing_found)
+    await undo_answer(w, inspection)
+    assert (await w.tasks.get(inspection.id)).state is TaskState.open
+    w.advance(minutes=1)
+    await finish(w, inspection, TaskResponse.found_something)
+    view = await w.advisor.active_pest_protocol(near)
+    assert view is not None and view.pest_type is PestType.thrips
+    assert list(w.alerts.raised) == [f"pests_nearby:{near}:{sick}"]
+
+
+async def test_an_undone_clean_inspection_is_no_longer_counted(world: CareWorld) -> None:
+    w = world
+    pid = await w.plant()
+    await infect(w, pid, PestType.mealybug)
+    await run_rounds(w, pid, 4, 7)
+    first, _second = await open_of(w, pid, K.pest_inspection)
+    w.advance(days=7)
+    await finish(w, first, TaskResponse.nothing_found)
+    one = await w.advisor.active_pest_protocol(pid)
+    assert one is not None and one.clean_inspections == 1
+    await undo_answer(w, first)
+    zero = await w.advisor.active_pest_protocol(pid)
+    assert zero is not None and zero.clean_inspections == 0
+    await w.advisor.pests.sync()  # a repeat of the delivery changes nothing
+    again = await w.advisor.active_pest_protocol(pid)
+    assert again is not None and again.clean_inspections == 0
+
+
+async def test_an_undone_round_cancels_its_successor_and_a_redo_makes_a_fresh_one(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid = await w.plant()
+    await infect(w, pid, PestType.spider_mites)
+    (first,) = await open_of(w, pid, K.pest_treatment)
+    await finish(w, first, TaskResponse.done)
+    (second,) = await open_of(w, pid, K.pest_treatment)
+    await undo_answer(w, first)
+    assert (await w.tasks.get(second.id)).state is TaskState.cancelled
+    assert [o.id for o in await open_of(w, pid, K.pest_treatment)] == [first.id]
+    view = await w.advisor.active_pest_protocol(pid)
+    assert view is not None and view.rounds_done == 0 and view.next_due_on == first.due_on
+    w.advance(minutes=1)
+    await finish(w, first, TaskResponse.done)
+    (again,) = await open_of(w, pid, K.pest_treatment)
+    assert again.id not in (first.id, second.id) and again.due_on == w.today + 5 * DAY
+    view = await w.advisor.active_pest_protocol(pid)
+    assert view is not None and view.rounds_done == 1
+
+
+async def test_an_undone_last_round_cancels_the_clean_inspections(world: CareWorld) -> None:
+    w = world
+    pid = await w.plant()
+    await infect(w, pid, PestType.fungus_gnats)
+    (traps,) = await open_of(w, pid, K.set_traps)
+    await finish(w, traps, TaskResponse.done)
+    assert len(await open_of(w, pid, K.pest_inspection)) == 2
+    await undo_answer(w, traps)
+    assert await open_of(w, pid, K.pest_inspection) == []
+    view = await w.advisor.active_pest_protocol(pid)
+    assert view is not None and view.phase is PestPhase.traps
+
+
+async def test_an_undone_watch_answer_cancels_the_second_check_and_can_be_answered_again(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid = await w.plant(new_to_home_on=w.today)
+    (first,) = await watch_checks(w, pid)
+    w.advance(days=7)
+    await finish(w, first, TaskResponse.nothing_found)
+    (second,) = await watch_checks(w, pid)
+    await undo_answer(w, first)
+    assert (await w.tasks.get(second.id)).state is TaskState.cancelled
+    assert [o.id for o in await watch_checks(w, pid)] == [first.id]
+    w.advance(minutes=1)
+    await finish(w, first, TaskResponse.found_something)
+    view = await w.advisor.active_pest_protocol(pid)
+    assert view is not None and view.pest_type is PestType.other
+
+
+async def found_at_first_inspection(w: CareWorld, pid: PlantId) -> tuple[Occurrence, Occurrence]:
+    await infect(w, pid, PestType.spider_mites)
+    await run_rounds(w, pid, 3, 5)
+    first, second = await open_of(w, pid, K.pest_inspection)
+    w.advance(days=7)
+    await finish(w, first, TaskResponse.found_something)
+    return first, second
+
+
+async def test_an_undone_own_finding_restores_the_series_before_it(world: CareWorld) -> None:
+    w = world
+    pid = await w.plant()
+    first, second = await found_at_first_inspection(w, pid)
+    (round_one,) = await open_of(w, pid, K.pest_treatment)
+    await undo_answer(w, first)
+    assert (await w.tasks.get(round_one.id)).state is TaskState.cancelled
+    view = await w.advisor.active_pest_protocol(pid)
+    assert view is not None and (view.phase, view.rounds_done) == (PestPhase.inspections, 3)
+    assert await open_of(w, pid, K.pest_treatment) == []
+    now_open = await open_of(w, pid, K.pest_inspection)
+    assert [o.due_on for o in now_open] == [first.due_on, second.due_on]
+    assert now_open[0].id == first.id  # the reopened one; the superseded one is made again
+    w.advance(minutes=1)
+    await finish(w, first, TaskResponse.nothing_found)  # the answer can now go the other way
+    one = await w.advisor.active_pest_protocol(pid)
+    assert one is not None and (one.phase, one.clean_inspections) == (PestPhase.inspections, 1)
+    assert await open_of(w, pid, K.pest_treatment) == []
+
+
+async def test_an_own_finding_is_not_taken_back_once_the_new_series_has_an_answer(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid = await w.plant()
+    first, _second = await found_at_first_inspection(w, pid)
+    (round_one,) = await open_of(w, pid, K.pest_treatment)
+    await finish(w, round_one, TaskResponse.done)
+    await undo_answer(w, first)
+    view = await w.advisor.active_pest_protocol(pid)
+    assert view is not None and (view.phase, view.rounds_done) == (PestPhase.rounds, 1)
+    assert len(await open_of(w, pid, K.pest_treatment)) == 1  # round 2 of the new series
+
+
+async def neighbour_found(w: CareWorld) -> tuple[PlantId, PlantId, Occurrence]:
+    room = await w.room()
+    sick, near = await w.plant(), await w.plant()
+    await put(w, sick, room, 1.0, 1.0)
+    await put(w, near, room, 1.4, 1.0)
+    await infect(w, sick, PestType.thrips)
+    (inspection,) = await open_of(w, near, K.pest_inspection)
+    await finish(w, inspection, TaskResponse.found_something)
+    assert await w.advisor.active_pest_protocol(near) is not None
+    return sick, near, inspection
+
+
+async def test_an_undone_neighbour_finding_removes_the_protocol_it_started(
+    world: CareWorld,
+) -> None:
+    w = world
+    sick, near, inspection = await neighbour_found(w)
+    (isolate,) = await open_of(w, near, K.isolate)
+    await undo_answer(w, inspection)
+    assert await w.advisor.active_pest_protocol(near) is None
+    assert (await w.tasks.get(isolate.id)).state is TaskState.cancelled
+    assert await open_of(w, near, K.pest_treatment) == []
+    (stored,) = await w.advisor.store.protocols(plant_id=near, kind=ProtocolKind.pest)
+    assert stored.state is ProtocolState.cancelled
+    assert list(w.alerts.raised) == [f"pests_nearby:{near}:{sick}"]  # sent stays sent
+    calls = w.alerts.calls
+    w.advance(minutes=1)
+    await finish(w, inspection, TaskResponse.found_something)  # found after all
+    again = await w.advisor.active_pest_protocol(near)
+    assert again is not None and again.protocol_id != stored.id
+    assert list(w.alerts.raised) == [f"pests_nearby:{near}:{sick}"]
+    assert (
+        w.alerts.calls == calls + 1
+    )  # asked again with the same key; the alert service sends once
+
+
+async def test_a_neighbour_finding_is_not_taken_back_once_its_protocol_has_an_answer(
+    world: CareWorld,
+) -> None:
+    w = world
+    _sick, near, inspection = await neighbour_found(w)
+    (isolate,) = await open_of(w, near, K.isolate)
+    await finish(w, isolate, TaskResponse.done)
+    await undo_answer(w, inspection)
+    assert await w.advisor.active_pest_protocol(near) is not None
+    assert len(await open_of(w, near, K.pest_treatment)) == 1
+
+
+async def test_an_undone_last_clean_inspection_makes_the_protocol_active_again(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid = await w.plant()
+    await infect(w, pid, PestType.mealybug)
+    await run_rounds(w, pid, 4, 7)
+    first, second = await open_of(w, pid, K.pest_inspection)
+    w.advance(days=7)
+    await finish(w, first, TaskResponse.nothing_found)
+    w.advance(days=14)
+    await finish(w, second, TaskResponse.nothing_found)
+    assert await w.advisor.active_pest_protocol(pid) is None
+    await undo_answer(w, second)
+    view = await w.advisor.active_pest_protocol(pid)
+    assert view is not None and (view.phase, view.clean_inspections) == (PestPhase.inspections, 1)
+    assert [o.id for o in await open_of(w, pid, K.pest_inspection)] == [second.id]
+    (stored,) = await w.advisor.store.protocols(plant_id=pid, kind=ProtocolKind.pest)
+    assert stored.state is ProtocolState.active and stored.ended_at is None
+    w.advance(minutes=1)
+    await finish(w, second, TaskResponse.nothing_found)  # answered again: it ends again
+    assert await w.advisor.active_pest_protocol(pid) is None
+    (stored,) = await w.advisor.store.protocols(plant_id=pid, kind=ProtocolKind.pest)
+    assert stored.state is ProtocolState.completed
+
+
+async def test_an_undone_last_watch_answer_makes_the_watch_active_again(world: CareWorld) -> None:
+    w = world
+    pid = await w.plant(new_to_home_on=w.today)
+    (first,) = await watch_checks(w, pid)
+    w.advance(days=7)
+    await finish(w, first, TaskResponse.nothing_found)
+    (second,) = await watch_checks(w, pid)
+    w.advance(days=7)
+    await finish(w, second, TaskResponse.nothing_found)
+    (watch,) = await w.advisor.store.protocols(plant_id=pid, kind=ProtocolKind.pest_watch)
+    assert watch.state is ProtocolState.completed
+    await undo_answer(w, second)
+    (watch,) = await w.advisor.store.protocols(plant_id=pid, kind=ProtocolKind.pest_watch)
+    assert watch.state is ProtocolState.active and watch.data["clean_done"] == [1]
+    assert [o.id for o in await watch_checks(w, pid)] == [second.id]
+    w.advance(minutes=1)
+    await finish(w, second, TaskResponse.nothing_found)
+    (watch,) = await w.advisor.store.protocols(plant_id=pid, kind=ProtocolKind.pest_watch)
+    assert watch.state is ProtocolState.completed
+
+
+async def test_an_undone_watch_finding_reopens_the_watch_and_removes_the_protocol_it_started(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid = await w.plant(new_to_home_on=w.today)
+    (first,) = await watch_checks(w, pid)
+    w.advance(days=7)
+    await finish(w, first, TaskResponse.found_something)
+    started = await w.advisor.active_pest_protocol(pid)
+    assert started is not None
+    await undo_answer(w, first)
+    assert await w.advisor.active_pest_protocol(pid) is None
+    (watch,) = await w.advisor.store.protocols(plant_id=pid, kind=ProtocolKind.pest_watch)
+    assert watch.state is ProtocolState.active
+    assert [o.id for o in await watch_checks(w, pid)] == [first.id]
+    assert await open_of(w, pid, K.isolate) == []
+    w.advance(minutes=1)
+    await finish(w, first, TaskResponse.found_something)  # found after all
+    again = await w.advisor.active_pest_protocol(pid)
+    assert again is not None and again.protocol_id != started.protocol_id
+
+
+async def test_a_watch_finding_stays_once_the_protocol_it_started_has_an_answer(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid = await w.plant(new_to_home_on=w.today)
+    (first,) = await watch_checks(w, pid)
+    w.advance(days=7)
+    await finish(w, first, TaskResponse.found_something)
+    (isolate,) = await open_of(w, pid, K.isolate)
+    await finish(w, isolate, TaskResponse.done)
+    await undo_answer(w, first)
+    assert await w.advisor.active_pest_protocol(pid) is not None
+    (watch,) = await w.advisor.store.protocols(plant_id=pid, kind=ProtocolKind.pest_watch)
+    assert watch.state is ProtocolState.completed
+    await w.advisor.pests.sync()  # and it is not looked at again
+    assert (await w.tasks.get(first.id)).state is TaskState.open
+
+
+async def forget_new_bookkeeping(w: CareWorld, pid: PlantId, kind: ProtocolKind) -> None:
+    """Make a protocol look as one stored before undo was handled: no seen, restarts or started."""
+    for proto in await w.advisor.store.protocols(plant_id=pid, kind=kind):
+        for key in ("seen", "restarts", "started"):
+            proto.data.pop(key, None)
+        await w.advisor.store.save(proto)
+
+
+async def test_an_old_protocol_without_the_undo_bookkeeping_is_undone_as_far_as_possible(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid = await w.plant()
+    await infect(w, pid, PestType.mealybug)
+    await run_rounds(w, pid, 4, 7)
+    first, _second = await open_of(w, pid, K.pest_inspection)
+    w.advance(days=7)
+    await finish(w, first, TaskResponse.nothing_found)
+    await forget_new_bookkeeping(w, pid, ProtocolKind.pest)
+    await undo_answer(w, first)  # no crash; the count still goes back
+    await w.advisor.pests.sync()  # a crash in the event handler would show here too
+    view = await w.advisor.active_pest_protocol(pid)
+    assert view is not None and view.clean_inspections == 0
+
+    sick, own = await w.plant(), await w.plant()
+    first, _ = await found_at_first_inspection(w, own)
+    room = await w.room()
+    await put(w, sick, room, 1.0, 1.0)
+    near = await w.plant()
+    await put(w, near, room, 1.4, 1.0)
+    await infect(w, sick, PestType.thrips)
+    (inspection,) = await open_of(w, near, K.pest_inspection)
+    await finish(w, inspection, TaskResponse.found_something)
+    for p, kind in ((own, ProtocolKind.pest), (sick, ProtocolKind.pest)):
+        await forget_new_bookkeeping(w, p, kind)
+    await undo_answer(w, first)  # no snapshot: the new series stays, the answer is unhandled
+    await w.advisor.pests.sync()
+    view = await w.advisor.active_pest_protocol(own)
+    assert view is not None and view.phase is PestPhase.rounds and view.clean_inspections == 0
+    await undo_answer(w, inspection)  # nothing remembered: the neighbour's protocol stays
+    await w.advisor.pests.sync()
+    assert await w.advisor.active_pest_protocol(near) is not None
+
+
+async def test_a_repeat_after_the_restart_or_neighbour_undo_changes_nothing(
+    world: CareWorld,
+) -> None:
+    w = world
+    own, sick = await w.plant(), await w.plant()
+    first, _ = await found_at_first_inspection(w, own)
+    room = await w.room()
+    near = await w.plant()
+    await put(w, sick, room, 1.0, 1.0)
+    await put(w, near, room, 1.4, 1.0)
+    await infect(w, sick, PestType.thrips)
+    (inspection,) = await open_of(w, near, K.pest_inspection)
+    await finish(w, inspection, TaskResponse.found_something)
+    await undo_answer(w, first)
+    await undo_answer(w, inspection)
+
+    async def state() -> object:
+        return (
+            [(p.id, p.state, p.data) for p in await w.advisor.store.protocols()],
+            [o.id for o in await w.tasks.open_all()],
+            w.alerts.calls,
+        )
+
+    before = await state()
+    await w.advisor.pests.sync()
+    await w.advisor.pests.sync()
+    await w.drain()
+    assert await state() == before
+
+
+async def test_without_an_undo_the_keys_are_the_contract_keys(world: CareWorld) -> None:
+    w = world
+    room = await w.room()
+    sick, near, newcomer = await w.plant(), await w.plant(), await w.plant(new_to_home_on=w.today)
+    await put(w, sick, room, 1.0, 1.0)
+    await put(w, near, room, 1.4, 1.0)
+    await infect(w, sick, PestType.mealybug)
+    (inspection,) = await open_of(w, near, K.pest_inspection)
+    await finish(w, inspection, TaskResponse.nothing_found)
+    await run_rounds(w, sick, 4, 7)
+    first, second = await open_of(w, sick, K.pest_inspection)
+    w.advance(days=7)
+    await finish(w, first, TaskResponse.found_something)  # a restart bumps the series, not the keys
+    (watch_first,) = await watch_checks(w, newcomer)
+    w.advance(days=7)
+    await finish(w, watch_first, TaskResponse.nothing_found)
+    async with w.db.session() as session:
+        keys = (
+            (
+                await session.execute(
+                    select(TaskOccurrenceRow.idempotency_key).where(
+                        TaskOccurrenceRow.idempotency_key.like("care:pest%")
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert keys
+    pattern = re.compile(
+        r"care:pest:\d+:\d+:(isolate|traps|round:\d|clean:\d|neighbour:\d+)|care:pest_watch:\d+:\d"
+    )
+    assert [key for key in keys if not pattern.fullmatch(key)] == []
+    assert second.id

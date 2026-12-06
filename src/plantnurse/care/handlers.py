@@ -93,6 +93,10 @@ class Handlers:
         if event.state is TaskState.done:
             await self._sync_pests()
 
+    async def on_voided_pests(self, _event: ev.VoidedEvent) -> None:
+        """An undo reopens occurrences without an occurrence event; the pest protocols take their answers back."""
+        await self._sync_pests()
+
     async def on_care_logged(self, _event: ev.CareLoggedEvent) -> None:
         """Logged care resolves occurrences as a side effect and names them in no other event."""
         await self._sync_pests()

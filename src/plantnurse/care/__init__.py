@@ -44,6 +44,7 @@ def register(container: Container) -> None:
     ):
         sub(plant_event, h.on_plant)
     sub(ev.VoidedEvent, h.on_plants)
+    sub(ev.VoidedEvent, h.on_voided_pests)
     sub(ev.LightUpdatedEvent, h.on_plants)
     sub(ev.HeatingSeasonChangedEvent, h.on_all_plants)
     sub(ev.RoomChangedEvent, h.on_room)

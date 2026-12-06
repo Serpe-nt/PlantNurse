@@ -453,7 +453,7 @@ class ArtAssetDecidedEvent(Event):        # art_asset_decided
 | `weather_alert` | care (T34), once per key | engine (re-evaluate) |
 | `risk_opened` | care (T34) | — |
 | `risk_closed` | care (T34) | — |
-| `care_protocol_started` | care (T34) | — |
+| `care_protocol_started` | care (T34) | — (also written when an undo reactivates a pest protocol or pest watch that had ended on the undone answer: the same `protocol_id` and `started_at`; a consumer counts protocols by ID, never by events; QA 2026-12-06) |
 | `care_protocol_ended` | care (T34) | — |
 | `upgrade_suggested` | care (T34) | — |
 | `health_report_built` | care (T34) | — |
