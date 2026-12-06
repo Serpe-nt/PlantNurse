@@ -35,7 +35,7 @@ from plantnurse.domain.nudges import NudgeStore
 from plantnurse.domain.services import Care, Photos, Plant, Room
 from plantnurse.web.constants import RECENT_LIMIT
 from plantnurse.web.deps import provide
-from plantnurse.web.models import MemberRef, PlantRef
+from plantnurse.web.models import BoundedId, MemberRef, PlantRef
 from plantnurse.web.screen_models import (
     AdviceOut,
     AlertOut,
@@ -253,7 +253,7 @@ async def list_plants(c: Annotated[Composer, Depends(composer)]) -> PlantsOut:
 
 @router.get("/api/plants/{plant_id}")
 async def plant_detail(
-    plant_id: int,
+    plant_id: BoundedId,
     c: Annotated[Composer, Depends(composer)],
     photos: Annotated[Photos, Depends(provide(Photos))],
     species: Annotated[SpeciesKnowledge, Depends(provide(SpeciesKnowledge))],

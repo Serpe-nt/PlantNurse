@@ -20,6 +20,7 @@ from plantnurse.web.geometry_models import (
     room_out,
     rooms_out,
 )
+from plantnurse.web.models import BoundedId
 
 router = APIRouter()
 
@@ -37,14 +38,14 @@ async def list_rooms(inventory: Annotated[Inventory, Depends(provide(Inventory))
 
 @router.get("/api/rooms/{room_id}")
 async def read_room(
-    room_id: int, inventory: Annotated[Inventory, Depends(provide(Inventory))]
+    room_id: BoundedId, inventory: Annotated[Inventory, Depends(provide(Inventory))]
 ) -> RoomOut:
     return await load_room_out(inventory, RoomId(room_id))
 
 
 @router.put("/api/rooms/{room_id}")
 async def save_room(
-    room_id: int,
+    room_id: BoundedId,
     body: RoomSaveIn,
     actor: Annotated[Actor, Depends(current_actor)],
     inventory: Annotated[Inventory, Depends(provide(Inventory))],

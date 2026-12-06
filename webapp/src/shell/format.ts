@@ -7,4 +7,11 @@ export function formatDay(day: string): string {
   );
 }
 
+/** The household-local day of an instant (ISO, ending in Z), formatted like formatDay; without a zone the device zone is used. */
+export function formatInstantDay(iso: string, timeZone?: string): string {
+  const options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' };
+  if (timeZone) options.timeZone = timeZone;
+  return new Intl.DateTimeFormat(undefined, options).format(new Date(iso));
+}
+
 export const plural = (n: number, one: string, many = one + 's'): string => `${n} ${n === 1 ? one : many}`;

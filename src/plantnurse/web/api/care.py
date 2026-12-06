@@ -38,8 +38,9 @@ from plantnurse.domain.services import (
     ReadingInput,
     UndoTarget,
 )
+from plantnurse.web.constants import CARE_AMOUNT_MAX_ML
 from plantnurse.web.deps import provide
-from plantnurse.web.models import MemberRef
+from plantnurse.web.models import REVISION_BOUND, BoundedId, MemberRef
 from plantnurse.web.screen_models import (
     WATERING_KINDS,
     AdviceOut,
@@ -61,7 +62,9 @@ class _Request(BaseModel):
 
 
 class CompleteIn(_Request):
-    seen_care_revision: int  # OccurrenceItem.care_state_revision the screen showed
+    seen_care_revision: Annotated[
+        int, REVISION_BOUND
+    ]  # OccurrenceItem.care_state_revision the screen showed
     response: TaskResponse
     check_kind: CheckKind | None = (
         None  # set iff response == reading; must match the offered option
@@ -91,7 +94,7 @@ class CompleteOut(BaseModel):
 class CareIn(_Request):
     kind: CareKind
     operation_id: OperationId
-    amount_ml: int | None = Field(default=None, gt=0)
+    amount_ml: int | None = Field(default=None, gt=0, le=CARE_AMOUNT_MAX_ML)
     strength: FeedStrength | None = None
     check_result: CheckResult | None = None
 
@@ -133,7 +136,7 @@ class GrowthOut(BaseModel):
 
 class UndoIn(_Request):
     kind: RecordKind
-    id: int
+    id: BoundedId
 
 
 class UndoOut(BaseModel):
@@ -158,7 +161,7 @@ async def check_offered(c: Composer, kind: TaskKind, plant_id: PlantId, body: Co
 
 @router.post("/api/occurrences/{occurrence_id}/complete")
 async def complete(
-    occurrence_id: int, body: CompleteIn, c: Annotated[Composer, Depends(composer)]
+    occurrence_id: BoundedId, body: CompleteIn, c: Annotated[Composer, Depends(composer)]
 ) -> CompleteOut:
     occurrence = await c.tasks.get(OccurrenceId(occurrence_id))
     kind, plant_id = occurrence.kind, occurrence.plant_id
@@ -224,21 +227,25 @@ async def complete(
 
 
 @router.post("/api/occurrences/{occurrence_id}/claim")
-async def claim(occurrence_id: int, c: Annotated[Composer, Depends(composer)]) -> PlantStateOut:
+async def claim(
+    occurrence_id: BoundedId, c: Annotated[Composer, Depends(composer)]
+) -> PlantStateOut:
     claimed = await c.tasks.claim(c.actor, OccurrenceId(occurrence_id))
     return await c.state(claimed.plant_id)
 
 
 @router.delete("/api/occurrences/{occurrence_id}/claim")
 async def release_claim(
-    occurrence_id: int, c: Annotated[Composer, Depends(composer)]
+    occurrence_id: BoundedId, c: Annotated[Composer, Depends(composer)]
 ) -> PlantStateOut:
     released = await c.tasks.release_claim(c.actor, OccurrenceId(occurrence_id))
     return await c.state(released.plant_id)
 
 
 @router.post("/api/occurrences/{occurrence_id}/snooze")
-async def snooze(occurrence_id: int, c: Annotated[Composer, Depends(composer)]) -> PlantStateOut:
+async def snooze(
+    occurrence_id: BoundedId, c: Annotated[Composer, Depends(composer)]
+) -> PlantStateOut:
     snoozed = await c.tasks.snooze(
         c.actor, OccurrenceId(occurrence_id), c.today + timedelta(days=1)
     )
@@ -247,7 +254,7 @@ async def snooze(occurrence_id: int, c: Annotated[Composer, Depends(composer)]) 
 
 @router.post("/api/plants/{plant_id}/care")
 async def log_care(
-    plant_id: int, body: CareIn, c: Annotated[Composer, Depends(composer)]
+    plant_id: BoundedId, body: CareIn, c: Annotated[Composer, Depends(composer)]
 ) -> CareOut:
     pid = PlantId(plant_id)
     logged = await c.care.log_care(
@@ -271,7 +278,7 @@ async def log_care(
 
 @router.post("/api/plants/{plant_id}/readings")
 async def record_reading(
-    plant_id: int, body: ReadingIn, c: Annotated[Composer, Depends(composer)]
+    plant_id: BoundedId, body: ReadingIn, c: Annotated[Composer, Depends(composer)]
 ) -> ReadingOutcomeOut:
     pid = PlantId(plant_id)
     recorded = await c.care.record_reading(
@@ -292,7 +299,7 @@ async def record_reading(
 
 @router.post("/api/plants/{plant_id}/growth")
 async def record_growth(
-    plant_id: int,
+    plant_id: BoundedId,
     body: GrowthIn,
     c: Annotated[Composer, Depends(composer)],
     health: Annotated[Health, Depends(provide(Health))],
@@ -317,7 +324,7 @@ async def undo(body: UndoIn, c: Annotated[Composer, Depends(composer)]) -> UndoO
 
 @router.post("/api/alerts/{nudge_id}/acknowledge")
 async def acknowledge(
-    nudge_id: int,
+    nudge_id: BoundedId,
     c: Annotated[Composer, Depends(composer)],
     nudges: Annotated[NudgeStore, Depends(provide(NudgeStore))],
 ) -> AlertOut:

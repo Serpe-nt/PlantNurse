@@ -14,6 +14,7 @@ from plantnurse.domain.ids import PlantId
 from plantnurse.domain.light_weather import Light
 from plantnurse.web.api.plant_detail import estimated_profile, profile_of
 from plantnurse.web.deps import provide
+from plantnurse.web.models import BoundedId
 from plantnurse.web.screen_models import Composer, Thresholds, composer
 
 router = APIRouter()
@@ -43,7 +44,7 @@ class MonthlyLightOut(BaseModel):
 
 @router.get("/api/plants/{plant_id}/light/monthly")
 async def monthly_light(
-    plant_id: int,
+    plant_id: BoundedId,
     c: Annotated[Composer, Depends(composer)],
     species: Annotated[SpeciesKnowledge, Depends(provide(SpeciesKnowledge))],
     light: Annotated[Light, Depends(provide(Light))],

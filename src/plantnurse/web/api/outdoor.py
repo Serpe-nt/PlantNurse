@@ -28,6 +28,7 @@ from plantnurse.web.geometry_models import (
     outdoor_setup,
     plant_ref,
 )
+from plantnurse.web.models import BoundedId
 
 router = APIRouter()
 
@@ -78,14 +79,14 @@ def _named(error: ValidationFailed) -> ValidationFailed:
 
 @router.get("/api/plants/{plant_id}/outdoor")
 async def read_spot(
-    plant_id: int, inventory: Annotated[Inventory, Depends(provide(Inventory))]
+    plant_id: BoundedId, inventory: Annotated[Inventory, Depends(provide(Inventory))]
 ) -> OutdoorSpotOut:
     return await load_spot_out(inventory, PlantId(plant_id))
 
 
 @router.put("/api/plants/{plant_id}/outdoor")
 async def save_spot(
-    plant_id: int,
+    plant_id: BoundedId,
     body: OutdoorSpotIn,
     actor: Annotated[Actor, Depends(current_actor)],
     inventory: Annotated[Inventory, Depends(provide(Inventory))],

@@ -23,6 +23,10 @@ RATE_WINDOW: Final = timedelta(seconds=10)
 FAILED_AUTH_WINDOW: Final = timedelta(seconds=60)
 # Starting value: most timeline entries one plant timeline response carries.
 TIMELINE_LIMIT: Final = 1000
+# Largest id or revision SQLite can hold (signed 64 bits); anything above never reaches the database.
+MAX_DB_INT: Final = 2**63 - 1
+# Most millilitres one care entry may carry (100 litres); a larger value is a typing slip.
+CARE_AMOUNT_MAX_ML: Final = 100_000
 # Starting value: how many recent items a screen shows without paging.
 RECENT_LIMIT: Final = 20
 

@@ -13,6 +13,7 @@ from plantnurse.domain.enums import PhotoSize
 from plantnurse.domain.ids import AttachmentId
 from plantnurse.domain.services import Photos
 from plantnurse.web.deps import current_actor, provide
+from plantnurse.web.models import BoundedId
 
 router = APIRouter(dependencies=[Depends(current_actor)])
 
@@ -26,11 +27,13 @@ async def _image(photos: Photos, attachment_id: int, size: PhotoSize) -> Respons
 
 @router.get("/api/photos/{attachment_id}/thumbnail")
 async def thumbnail(
-    attachment_id: int, photos: Annotated[Photos, Depends(provide(Photos))]
+    attachment_id: BoundedId, photos: Annotated[Photos, Depends(provide(Photos))]
 ) -> Response:
     return await _image(photos, attachment_id, PhotoSize.thumbnail)
 
 
 @router.get("/api/photos/{attachment_id}/1568")
-async def full(attachment_id: int, photos: Annotated[Photos, Depends(provide(Photos))]) -> Response:
+async def full(
+    attachment_id: BoundedId, photos: Annotated[Photos, Depends(provide(Photos))]
+) -> Response:
     return await _image(photos, attachment_id, PhotoSize.px1568)

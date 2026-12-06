@@ -18,13 +18,14 @@ from plantnurse.web.geometry_models import (
     check_placements,
     same_placement,
 )
+from plantnurse.web.models import BoundedId
 
 router = APIRouter()
 
 
 @router.put("/api/rooms/{room_id}/placements")
 async def place_plants(
-    room_id: int,
+    room_id: BoundedId,
     body: PlacementsIn,
     actor: Annotated[Actor, Depends(current_actor)],
     inventory: Annotated[Inventory, Depends(provide(Inventory))],

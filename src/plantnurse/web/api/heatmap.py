@@ -25,6 +25,7 @@ from plantnurse.domain.light_weather import (
 )
 from plantnurse.web.api.plant_detail import profile_of
 from plantnurse.web.deps import provide
+from plantnurse.web.models import BoundedId
 from plantnurse.web.screen_models import Composer, composer
 
 router = APIRouter()
@@ -173,12 +174,12 @@ def heatmap_out(
 
 @router.get("/api/rooms/{room_id}/heatmap", response_model=HeatmapOut | HeatmapPendingOut)
 async def room_heatmap(
-    room_id: int,
+    room_id: BoundedId,
     response: Response,
     c: Annotated[Composer, Depends(composer)],
     species: Annotated[SpeciesKnowledge, Depends(provide(SpeciesKnowledge))],
     light: Annotated[Light, Depends(provide(Light))],
-    plant_id: int | None = None,
+    plant_id: BoundedId | None = None,
 ) -> HeatmapOut | HeatmapPendingOut:
     rid = RoomId(room_id)
     pid = PlantId(plant_id) if plant_id is not None else None

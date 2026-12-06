@@ -44,7 +44,7 @@ from plantnurse.domain.services import (
     Window,
     WindowInput,
 )
-from plantnurse.web.models import PlantRef
+from plantnurse.web.models import ID_BOUND, REVISION_BOUND, PlantRef
 
 WALL_ORDER = (Wall.A, Wall.B, Wall.C, Wall.D)
 OUTDOOR_FIELDS = (
@@ -93,7 +93,7 @@ class ObstructionIn(_In):
 
 
 class WindowIn(_In):
-    window_id: WindowId | None = None
+    window_id: Annotated[WindowId, ID_BOUND] | None = None
     wall: Wall
     offset_m: NonNegative
     width_m: Positive
@@ -135,12 +135,12 @@ class RoomGeometryIn(OutdoorFieldsIn):
 
 
 class RoomSaveIn(_In):
-    expected_revision: int
+    expected_revision: Annotated[int, REVISION_BOUND]
     room: RoomGeometryIn
 
 
 class PlacementIn(_In):
-    plant_id: PlantId
+    plant_id: Annotated[PlantId, ID_BOUND]
     x_m: Mm
     y_m: Mm
     height_preset: HeightPreset | None = None  # None keeps the current height and its source
@@ -163,7 +163,7 @@ class PlacementsIn(_In):
 
 
 class OutdoorSpotIn(_In):
-    expected_room_revision: int
+    expected_room_revision: Annotated[int, REVISION_BOUND]
     facing_deg: Annotated[float, Field(ge=0, lt=360)]
     distance_m: Positive
     canopy_height_m: Positive | None = None  # None keeps the current height and its source

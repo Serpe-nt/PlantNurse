@@ -5,7 +5,7 @@ import { getTimeline } from '../../care/endpoints';
 import { CARE_PAST, STATUS_LABEL } from '../../care/labels';
 import { formatWhen } from '../../care/time';
 import type { TimelineCare, TimelineOut, TimelinePhoto, TimelineStatus } from '../../care/types';
-import { formatDay } from '../../shell/format';
+import { formatInstantDay } from '../../shell/format';
 import { Link } from '../../shell/router';
 import { EmptyState, ErrorState, Loading } from '../../ui/States';
 import { statusSegments, togglePick } from './ribbon';
@@ -26,33 +26,33 @@ function useInView(): [preact.RefObject<HTMLButtonElement | null>, boolean] {
   return [ref, seen];
 }
 
-function Thumb({ photo, picked, label, onPick }: { photo: TimelinePhoto; picked: boolean; label: string | null; onPick: () => void }): JSX.Element {
+function Thumb({ photo, picked, label, timeZone, onPick }: { photo: TimelinePhoto; picked: boolean; label: string | null; timeZone: string | undefined; onPick: () => void }): JSX.Element {
   const [ref, seen] = useInView();
   const image = useImage(seen ? photo.attachment_id : null, 'thumbnail');
   return (
     <button type="button" class="thumb" aria-pressed={picked} ref={ref} onClick={onPick}>
-      {image.url ? <img src={image.url} alt={`Photo from ${formatDay(photo.happened_at.slice(0, 10))}`} /> : <span class="thumb-empty">{image.failed ? 'Unavailable' : ''}</span>}
-      <span class="thumb-date">{formatDay(photo.happened_at.slice(0, 10))}</span>
+      {image.url ? <img src={image.url} alt={`Photo from ${formatInstantDay(photo.happened_at, timeZone)}`} /> : <span class="thumb-empty">{image.failed ? 'Unavailable' : ''}</span>}
+      <span class="thumb-date">{formatInstantDay(photo.happened_at, timeZone)}</span>
       {label && <span class="thumb-label">{label}</span>}
     </button>
   );
 }
 
-function Compare({ before, after }: { before: TimelinePhoto; after: TimelinePhoto }): JSX.Element {
+function Compare({ before, after, timeZone }: { before: TimelinePhoto; after: TimelinePhoto; timeZone: string | undefined }): JSX.Element {
   const [reveal, setReveal] = useState(50);
   const a = useImage(before.attachment_id, '1568');
   const b = useImage(after.attachment_id, '1568');
   return (
     <section class="card compare" aria-label="Compare two photos">
       <div class="compare-stage">
-        {a.url && <img src={a.url} alt={`Before: ${formatDay(before.happened_at.slice(0, 10))}`} />}
-        {b.url && <img class="compare-after" style={{ clipPath: `inset(0 ${100 - reveal}% 0 0)` }} src={b.url} alt={`After: ${formatDay(after.happened_at.slice(0, 10))}`} />}
+        {a.url && <img src={a.url} alt={`Before: ${formatInstantDay(before.happened_at, timeZone)}`} />}
+        {b.url && <img class="compare-after" style={{ clipPath: `inset(0 ${100 - reveal}% 0 0)` }} src={b.url} alt={`After: ${formatInstantDay(after.happened_at, timeZone)}`} />}
         {!(a.url && b.url) && <span class="state-hint">{a.failed || b.failed ? 'A photo is unavailable.' : 'Loading photos…'}</span>}
       </div>
       <input type="range" min={0} max={100} value={reveal} aria-label="Slide between the earlier and the later photo" onInput={(e) => setReveal(Number(e.currentTarget.value))} />
       <p class="hint compare-labels">
-        <span>Before: {formatDay(before.happened_at.slice(0, 10))}</span>
-        <span>After: {formatDay(after.happened_at.slice(0, 10))}</span>
+        <span>Before: {formatInstantDay(before.happened_at, timeZone)}</span>
+        <span>After: {formatInstantDay(after.happened_at, timeZone)}</span>
       </p>
     </section>
   );
@@ -123,12 +123,13 @@ function View({ data, timeZone, plantId }: { data: TimelineOut; timeZone: string
                 photo={p}
                 picked={picked.includes(p.attachment_id)}
                 label={chosen[0] === p ? 'Before' : chosen[1] === p ? 'After' : null}
+                timeZone={timeZone}
                 onPick={() => setPicked(togglePick(picked, p.attachment_id))}
               />
             ))}
           </div>
           {chosen.length === 2 && chosen[0] && chosen[1] ? (
-            <Compare before={chosen[0]} after={chosen[1]} />
+            <Compare before={chosen[0]} after={chosen[1]} timeZone={timeZone} />
           ) : (
             photos.length > 1 && <p class="hint">Tap two photos to compare them.</p>
           )}

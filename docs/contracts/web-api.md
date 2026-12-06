@@ -146,6 +146,7 @@ Every error response from `/api/` is JSON with an `error` code. Domain errors ma
 2. Request-validation field names: the error location without its first element (`body`, `query`, `path`), joined with `.`, list indices as numbers: `room.windows.1.offset_m`. `reason` is the pydantic error `type` (`missing`, `greater_than`, `extra_forbidden`, `literal_error`, …), the reason a service raised (for example `not_for_kind` from `Tasks.complete`), or one of the named reasons of §10 (`outside_floor`, `exceeds_ceiling`, `not_for_kind`, `not_offered`, `kind_changed`, `outdoor_fields_required`, `outdoor_fields_forbidden`, `exact_height_required`). A `ValidationFailed` from the geometry fit rule (`light-weather.md` §2.11) keeps its reason, one of the fixed codes listed there, and gets its field in the same form, under the request's prefix: `windows[1].offset_m` becomes `room.windows.1.offset_m`.
 3. A 409 `conflict` body's `current` is what the client shows instead of its stale copy (for a room: `RoomOut`; for an outdoor spot: `OutdoorSpotOut`).
 4. A 500 is logged with the exception type, route template and `member_id`; never the request body, headers or query.
+5. Every integer id and revision in a path, query or body (plant, room, photo, occurrence, alert, undo target, `seen_care_revision`, `expected_revision`, `expected_room_revision`, `plant_id` query) is bounded in the request model, ids `1 <= value <= 2**63 - 1` and revisions `0 <= value <= 2**63 - 1` (a care-state revision starts at 0), so a value SQLite cannot hold is 422 `greater_than_equal` / `less_than_equal` and never reaches the database (2026-12-06, QA).
 
 ## 8. JSON conventions
 
@@ -802,7 +803,7 @@ Rules:
 class CareIn(BaseModel):
     kind: CareKind
     operation_id: OperationId
-    amount_ml: int | None = None       # > 0
+    amount_ml: int | None = None       # > 0 and <= 100_000 (100 litres; QA 2026-12-06)
     strength: FeedStrength | None = None
     check_result: CheckResult | None = None
 

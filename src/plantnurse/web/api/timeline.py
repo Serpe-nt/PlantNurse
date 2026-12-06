@@ -13,7 +13,7 @@ from plantnurse.domain.ids import AttachmentId, PlantId
 from plantnurse.domain.services import Care, Health, Photos
 from plantnurse.web.constants import TIMELINE_LIMIT
 from plantnurse.web.deps import provide
-from plantnurse.web.models import MemberRef
+from plantnurse.web.models import BoundedId, MemberRef
 from plantnurse.web.screen_models import CareEntryOut, Composer, composer
 
 router = APIRouter()
@@ -63,7 +63,7 @@ class TimelineOut(BaseModel):
 
 @router.get("/api/plants/{plant_id}/timeline")
 async def timeline(
-    plant_id: int,
+    plant_id: BoundedId,
     c: Annotated[Composer, Depends(composer)],
     photos: Annotated[Photos, Depends(provide(Photos))],
     health: Annotated[Health, Depends(provide(Health))],

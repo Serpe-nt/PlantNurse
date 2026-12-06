@@ -12,7 +12,7 @@ import { QuickCare } from '../../care/QuickCare';
 import { formatWhen } from '../../care/time';
 import type { CareEntryOut, PlantDetailOut, ReadingOut, RecordRef } from '../../care/types';
 import { num } from '../../charts/scale';
-import { formatDay } from '../../shell/format';
+import { formatDay, formatInstantDay } from '../../shell/format';
 import { Link } from '../../shell/router';
 import { ErrorState, Loading } from '../../ui/States';
 import { LightSection } from './LightSection';
@@ -27,7 +27,7 @@ function Photo({ id, name }: { id: number | null; name: string }): JSX.Element |
   return image.url ? <img class="plant-photo" src={image.url} alt={`Latest photo of ${name}`} /> : <div class="plant-photo plant-photo-empty">{image.failed ? 'Photo unavailable' : 'Loading photo'}</div>;
 }
 
-function Facts({ data }: { data: PlantDetailOut }): JSX.Element {
+function Facts({ data, timeZone }: { data: PlantDetailOut; timeZone: string | undefined }): JSX.Element {
   const f = data.facts;
   const p = data.placement;
   const species = f.species_name
@@ -42,7 +42,7 @@ function Facts({ data }: { data: PlantDetailOut }): JSX.Element {
     ['Pot', [words(f.pot_size), f.pot_diameter_cm ? `${f.pot_diameter_cm} cm` : null, words(f.pot_material)].filter(Boolean).join(', ')],
     ['Growing medium', words(f.medium)],
     ['Drainage', words(f.drainage)],
-    ['Added by', `${f.added_by.display_name}, ${formatDay(f.added_at.slice(0, 10))}`],
+    ['Added by', `${f.added_by.display_name}, ${formatInstantDay(f.added_at, timeZone)}`],
   ];
   if (p) rows.splice(3, 0, ['Canopy height', `${num(p.canopy_height_m)} m${p.height_is_estimate ? ' (estimate)' : ''}`]);
   return (
@@ -203,7 +203,7 @@ function Detail({ data, timeZone, reload }: { data: PlantDetailOut; timeZone: st
       </Link>
       <h2 class="section">Facts</h2>
       <section class="card">
-        <Facts data={data} />
+        <Facts data={data} timeZone={timeZone} />
       </section>
     </>
   );
