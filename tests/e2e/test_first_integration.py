@@ -99,7 +99,7 @@ async def test_first_integration(
         await h.advance_to(h.local(DAY1, 6, 0))  # the morning evaluation of day 1
         open_items = await tasks.open_for_plant(unknown)
         related = [o for o in open_items if o.kind in WATERING_RELATED]
-        assert related, "the unknown plant has a first item"
+        assert len(related) == 1, f"exactly one observation requested: {related}"
         assert all(o.kind is TaskKind.check for o in related), "never a watering, only a check"
         assert min(related, key=lambda o: o.due_on).origin is TaskOrigin.first_check
         assert await h.care_rows("unknown_plant") == []  # no care entry of any kind
@@ -422,7 +422,8 @@ async def test_a_watering_reported_at_intake_is_approximate_and_starts_nothing(
         related = [
             o for o in await h.services.tasks.open_for_plant(unknown) if o.kind in WATERING_RELATED
         ]
-        assert related and all(o.kind is TaskKind.check for o in related)
+        assert len(related) == 1, f"exactly one observation requested: {related}"
+        assert all(o.kind is TaskKind.check for o in related)
         assert min(related, key=lambda o: o.due_on).origin is TaskOrigin.first_check
         advice = await h.container.get(Engine).guarded_advice(unknown)
         assert advice.action is DecisionAction.check_first

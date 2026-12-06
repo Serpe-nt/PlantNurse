@@ -52,7 +52,10 @@ asyncio_default_fixture_loop_scope = "function"
 pythonpath = [".", "src"]
 testpaths = ["tests"]
 addopts = "-m 'not live' -p no:cacheprovider"
-markers = ["live: spends real money or needs the network; skipped by default"]
+markers = [
+    "live: spends real money or needs the network; skipped by default",
+    "timing: asserts a wall-clock limit; make check runs these alone, after the parallel pass",
+]
 
 [tool.ruff]
 line-length = 100

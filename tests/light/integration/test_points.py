@@ -63,6 +63,7 @@ def archive() -> tuple[tuple[MonthBin, ...], SubstepRadiation]:
     return build_month_bins(hours, sun, BERLIN), sub
 
 
+@pytest.mark.timing
 def test_evaluation_is_fast_and_matches_the_plant_pipeline() -> None:
     rm = heatmap_room()
     pts = heatmap_points(rm)

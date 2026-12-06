@@ -239,6 +239,7 @@ async def test_a_job_left_running_by_a_dead_process_is_queued_again_at_start(lab
     assert [j.state for j in await jobs(lab, room.id)] == [HeatmapState.complete]
 
 
+@pytest.mark.timing
 async def test_a_two_window_room_with_three_years_of_weather_takes_under_five_seconds(
     lab: Lab, counts: Counts
 ) -> None:

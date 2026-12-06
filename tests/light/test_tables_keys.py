@@ -170,6 +170,7 @@ def test_polar_night_gives_no_direct_light() -> None:
     assert got.total == 0.0
 
 
+@pytest.mark.timing
 def test_building_times_are_under_a_second() -> None:
     rm = two_windows()
     pos = PlantPosition(2.0, 2.5, 0.9, 0.7)  # five canopy samples, two windows

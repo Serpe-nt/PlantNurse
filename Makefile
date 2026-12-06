@@ -6,8 +6,10 @@ PYTEST_WORKERS ?= 16
 
 .PHONY: check check-scope check-web test lint run migrate
 
+# Wall-clock budget tests (marker timing) run alone after the parallel pass, so other workers' load cannot fail them.
 check: lint
-	$(UV) run pytest -n $(PYTEST_WORKERS) --dist worksteal
+	$(UV) run pytest -n $(PYTEST_WORKERS) --dist worksteal -m 'not live and not timing'
+	$(UV) run pytest -m 'timing and not live'
 	$(MAKE) check-web
 
 # Scoped gate for one package: ruff, mypy (errors reported only for the given paths) and its tests.

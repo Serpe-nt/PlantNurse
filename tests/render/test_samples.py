@@ -142,6 +142,7 @@ async def render_all(w: World) -> dict[str, RenderResult]:
     return out
 
 
+@pytest.mark.timing
 async def test_the_canonical_household_renders_within_budget(world: World) -> None:
     await dress(world)
     timings: dict[str, float] = {}

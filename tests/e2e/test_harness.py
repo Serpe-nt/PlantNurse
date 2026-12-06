@@ -137,6 +137,7 @@ def _clock() -> Any:
 # --- time ------------------------------------------------------------------------------------------
 
 
+@pytest.mark.timing
 async def test_thirty_simulated_days_with_an_empty_household_take_under_five_seconds(
     e2e_factory: Factory,
 ) -> None:

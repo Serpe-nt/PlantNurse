@@ -1,6 +1,6 @@
 # Chief Lead status
 
-Updated 2026-12-05.
+Updated 2026-12-06.
 
 ## What may start
 
@@ -74,10 +74,21 @@ The full `make check` passes on the `foundation` commit.
 | d266f6e | pytest-xdist; `make check` on 16 workers | owner-approved |
 | 43a5644, a19bf16 | T42b-f harness: restart, albums, sun cache, determinism (bus wake off), no real-time job budget, waiting-job wake, release on failure | PASS |
 | 8139c97 | T52a care and nudge scenarios B, C, D, I, J, K and T52b M, P, S, T, U, V, W | PASS (both halves) |
+| (this commit) | Final QA: R9 wall-clock tests marked `timing` and run alone by `make check`; R10 the first integration test asserts exactly one requested observation | Chief (diffs are one marker line per test and two assertions) |
 
-**Full check at 8139c97:** green. Lint and mypy are clean (856 files), `pytest -n 16` gave 4604 passed and 3 skipped in 6 minutes 7 seconds, and the web check is green. **E2E at a19bf16:** `pytest tests/e2e -n 16` passed three times in a row, 84 passed each run, about 6 minutes 25 seconds each (PLAN §16 item 1). **Container and Nginx at b4090bb:** `deploy/verify_container.sh` gave 32 PASS (image builds, UID 10001, offline `/healthz` green, a killed loop exits non-zero and Docker restarts it, a second instance refuses the lock, backup, restore and doctor in the image, no secret in the image or logs), and `deploy/verify_nginx.sh` gave 8 PASS (§16 items 2 and 3). All §16 items are met locally; pushing and deploying wait for the owner.
+**Full check at 8139c97:** green. Lint and mypy are clean (856 files), `pytest -n 16` gave 4604 passed and 3 skipped in 6 minutes 7 seconds, and the web check is green. **E2E at a19bf16:** `pytest tests/e2e -n 16` passed three times in a row, 84 passed each run, about 6 minutes 25 seconds each (PLAN §16 item 1). **Container and Nginx at b4090bb:** `deploy/verify_container.sh` gave 32 PASS (image builds, UID 10001, offline `/healthz` green, a killed loop exits non-zero and Docker restarts it, a second instance refuses the lock, backup, restore and doctor in the image, no secret in the image or logs), and `deploy/verify_nginx.sh` gave 8 PASS (§16 items 2 and 3). All §16 items are met locally. `main` was pushed to origin on 2026-12-06 with the owner's confirmation; deploying waits for the owner.
 
-**Parallel tests.** The owner approved pytest-xdist on 2026-12-05 (MIT, test only). `make check` runs `pytest -n $(PYTEST_WORKERS) --dist worksteal` (16 by default; `PYTEST_WORKERS=0` runs in one process). A trial at the R5b commit ran 4536 tests in about 4.5 minutes, against 18 serially. Two e2e tests hung there because that commit lacked the harness restart fix.
+**Final QA (2026-12-06).** An independent release reviewer judged all 14 items of §16 MET. It read every named test against each sub-clause and ran the deploy, AI audit, reference and about 40 e2e tests. Its gaps and what was done:
+
+- The full check at 0e43bd7 failed once: the heatmap five-second test measured 5.67 s under 16 workers. Fix R9: the five wall-clock tests carry the `timing` marker, and `make check` runs them alone in one process after the parallel pass. The limits are unchanged.
+- §16 item 8 did not assert exactly one requested observation. Fix R10: both places now assert one watering-related item, and it holds.
+- §16 item 10: the month and onboarding scenarios drop six jobs by default. Run with every job kept (`E2E_KEEP_JOBS=1`): 2 passed in 10 minutes 41 seconds.
+- §16 item 9 says an old button after a watering logged elsewhere offers "I already watered it". The contract (`care-rules.md` §5 rule 3) offers "I watered it too" there, and "I already watered it" for changed advice. The e2e test asserts both, so only the PLAN wording is loose. The late result in item 9 is tested in direct mode; the batch path is covered by unit tests in `tests/ai/decisions/test_review.py`.
+- §16 item 10 "exactly one note" is one quiet-week note per member.
+
+**Full check after the final QA fixes:** green. Lint and mypy are clean (856 files). The parallel pass gave 4601 passed and 3 skipped in 6 minutes 21 seconds, and the timing pass 5 passed. The web check gave 261 passed.
+
+**Parallel tests.** The owner approved pytest-xdist on 2026-12-05 (MIT, test only). `make check` runs `pytest -n $(PYTEST_WORKERS) --dist worksteal -m 'not live and not timing'` (16 by default; `PYTEST_WORKERS=0` runs in one process), then the tests marked `timing` alone. A new test that asserts a wall-clock limit gets `@pytest.mark.timing`. A trial at the R5b commit ran 4536 tests in about 4.5 minutes, against 18 serially. Two e2e tests hung there because that commit lacked the harness restart fix.
 
 **E2E time budget.** The briefs' "under 2 minutes per suite" is replaced by: no single e2e test over 5 minutes, and the suite runs under xdist. The longest are scenario I's onboarding (about 276 s at `-n 6`) and healthy month (about 218 s); watch them.
 
@@ -148,7 +159,7 @@ All are in `main` at the `foundation` tag, so tracks start with them.
 ## Owner decisions needed before release
 
 - **Reference images:** done by the owner 2026-12-04: 33 Wikimedia Commons files (18 genera) approved and the manifest adopted. The ai Lead downloads them to the git-ignored `data/reference_images/` and runs the live identification eval.
-- **Live evaluation spend:** done 2026-12-04 with the owner's approval by the ai Lead: live tests 18 of 18, `run_live_pack.py` $0.39, `run_live_eval.py` $1.14 plus a $0.17 re-run. The `daily_decision` effort choice is in the ai status.
+- **Live evaluation spend:** done 2026-12-04 with the owner's approval by the ai Lead: live tests 18 of 18, `run_live_pack.py` $0.39, `run_live_eval.py` $1.14 plus a $0.17 re-run. The `daily_decision` effort choice is in the ai status. Chief's pick (PLAN 9.7): `DAILY_DECISION_EFFORT` stays `low`. Both efforts scored 10 of 10 with no contradictions. The cost gap ($0.0058 against $0.0049 a call) comes from run order, and the guards make low effort safer. About $0.005 a call at 12 to 20 calls a day is about $2 to $3 a month for decisions. The authored reference recordings stay committed, because they pin the scorer, including its deliberate mistakes. The live runs stay git-ignored in `data/reference_runs/` as dated evidence.
 - **Genus seed table review** (PLAN 14): done by the owner 2026-12-04: every row marked reviewed as it stands, with the five watering classes the live run flagged corrected first. Pl@ntNet stays off.
 - **Bot profile photo:** `scripts/set_bot_profile.py` set the name, descriptions and commands live on 2026-12-04; run it again once an avatar is approved.
 - **Meta art live check** (light-004): run by the owner 2026-12-04 ($0.01): the key works, and a 4:5 request returned 1408 × 1760, which the accept-and-resize rule (54b6723) now accepts. Portraits stay off until the owner turns art on.
