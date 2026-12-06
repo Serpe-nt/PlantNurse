@@ -16,7 +16,13 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from pydantic import Field
 
-from plantnurse.bot.flows.setup_common import SetupFlow, cancel_button, read_flow, require_admin
+from plantnurse.bot.flows.setup_common import (
+    SetupFlow,
+    StaleSetupGuard,
+    cancel_button,
+    read_flow,
+    require_admin,
+)
 from plantnurse.bot.ui.constants import STALE_BUTTON_LINE
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
@@ -217,6 +223,7 @@ NAME_PROBLEM: Final = {
 
 def register(ext: BotExtensions) -> None:
     router = Router(name="flows_rooms")
+    router.message.outer_middleware(StaleSetupGuard())
     container = ext.container
 
     async def finish(

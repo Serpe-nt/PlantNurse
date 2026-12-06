@@ -10,6 +10,7 @@ from typing import Literal
 
 from plantnurse.bot.ui.constants import WORKING_ACTION_INTERVAL_S, WORKING_LINE
 from plantnurse.bot.ui.out import TelegramOut
+from plantnurse.bot.ui.text import CAPTION_LIMIT, MESSAGE_LIMIT, rendered_length
 from plantnurse.domain.bot_framework import View
 
 logger = logging.getLogger(__name__)
@@ -40,11 +41,11 @@ async def working(
     It never redraws on exit: the caller shows the result.
     """
     if message_id is not None and view is not None:
-        out.edit(
-            chat_id,
-            message_id,
-            view.model_copy(update={"text": f"{view.text}\n\n{WORKING_LINE}"}),
-        )
+        shown = view.model_copy(update={"text": f"{view.text}\n\n{WORKING_LINE}"})
+        limit = CAPTION_LIMIT if view.photo is not None else MESSAGE_LIMIT
+        # a full screen keeps its text (no working line); the chat action still runs
+        if rendered_length(shown.text) <= limit:
+            out.edit(chat_id, message_id, shown)
     await out.chat_action(chat_id, action)
     task = asyncio.ensure_future(_repeat(out, chat_id, action))
     try:

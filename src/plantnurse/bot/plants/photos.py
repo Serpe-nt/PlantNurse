@@ -11,15 +11,17 @@ from aiogram.types import CallbackQuery
 from plantnurse.bot.plants.callbacks import PhCb, PhPageCb
 from plantnurse.bot.plants.common import (
     FlowStore,
+    PhotoFetchFailed,
     fetch_file,
     make_router,
     markers,
     member_name,
+    photo_failure_line,
     photo_op_id,
     photo_part,
     set_marker,
 )
-from plantnurse.bot.plants.constants import NOT_A_PHOTO_LINE, NOT_ALLOWED_LINE, PHOTOS_PER_PAGE
+from plantnurse.bot.plants.constants import NOT_ALLOWED_LINE, PHOTOS_PER_PAGE
 from plantnurse.bot.registry import registry_of
 from plantnurse.bot.ui.callbacks import screen_button
 from plantnurse.bot.ui.nav import Navigator
@@ -126,8 +128,8 @@ async def attach_batch(
                     album_id=batch.media_group_id,
                 )
                 ids.append(int(att.id))
-    except ValidationFailed:
-        await nav.refresh(notice=NOT_A_PHOTO_LINE)
+    except (ValidationFailed, PhotoFetchFailed) as exc:
+        await nav.refresh(notice=photo_failure_line(exc))
         return
     if ids:
         await set_marker(state, "np", str(plant_id), {"at": ctx.now.isoformat(), "ids": ids})

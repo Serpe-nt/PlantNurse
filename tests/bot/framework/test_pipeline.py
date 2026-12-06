@@ -7,6 +7,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
+from aiogram.exceptions import TelegramForbiddenError
 from aiogram.methods import AnswerCallbackQuery, EditMessageText, LeaveChat, SendMessage
 from aiogram.types import Update
 from sqlalchemy import func, select
@@ -90,6 +91,27 @@ async def test_a_group_message_reaches_no_handler_and_the_bot_joining_gets_one_n
     assert [c.text for c in sent] == [GROUP_NOTICE]
     assert len([c for c in h.calls_of(LeaveChat) if c.chat_id == GROUP]) == 1
     h.session.assert_private_only(allow_notice_chat=GROUP)
+
+
+async def test_the_bot_leaves_a_group_even_when_the_notice_fails(harness: Harness) -> None:
+    h = harness
+    sender = {"id": ADMIN, "is_bot": False, "first_name": "Alex"}
+    bot = {"id": 1, "is_bot": True, "first_name": "Bot"}
+    joined = {
+        "chat": group_chat(),
+        "from": sender,
+        "date": 1,
+        "old_chat_member": {"status": "left", "user": bot},
+        "new_chat_member": {"status": "member", "user": bot},
+    }
+    h.session.script_error(
+        SendMessage,
+        TelegramForbiddenError(method=SendMessage(chat_id=GROUP, text="x"), message="Forbidden"),
+        chat_id=GROUP,
+    )
+    h.session.enqueue(group_update(9002, my_chat_member=joined))
+    await h.pump()
+    assert len([c for c in h.calls_of(LeaveChat) if c.chat_id == GROUP]) == 1
 
 
 async def test_a_stranger_gets_one_refusal_a_day_and_nothing_is_stored(make_harness: Any) -> None:

@@ -20,7 +20,13 @@ from aiogram.types import CallbackQuery, Message
 from pydantic import Field
 
 from plantnurse.bot.flows.setup_city import CityClear, CityEnter
-from plantnurse.bot.flows.setup_common import SetupFlow, cancel_button, read_flow, require_admin
+from plantnurse.bot.flows.setup_common import (
+    SetupFlow,
+    StaleSetupGuard,
+    cancel_button,
+    read_flow,
+    require_admin,
+)
 from plantnurse.bot.registry import registry_of
 from plantnurse.bot.screens import grid, soft_visible
 from plantnurse.bot.ui.callbacks import screen_button
@@ -353,6 +359,7 @@ def _has_plantnet_key(ctx: ScreenContext) -> bool:
 
 def register(ext: BotExtensions) -> None:
     router = Router(name="flows_settings")
+    router.message.outer_middleware(StaleSetupGuard())
     container = ext.container
 
     async def apply_time(

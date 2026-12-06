@@ -25,6 +25,9 @@ NEW_PHOTO: Final = "new_photo"
 # Copy
 CANCEL_LABEL: Final = "✖ Cancel"
 NOT_A_PHOTO_LINE: Final = "That did not look like a photo. Please send it as a photo."
+FETCH_FAILED_LINE: Final = (
+    "I could not fetch that photo. It may be too large; please send it again."
+)
 HELD_FEED: Final = "Hold off feeding for now"  # the card's line for feeding the engine holds
 NOT_ALLOWED_LINE: Final = "You cannot do that here."
 TOO_LATE_UNDO_LINE: Final = "Too late to undo. The admin can still correct it."

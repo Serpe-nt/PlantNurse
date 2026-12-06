@@ -4,17 +4,25 @@ from __future__ import annotations
 
 import hashlib
 import io
+import logging
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from aiogram import BaseMiddleware, Router
+from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.context import FSMContext
 from aiogram.methods import GetFile
 from aiogram.types import CallbackQuery, Message, TelegramObject
 
-from plantnurse.bot.plants.constants import EARLIER_TODAY_HOURS, MARKERS, YESTERDAY_HOURS
+from plantnurse.bot.plants.constants import (
+    EARLIER_TODAY_HOURS,
+    FETCH_FAILED_LINE,
+    MARKERS,
+    NOT_A_PHOTO_LINE,
+    YESTERDAY_HOURS,
+)
 from plantnurse.bot.plants.states import GROUP_SCREENS
 from plantnurse.bot.storage import SqliteStorage
 from plantnurse.bot.ui.nav import Navigator
@@ -25,7 +33,10 @@ from plantnurse.container import Container
 from plantnurse.domain.bot_framework import BotDeps
 from plantnurse.domain.engine import GuardedAdvice
 from plantnurse.domain.enums import DecisionAction, TaskKind
+from plantnurse.domain.errors import ValidationFailed
 from plantnurse.domain.ids import MemberId
+
+logger = logging.getLogger(__name__)
 
 
 class FlowStore:
@@ -134,12 +145,24 @@ def photo_part(message: Message) -> tuple[str, str] | None:
     return None
 
 
+class PhotoFetchFailed(Exception):
+    """Telegram would not hand over the file (too big, network): the caller shows FETCH_FAILED_LINE."""
+
+
+def photo_failure_line(exc: Exception) -> str:
+    return NOT_A_PHOTO_LINE if isinstance(exc, ValidationFailed) else FETCH_FAILED_LINE
+
+
 async def fetch_file(out: TelegramOut, message: Message, file_id: str) -> bytes:
     """Download one file; the file lookup goes through the render queue."""
-    info = await out.call(message.chat.id, GetFile(file_id=file_id))
-    assert info.file_path is not None and message.bot is not None
     buffer = io.BytesIO()
-    await message.bot.download_file(info.file_path, destination=buffer)
+    try:
+        info = await out.call(message.chat.id, GetFile(file_id=file_id))
+        assert info.file_path is not None and message.bot is not None
+        await message.bot.download_file(info.file_path, destination=buffer)
+    except TelegramAPIError as exc:
+        logger.info("photo not fetched", extra={"error_type": type(exc).__name__})
+        raise PhotoFetchFailed from exc
     return buffer.getvalue()
 
 

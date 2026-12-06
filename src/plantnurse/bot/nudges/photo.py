@@ -11,6 +11,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 
+from aiogram.exceptions import TelegramAPIError
 from aiogram.methods import GetFile
 from aiogram.types import Message
 
@@ -88,7 +89,10 @@ def photo_fallback(rt: Nudges) -> Callable[..., Awaitable[bool]]:
                     album_id=batch.media_group_id,
                 )
                 later = later or att
-        except ValidationFailed:
+        except (
+            ValidationFailed,
+            TelegramAPIError,
+        ):  # a file Telegram will not hand over: still waiting
             later = None
         page = (
             await deps.nudge_store.page_at(batch.chat_id, wait.message_id)

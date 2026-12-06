@@ -10,7 +10,9 @@ import pytest
 from aiogram.methods import EditMessageText, SendMessage
 
 from plantnurse.bot.ui.out import EditOutcome, SendState, TelegramOut
-from plantnurse.domain.bot_framework import View
+from plantnurse.bot.ui.text import CAPTION_LIMIT, MESSAGE_LIMIT
+from plantnurse.bot.ui.working import working
+from plantnurse.domain.bot_framework import PhotoRef, View
 from tests.bot.conftest import ADMIN, HELPER, Harness
 from tests.fakes.telegram import retry_after
 
@@ -127,3 +129,21 @@ async def test_a_group_chat_is_never_a_target(harness: Harness) -> None:
     with pytest.raises(Exception) as caught:
         await out.send(-100123, View(text="hi"))
     assert getattr(caught.value, "field", None) == "chat_id"
+
+
+@pytest.mark.parametrize(
+    ("text_len", "photo"),
+    [(MESSAGE_LIMIT - 5, None), (CAPTION_LIMIT, PhotoRef(file_id="AgACfake"))],
+    ids=["text", "caption"],
+)
+async def test_working_on_a_nearly_full_screen_still_runs_the_work(
+    harness: Harness, text_len: int, photo: PhotoRef | None
+) -> None:
+    out = out_of(harness)
+    view = View(text="x" * text_len, photo=photo)
+    sent = await out.send(ADMIN, view)
+    assert sent.message_id is not None
+    ran: list[str] = []
+    async with working(out, ADMIN, message_id=sent.message_id, view=view):
+        ran.append("work")
+    assert ran == ["work"]

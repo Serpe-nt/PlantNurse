@@ -12,8 +12,10 @@ from aiogram.types import CallbackQuery, Message
 from plantnurse.bot.plants.callbacks import AddCb, TriCb
 from plantnurse.bot.plants.common import (
     FlowStore,
+    PhotoFetchFailed,
     fetch_file,
     make_router,
+    photo_failure_line,
     photo_op_id,
     photo_part,
 )
@@ -229,10 +231,10 @@ async def ingest(
             await state.update_data(atts=ids, pick=[] if many else ids)
             if not many:
                 await _identify(actor, deps, state, ids)
-    except ValidationFailed:
+    except (ValidationFailed, PhotoFetchFailed) as exc:
         await state.set_state(None)
         await state.set_data({"seen": [*seen, *ops]})
-        await nav.refresh(notice=NOT_A_PHOTO_LINE)
+        await nav.refresh(notice=photo_failure_line(exc))
         return
     await state.set_state(AddStates.pick if len(ids) > IDENTIFY_MAX_PHOTOS else AddStates.cands)
     await nav.refresh()

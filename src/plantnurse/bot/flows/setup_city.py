@@ -13,6 +13,7 @@ from pydantic import Field
 
 from plantnurse.bot.flows.setup_common import (
     SetupFlow,
+    StaleSetupGuard,
     cancel_button,
     read_flow,
     require_admin,
@@ -140,6 +141,7 @@ async def search(deps: BotDeps, text: str) -> tuple[list[GeocodeCandidate], str 
 
 def register(ext: BotExtensions) -> None:
     router = Router(name="flows_city")
+    router.message.outer_middleware(StaleSetupGuard())
     container = ext.container
 
     @router.callback_query(CityEnter.filter())

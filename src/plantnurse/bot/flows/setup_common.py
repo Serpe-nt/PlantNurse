@@ -7,13 +7,14 @@ default destiny, does not lose it.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Any, Final
 
-from aiogram import Router
+from aiogram import BaseMiddleware, Router
 from aiogram.filters.callback_data import CallbackData
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery
+from aiogram.types import CallbackQuery, TelegramObject
 
 from plantnurse.bot.container import BotRuntime
 from plantnurse.bot.ui.nav import Navigator
@@ -32,6 +33,38 @@ class SetupFlow(StatesGroup):
     city_text = State()
     room_name = State()
     time_text = State()
+
+
+# The one screen each typed-text state belongs to: a state whose live screen is elsewhere is stale.
+STATE_SCREENS: Final[dict[str, str]] = {
+    SetupFlow.city_text.state or "": "city_pick",  # onboarding opens the same screen
+    SetupFlow.room_name.state or "": "room_setup",
+    SetupFlow.time_text.state or "": "settings_time",
+}
+
+
+class StaleSetupGuard(BaseMiddleware):
+    """Forget a typed-text state whose screen the member has left (outer middleware of a flow router).
+
+    Home, Today and Back do not clear flow state; without this, the next message would be taken by
+    the flow the member walked away from (the city text would go to the geocoder).
+    """
+
+    async def __call__(
+        self,
+        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
+        event: TelegramObject,
+        data: dict[str, Any],
+    ) -> Any:
+        screen = STATE_SCREENS.get(str(data.get("raw_state")))
+        nav: Navigator | None = data.get("nav")
+        state: FSMContext | None = data.get("state")
+        if screen is not None and nav is not None and state is not None:
+            current = await nav.current()
+            if current is None or current.name != screen:
+                await state.set_state(None)
+                data["raw_state"] = None
+        return await handler(event, data)
 
 
 class FlowCancel(CallbackData, prefix="fcx"):

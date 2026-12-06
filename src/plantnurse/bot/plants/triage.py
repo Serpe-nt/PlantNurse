@@ -18,10 +18,12 @@ from plantnurse.bot.plants.callbacks import (
 )
 from plantnurse.bot.plants.common import (
     FlowStore,
+    PhotoFetchFailed,
     fetch_file,
     make_router,
     message_id_of,
     op_id,
+    photo_failure_line,
     photo_op_id,
     photo_part,
 )
@@ -29,7 +31,6 @@ from plantnurse.bot.plants.constants import (
     CANCEL_LABEL,
     DIAGNOSIS_MAX_PHOTOS,
     HELD_FEED,
-    NOT_A_PHOTO_LINE,
     NOT_CHECKED_LINE,
     SEVERITY_PAGE,
 )
@@ -614,8 +615,8 @@ def build_router() -> Any:
                     )
                     if int(att.id) not in ids:
                         ids.append(int(att.id))
-        except ValidationFailed:
-            await nav.refresh(notice=NOT_A_PHOTO_LINE)
+        except (ValidationFailed, PhotoFetchFailed) as exc:
+            await nav.refresh(notice=photo_failure_line(exc))
             return
         await state.update_data(tri={**tri, "photo_ids": ids})
         await nav.refresh()

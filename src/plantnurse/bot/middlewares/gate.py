@@ -42,11 +42,15 @@ class PrivateGate(BaseMiddleware):
         chat = change.chat
         if change.new_chat_member.status not in JOINED or chat.id in self._rt.group_handled:
             return
-        self._rt.group_handled.add(chat.id)
         bot = self._rt.container.bot
-        try:
-            if chat.type in ("group", "supergroup"):
+        if chat.type in ("group", "supergroup"):
+            try:
                 await bot(SendMessage(chat_id=chat.id, text=GROUP_NOTICE))
+            except Exception as exc:  # the notice is a courtesy; leaving is not
+                logger.error("group notice failed", extra={"error_type": type(exc).__name__})
+        try:
             await bot(LeaveChat(chat_id=chat.id))
-        except Exception as exc:
+        except Exception as exc:  # not marked handled: the next event for this chat tries again
             logger.error("group leave failed", extra={"error_type": type(exc).__name__})
+            return
+        self._rt.group_handled.add(chat.id)

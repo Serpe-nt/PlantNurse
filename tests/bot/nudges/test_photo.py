@@ -7,7 +7,8 @@ import io
 from datetime import timedelta
 from typing import Any
 
-from aiogram.methods import SendChatAction
+from aiogram.exceptions import TelegramBadRequest
+from aiogram.methods import GetFile, SendChatAction
 from PIL import Image
 
 from plantnurse.bot.ui.constants import WORKING_ACTION_INTERVAL_S, WORKING_LINE
@@ -137,3 +138,16 @@ async def test_a_comparison_with_an_earlier_photo_shows_the_result(runner: Runne
     assert "Better than the earlier photo" in runner.text(HELPER)
     assert "More new leaves than before." in runner.text(HELPER)
     del earlier
+
+
+async def test_a_photo_telegram_will_not_hand_over_leaves_the_request_waiting(
+    runner: Runner, caplog: Any
+) -> None:
+    await runner.sheet("basil", TaskKind.photo_request)
+    await runner.tap(HELPER, "Send photo")
+    error = TelegramBadRequest(method=GetFile(file_id="x"), message="Bad Request: file is too big")
+    runner.h.session.script_error(GetFile, error)
+    runner.h.session.photo(HELPER)
+    await runner.h.pump()
+    assert not runner.world.services.store.attachments
+    assert not [r for r in caplog.records if r.levelname == "ERROR"]
