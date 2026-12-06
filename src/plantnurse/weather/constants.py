@@ -60,6 +60,7 @@ COORDINATE_DECIMALS: Final = 2  # city level only: 0.01 degrees
 
 # --- Sync ------------------------------------------------------------------------------------
 SYNC_INTERVAL: Final = timedelta(hours=3)  # no request within this of the last good sync
+SYNC_SLACK: Final = timedelta(seconds=30)  # job slot lands slightly early: do not skip it
 PAST_DAYS: Final = 5  # recent past asked for: enough for the 120-hour heating-season mean
 FORECAST_DAYS: Final = 3
 

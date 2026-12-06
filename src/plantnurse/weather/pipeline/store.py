@@ -308,6 +308,18 @@ async def finish_job(
     row.result = result
     row.finished_at = now
     rerun, row.rerun_queued = row.rerun_queued, False
+    if (
+        state is HeatmapState.complete
+    ):  # keep this result and the newest earlier one (the stale fallback)
+        await session.flush()
+        done = [
+            r
+            for r in await heatmap_rows(session, RoomId(row.room_id))
+            if r.state is HeatmapState.complete
+        ]
+        done.sort(key=lambda r: (r.finished_at or r.requested_at, r.id), reverse=True)
+        for old in done[2:]:
+            await session.delete(old)
     return rerun
 
 

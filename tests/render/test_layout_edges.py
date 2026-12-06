@@ -14,10 +14,18 @@ from plantnurse.domain.enums import (
     StandingRiskKind,
     UnavailableReason,
 )
-from plantnurse.domain.render import CareTick, LightSummary, SpeciesLabel, StatusMark, TimelinePhoto
+from plantnurse.domain.render import (
+    CareTick,
+    LastWatering,
+    LightSummary,
+    SpeciesLabel,
+    StatusMark,
+    TimelinePhoto,
+)
 from plantnurse.render import theme
 from plantnurse.render.card import PANEL_BOX, build_plant_card
 from plantnurse.render.chart import build_sun_chart
+from plantnurse.render.layout import clean_text
 from plantnurse.render.roommap import MARKER_R, build_room_map
 from plantnurse.render.timeline import build_health_timeline
 from tests.render import factories as f
@@ -198,3 +206,39 @@ def test_scorch_is_a_separate_warning_never_a_fifth_band(band: LightBand) -> Non
         t.text for t in plain.texts if t.role == "light"
     ]
     assert hot.problems() == []
+
+
+# QA L1 bug 1: raqm cannot measure a newline or control character; they are drawn as spaces.
+BAD_CHARS = ["\n", "\r", "\x1c", "\x1d", "\x1e", "\x85", chr(0x2029), "\t", "\x00"]
+
+
+@pytest.mark.parametrize("ch", BAD_CHARS)
+def test_control_characters_in_any_name_still_lay_out(ch: str) -> None:
+    name = f"a{ch}b"
+    specs = [
+        build_plant_card(
+            f.card(
+                nickname=name,
+                species=SpeciesLabel(name=name, state="estimate"),
+                room_name=name,
+                last_watering=LastWatering(on=f.TODAY, member_name=name, reported=False),
+            )
+        ),
+        build_room_map(
+            f.room(
+                name=name,
+                windows=(f.window(),),
+                plants=(f.plant(1, name=name), f.plant(2, None, None, name=name)),
+            )
+        ),
+        build_sun_chart(f.chart(nickname=name)),
+        build_health_timeline(f.timeline(nickname=name)),
+    ]
+    for spec in specs:
+        assert spec.problems() == []
+        assert not any(c in t.text for t in spec.texts for c in BAD_CHARS)
+        assert any("a b" in t.text for t in spec.texts)
+
+
+def test_clean_text_leaves_ordinary_names_alone() -> None:
+    assert clean_text("Monstera 'Thai' - u 🌿") == "Monstera 'Thai' - u 🌿"

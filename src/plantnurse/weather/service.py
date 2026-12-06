@@ -118,7 +118,7 @@ class WeatherService:
             if not force:
                 async with self._db.session() as session:
                     last = await self._last_sync(session, location.id)
-                if last is not None and self._clock.now() - last < C.SYNC_INTERVAL:
+                if last is not None and self._clock.now() - last < C.SYNC_INTERVAL - C.SYNC_SLACK:
                     return SyncResult(
                         location_id=location.id, requested=False, hours_written=0, synced_at=last
                     )

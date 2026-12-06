@@ -257,3 +257,22 @@ async def test_a_two_window_room_with_three_years_of_weather_takes_under_five_se
     print(f"heatmap end to end: {elapsed:.2f} s for {len(result.spots)} spots")
     assert len(result.spots) > 500 and counts.evaluate == 1
     assert elapsed < 5.0
+
+
+async def test_old_complete_rows_are_pruned_but_the_stale_fallback_stays(lab: Lab) -> None:
+    """QA L1 bug 3 (rule 16): a completed job keeps itself and the newest earlier complete row only."""
+    await lab.location()
+    await lab.weather_ready()
+    room = await lab.room(SMALL, [SMALL_WINDOW])
+    plant = await lab.plant(room, 1.0, 1.4, 0.8, since=utc(2026, 11, 1))
+    await drain(lab)
+    for i in range(5):
+        await lab.move(plant.id, 0.5 + 0.1 * i, 0.5, 0.8)
+        await drain(lab)
+        complete = [r for r in await jobs(lab, room.id) if r.state is HeatmapState.complete]
+        assert len(complete) <= 2
+    latest = await result_of(lab, room.id)
+    assert len([r for r in await jobs(lab, room.id) if r.state is HeatmapState.complete]) == 2
+    await lab.move(plant.id, 1.5, 0.5, 0.8)  # a new key is queued; the previous result still serves
+    view = await lab.svc.heatmap(room.id)
+    assert isinstance(view, HeatmapComputing) and view.previous == latest

@@ -267,3 +267,25 @@ async def test_attributions_are_exactly_the_two_texts(world: World) -> None:
     )
     await world.set_location()
     assert world.service.attributions()[0] == "Weather data by Open-Meteo.com"
+
+
+async def test_job_slots_three_hours_apart_each_request(world: World) -> None:
+    """QA L1 bug 2: the request takes time, so the stamp trails the slot; the next slot must still run."""
+    await world.set_location()
+    real = world.service._client.forecast
+
+    async def slow(lat: float, lon: float) -> dict[str, object]:
+        out = await real(lat, lon)
+        world.clock.advance(timedelta(seconds=2))  # request latency
+        return out  # type: ignore[no-any-return]
+
+    world.service._client.forecast = slow  # type: ignore[assignment,method-assign]
+    slot = at(2026, 6, 1, 3, 0)
+    world.clock.set(slot + timedelta(seconds=7))
+    assert (await world.service.sync()).requested
+    world.clock.set(slot + timedelta(hours=3, seconds=7))
+    assert (await world.service.sync()).requested
+    world.clock.set(
+        slot + timedelta(hours=5, minutes=50)
+    )  # well inside the interval: still skipped
+    assert not (await world.service.sync()).requested

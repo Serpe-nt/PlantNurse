@@ -287,3 +287,19 @@ def _assert_apart(markers: list[Ellipse], badges: list[Ellipse]) -> None:
         for j in range(i + 1, len(circles)):
             if (i, j) not in own:
                 assert not a.box.intersects(circles[j].box), (a.role, a.box, circles[j].role)
+
+
+# QA L1 bug 5: the window label below wall C used to overlap the sun-path caption.
+@pytest.mark.parametrize("wall", list(Wall))
+@pytest.mark.parametrize("size", [(5.0, 4.0), (3.0, 6.0), (6.0, 3.0), (4.0, 4.0), (8.0, 2.0)])
+def test_window_labels_clear_of_the_sun_path_caption(wall: Wall, size: tuple[float, float]) -> None:
+    spec = build_room_map(
+        f.room(
+            width_m=size[0],
+            depth_m=size[1],
+            windows=(f.window(wall),),
+            sun_path=f.sun((90, 10), (180, 50), (270, 10)),
+        )
+    )
+    assert spec.problems() == []
+    assert any(t.role == "note" and t.text.startswith("Orange line") for t in spec.texts)

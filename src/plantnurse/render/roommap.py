@@ -21,7 +21,9 @@ from plantnurse.render.layout import (
 
 WIDTH, HEIGHT = 1080, 1350
 M = theme.MARGIN
-REGION = Box(140, 250, 940, 810)  # where the floor plan is fitted; the margins hold window labels
+# Where the floor plan is fitted; the margins hold window labels. The bottom edge (800) keeps the
+# label under wall C above the notes at y 852.
+REGION = Box(140, 250, 940, 800)
 MARKER_R = 20  # radius of a plant marker on the plan
 LEGEND_ROWS = 11  # entries per legend column
 LEGEND_COLUMNS = 3

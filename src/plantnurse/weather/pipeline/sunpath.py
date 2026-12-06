@@ -77,6 +77,29 @@ class SunTimes:
 def sun_times(location: Location, day: date) -> SunTimes:
     """Sunrise, sunset and solar noon (the pvlib transit) of a household-local date, in UTC.
     Sunrise and sunset are None in polar night and midnight sun."""
+    # pvlib reads the date as a UTC day, so in zones 12 h or more from UTC (or with the transit near
+    # UTC midnight) the transit can land on a neighbouring local date, and one local date can have
+    # no transit at all. Ask for neighbouring UTC days until the transit lands on the requested date.
+    zone = ZoneInfo(location.time_zone)
+    found: list[tuple[int, SunTimes]] = []
+    for k in (0, -1, 1):
+        times = _spa_times(location, day + timedelta(days=k))
+        off = (day - times.solar_noon.astimezone(zone).date()).days
+        if off == 0:
+            return times
+        found.append((off, times))
+    # shortcut: no candidate on the date (transit within seconds of UTC midnight); shift the nearest
+    # one by whole days; the sun is back within seconds, sunrise and sunset within a minute or two.
+    off, times = found[0]
+    shift = timedelta(days=off)
+    return SunTimes(
+        times.sunrise + shift if times.sunrise else None,
+        times.sunset + shift if times.sunset else None,
+        times.solar_noon + shift,
+    )
+
+
+def _spa_times(location: Location, day: date) -> SunTimes:
     index = pd.DatetimeIndex([pd.Timestamp(day)]).tz_localize(
         location.time_zone, nonexistent="shift_forward", ambiguous=True
     )

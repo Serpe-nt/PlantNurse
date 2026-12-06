@@ -8,6 +8,7 @@ rasteriser draws it, so a box is exactly the space the text takes.
 from __future__ import annotations
 
 import math
+import unicodedata
 from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Literal
@@ -23,6 +24,12 @@ Point = tuple[float, float]
 Align = Literal["left", "center", "right"]
 ImageRef = PhotoRef | ArtRef | PlaceholderRef
 ELLIPSIS = "…"
+
+
+def clean_text(text: str) -> str:
+    """Whitespace and control characters (a newline in a renamed plant) become spaces; raqm cannot
+    measure them. Text without any is returned unchanged."""
+    return "".join(" " if c.isspace() or unicodedata.category(c) == "Cc" else c for c in text)
 
 
 @dataclass(frozen=True)
@@ -151,7 +158,7 @@ def _font(size: int, bold: bool) -> ImageFont.FreeTypeFont:
 
 def text_width(text: str, size: int, bold: bool = False) -> float:
     """Width in final pixels, measured at the size the rasteriser draws (supersampled, then shrunk)."""
-    return float(_font(size, bold).getlength(text)) / SUPERSAMPLE
+    return float(_font(size, bold).getlength(clean_text(text))) / SUPERSAMPLE
 
 
 def line_height(size: int) -> float:
@@ -160,6 +167,7 @@ def line_height(size: int) -> float:
 
 def ellipsize(text: str, size: int, max_width: float, bold: bool = False) -> str:
     """The text, or its start with an ellipsis when it is wider than max_width."""
+    text = clean_text(text)
     if text_width(text, size, bold) <= max_width:
         return text
     cut = text
@@ -233,6 +241,7 @@ class Builder:
         role: str = "",
     ) -> Box:
         """Place one line. x is the left edge, the centre or the right edge, by align; y the top."""
+        text = clean_text(text)
         w = text_width(text, size, bold)
         x0 = x if align == "left" else x - w / 2 if align == "center" else x - w
         box = Box(x0, y, x0 + w, y + line_height(size))

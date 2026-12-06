@@ -16,7 +16,7 @@ THEME_VERSION: Final[str] = "theme-1"  # bump when palette, type scale, words or
 RENDERER_VERSIONS = MappingProxyType(  # bump a kind when its layout or drawing code changes
     {
         RenderKind.plant_card: "card-1",
-        RenderKind.room_map: "map-2",
+        RenderKind.room_map: "map-3",
         RenderKind.sun_chart: "chart-1",
         RenderKind.health_timeline: "timeline-1",
     }
