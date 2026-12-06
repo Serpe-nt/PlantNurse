@@ -16,12 +16,18 @@ from aiogram.methods import GetMe, GetUpdates, TelegramMethod
 from aiogram.methods.base import TelegramType
 from aiogram.types import User
 
+from plantnurse import app as app_module
 from plantnurse.app import CONFLICT_MESSAGE, App, Loop, build_app
 from plantnurse.clock import ManualClock
 from plantnurse.config import Settings
 from plantnurse.container import JobRunner
+from plantnurse.events import Event, emit
 
 from .conftest import START
+
+
+class SlowPing(Event):
+    event_type = "test_app_slow_ping"
 
 
 @pytest.fixture
@@ -81,6 +87,44 @@ async def test_a_provided_runner_is_called_on_every_tick_and_a_failure_is_surviv
     assert app.container.heartbeats.snapshot().scheduler_at == START + timedelta(seconds=30)
     assert "job runner failed" in caplog.text
     assert not backups(app.container.settings)  # the minimal runner is not used
+
+
+async def test_a_blocked_handler_stalls_neither_jobs_nor_the_heartbeat_and_close_ends_the_drain(
+    app: App, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(app_module, "DRAIN_FOREGROUND_BUDGET_S", 0.05)
+    started: list[int] = []
+
+    async def blocked(event: SlowPing) -> None:
+        started.append(1)
+        await asyncio.Event().wait()
+
+    app.container.events.subscribe(SlowPing, "t.blocked", blocked)
+    runner = RecordingRunner()
+    app.container.provide(JobRunner, runner)
+    drains = 0
+    real_drain = app.container.events.drain
+
+    async def counting_drain(now: datetime | None = None) -> None:
+        nonlocal drains
+        drains += 1
+        await real_drain(now)
+
+    monkeypatch.setattr(app.container.events, "drain", counting_drain)
+    async with app.container.db.transaction() as session:
+        await emit(session, SlowPing(occurred_at=clock.now()))
+
+    await asyncio.wait_for(app.tick(), timeout=5)
+    assert runner.calls == [START]  # the jobs ran in the tick that met the blocked handler
+    assert app.container.heartbeats.snapshot().scheduler_at == START
+    clock.advance(timedelta(seconds=30))
+    await asyncio.wait_for(app.tick(), timeout=5)
+    assert (drains, started) == (1, [1])  # no second drain while the first runs
+    assert runner.calls == [START, START + timedelta(seconds=30)]
+    assert app.container.heartbeats.snapshot().scheduler_at == START + timedelta(seconds=30)
+
+    await app.stop()
+    assert not [t for t in asyncio.all_tasks() if t.get_name() == "plantnurse-drain"]
 
 
 async def test_scheduler_loop_ticks_until_stopped(app: App, clock: ManualClock) -> None:

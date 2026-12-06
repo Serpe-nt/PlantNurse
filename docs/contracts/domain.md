@@ -342,6 +342,7 @@ The estimator's learned factor and calibration count are derived from history, n
 | `engine` | `reeval:<plant_id>` | the queued re-evaluation of that plant | `engine.md` §3 rule 8 |
 | `engine` | `clamps:<YYYY-MM>` | `{"<field>": n}`: the month's clamp count per decision field | `engine.md` §3 |
 | `engine` | `no_recipient_since` | `{"since": <UTC ISO> \| null}`: the instant the recipient list last became empty; null while it is not empty | `nudges.md` §7 rule 6 |
+| `foundation` | `subscriber_from:<name>` | `{"outbox_id": <int>}`: the highest outbox ID when the dispatcher first saw that subscriber; older rows get no delivery for it | `events.md` §1 rule 2 |
 | `foundation` | `backup_last_date` | `{"local_date": "<YYYY-MM-DD>"}`: the household-local date of the minimal runner's last `foundation.backup` run | `app.md` §5 rule 1 |
 | `weather` | `heating_season` | the last heating-season flag and mean, per location | `light-weather.md` |
 | `weather` | `last_sync` | the location ID and time of the last successful sync | `light-weather.md` |

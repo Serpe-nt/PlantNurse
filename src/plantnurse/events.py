@@ -17,19 +17,21 @@ from datetime import datetime
 from typing import Any, ClassVar, Protocol
 
 from pydantic import BaseModel, ConfigDict, field_validator
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from plantnurse.clock import Clock
 from plantnurse.config import DEFAULTS, OUTBOX_BACKOFF
 from plantnurse.db.models.core import OutboxDeliveryRow, OutboxRow
-from plantnurse.state import canonical_dumps
+from plantnurse.state import StateHandle, canonical_dumps
 
 logger = logging.getLogger(__name__)
 
 EMITTED_KEY = "plantnurse_outbox_emitted"  # session.info flag: this transaction wrote events
 BATCH = 200
+# package_state key prefix (package foundation): the outbox ID a subscriber starts after
+FLOOR_PREFIX = "subscriber_from:"
 
 
 class Event(BaseModel):
@@ -127,6 +129,8 @@ class EventBus:
         self._subs: dict[str, Subscription] = {}
         self._by_type: dict[str, list[Subscription]] = {}
         self._cursor = 0
+        # subscriber name -> highest outbox ID it must not receive
+        self._floors: dict[str, int] = {}
         self._lock = asyncio.Lock()
         self._wake_enabled = False
         self._tasks: set[asyncio.Task[None]] = set()
@@ -183,9 +187,45 @@ class EventBus:
         self._cursor = 0
         await self.drain()
 
+    async def record_subscribers(self) -> None:
+        """Note every current subscriber that was never seen before (events.md section 1 rule 2).
+
+        App.prepare calls this before any startup hook can emit, so a new subscriber's floor is
+        written before an event it should receive exists.
+        """
+        async with self._lock:
+            await self._record_floors()
+
+    async def _record_floors(self) -> None:
+        fresh = [name for name in self._subs if name not in self._floors]
+        if not fresh:
+            return
+        state = StateHandle("foundation", self._db, self._clock)
+        # No floor was ever written: this bus has never run on this database (a fresh install, or one
+        # from before floors existed), so every subscriber is as old as the outbox.
+        first_run = not await state.list(FLOOR_PREFIX)
+        async with self._db.transaction() as session:
+            top = (await session.execute(select(func.max(OutboxRow.id)))).scalar_one() or 0
+            for name in fresh:
+                key = FLOOR_PREFIX + name
+                stored = await state.get(session, key)
+                if not isinstance(stored, dict):
+                    has_rows = (
+                        await session.execute(
+                            select(OutboxDeliveryRow.outbox_id)
+                            .where(OutboxDeliveryRow.subscriber == name)
+                            .limit(1)
+                        )
+                    ).first()
+                    stored = {"outbox_id": 0 if first_run or has_rows else top}
+                    await state.set(session, key, stored)
+                floor = stored.get("outbox_id")
+                self._floors[name] = floor if isinstance(floor, int) else 0
+
     async def drain(self, now: datetime | None = None) -> None:
         """Dispatch until nothing is due. A delivery in backoff waits until `now` passes its time."""
         async with self._lock:
+            await self._record_floors()
             while True:
                 await self._schedule_new()
                 when = now if now is not None else self._clock.now()
@@ -211,6 +251,8 @@ class EventBus:
             async with self._db.transaction() as session:
                 for outbox_id, event_type in rows:
                     for sub in self._by_type.get(event_type, ()):
+                        if outbox_id <= self._floors.get(sub.name, 0):
+                            continue
                         await session.execute(
                             insert(OutboxDeliveryRow)
                             .values(
@@ -260,8 +302,9 @@ class EventBus:
             event = event_class(event_type).model_validate(
                 {**json.loads(payload), "event_id": outbox_id, "occurred_at": emitted_at}
             )
-            await self._subs[name].handler(event)
-        except Exception as exc:
+            async with asyncio.timeout(DEFAULTS.outbox_handler_timeout.total_seconds()):
+                await self._subs[name].handler(event)
+        except Exception as exc:  # a TimeoutError from the hang guard counts as a failed attempt
             error = type(exc).__name__
         attempts += 1
         values: dict[str, Any] = {"attempts": attempts, "updated_at": now, "last_error": error}

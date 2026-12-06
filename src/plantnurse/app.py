@@ -57,6 +57,8 @@ LOOP_NAMES = ("polling", "scheduler", "web")  # also the shutdown order
 BACKUP_AT = time(3, 30)  # foundation.backup runs Daily at this household-local time
 CONFLICT_MESSAGE = "polling conflict: another process is using this bot token"
 STOP_TIMEOUT_S = 10.0
+# The tick waits this long for the outbox drain; a slower drain goes on in the background (None: no limit).
+DRAIN_FOREGROUND_BUDGET_S: float | None = 20.0
 LOOPBACK = frozenset({"127.0.0.1", "::1"})
 FORWARDED_HEADERS = ("x-forwarded-for", "x-real-ip", "forwarded", "cf-connecting-ip")
 
@@ -179,6 +181,7 @@ class App:
         self.ended: list[str] = []  # loops that ended on their own, in order
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._background: set[asyncio.Task[None]] = set()
+        self._drain_task: asyncio.Task[None] | None = None
         self._scheduler_stop = asyncio.Event()
         self._server: uvicorn.Server | None = None
         self._prepared = False
@@ -192,6 +195,7 @@ class App:
         c = self.container
         c.settings.data_dir.mkdir(parents=True, exist_ok=True)
         await asyncio.to_thread(upgrade_to_head, c.settings, c.clock)
+        await c.events.record_subscribers()  # before a startup hook can emit
         for hook in c.startup_hooks:
             await hook()
         await c.events.replay()
@@ -251,6 +255,9 @@ class App:
             if pending:
                 task.cancel()
             await asyncio.gather(task, return_exceptions=True)
+        if self._drain_task is not None:
+            self._drain_task.cancel()
+            await asyncio.gather(self._drain_task, return_exceptions=True)
         for hook in reversed(c.shutdown_hooks):
             try:
                 await hook()
@@ -279,10 +286,9 @@ class App:
         c = self.container
         now = now if now is not None else c.clock.now()
         c.heartbeats.record_scheduler(now)
-        try:
-            await c.events.drain(now)
-        except Exception as exc:
-            logger.error("outbox dispatch failed", extra={"error_type": type(exc).__name__})
+        if self._drain_task is None or self._drain_task.done():
+            self._drain_task = asyncio.create_task(self._drain(now), name="plantnurse-drain")
+            await asyncio.wait({self._drain_task}, timeout=DRAIN_FOREGROUND_BUDGET_S)
         try:
             runner: JobRunner | MinimalJobRunner = (
                 c.get(JobRunner) if c.has(JobRunner) else MinimalJobRunner(c)
@@ -290,6 +296,12 @@ class App:
             await runner.run_due(now)
         except Exception as exc:
             logger.error("job runner failed", extra={"error_type": type(exc).__name__})
+
+    async def _drain(self, now: datetime) -> None:
+        try:
+            await self.container.events.drain(now)
+        except Exception as exc:
+            logger.error("outbox dispatch failed", extra={"error_type": type(exc).__name__})
 
     async def drain_events(self) -> None:
         await self.container.events.drain()

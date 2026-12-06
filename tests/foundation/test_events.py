@@ -1,15 +1,18 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+import asyncio
+import dataclasses
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 from sqlalchemy import select, text
 
+from plantnurse import events as events_module
 from plantnurse.app import App, build_app
 from plantnurse.clock import ManualClock
-from plantnurse.config import Settings
+from plantnurse.config import DEFAULTS, Settings
 from plantnurse.container import Container
 from plantnurse.db.migrate import upgrade_to_head
 from plantnurse.db.models.core import OutboxDeliveryRow
@@ -224,6 +227,189 @@ async def test_commit_wakes_the_dispatcher_once_started(app: App, clock: ManualC
     await put(app.container, 3, clock)
     await app.container.events.close()  # waits for the background dispatch
     assert seen == [3]
+
+
+async def test_a_new_subscriber_sees_only_events_emitted_after_it_first_existed(
+    settings: Settings, clock: ManualClock
+) -> None:
+    old: list[int] = []
+    new: list[int] = []
+
+    async def old_handler(event: PingEvent) -> None:
+        old.append(event.n)
+
+    async def new_handler(event: PingEvent) -> None:
+        new.append(event.n)
+
+    first = await start(settings, clock)
+    first.container.events.subscribe(PingEvent, "t.old", old_handler)
+    await first.prepare()  # t.old is seen here, before any event
+    await put(first.container, 1, clock)
+    await put(first.container, 2, clock)  # committed; the dispatcher never ran
+    await first.container.db.close()
+
+    second = build_app(settings, clock, None, None, packages=[])
+    second.container.events.subscribe(PingEvent, "t.old", old_handler)
+    second.container.events.subscribe(PingEvent, "t.new", new_handler)
+    await second.prepare()
+    assert (old, new) == ([1, 2], [])
+    await put(second.container, 3, clock)
+    await second.drain_events()
+    assert (old, new) == ([1, 2, 3], [3])
+
+    async with second.container.db.session() as session:
+        floor = await second.container.state_for("foundation").get(session, "subscriber_from:t.new")
+    assert floor == {"outbox_id": 2}  # the top ID when t.new was first seen
+    await second.container.db.close()
+
+    third = build_app(settings, clock, None, None, packages=[])  # a restart keeps the floor
+    third.container.events.subscribe(PingEvent, "t.new", new_handler)
+    await third.prepare()
+    await third.drain_events()
+    assert new == [3]
+    await third.container.db.close()
+
+
+async def floor_of(c: Container, name: str) -> object:
+    async with c.db.session() as session:
+        return await c.state_for("foundation").get(session, f"subscriber_from:{name}")
+
+
+async def forget_floors(c: Container, *names: str) -> None:
+    async with c.db.transaction() as session:
+        for name in names:
+            await session.execute(
+                text("DELETE FROM package_state WHERE package = 'foundation' AND key = :k"),
+                {"k": f"subscriber_from:{name}"},
+            )
+
+
+def recorder(into: list[int]) -> Callable[[PingEvent], Awaitable[None]]:
+    async def handler(event: PingEvent) -> None:
+        into.append(event.n)
+
+    return handler
+
+
+async def test_prepare_records_a_new_subscriber_before_a_startup_hook_emits(
+    settings: Settings, clock: ManualClock
+) -> None:
+    old: list[int] = []
+    new: list[int] = []
+    first = await start(settings, clock)
+    first.container.events.subscribe(PingEvent, "t.old", recorder(old))
+    await first.prepare()
+    await put(first.container, 1, clock)
+    await first.container.db.close()
+
+    second = build_app(settings, clock, None, None, packages=[])
+    second.container.events.subscribe(PingEvent, "t.old", recorder(old))
+    second.container.events.subscribe(PingEvent, "t.new", recorder(new))
+
+    async def hook() -> None:
+        await put(second.container, 2, clock)
+
+    second.container.on_startup(hook)
+    await second.prepare()
+    # t.new existed before the hook emitted, so it gets that event but not the older one
+    assert (old, new) == ([1, 2], [2])
+    assert await floor_of(second.container, "t.new") == {"outbox_id": 1}
+    await second.container.db.close()
+
+
+async def test_a_subscriber_with_delivery_rows_but_no_floor_starts_from_zero(
+    settings: Settings, clock: ManualClock
+) -> None:
+    a: list[int] = []
+    first = await start(settings, clock)
+    first.container.events.subscribe(PingEvent, "t.a", recorder(a))
+    first.container.events.subscribe(PingEvent, "t.other", recorder([]))
+    await first.prepare()
+    await put(first.container, 1, clock)
+    await first.drain_events()
+    await put(first.container, 2, clock)  # committed; never scheduled
+    await forget_floors(first.container, "t.a")  # t.other keeps its key, so floors exist
+    await first.container.db.close()
+
+    second = build_app(settings, clock, None, None, packages=[])
+    second.container.events.subscribe(PingEvent, "t.a", recorder(a))
+    second.container.events.subscribe(PingEvent, "t.other", recorder([]))
+    await second.prepare()
+    assert a == [1, 2]  # event 1 was done once; event 2 is not lost to a floor at the top ID
+    assert await floor_of(second.container, "t.a") == {"outbox_id": 0}
+    await second.container.db.close()
+
+
+async def test_a_legacy_database_without_floors_gives_every_subscriber_floor_zero(
+    settings: Settings, clock: ManualClock
+) -> None:
+    a: list[int] = []
+    b: list[int] = []
+    first = await start(settings, clock)
+    first.container.events.subscribe(PingEvent, "t.a", recorder(a))
+    first.container.events.subscribe(PingEvent, "t.b", recorder(b))
+    await first.prepare()
+    await put(first.container, 1, clock)
+    await first.drain_events()
+    await put(first.container, 2, clock)
+    await forget_floors(
+        first.container, "t.a", "t.b"
+    )  # the database as it was before floors existed
+    await first.container.db.close()
+
+    second = build_app(settings, clock, None, None, packages=[])
+    second.container.events.subscribe(PingEvent, "t.a", recorder(a))
+    second.container.events.subscribe(PingEvent, "t.b", recorder(b))
+    await second.prepare()
+    assert (a, b) == ([1, 2], [1, 2])
+    assert await floor_of(second.container, "t.a") == {"outbox_id": 0}
+    assert await floor_of(second.container, "t.b") == {"outbox_id": 0}
+    await second.container.db.close()
+
+
+async def test_a_fresh_database_gives_floor_zero_even_when_events_come_before_the_first_drain(
+    app: App, clock: ManualClock
+) -> None:
+    seen: list[int] = []
+    await put(app.container, 1, clock)
+    app.container.events.subscribe(PingEvent, "t.first", recorder(seen))
+    await app.drain_events()
+    assert seen == [1]
+    assert await floor_of(app.container, "t.first") == {"outbox_id": 0}
+
+
+async def test_a_handler_over_the_hang_guard_is_a_failed_attempt_and_others_still_get_the_event(
+    app: App, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        events_module,
+        "DEFAULTS",
+        dataclasses.replace(DEFAULTS, outbox_handler_timeout=timedelta(milliseconds=50)),
+    )
+    seen: list[int] = []
+
+    async def hangs(event: PingEvent) -> None:
+        await asyncio.Event().wait()
+
+    async def fine(event: PingEvent) -> None:
+        seen.append(event.n)
+
+    app.container.events.subscribe(PingEvent, "t.hangs", hangs)
+    app.container.events.subscribe(PingEvent, "t.fine", fine)
+    await put(app.container, 1, clock)
+    await asyncio.wait_for(app.drain_events(), timeout=5)
+    assert seen == [1]
+    async with app.container.db.session() as session:
+        cols = (
+            OutboxDeliveryRow.subscriber,
+            OutboxDeliveryRow.state,
+            OutboxDeliveryRow.attempts,
+            OutboxDeliveryRow.last_error,
+            OutboxDeliveryRow.next_attempt_at,
+        )
+        rows = {r[0]: tuple(r[1:]) for r in (await session.execute(select(*cols))).all()}
+    assert rows["t.fine"][:2] == ("done", 1)
+    assert rows["t.hangs"] == ("pending", 1, "TimeoutError", clock.now() + timedelta(seconds=1))
 
 
 def test_tests_path_is_importable() -> None:

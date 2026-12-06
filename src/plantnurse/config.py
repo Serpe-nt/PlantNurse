@@ -69,6 +69,20 @@ class Settings(BaseSettings):
             )
             raise SettingsError("invalid settings: " + ", ".join(parts)) from None
 
+    @field_validator("telegram_bot_token", "anthropic_api_key")
+    @classmethod
+    def _not_blank(cls, value: SecretStr) -> SecretStr:
+        if not value.get_secret_value().strip():
+            raise ValueError("must not be blank")
+        return value
+
+    @field_validator("telegram_bot_username")
+    @classmethod
+    def _bare_username(cls, value: str) -> str:
+        if "@" in value or any(ch.isspace() for ch in value):
+            raise ValueError("must have no @ and no whitespace")
+        return value
+
     @field_validator("meta_api_key", "plantnet_api_key", mode="before")
     @classmethod
     def _blank_secret_is_unset(cls, value: object) -> object:
@@ -232,6 +246,7 @@ class Defaults:
     soil_walk_threshold: int = 5  # starting value
     render_coalesce: timedelta = timedelta(seconds=1)
     outbox_attempts: int = 5
+    outbox_handler_timeout: timedelta = timedelta(minutes=30)  # hang guard per handler call
     tick_seconds: int = 30
     heartbeat_max_age: timedelta = timedelta(seconds=120)
     nav_screen_delete_under: timedelta = timedelta(hours=47)

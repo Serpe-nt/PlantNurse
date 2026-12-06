@@ -580,6 +580,8 @@ class Harness:
         self._baseline_tasks: set[asyncio.Task[Any]] = set()
         self._saved_logging: tuple[list[logging.Handler], int] | None = None
         self._saved_budget: float | None = None
+        self._saved_drain_budget: float | None = None
+        self._drain_budget_taken = False
         self.fake_overrides: dict[type[object], object] = {}
 
     # -- construction ----------------------------------------------------------------------------
@@ -640,6 +642,10 @@ class Harness:
         # a real-time budget means nothing on a manual clock: a slow job (a loaded machine) would overlap
         # the next simulated tick, so every tick waits for the jobs it launches
         vars(job_runner_module)["JOB_FOREGROUND_BUDGET_S"] = None
+        # the same for the outbox drain: a tick waits for the handlers it starts
+        self._saved_drain_budget = vars(app_module)["DRAIN_FOREGROUND_BUDGET_S"]
+        self._drain_budget_taken = True
+        vars(app_module)["DRAIN_FOREGROUND_BUDGET_S"] = None
         try:
             self.weather.router.start()
             self._baseline_tasks = set(asyncio.all_tasks())
@@ -657,6 +663,9 @@ class Harness:
             if self._saved_budget is not None:
                 vars(job_runner_module)["JOB_FOREGROUND_BUDGET_S"] = self._saved_budget
                 self._saved_budget = None
+            if self._drain_budget_taken:
+                vars(app_module)["DRAIN_FOREGROUND_BUDGET_S"] = self._saved_drain_budget
+                self._drain_budget_taken = False
             self._restore_logs()
 
     async def close(self) -> None:

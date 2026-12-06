@@ -23,6 +23,27 @@ def test_missing_token_names_the_variable(monkeypatch: pytest.MonkeyPatch) -> No
         Settings(_env_file=None)
 
 
+@pytest.mark.parametrize(
+    ("field", "variable", "value"),
+    [
+        ("telegram_bot_token", "TELEGRAM_BOT_TOKEN", ""),
+        ("telegram_bot_token", "TELEGRAM_BOT_TOKEN", "   "),
+        ("anthropic_api_key", "ANTHROPIC_API_KEY", ""),
+        ("anthropic_api_key", "ANTHROPIC_API_KEY", " \t"),
+        ("telegram_bot_username", "TELEGRAM_BOT_USERNAME", "@plant_bot"),
+        ("telegram_bot_username", "TELEGRAM_BOT_USERNAME", "plant bot"),
+        ("telegram_bot_username", "TELEGRAM_BOT_USERNAME", "plant_bot\n"),
+    ],
+)
+def test_blank_secrets_and_a_malformed_username_fail_naming_only_the_variable(
+    make_settings: Callable[..., Settings], field: str, variable: str, value: str
+) -> None:
+    with pytest.raises(SettingsError) as info:
+        make_settings(**{field: value})
+    assert variable in str(info.value)
+    assert value.strip() == "" or value.strip() not in str(info.value)
+
+
 def test_malformed_admin_id_fails_without_echoing_the_value(
     make_settings: Callable[..., Settings],
 ) -> None:
@@ -160,6 +181,7 @@ def test_defaults_table() -> None:
     assert (d.alert_open_days, d.soil_walk_threshold) == (3, 5)
     assert d.render_coalesce == timedelta(seconds=1)
     assert (d.outbox_attempts, d.tick_seconds) == (5, 30)
+    assert d.outbox_handler_timeout == minutes(30)
     assert d.heartbeat_max_age == timedelta(seconds=120)
     assert d.nav_screen_delete_under == hours(47)
     assert (d.ai_max_tokens, d.ai_max_tokens_long) == (16_000, 32_000)

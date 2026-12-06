@@ -9,10 +9,10 @@ Each variable is a `Settings` field with the same name in lower case (`TELEGRAM_
 | Variable | Type, default | Notes |
 |---|---|---|
 | `ENV` | `dev`, `test` or `production`; default `production` | |
-| `TELEGRAM_BOT_TOKEN` | secret, required | |
-| `TELEGRAM_BOT_USERNAME` | str, required | Without `@`; builds invite links `https://t.me/<username>?start=inv_<code>` |
+| `TELEGRAM_BOT_TOKEN` | secret, required | Not empty or blank |
+| `TELEGRAM_BOT_USERNAME` | str, required | Without `@`, no whitespace (either fails at startup); builds invite links `https://t.me/<username>?start=inv_<code>` |
 | `ADMIN_USER_ID` | positive int, required | The admin's Telegram user ID, read on every start |
-| `ANTHROPIC_API_KEY` | secret, required | |
+| `ANTHROPIC_API_KEY` | secret, required | Not empty or blank |
 | `META_API_KEY` | secret, optional | Enables art generation |
 | `PLANTNET_API_KEY` | secret, optional | Pl@ntNet also needs the household switch |
 | `DATA_DIR` | path, default `/data` | |
@@ -95,6 +95,7 @@ A frozen dataclass instance in `plantnurse.config`; every package reads shared n
 | `soil_walk_threshold` | 5 | More first checks than this in one care message collapse into soil-walk links. Starting value |
 | `render_coalesce` | 1 s | Per-chat render queue |
 | `outbox_attempts` | 5 | Per subscriber |
+| `outbox_handler_timeout` | 30 min | Hang guard per handler call; a timeout is a failed attempt (`events.md` §1 rule 2) |
 | `tick_seconds` | 30 | |
 | `heartbeat_max_age` | 120 s | |
 | `nav_screen_delete_under` | 47 h | Older screens are edited to a stub |

@@ -477,10 +477,13 @@ async def test_a_tick_waits_for_its_jobs_whatever_their_real_time(e2e_factory: F
     """The job runner's real-time foreground budget is off while a harness lives and back after it."""
     runner = importlib.import_module("plantnurse.engine.job_runner.runner")
     before = vars(runner)["JOB_FOREGROUND_BUDGET_S"]
-    assert before is not None
+    drain_before = vars(app_module)["DRAIN_FOREGROUND_BUDGET_S"]
+    assert before is not None and drain_before is not None
     async with e2e_factory(load=False, switches={"weather": "fake"}):
         assert vars(runner)["JOB_FOREGROUND_BUDGET_S"] is None
+        assert vars(app_module)["DRAIN_FOREGROUND_BUDGET_S"] is None
     assert vars(runner)["JOB_FOREGROUND_BUDGET_S"] == before
+    assert vars(app_module)["DRAIN_FOREGROUND_BUDGET_S"] == drain_before
 
 
 async def test_a_job_waiting_for_its_predecessor_wakes_at_due_plus_the_order_wait(
