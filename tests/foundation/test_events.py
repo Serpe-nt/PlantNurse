@@ -367,6 +367,21 @@ async def test_a_legacy_database_without_floors_gives_every_subscriber_floor_zer
     await second.container.db.close()
 
 
+async def test_a_subscriber_added_after_the_floors_were_recorded_gets_every_later_event(
+    app: App, clock: ManualClock
+) -> None:
+    early: list[int] = []
+    late: list[int] = []
+    app.container.events.subscribe(PingEvent, "t.early", recorder(early))
+    await put(app.container, 1, clock)
+    await app.drain_events()  # floors are recorded and event 1 is scheduled
+    app.container.events.subscribe(PingEvent, "t.late", recorder(late))  # at run time
+    await put(app.container, 2, clock)
+    await app.drain_events()  # the first drain that sees t.late runs after event 2 exists
+    assert (early, late) == ([1, 2], [2])
+    assert await floor_of(app.container, "t.late") == {"outbox_id": 1}
+
+
 async def test_a_fresh_database_gives_floor_zero_even_when_events_come_before_the_first_drain(
     app: App, clock: ManualClock
 ) -> None:

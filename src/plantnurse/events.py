@@ -131,6 +131,12 @@ class EventBus:
         self._cursor = 0
         # subscriber name -> highest outbox ID it must not receive
         self._floors: dict[str, int] = {}
+        # floors were recorded once, so later subscribers are run-time ones
+        self._recorded = False
+        # the highest outbox ID the dispatcher has scheduled
+        self._high = 0
+        # subscribed at run time: name -> `_high` at that moment
+        self._runtime_floors: dict[str, int] = {}
         self._lock = asyncio.Lock()
         self._wake_enabled = False
         self._tasks: set[asyncio.Task[None]] = set()
@@ -148,6 +154,9 @@ class EventBus:
         sub = Subscription(event_type, name, handler)
         self._subs[name] = sub
         self._by_type.setdefault(event_type.event_type, []).append(sub)
+        # an event emitted from now on must reach it, however late the drain runs
+        if self._recorded:
+            self._runtime_floors[name] = self._high
 
     def subscribers(self) -> tuple[str, ...]:
         return tuple(self._subs)
@@ -197,6 +206,7 @@ class EventBus:
             await self._record_floors()
 
     async def _record_floors(self) -> None:
+        self._recorded = True
         fresh = [name for name in self._subs if name not in self._floors]
         if not fresh:
             return
@@ -217,7 +227,8 @@ class EventBus:
                             .limit(1)
                         )
                     ).first()
-                    stored = {"outbox_id": 0 if first_run or has_rows else top}
+                    runtime = self._runtime_floors.pop(name, top)
+                    stored = {"outbox_id": 0 if first_run or has_rows else runtime}
                     await state.set(session, key, stored)
                 floor = stored.get("outbox_id")
                 self._floors[name] = floor if isinstance(floor, int) else 0
@@ -265,6 +276,7 @@ class EventBus:
                             .on_conflict_do_nothing(index_elements=["outbox_id", "subscriber"])
                         )
             self._cursor = rows[-1][0]
+            self._high = max(self._high, self._cursor)
             if len(rows) < BATCH:
                 return
 
