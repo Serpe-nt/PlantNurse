@@ -5,7 +5,6 @@
 <p align="center">
   <img alt="Python 3.13" src="https://img.shields.io/badge/python-3.13-1d5c3a?logo=python&logoColor=white">
   <img alt="aiogram 3.34" src="https://img.shields.io/badge/aiogram-3.34-1d5c3a?logo=telegram&logoColor=white">
-  <img alt="Claude API" src="https://img.shields.io/badge/Claude-Sonnet%205.5%20%C2%B7%20Opus%205.5-1d5c3a?logo=anthropic&logoColor=white">
   <img alt="FastAPI and Preact" src="https://img.shields.io/badge/Mini%20App-FastAPI%20%C2%B7%20Preact-1d5c3a?logo=fastapi&logoColor=white">
   <img alt="SQLite" src="https://img.shields.io/badge/SQLite-WAL-1d5c3a?logo=sqlite&logoColor=white">
   <img alt="mypy strict" src="https://img.shields.io/badge/mypy-strict-1d5c3a">
