@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="580" viewBox="0 0 1280 580" role="img" aria-labelledby="t d">
+  <title id="t">PlantNurse architecture</title>
+  <desc id="d">Household members use Telegram private chats and the Mini App. One Docker container runs one Python process with three loops: the aiogram bot with long polling, a scheduler tick that runs jobs and the event outbox, and the FastAPI Mini App API. Packages register themselves. SQLite holds the data, the outbox, photos stored by hash and nightly backups. Outside services: the Claude API, Open-Meteo, and optionally Meta images and Pl@ntNet.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0c2418"/>
+      <stop offset="1" stop-color="#143f29"/>
+    </linearGradient>
+    <style>
+      .flow { animation: dash 1.2s linear infinite; }
+      @keyframes dash { to { stroke-dashoffset: -12; } }
+      @media (prefers-reduced-motion: reduce) { .flow { animation: none; } }
+    </style>
+  </defs>
+  <rect width="1280" height="580" rx="28" fill="url(#bg)"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="40" y="56" font-size="15" font-weight="700" fill="#8ee59c" letter-spacing="3">ARCHITECTURE</text>
+    <text x="40" y="90" font-size="26" font-weight="800" fill="#f2fff5">One container, one process, one SQLite file.</text>
+
+    <text x="40" y="140" font-size="13" font-weight="700" fill="#8ee59c" letter-spacing="2">PEOPLE</text>
+    <g>
+      <rect x="40" y="156" width="236" height="112" rx="14" fill="#0f2c1e" stroke="#6cc4ff" stroke-opacity="0.7" stroke-width="1.5" />
+      <text x="60" y="188" font-size="17" font-weight="700" fill="#f2fff5">Telegram</text>
+      <text x="60" y="212" font-size="14" fill="#cfe9d6">Each member's private chat</text><text x="60" y="233" font-size="14" fill="#cfe9d6">Inline menus, care messages</text>
+    </g>
+    <g>
+      <rect x="40" y="346" width="236" height="112" rx="14" fill="#0f2c1e" stroke="#6cc4ff" stroke-opacity="0.7" stroke-width="1.5" />
+      <text x="60" y="378" font-size="17" font-weight="700" fill="#f2fff5">Mini App</text>
+      <text x="60" y="402" font-size="14" fill="#cfe9d6">Room editor, light heatmap,</text><text x="60" y="423" font-size="14" fill="#cfe9d6">sun charts, timelines</text>
+    </g>
+
+    <rect x="326" y="120" width="604" height="430" rx="22" fill="#0a1d13" fill-opacity="0.6" stroke="#8ee59c" stroke-opacity="0.5" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="350" y="150" font-size="13" font-weight="700" fill="#8ee59c" letter-spacing="2">DOCKER · ONE PYTHON 3.13 PROCESS</text>
+    <g>
+      <rect x="350" y="172" width="190" height="78" rx="14" fill="#0f2c1e" stroke="#6cc4ff" stroke-opacity="0.7" stroke-width="1.5" />
+      <text x="370" y="204" font-size="17" font-weight="700" fill="#f2fff5">Bot</text>
+      <text x="370" y="228" font-size="14" fill="#cfe9d6">aiogram, long polling</text>
+    </g>
+    <g>
+      <rect x="350" y="268" width="190" height="78" rx="14" fill="#0f2c1e" stroke="#8ee59c" stroke-opacity="0.7" stroke-width="1.5" />
+      <text x="370" y="300" font-size="17" font-weight="700" fill="#f2fff5">Scheduler</text>
+      <text x="370" y="324" font-size="14" fill="#cfe9d6">30 s tick: jobs, outbox</text>
+    </g>
+    <g>
+      <rect x="350" y="364" width="190" height="78" rx="14" fill="#0f2c1e" stroke="#6cc4ff" stroke-opacity="0.7" stroke-width="1.5" />
+      <text x="370" y="396" font-size="17" font-weight="700" fill="#f2fff5">Mini App API</text>
+      <text x="370" y="420" font-size="14" fill="#cfe9d6">FastAPI, signed initData</text>
+    </g>
+    <text x="566" y="190" font-size="13" font-weight="700" fill="#cfe9d6" letter-spacing="1">PACKAGES · each registers itself</text>
+    <g><rect x="566" y="204" width="168" height="34" rx="17" fill="#8ee59c" fill-opacity="0.14" stroke="#8ee59c" stroke-opacity="0.6"/><text x="650" y="226" text-anchor="middle" font-size="14" font-weight="600" fill="#e6f7ea" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">services</text></g>
+    <g><rect x="746" y="204" width="168" height="34" rx="17" fill="#6cc4ff" fill-opacity="0.14" stroke="#6cc4ff" stroke-opacity="0.6"/><text x="830" y="226" text-anchor="middle" font-size="14" font-weight="600" fill="#e6f7ea" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">engine</text></g>
+    <g><rect x="566" y="248" width="168" height="34" rx="17" fill="#8ee59c" fill-opacity="0.14" stroke="#8ee59c" stroke-opacity="0.6"/><text x="650" y="270" text-anchor="middle" font-size="14" font-weight="600" fill="#e6f7ea" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">care</text></g>
+    <g><rect x="746" y="248" width="168" height="34" rx="17" fill="#c7a6ff" fill-opacity="0.14" stroke="#c7a6ff" stroke-opacity="0.6"/><text x="830" y="270" text-anchor="middle" font-size="14" font-weight="600" fill="#e6f7ea" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">ai</text></g>
+    <g><rect x="566" y="292" width="168" height="34" rx="17" fill="#6cc4ff" fill-opacity="0.14" stroke="#6cc4ff" stroke-opacity="0.6"/><text x="650" y="314" text-anchor="middle" font-size="14" font-weight="600" fill="#e6f7ea" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">bot</text></g>
+    <g><rect x="746" y="292" width="168" height="34" rx="17" fill="#6cc4ff" fill-opacity="0.14" stroke="#6cc4ff" stroke-opacity="0.6"/><text x="830" y="314" text-anchor="middle" font-size="14" font-weight="600" fill="#e6f7ea" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">web</text></g>
+    <g><rect x="566" y="336" width="168" height="34" rx="17" fill="#ffd977" fill-opacity="0.14" stroke="#ffd977" stroke-opacity="0.6"/><text x="650" y="358" text-anchor="middle" font-size="14" font-weight="600" fill="#e6f7ea" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">light</text></g>
+    <g><rect x="746" y="336" width="168" height="34" rx="17" fill="#ffd977" fill-opacity="0.14" stroke="#ffd977" stroke-opacity="0.6"/><text x="830" y="358" text-anchor="middle" font-size="14" font-weight="600" fill="#e6f7ea" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">weather</text></g>
+    <g><rect x="566" y="380" width="168" height="34" rx="17" fill="#ffb84d" fill-opacity="0.14" stroke="#ffb84d" stroke-opacity="0.6"/><text x="650" y="402" text-anchor="middle" font-size="14" font-weight="600" fill="#e6f7ea" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">render</text></g>
+    <g><rect x="746" y="380" width="168" height="34" rx="17" fill="#ffb84d" fill-opacity="0.14" stroke="#ffb84d" stroke-opacity="0.6"/><text x="830" y="402" text-anchor="middle" font-size="14" font-weight="600" fill="#e6f7ea" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">art</text></g>
+    <rect x="350" y="462" width="556" height="70" rx="14" fill="#123a26" stroke="#8ee59c" stroke-opacity="0.5"/>
+    <text x="374" y="492" font-size="17" font-weight="700" fill="#f2fff5">SQLite (WAL)</text>
+    <text x="374" y="516" font-size="14" fill="#cfe9d6">Data and its events in one transaction · photos stored by hash · nightly backups</text>
+
+    <g stroke="#8ee59c" stroke-width="2" fill="#8ee59c"><line x1="276" y1="211" x2="341" y2="211" stroke-dasharray="6 6" class="flow"/><path d="M350 211 l-11 -6 v12 z" stroke="none"/><path d="M276 211 l11 -6 v12 z" stroke="none"/></g>
+    <text x="288" y="200" font-size="12" fill="#9fb3a7">polling</text>
+    <g stroke="#8ee59c" stroke-width="2" fill="#8ee59c"><line x1="276" y1="402" x2="341" y2="402" stroke-dasharray="6 6" class="flow"/><path d="M350 402 l-11 -6 v12 z" stroke="none"/></g>
+    <text x="282" y="390" font-size="12" fill="#9fb3a7">HTTPS</text>
+    <text x="40" y="490" font-size="13" fill="#9fb3a7">Cloudflare and host Nginx in front of</text>
+    <text x="40" y="508" font-size="13" fill="#9fb3a7">the Mini App; the bot needs no</text>
+    <text x="40" y="526" font-size="13" fill="#9fb3a7">public endpoint.</text>
+
+    <text x="990" y="140" font-size="13" font-weight="700" fill="#8ee59c" letter-spacing="2">OUTSIDE</text>
+    <g>
+      <rect x="990" y="156" width="250" height="88" rx="14" fill="#0f2c1e" stroke="#c7a6ff" stroke-opacity="0.7" stroke-width="1.5" />
+      <text x="1010" y="188" font-size="17" font-weight="700" fill="#f2fff5">Claude API</text>
+      <text x="1010" y="212" font-size="14" fill="#cfe9d6">Sonnet 5.5, Opus 5.5 escalation</text>
+    </g>
+    <g>
+      <rect x="990" y="258" width="250" height="88" rx="14" fill="#0f2c1e" stroke="#ffd977" stroke-opacity="0.7" stroke-width="1.5" />
+      <text x="1010" y="290" font-size="17" font-weight="700" fill="#f2fff5">Open-Meteo</text>
+      <text x="1010" y="314" font-size="14" fill="#cfe9d6">Forecast, history, geocoding</text>
+    </g>
+    <g>
+      <rect x="990" y="360" width="250" height="88" rx="14" fill="#0f2c1e" stroke="#ffb84d" stroke-opacity="0.7" stroke-width="1.5" />
+      <text x="1010" y="392" font-size="17" font-weight="700" fill="#f2fff5">Meta images</text>
+      <text x="1010" y="416" font-size="14" fill="#cfe9d6">Decorative art only, optional</text>
+    </g>
+    <g>
+      <rect x="990" y="462" width="250" height="88" rx="14" fill="#0f2c1e" stroke="#9fb3a7" stroke-opacity="0.7" stroke-width="1.5" />
+      <text x="1010" y="494" font-size="17" font-weight="700" fill="#f2fff5">Pl@ntNet</text>
+      <text x="1010" y="518" font-size="14" fill="#cfe9d6">Second identifier, optional</text>
+    </g>
+    <g stroke="#8ee59c" stroke-width="2" fill="#8ee59c"><line x1="930" y1="200" x2="981" y2="200" stroke-dasharray="6 6" class="flow"/><path d="M990 200 l-11 -6 v12 z" stroke="none"/></g>
+    <g stroke="#8ee59c" stroke-width="2" fill="#8ee59c"><line x1="930" y1="302" x2="981" y2="302" stroke-dasharray="6 6" class="flow"/><path d="M990 302 l-11 -6 v12 z" stroke="none"/></g>
+    <g stroke="#8ee59c" stroke-width="2" fill="#8ee59c"><line x1="930" y1="404" x2="981" y2="404" stroke-dasharray="6 6" class="flow"/><path d="M990 404 l-11 -6 v12 z" stroke="none"/></g>
+    <g stroke="#8ee59c" stroke-width="2" fill="#8ee59c"><line x1="930" y1="506" x2="981" y2="506" stroke-dasharray="6 6" class="flow"/><path d="M990 506 l-11 -6 v12 z" stroke="none"/></g>
+  </g>
+</svg>
