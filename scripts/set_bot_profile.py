@@ -39,10 +39,11 @@ SHORT_DESCRIPTION = (
     "Plant care for your home: daily to-dos, health checks and answers."  # at most 120
 )
 MAX_NAME, MAX_DESCRIPTION, MAX_SHORT = 64, 512, 120  # Bot API limits (setMyName and friends)
+NO_AVATAR = "none: no approved avatar picture yet"
 AVATAR_SIZE = 640  # Telegram shows a small circle; larger pictures are only scaled down
 
 
-def plan(avatar: Path | None) -> list[tuple[str, str]]:
+def plan(avatar: Path | None, why: str = NO_AVATAR) -> list[tuple[str, str]]:
     """What would be set, in order: (step, one line to print). Checks the limits first."""
     for label, text, limit in (
         ("name", NAME, MAX_NAME),
@@ -59,7 +60,7 @@ def plan(avatar: Path | None) -> list[tuple[str, str]]:
         ("commands", commands),
         (
             "profile photo",
-            f"{avatar.name} as JPEG" if avatar else "none: no approved avatar picture yet",
+            f"{avatar.name} as JPEG" if avatar else why,
         ),
     ]
 
@@ -84,33 +85,51 @@ def as_jpeg(path: Path) -> bytes:
     return out.getvalue()
 
 
-async def approved_avatar() -> Path | None:
-    """Look in the art library of this installation; None when it cannot be opened."""
+async def approved_avatar() -> tuple[Path | None, str]:
+    """Look in the art library of this installation: (the file, "") or (None, why in plain words).
+
+    Built the way the app builds it: the real household service answers whether art is on. Any
+    failure is named by its exception type only, since a message could carry a secret.
+    """
     from plantnurse.art.provider import NullProvider
     from plantnurse.art.service import ArtService
     from plantnurse.clock import SystemClock
     from plantnurse.config import Settings, SettingsError
     from plantnurse.container import Database
+    from plantnurse.services.common.hooks import LifecycleHooks
+    from plantnurse.services.common.uow import UnitOfWork
+    from plantnurse.services.household.service import HouseholdService
+    from plantnurse.services.inventory.service import InventoryService
 
     try:
         settings = Settings()
     except SettingsError:
-        return None
+        return None, "none: the settings could not be read"
     if not settings.db_path.exists():
-        return None
+        return None, "none: no database yet"
     db = Database(settings)
     try:
+        clock = SystemClock()
+        uow = UnitOfWork(db, clock)
+        household = HouseholdService(uow, settings.default_time_zone)
+        inventory = InventoryService(uow, LifecycleHooks(), settings.photos_dir)
         service = ArtService(
             db=db,
-            clock=SystemClock(),
+            clock=clock,
             data_dir=settings.data_dir,
             art_dir=settings.art_dir,
             provider=NullProvider(),  # never asked to draw anything here
-            household=lambda: (_ for _ in ()).throw(RuntimeError("not needed")),
-            inventory=lambda: (_ for _ in ()).throw(RuntimeError("not needed")),
-            has_key=lambda: False,
+            household=lambda: household,
+            inventory=lambda: inventory,
+            has_key=lambda: settings.has_meta_key,
         )
-        return await find_avatar(service)
+        if not (await household.settings()).art_on:
+            return None, "none: art is switched off in the settings"
+        found = await find_avatar(service)
+        return found, "" if found else NO_AVATAR
+    except Exception as exc:
+        print(f"avatar lookup failed: {type(exc).__name__}")
+        return None, "none: the avatar lookup failed"
     finally:
         await db.close()
 
@@ -170,8 +189,8 @@ def main(argv: Sequence[str] | None = None, env: dict[str, str] | None = None) -
     )
     args = parser.parse_args(argv)
     environ = os.environ if env is None else env
-    avatar = asyncio.run(approved_avatar())
-    for step, line in plan(avatar):
+    avatar, why = asyncio.run(approved_avatar())
+    for step, line in plan(avatar, why):
         print(f"{step}: {line}")
     if args.dry_run:
         print("Dry run: nothing was sent.")
