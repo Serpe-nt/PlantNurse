@@ -9,6 +9,7 @@ from aiogram import F
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
+from plantnurse.bot.plants import lazy
 from plantnurse.bot.plants.callbacks import AddCb, TriCb
 from plantnurse.bot.plants.common import (
     FlowStore,
@@ -21,6 +22,7 @@ from plantnurse.bot.plants.common import (
 )
 from plantnurse.bot.plants.constants import CANCEL_LABEL, IDENTIFY_MAX_PHOTOS, NOT_A_PHOTO_LINE
 from plantnurse.bot.plants.states import AddStates
+from plantnurse.bot.screens.plant_card import mark_card_opened
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.out import TelegramOut
 from plantnurse.bot.ui.text import esc
@@ -37,13 +39,16 @@ from plantnurse.domain.bot_framework import (
     ScreenContext,
     View,
 )
-from plantnurse.domain.enums import PhotoSource
+from plantnurse.domain.enums import LazyFact, PhotoSource
 from plantnurse.domain.errors import AIError, ValidationFailed
-from plantnurse.domain.ids import AttachmentId, RoomId, SpeciesKey
+from plantnurse.domain.ids import AttachmentId, PlantId, RoomId, SpeciesKey
 from plantnurse.domain.services import NewPlant, Plant
 
 logger = logging.getLogger(__name__)
 GROUP = "AddStates"
+SOURCE_SUFFIX = {"both": " · Pl@ntNet agrees", "plantnet": " · from Pl@ntNet"}
+PLANTNET_ASKED = "Pl@ntNet was asked too."
+PLANTNET_SILENT = "Pl@ntNet did not answer this time."
 
 
 def _cb(act: str, ref_id: int = 0) -> str:
@@ -52,6 +57,15 @@ def _cb(act: str, ref_id: int = 0) -> str:
 
 def _cancel() -> tuple[Button, ...]:
     return (Button(label=CANCEL_LABEL, callback_data=_cb("cancel")),)
+
+
+async def _plantnet_line(ctx: ScreenContext, data: dict[str, Any]) -> str | None:
+    """Whether Pl@ntNet took part; said only when the household has it on and a key is set."""
+    if not ctx.deps.settings.has_plantnet_key:
+        return None
+    if not (await ctx.deps.household.settings()).plantnet_on:
+        return None
+    return PLANTNET_ASKED if data.get("consulted") else PLANTNET_SILENT
 
 
 class AddPlantScreen(Screen[NoParams]):
@@ -65,28 +79,28 @@ class AddPlantScreen(Screen[NoParams]):
     async def render(self, ctx: ScreenContext, params: NoParams) -> View:
         step, data = await self._flows.step(ctx.chat_id, GROUP)
         head = "🌱 <b>Add a plant</b>"
-        if step is None:
-            return View(
-                text=(
-                    f"{head}\nSend a photo, or up to ten in one album for one plant, "
-                    "and I will try to tell what it is."
-                ),
-                rows=(
-                    (Button(label="📝 Add without a photo", callback_data=_cb("nophoto")),),
-                    _cancel(),
-                ),
-            )
         if step == "busy":
             return View(text=f"{head}\nLooking at your photos…", rows=(_cancel(),))
         if step == "pick":
             return self._pick(head, data)
         if step == "cands":
-            return self._cands(head, data)
+            return await self._cands(ctx, head, data)
         if step == "typing":
             return View(text=f"{head}\nType the plant's name.", rows=(_cancel(),))
         if step == "room":
             return await self._room(ctx, head, data)
-        return await self._done(ctx, head, data)
+        if step == "done":
+            return await self._done(ctx, head, data)
+        return View(
+            text=(
+                f"{head}\nSend a photo, or up to ten in one album for one plant, "
+                "and I will try to tell what it is."
+            ),
+            rows=(
+                (Button(label="📝 Add without a photo", callback_data=_cb("nophoto")),),
+                _cancel(),
+            ),
+        )
 
     @staticmethod
     def _pick(head: str, data: dict[str, Any]) -> View:
@@ -117,7 +131,7 @@ class AddPlantScreen(Screen[NoParams]):
         return View(text=text, rows=(*rows, _cancel()))
 
     @staticmethod
-    def _cands(head: str, data: dict[str, Any]) -> View:
+    async def _cands(ctx: ScreenContext, head: str, data: dict[str, Any]) -> View:
         lines = [head]
         rows: list[tuple[Button, ...]] = []
         if data.get("unavailable"):
@@ -131,7 +145,10 @@ class AddPlantScreen(Screen[NoParams]):
                 lines.append("Is it one of these? These are guesses, not facts.")
                 for cand in cands:
                     label = f"{cand['common'] or cand['sci']} · {round(cand['conf'] * 100)}%"
+                    label += SOURCE_SUFFIX.get(cand.get("src", ""), "")
                     rows.append((Button(label=label, callback_data=_cb("cand", cand["id"])),))
+                if line := await _plantnet_line(ctx, data):
+                    lines.append(line)
                 rows.append(
                     (Button(label="None of these (type a name)", callback_data=_cb("none")),)
                 )
@@ -171,8 +188,11 @@ class AddPlantScreen(Screen[NoParams]):
 
     @staticmethod
     async def _done(ctx: ScreenContext, head: str, data: dict[str, Any]) -> View:
-        plant = await ctx.deps.inventory.plant(data["plant_id"])
+        deps = ctx.deps
+        plant = await deps.inventory.plant(data["plant_id"])
         lines = [f"{head}\n✅ Added <b>{esc(plant.nickname)}</b>."]
+        if await deps.inventory.next_missing_fact(plant.id) is not None:
+            lines.append("I will ask the rest later.")
         rows: list[tuple[Button, ...]] = []
         if data.get("problems"):
             lines.append("⚠️ I saw signs of trouble in the photo. Want a closer look?")
@@ -248,7 +268,9 @@ async def _identify(actor: Actor, deps: BotDeps, state: FSMContext, ids: list[in
             tuple(AttachmentId(a) for a in ids[:IDENTIFY_MAX_PHOTOS]), actor, data.get("caption")
         )
     except AIError:
-        await state.update_data(unavailable=True, cands=[], problems=False, advice=None)
+        await state.update_data(
+            unavailable=True, cands=[], problems=False, advice=None, consulted=False
+        )
         return
     cands = [
         {
@@ -257,6 +279,7 @@ async def _identify(actor: Actor, deps: BotDeps, state: FSMContext, ids: list[in
             "sci": c.scientific_name,
             "common": c.common_name,
             "conf": c.confidence,
+            "src": c.source,
         }
         for i, c in enumerate(ident.candidates, start=1)
     ]
@@ -265,6 +288,7 @@ async def _identify(actor: Actor, deps: BotDeps, state: FSMContext, ids: list[in
         cands=cands,
         problems=ident.visible_problems,
         advice=ident.photo_advice,
+        consulted=ident.plantnet_consulted,
     )
 
 
@@ -285,6 +309,8 @@ async def _create(
         fields = {
             "medium": defaults.medium,
             "pot_size": defaults.pot_size,
+            "pot_diameter_cm": defaults.pot_diameter_cm,
+            "pot_height_cm": defaults.pot_height_cm,
             "pot_material": defaults.pot_material,
             "drainage": defaults.drainage,
         }
@@ -302,11 +328,10 @@ async def _create(
     if atts:
         await deps.photos.link(actor, tuple(atts), plant.id)
     await state.update_data(plant_id=int(plant.id))
-    await state.set_state(AddStates.done)
     return plant
 
 
-def build_router() -> Any:
+def build_router(container: Container) -> Any:
     router = make_router("plants_intake")
 
     @router.callback_query(AddCb.filter())
@@ -375,14 +400,27 @@ def build_router() -> Any:
             if plant is None:
                 await nav.refresh()
                 return
-            await nav.refresh()
+            # same as the last plant already answers the pot and the medium
+            done = [LazyFact.pot.value, LazyFact.medium.value] if act == "last" else []
+            await lazy.continue_add(
+                container,
+                deps,
+                nav,
+                state,
+                plant.id,
+                {"done": done, "problems": bool(data.get("problems"))},
+                notice=f"Added {plant.nickname}. Answer what you know; skip the rest.",
+            )
         elif act == "more" and step == "done":
             await state.set_data({"seen": data.get("seen", [])})
             await state.set_state(None)
             await nav.refresh()
         elif act == "open" and step == "done":
-            plant_id = data["plant_id"]
+            plant_id = PlantId(data["plant_id"])
             await state.clear()
+            await mark_card_opened(
+                container, deps, plant_id
+            )  # the card must not jump into a question
             await nav.open("plant_card", PlantParams(plant_id=plant_id))
         else:
             await nav.refresh()

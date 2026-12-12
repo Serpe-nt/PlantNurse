@@ -107,6 +107,7 @@ HOLD_IN_PLACE_DAYS = 14
 UNKNOWN_POT_CM = 15.0
 AMOUNT_FRACTION = (0.15, 0.25)
 NO_DRAINAGE_FRACTION = 0.10
+WATERING_FACTOR = {"moisture_loving": 1.2, "average": 1.0, "drought_tolerant": 0.8}
 AMOUNT_STEP_ML = 50
 PEST_SERIES: dict[PestType, tuple[int, int]] = {  # rounds, days apart (lower bound)
     PestType.spider_mites: (3, 5),
@@ -308,8 +309,10 @@ def wording_for(
     )
 
 
-def amount_ml(volume: float, fraction: float) -> int:
-    return max(AMOUNT_STEP_ML, round_half_up(volume * fraction / AMOUNT_STEP_ML) * AMOUNT_STEP_ML)
+def amount_ml(volume: float, fraction: float, factor: float = 1.0) -> int:
+    return max(
+        AMOUNT_STEP_ML, round_half_up(volume * fraction * factor / AMOUNT_STEP_ML) * AMOUNT_STEP_ML
+    )
 
 
 def date_text(d: date) -> str:
@@ -624,7 +627,10 @@ class FakeCareAdvisor:
         d = self._diameter(plant)
         estimate = d is None
         diameter = UNKNOWN_POT_CM if d is None else d
-        volume = math.pi * diameter**3 / 4
+        height = plant.pot_height_cm or diameter
+        volume = math.pi * diameter**2 * height / 4
+        sensitivity = await self._class_of(plant_id)
+        factor = WATERING_FACTOR.get(sensitivity.value, 1.0) if sensitivity is not None else 1.0
         suffix = " (estimate)" if estimate else ""
         notes: list[TechniqueNote] = []
         lo: int | None = None
@@ -647,7 +653,7 @@ class FakeCareAdvisor:
             estimate = False
         elif plant.drainage is Drainage.no:
             method = WateringMethod.measured_small
-            lo = hi = amount_ml(volume, NO_DRAINAGE_FRACTION)
+            lo = hi = amount_ml(volume, NO_DRAINAGE_FRACTION, factor)
             text = f"About {lo} ml{suffix}, poured slowly in small amounts."
             notes.append(
                 TechniqueNote(
@@ -656,7 +662,8 @@ class FakeCareAdvisor:
                 )
             )
         else:
-            lo, hi = amount_ml(volume, AMOUNT_FRACTION[0]), amount_ml(volume, AMOUNT_FRACTION[1])
+            lo = amount_ml(volume, AMOUNT_FRACTION[0], factor)
+            hi = amount_ml(volume, AMOUNT_FRACTION[1], factor)
             if profile.crown_rot_prone:
                 method = WateringMethod.bottom
                 text = f"About {lo}–{hi} ml{suffix}, water from below: stand the pot in water for 15 minutes, then drain."
@@ -668,7 +675,7 @@ class FakeCareAdvisor:
                     0,
                     TechniqueNote(
                         key="technique.note.drainage_unknown",
-                        text=f"If the pot has no drainage hole, give only about {round_half_up(NO_DRAINAGE_FRACTION * volume)} ml.",
+                        text=f"If the pot has no drainage hole, give only about {round_half_up(NO_DRAINAGE_FRACTION * factor * volume)} ml.",
                     ),
                 )
         empty_saucer = bool(plant.saucer) and method in (
@@ -1338,6 +1345,7 @@ class FakeCareAdvisorArrange:
         sensitivity: WateringSensitivity | None = WateringSensitivity.average,
         pot_size: PotSize = PotSize.medium,
         pot_diameter_cm: float | None = None,
+        pot_height_cm: float | None = None,
         drainage: Drainage = Drainage.yes,
         saucer: bool | None = None,
         canopy_width_m: float | None = None,
@@ -1378,6 +1386,8 @@ class FakeCareAdvisorArrange:
         facts: dict[str, Any] = {}
         if pot_diameter_cm is not None:
             facts["pot_diameter_cm"] = pot_diameter_cm
+        if pot_height_cm is not None:
+            facts["pot_height_cm"] = pot_height_cm
         if saucer is not None:
             facts["saucer"] = saucer
         if facts:

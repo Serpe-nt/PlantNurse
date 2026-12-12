@@ -149,11 +149,13 @@ class PlantRow(Base):
     )
     pot_size: Mapped[e.PotSize] = mapped_column(EnumText(e.PotSize), server_default="unknown")
     pot_diameter_cm: Mapped[float | None]
+    pot_height_cm: Mapped[float | None]  # null: as deep as it is wide
     pot_material: Mapped[e.PotMaterial] = mapped_column(
         EnumText(e.PotMaterial), server_default="unknown"
     )
     drainage: Mapped[e.Drainage] = mapped_column(EnumText(e.Drainage), server_default="unknown")
     saucer: Mapped[bool | None]
+    plant_height_cm: Mapped[float | None]  # the plant's own height, pot excluded
     near_radiator: Mapped[bool] = mapped_column(server_default=SQL_FALSE)
     outdoor: Mapped[bool] = mapped_column(
         server_default=SQL_FALSE

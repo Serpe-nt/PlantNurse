@@ -176,10 +176,11 @@ class Technique(BaseModel):
 
 Rules (`technique_for(plant_id)`; medium `unknown` is treated as soil):
 
-1. **Pot volume.** A cylinder as deep as it is wide: V = π · d³ / 4 (cm³ = ml), d = `pot_diameter_cm`, else the `PotSize` nominal diameter. With pot size unknown and no diameter, d = 15 cm* (the medium nominal) and `amount_is_estimate = true`; the text then says "(estimate)" after the amount.
+1. **Pot volume.** A cylinder: V = π · d² · h / 4 (cm³ = ml), d = `pot_diameter_cm`, else the `PotSize` nominal diameter; h = `pot_height_cm`, else d (as deep as it is wide) (owner decision 2026-12-12). With pot size unknown and no diameter, d = 15 cm* (the medium nominal) and `amount_is_estimate = true`; the text then says "(estimate)" after the amount.
 2. **Rounding.** Amounts round half up to the nearest 50 ml, never below 50 ml.
-3. **Soil, drainage `yes` or `unknown`:** method `soak_and_drain`; or `bottom` when the plant's profile has `crown_rot_prone`. Amount 15–25% of V. Text `"About {min}–{max} ml, soak and drain."` or `"About {min}–{max} ml, water from below: stand the pot in water for 15 minutes, then drain."` With drainage `unknown` add note `technique.note.drainage_unknown`: "If the pot has no drainage hole, give only about {round(0.10 · V)} ml."
-4. **Soil, drainage `no`:** method `measured_small`; amount ≈ 10% of V (`amount_min_ml = amount_max_ml`). Text `"About {n} ml, poured slowly in small amounts."`; note `technique.note.no_drainage`: "This pot has no drainage hole: see its standing risk."
+2a. **Watering sensitivity** (owner decision 2026-12-12). The shares of V in rules 3 and 4 and in the drainage-unknown note are multiplied by a factor f from the plant's watering sensitivity (the same one the check wording uses): moisture-loving 1.2*, average 1.0*, drought-tolerant 0.8*; no profile 1.0. The sensitivity changes how much, the care cycle and readings still decide when.
+3. **Soil, drainage `yes` or `unknown`:** method `soak_and_drain`; or `bottom` when the plant's profile has `crown_rot_prone`. Amount 15–25% of V × f. Text `"About {min}–{max} ml, soak and drain."` or `"About {min}–{max} ml, water from below: stand the pot in water for 15 minutes, then drain."` With drainage `unknown` add note `technique.note.drainage_unknown`: "If the pot has no drainage hole, give only about {round(0.10 · f · V)} ml."
+4. **Soil, drainage `no`:** method `measured_small`; amount ≈ 10% of V × f (`amount_min_ml = amount_max_ml`). Text `"About {n} ml, poured slowly in small amounts."`; note `technique.note.no_drainage`: "This pot has no drainage hole: see its standing risk."
 5. **Saucer.** When `plants.saucer` is true and the method is `soak_and_drain`, `bottom` or `bark_soak`: `empty_saucer = true` and note `technique.note.saucer`: "Empty the saucer after 15 minutes."
 6. **Bark:** method `bark_soak`, no amount. Text "Soak for 10–15 minutes, then drain, when the roots look light and silvery."
 7. **Clay pebbles with a reservoir:** method `reservoir_refill`, no amount. Text "Refill the reservoir to a third with dilute nutrients; flush it monthly."
@@ -189,7 +190,7 @@ Rules (`technique_for(plant_id)`; medium `unknown` is treated as soil):
 11. Note order: drainage_unknown, no_drainage, saucer, water_quality, fungus_gnats.
 12. The engine clamps a model-proposed amount to 0.5–1.5 × `[amount_min_ml, amount_max_ml]` (T30) and shows `text` and `notes` beside a watering; when it holds watering, it shows neither.
 
-Worked amounts (drainage yes, starting values): small (10 cm) 100–200 ml; medium (15 cm) 400–650 ml; large (22 cm) 1,250–2,100 ml; extra large (30 cm) 3,200–5,300 ml; no drainage, medium pot: about 250 ml.
+Worked amounts (drainage yes, starting values): small (10 cm) 100–200 ml; medium (15 cm) 400–650 ml; large (22 cm) 1,250–2,100 ml; extra large (30 cm) 3,200–5,300 ml; no drainage, medium pot: about 250 ml. Medium pot, moisture-loving: 500–800 ml; drought-tolerant: 300–550 ml. A pot 18 cm wide and 16 cm tall (V ≈ 4,070 ml), average: 600–1,000 ml.
 
 ## 4. Check wording
 
@@ -519,7 +520,7 @@ Events care writes (`events.md`; one per change, in the same transaction as the 
 
 Shared numbers come from `DEFAULTS` (`config.md`): `upgrade_clean_period` (14 days), `stall_after` (28 days), `stall_after_dark` (56 days), `frost_margin_c` and `frost_urgent_within` (applied by Weather). Light classes and verdict thresholds are Light's (`Light.thresholds`); dark months are `Weather.dark_months()` (typical outdoor daily light under 40% of the yearly maximum), else `fallback_dark_months(latitude)` (`light-weather.md`). Owner defaults held in `care/constants.py` (PLAN section 18): pest neighbour radius 1 m; clean inspections +7 and +21 days; new to home 14 days; pest series of §7 and the shelf rule (both within 2 m, both on a shelf preset, same room) are marked `*` in PLAN and carry `# starting value`.
 
-Starting values chosen here (T34 marks them `# starting value` and reports them): pot too large ratio 2.0 and margin 10 cm; cold draught radius 1.0 m, temperature 0 °C, horizon 36 h; dries-too-fast early fraction 0.6; stepped move ratio 2.0 and step 7 days; best-spot current-spot radius 0.5 m; spring-scorch warning horizon 3 months; seasonal advisory lead 21 days; staged checkpoints day 7 and 14; episode hold 14 days; weekly photo every 7 days; rescue attempts 3 per episode; amount 15–25% of pot volume, no drainage 10%, rounding 50 ml, unknown pot 15 cm; saucer 15 minutes; bark soak 10–15 minutes; method-hint depths 12 and 25 cm; `other` pest series 3 rounds 7–10 days; weather-alert marker retention 14 days.
+Starting values chosen here (T34 marks them `# starting value` and reports them): pot too large ratio 2.0 and margin 10 cm; cold draught radius 1.0 m, temperature 0 °C, horizon 36 h; dries-too-fast early fraction 0.6; stepped move ratio 2.0 and step 7 days; best-spot current-spot radius 0.5 m; spring-scorch warning horizon 3 months; seasonal advisory lead 21 days; staged checkpoints day 7 and 14; episode hold 14 days; weekly photo every 7 days; rescue attempts 3 per episode; amount 15–25% of pot volume, no drainage 10%, rounding 50 ml, unknown pot 15 cm; watering-sensitivity factors 1.2, 1.0 and 0.8; saucer 15 minutes; bark soak 10–15 minutes; method-hint depths 12 and 25 cm; `other` pest series 3 rounds 7–10 days; weather-alert marker retention 14 days.
 
 ## 11. `package_state` keys (package `care`)
 

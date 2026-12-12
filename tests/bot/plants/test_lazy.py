@@ -109,8 +109,14 @@ async def test_a_typed_height_is_accepted(plants_harness: Harness) -> None:
     assert "centimetres" in h.screen(ADMIN).text
     h.session.text(ADMIN, "60")
     await h.pump()
+    assert "without the pot" in h.screen(ADMIN).text  # the plant's own size comes next
+    await h.tap_and_pump(ADMIN, "Not now")
+    await h.tap_and_pump(ADMIN, "Not now")
     placement = (await h.world.services.inventory.plant(plant)).placement
-    assert placement is not None and placement.canopy_height_m is not None
+    assert placement is not None and placement.canopy_height_m == pytest.approx(0.6)
+    assert (await h.world.services.inventory.fact_states(plant))[LazyFact.height] is (
+        FactState.answered
+    )
 
 
 async def test_the_new_to_home_answer_sets_the_date(plants_harness: Harness) -> None:
@@ -253,4 +259,7 @@ async def test_a_bad_typed_height_gets_a_friendly_notice(
     assert await flow_state(h) is not None  # still waiting for a good number
     assert (await h.world.services.inventory.plant(plant)).placement == before
     await say(h, ADMIN, "60")
+    assert "without the pot" in h.screen(ADMIN).text
+    await h.tap_and_pump(ADMIN, "Not now")
+    await h.tap_and_pump(ADMIN, "Not now")
     assert await flow_state(h) is None

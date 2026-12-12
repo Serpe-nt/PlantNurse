@@ -59,6 +59,7 @@ from plantnurse.domain.enums import (
     PhotoSource,
     PlanKind,
     PlantStatus,
+    PotSize,
     Railing,
     ReadingLevel,
     ReadingMeaning,
@@ -128,6 +129,7 @@ from plantnurse.domain.presets import (
     HEIGHT_PRESET_M,
     OUTDOOR_FIRST_PLACEMENT_CANOPY_M,
     OUTDOOR_FIRST_PLACEMENT_Y_M,
+    POT_DIAMETER_CM,
     QUICK_OUTDOOR_SIZE,
     ROOM_SIZES,
     SILL_PRESET_ABOVE_SILL_M,
@@ -276,6 +278,23 @@ def meaning_of(kind: CheckKind, level: ReadingLevel) -> ReadingMeaning:
         if lvl is level:
             return meaning
     raise ValidationFailed("level", "not_for_check_kind")
+
+
+def _check_sizes(values: Mapping[str, Any]) -> None:
+    for name, maximum in (
+        ("pot_diameter_cm", 200),
+        ("pot_height_cm", 200),
+        ("plant_height_cm", 1000),
+    ):
+        value = values.get(name)
+        if value is not None and not (0 < value <= maximum):
+            raise ValidationFailed(name, "out_of_range")
+
+
+def _nearest_pot_size(diameter: float) -> PotSize:
+    return min(
+        POT_DIAMETER_CM, key=lambda s: (abs(POT_DIAMETER_CM[s] - diameter), -POT_DIAMETER_CM[s])
+    )
 
 
 def round_half_up(value: float) -> int:
@@ -1239,6 +1258,10 @@ class FakeInventory:
         if len(nickname) > limits.PLANT_NICKNAME:
             raise ValidationFailed("nickname", "too_long")
         outdoor = room.kind is RoomKind.outdoor
+        _check_sizes(new.model_dump())
+        pot_size = new.pot_size
+        if new.pot_diameter_cm is not None and "pot_size" not in new.model_fields_set:
+            pot_size = _nearest_pot_size(new.pot_diameter_cm)
         plant = Plant(
             id=plant_id,
             nickname=nickname,
@@ -1247,11 +1270,13 @@ class FakeInventory:
             species_confidence=new.species_confidence,
             species_confirmed=False,
             medium=new.medium,
-            pot_size=new.pot_size,
-            pot_diameter_cm=None,
+            pot_size=pot_size,
+            pot_diameter_cm=new.pot_diameter_cm,
+            pot_height_cm=new.pot_height_cm,
             pot_material=new.pot_material,
             drainage=new.drainage,
             saucer=None,
+            plant_height_cm=None,
             near_radiator=new.near_radiator,
             outdoor=outdoor,
             rain_exposed=new.rain_exposed,
@@ -1265,7 +1290,21 @@ class FakeInventory:
             placement=None,
         )
         s.plants[plant_id] = plant
-        s.facts[plant_id] = {}
+        # services.md Inventory rule 2: a fact the new plant already carries is answered
+        given: set[LazyFact] = set()
+        if new.medium is not GrowingMedium.unknown:
+            given.add(LazyFact.medium)
+        if (
+            pot_size is not PotSize.unknown
+            or new.pot_material.value != "unknown"
+            or new.drainage.value != "unknown"
+            or new.pot_diameter_cm is not None
+            or new.pot_height_cm is not None
+        ):
+            given.add(LazyFact.pot)
+        if new.new_to_home_on is not None:
+            given.add(LazyFact.new_to_home)
+        s.facts[plant_id] = {f: FactState.answered for f in LAZY_FACT_ORDER if f in given}
         placement = Placement(
             id=PlacementId(s.next_id("placement")),
             plant_id=plant_id,
@@ -1298,6 +1337,8 @@ class FakeInventory:
             room_id=placement.room_id,
             medium=p.medium,
             pot_size=p.pot_size,
+            pot_diameter_cm=p.pot_diameter_cm,
+            pot_height_cm=p.pot_height_cm,
             pot_material=p.pot_material,
             drainage=p.drainage,
         )
@@ -1349,6 +1390,7 @@ class FakeInventory:
             "medium": LazyFact.medium,
             "pot_size": LazyFact.pot,
             "pot_diameter_cm": LazyFact.pot,
+            "pot_height_cm": LazyFact.pot,
             "pot_material": LazyFact.pot,
             "drainage": LazyFact.pot,
             "saucer": LazyFact.pot,
@@ -1362,9 +1404,7 @@ class FakeInventory:
             raise ValidationFailed("nickname", "empty")
         if nickname is not None and len(nickname) > limits.PLANT_NICKNAME:
             raise ValidationFailed("nickname", "too_long")
-        diameter = values.get("pot_diameter_cm")
-        if diameter is not None and diameter <= 0:
-            raise ValidationFailed("pot_diameter_cm", "out_of_range")
+        _check_sizes(values)
         for key in (
             "medium",
             "pot_size",
@@ -1375,6 +1415,9 @@ class FakeInventory:
         ):
             if key in values and values[key] is None:
                 raise ValidationFailed(key, "required")
+        if values.get("pot_diameter_cm") is not None and "pot_size" not in values:
+            values["pot_size"] = _nearest_pot_size(values["pot_diameter_cm"])
+            fields = sorted(values)
         s.set_plant(plant_id, **values)
         bumped: set[PlantId] = set()
         resolved: list[OccurrenceId] = []

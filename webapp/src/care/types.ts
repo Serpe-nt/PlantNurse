@@ -184,9 +184,11 @@ export interface PlantFactsOut {
   medium: string;
   pot_size: string;
   pot_diameter_cm: number | null;
+  pot_height_cm: number | null;
   pot_material: string;
   drainage: string;
   saucer: boolean | null;
+  plant_height_cm: number | null;
   near_radiator: boolean;
   outdoor: boolean;
   rain_exposed: boolean;

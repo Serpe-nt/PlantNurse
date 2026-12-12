@@ -88,7 +88,12 @@ from plantnurse.services.common.permissions import (
     require_admin,
     require_member,
 )
-from plantnurse.services.common.plants import bump_plant_revision, lock_plant
+from plantnurse.services.common.plants import (
+    bump_plant_revision,
+    check_sizes,
+    lock_plant,
+    nearest_pot_size,
+)
 from plantnurse.services.common.uow import Tx, UnitOfWork
 from plantnurse.services.inventory import geometry as geo
 from plantnurse.services.inventory.mapping import placement_of, plant_of, room_of
@@ -97,6 +102,7 @@ _FACT_OF_FIELD: Mapping[str, LazyFact] = {
     "medium": LazyFact.medium,
     "pot_size": LazyFact.pot,
     "pot_diameter_cm": LazyFact.pot,
+    "pot_height_cm": LazyFact.pot,  # plant_height_cm answers no fact (the height fact is set_height's)
     "pot_material": LazyFact.pot,
     "drainage": LazyFact.pot,
     "saucer": LazyFact.pot,
@@ -399,6 +405,10 @@ class InventoryService:
             SPECIES_CONFIDENCE_RANGE[0] <= new.species_confidence <= SPECIES_CONFIDENCE_RANGE[1]
         ):
             raise ValidationFailed("species_confidence", "out_of_range")
+        check_sizes(new.model_dump())
+        pot_size = new.pot_size
+        if new.pot_diameter_cm is not None and "pot_size" not in new.model_fields_set:
+            pot_size = nearest_pot_size(new.pot_diameter_cm)
         async with self._uow.transaction() as tx:
             room_row = await tx.session.get(RoomRow, new.room_id)
             if room_row is None:
@@ -412,11 +422,13 @@ class InventoryService:
                 species_confidence=new.species_confidence,
                 species_confirmed=False,
                 medium=new.medium,
-                pot_size=new.pot_size,
-                pot_diameter_cm=None,
+                pot_size=pot_size,
+                pot_diameter_cm=new.pot_diameter_cm,
+                pot_height_cm=new.pot_height_cm,
                 pot_material=new.pot_material,
                 drainage=new.drainage,
                 saucer=None,
+                plant_height_cm=None,
                 near_radiator=new.near_radiator,
                 outdoor=outdoor,
                 rain_exposed=new.rain_exposed,
@@ -450,7 +462,12 @@ class InventoryService:
             given: set[LazyFact] = set()  # facts the new plant already carries are answered
             if new.medium is not GrowingMedium.unknown:
                 given.add(LazyFact.medium)
-            if new.pot_size.value != "unknown" or new.pot_material.value != "unknown":
+            if (
+                pot_size.value != "unknown"
+                or new.pot_material.value != "unknown"
+                or new.pot_diameter_cm is not None
+                or new.pot_height_cm is not None
+            ):
                 given.add(LazyFact.pot)
             if new.drainage.value != "unknown":
                 given.add(LazyFact.pot)
@@ -505,6 +522,8 @@ class InventoryService:
             room_id=RoomId(placement.room_id),
             medium=row.medium,
             pot_size=row.pot_size,
+            pot_diameter_cm=row.pot_diameter_cm,
+            pot_height_cm=row.pot_height_cm,
             pot_material=row.pot_material,
             drainage=row.drainage,
         )
@@ -608,6 +627,9 @@ class InventoryService:
                 tx, actor, plant, "update_facts", facts=grant, occurrence_id=occurrence_id
             )
             self._check_fact_values(values)
+            if values.get("pot_diameter_cm") is not None and "pot_size" not in values:
+                values["pot_size"] = nearest_pot_size(values["pot_diameter_cm"])
+                values = dict(sorted(values.items()))  # the event names fields in sorted order
             changed_fields = []
             for name, value in values.items():
                 if name == "nickname":
@@ -642,9 +664,7 @@ class InventoryService:
                 raise ValidationFailed("nickname", "empty")
             if len(nickname.strip()) > limits.PLANT_NICKNAME:
                 raise ValidationFailed("nickname", "too_long")
-        diameter = values.get("pot_diameter_cm")
-        if diameter is not None and not (diameter > 0 and math.isfinite(diameter)):
-            raise ValidationFailed("pot_diameter_cm", "out_of_range")
+        check_sizes(values)
 
     async def set_species(
         self,

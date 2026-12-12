@@ -95,7 +95,7 @@ export function detail(over: Partial<PlantDetailOut> = {}): PlantDetailOut {
   return {
     facts: {
       plant: plantRef(), species_key: 'nephrolepis', species_name: 'Boston fern', species_confidence: 0.82, species_confirmed: false,
-      medium: 'soil', pot_size: 'medium', pot_diameter_cm: 14, pot_material: 'plastic', drainage: 'yes', saucer: true, near_radiator: false,
+      medium: 'soil', pot_size: 'medium', pot_diameter_cm: 14, pot_height_cm: null, pot_material: 'plastic', drainage: 'yes', saucer: true, plant_height_cm: null, near_radiator: false,
       outdoor: false, rain_exposed: false, new_to_home_on: null, added_by: ada, added_at: '2026-10-01T10:00:00Z', archived: false,
       revision: 3, care_state_revision: 4, latest_photo_id: 55,
     },

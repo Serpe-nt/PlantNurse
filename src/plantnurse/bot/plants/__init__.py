@@ -137,7 +137,9 @@ def register_bot(ext: BotExtensions) -> None:
     container = ext.container
     for factory in CALLBACKS:
         ext.callbacks.add(factory)
-    for module in (intake, lazy, readings, carelog, photos, triage, edit, opinion):
+    ext.routers.add(intake.build_router(container))
+    ext.routers.add(lazy.build_router(container))
+    for module in (readings, carelog, photos, triage, edit, opinion):
         ext.routers.add(module.build_router())
     for screen in (
         intake.AddPlantScreen(container),

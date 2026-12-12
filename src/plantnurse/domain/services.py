@@ -387,9 +387,11 @@ class Plant(BaseModel):
     medium: GrowingMedium
     pot_size: PotSize
     pot_diameter_cm: float | None
+    pot_height_cm: float | None  # null: as deep as it is wide
     pot_material: PotMaterial
     drainage: Drainage
     saucer: bool | None
+    plant_height_cm: float | None  # the plant's own height, pot excluded
     near_radiator: bool
     outdoor: bool
     rain_exposed: bool
@@ -413,6 +415,8 @@ class NewPlant(BaseModel):
     species_confidence: float | None = None
     medium: GrowingMedium = GrowingMedium.unknown
     pot_size: PotSize = PotSize.unknown
+    pot_diameter_cm: float | None = None
+    pot_height_cm: float | None = None
     pot_material: PotMaterial = PotMaterial.unknown
     drainage: Drainage = Drainage.unknown
     rain_exposed: bool = False
@@ -429,9 +433,11 @@ class PlantFactsUpdate(
     medium: GrowingMedium | None = None
     pot_size: PotSize | None = None
     pot_diameter_cm: float | None = None
+    pot_height_cm: float | None = None
     pot_material: PotMaterial | None = None
     drainage: Drainage | None = None
     saucer: bool | None = None
+    plant_height_cm: float | None = None
     near_radiator: bool | None = None
     rain_exposed: bool | None = None
     new_to_home_on: date | None = None
@@ -443,6 +449,8 @@ class PlantDefaults(BaseModel):  # "Same as the last plant"
     room_id: RoomId
     medium: GrowingMedium
     pot_size: PotSize
+    pot_diameter_cm: float | None
+    pot_height_cm: float | None
     pot_material: PotMaterial
     drainage: Drainage
 

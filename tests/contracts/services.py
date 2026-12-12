@@ -11,6 +11,7 @@ implementation works with), the household's IDs, an admin actor (Alex) and a hel
 from __future__ import annotations
 
 import io
+import math
 from collections.abc import Mapping
 from datetime import date, time, timedelta
 from typing import Any, Protocol, cast
@@ -26,8 +27,10 @@ from plantnurse.domain.enums import (
     CheckKind,
     ClaimState,
     Compass8,
+    Drainage,
     EnvironmentKind,
     FactState,
+    GrowingMedium,
     HeightPreset,
     HeightSource,
     IssueKey,
@@ -39,6 +42,8 @@ from plantnurse.domain.enums import (
     PhotoSize,
     PhotoSource,
     PlantStatus,
+    PotMaterial,
+    PotSize,
     ReadingLevel,
     ReadingMeaning,
     Role,
@@ -405,6 +410,151 @@ class InventoryConformance:
         subject.clock.advance(DEFAULTS.adder_edit_window + MIN)
         assert not await subject.impl.can_edit_facts(arr.helper, mine)
         await denied(subject.impl.update_facts(arr.helper, mine, update))
+
+    @pytest.mark.parametrize(
+        ("diameter", "size"),
+        [
+            (9, PotSize.small),
+            (12.4, PotSize.small),
+            (12.5, PotSize.medium),  # a tie goes to the larger size
+            (18, PotSize.medium),
+            (18.5, PotSize.large),
+            (26, PotSize.extra_large),
+            (25.9, PotSize.large),
+            (200, PotSize.extra_large),
+        ],
+    )
+    async def test_a_typed_diameter_without_a_size_sets_the_nearest_size(
+        self, subject: Subject[Inventory], diameter: float, size: PotSize
+    ) -> None:
+        arr = arr_of(subject)
+        room = RoomId(arr.ids["bedroom"])
+        created = await subject.impl.create_plant(
+            arr.admin, NewPlant(room_id=room, pot_diameter_cm=diameter)
+        )
+        assert (created.pot_diameter_cm, created.pot_size) == (diameter, size)
+        bare = await subject.impl.create_plant(arr.admin, NewPlant(room_id=room))
+        updated = await subject.impl.update_facts(
+            arr.admin, bare.id, PlantFactsUpdate(pot_diameter_cm=diameter)
+        )
+        assert (updated.pot_diameter_cm, updated.pot_size) == (diameter, size)
+
+    async def test_a_given_size_is_kept_and_clearing_the_diameter_keeps_the_size(
+        self, subject: Subject[Inventory]
+    ) -> None:
+        arr = arr_of(subject)
+        room = RoomId(arr.ids["bedroom"])
+        both = NewPlant(room_id=room, pot_size=PotSize.small, pot_diameter_cm=30)
+        created = await subject.impl.create_plant(arr.admin, both)
+        assert (created.pot_size, created.pot_diameter_cm) == (PotSize.small, 30)
+        given = PlantFactsUpdate(pot_size=PotSize.large, pot_diameter_cm=11)
+        updated = await subject.impl.update_facts(arr.admin, created.id, given)
+        assert (updated.pot_size, updated.pot_diameter_cm) == (PotSize.large, 11)
+        cleared = await subject.impl.update_facts(
+            arr.admin, created.id, PlantFactsUpdate(pot_diameter_cm=None)
+        )
+        assert (cleared.pot_size, cleared.pot_diameter_cm) == (PotSize.large, None)
+
+    async def test_pot_and_plant_heights_are_stored_defaulted_and_cleared(
+        self, subject: Subject[Inventory]
+    ) -> None:
+        arr = arr_of(subject)
+        assert arr.helper.member_id is not None
+        room = RoomId(arr.ids["bedroom"])
+        plant = await subject.impl.create_plant(
+            arr.helper, NewPlant(room_id=room, pot_diameter_cm=18, pot_height_cm=16)
+        )
+        assert (plant.pot_diameter_cm, plant.pot_height_cm, plant.plant_height_cm) == (18, 16, None)
+        defaults = await subject.impl.last_plant_defaults(arr.helper.member_id)
+        assert defaults is not None
+        assert (defaults.pot_diameter_cm, defaults.pot_height_cm) == (18, 16)
+        tall = await subject.impl.update_facts(
+            arr.helper, plant.id, PlantFactsUpdate(plant_height_cm=85.5)
+        )
+        assert (tall.plant_height_cm, tall.pot_height_cm) == (85.5, 16)
+        cleared = await subject.impl.update_facts(
+            arr.helper, plant.id, PlantFactsUpdate(pot_height_cm=None, plant_height_cm=None)
+        )
+        assert (cleared.pot_height_cm, cleared.plant_height_cm) == (None, None)
+        assert cleared.pot_diameter_cm == 18  # not named: untouched
+        fresh = await subject.impl.create_plant(arr.helper, NewPlant(room_id=room))
+        assert (fresh.pot_diameter_cm, fresh.pot_height_cm, fresh.plant_height_cm) == (None,) * 3
+
+    @pytest.mark.parametrize(
+        ("field", "bad"),
+        [
+            (f, b)
+            for f in ("pot_diameter_cm", "pot_height_cm", "plant_height_cm")
+            for b in (0, -1, math.nan, math.inf, -math.inf)
+        ]
+        + [("pot_diameter_cm", 200.5), ("pot_height_cm", 200.5), ("plant_height_cm", 1000.5)],
+    )
+    async def test_sizes_out_of_range_are_refused(
+        self, subject: Subject[Inventory], field: str, bad: float
+    ) -> None:
+        arr = arr_of(subject)
+        room = RoomId(arr.ids["bedroom"])
+        if field != "plant_height_cm":  # a new plant has no height of its own to give
+            with pytest.raises(ValidationFailed) as made:
+                await subject.impl.create_plant(arr.admin, NewPlant(room_id=room, **{field: bad}))
+            assert (made.value.field, made.value.reason) == (field, "out_of_range")
+        plant = await subject.impl.create_plant(arr.admin, NewPlant(room_id=room))
+        with pytest.raises(ValidationFailed) as edited:
+            await subject.impl.update_facts(arr.admin, plant.id, PlantFactsUpdate(**{field: bad}))
+        assert (edited.value.field, edited.value.reason) == (field, "out_of_range")
+        after = await subject.impl.plant(plant.id)
+        assert getattr(after, field) is None and after.pot_size is PotSize.unknown
+
+    async def test_the_largest_sizes_are_accepted(self, subject: Subject[Inventory]) -> None:
+        arr = arr_of(subject)
+        room = RoomId(arr.ids["bedroom"])
+        full = NewPlant(room_id=room, pot_diameter_cm=200, pot_height_cm=200)
+        plant = await subject.impl.create_plant(arr.admin, full)
+        tall = await subject.impl.update_facts(
+            arr.admin, plant.id, PlantFactsUpdate(plant_height_cm=1000)
+        )
+        assert (tall.pot_diameter_cm, tall.pot_height_cm, tall.plant_height_cm) == (200, 200, 1000)
+
+    async def test_pot_height_answers_the_pot_fact_and_plant_height_answers_none(
+        self, subject: Subject[Inventory]
+    ) -> None:
+        arr = arr_of(subject)
+        plant = await subject.impl.create_plant(
+            arr.admin, NewPlant(room_id=RoomId(arr.ids["bedroom"]))
+        )
+        await subject.impl.update_facts(arr.admin, plant.id, PlantFactsUpdate(plant_height_cm=60))
+        assert await subject.impl.fact_states(plant.id) == {}
+        await subject.impl.update_facts(arr.admin, plant.id, PlantFactsUpdate(pot_height_cm=12))
+        assert (await subject.impl.fact_states(plant.id))[LazyFact.pot] is FactState.answered
+
+    @pytest.mark.parametrize(
+        ("given", "answered"),
+        [
+            ({}, set()),
+            ({"medium": GrowingMedium.bark}, {LazyFact.medium}),
+            ({"pot_size": PotSize.small}, {LazyFact.pot}),
+            ({"pot_diameter_cm": 18}, {LazyFact.pot}),
+            ({"pot_height_cm": 12}, {LazyFact.pot}),
+            ({"pot_material": PotMaterial.terracotta}, {LazyFact.pot}),
+            ({"drainage": Drainage.yes}, {LazyFact.pot}),
+            ({"new_to_home_on": date(2026, 12, 1)}, {LazyFact.new_to_home}),
+            (
+                {"medium": GrowingMedium.soil, "pot_diameter_cm": 18, "drainage": Drainage.no},
+                {LazyFact.medium, LazyFact.pot},
+            ),
+            ({"pot_size": PotSize.unknown, "medium": GrowingMedium.unknown}, set()),
+        ],
+    )
+    async def test_create_plant_marks_the_facts_it_is_given_answered(
+        self, subject: Subject[Inventory], given: dict[str, Any], answered: set[LazyFact]
+    ) -> None:
+        arr = arr_of(subject)
+        plant = await subject.impl.create_plant(
+            arr.helper, NewPlant(room_id=RoomId(arr.ids["bedroom"]), **given)
+        )
+        states = await subject.impl.fact_states(plant.id)
+        assert states == dict.fromkeys(answered, FactState.answered)
+        assert await subject.impl.next_missing_fact(plant.id) is LazyFact.spot  # never given
 
     async def test_set_species_allows_the_system_actor(self, subject: Subject[Inventory]) -> None:
         arr = arr_of(subject)

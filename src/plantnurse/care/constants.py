@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from plantnurse.config import DEFAULTS
-from plantnurse.domain.enums import PestType
+from plantnurse.domain.enums import PestType, WateringSensitivity
 
 # -- standing risks (section 2.1) ----------------------------------------------------------------
 POT_TOO_LARGE_RATIO = 2.0  # starting value: pot diameter above this multiple of the canopy width
@@ -67,6 +67,11 @@ PEST_SERIES: dict[PestType, tuple[int, int, int]] = {
 # -- technique and check wording (sections 3, 4) ------------------------------------------------
 AMOUNT_FRACTION = (0.15, 0.25)  # starting value: share of the pot volume for soak and drain
 NO_DRAINAGE_FRACTION = 0.10  # starting value: share of the pot volume without a drainage hole
+WATERING_FACTOR = {  # starting value: multiplies the shares above by the plant's watering sensitivity
+    WateringSensitivity.moisture_loving: 1.2,
+    WateringSensitivity.average: 1.0,
+    WateringSensitivity.drought_tolerant: 0.8,
+}
 AMOUNT_STEP_ML = 50  # starting value: amounts round half up to this
 UNKNOWN_POT_CM = 15.0  # starting value: nominal diameter when the pot size is unknown
 HINT_SHALLOW_CM = 12.0  # starting value: below this a finger will do

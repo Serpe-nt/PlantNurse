@@ -4,6 +4,7 @@ nowhere, and keeps instruction-like text fenced."""
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from sqlalchemy import select
@@ -19,7 +20,7 @@ from plantnurse.domain.enums import CareKind, HeightPreset
 from plantnurse.domain.errors import NotFound
 from plantnurse.domain.ids import PlantId
 from plantnurse.domain.ids import SpeciesKey as Key
-from plantnurse.domain.services import CareInput, PlacementInput
+from plantnurse.domain.services import CareInput, PlacementInput, PlantFactsUpdate
 from tests.ai.diagnosis.conftest import Rig
 from tests.fakes.ai_routes import ADMIN, HELPER
 from tests.fakes.claude_client import ok
@@ -194,3 +195,78 @@ async def test_a_diagnosis_adds_its_open_issue_but_not_to_the_facts_hash(rig: Ri
     after = await rig.dossiers.ensure(plant)
     assert "open diagnosis issues: low_light" in after.text
     assert after.inputs_hash != before.inputs_hash and after.facts_hash == before.facts_hash
+
+
+async def test_pot_and_plant_sizes_enter_b_only_when_set_and_change_the_hash(rig: Rig) -> None:
+    bare = await rig.plant("Fern")
+    plain = await rig.dossiers.ensure(bare)
+    assert " cm" not in plain.text  # nothing entered: no size words, hash inputs as before
+    assert "pot size" in plain.text and "pot diameter" not in plain.text
+
+    sized = await rig.plant("Palm", pot_diameter_cm=21.0, pot_height_cm=18.5)
+    await rig.services.inventory.update_facts(
+        rig.admin,
+        sized,
+        PlantFactsUpdate(plant_height_cm=120.0),  # create_plant does not take it
+    )
+    stored = await rig.dossiers.ensure(sized)
+    line = next(x for x in stored.text.splitlines() if x.startswith("Pot and medium:"))
+    assert "pot diameter 21 cm; pot height 18.5 cm; plant height 120 cm; material" in line
+    assert line.index("pot size") < line.index("pot diameter") < line.index("material")
+
+    again = await rig.dossiers.ensure(sized)  # same inputs: same bytes, no rebuild
+    assert (again.text_hash, again.built_at) == (stored.text_hash, stored.built_at)
+
+    await rig.services.inventory.update_facts(
+        rig.admin, sized, PlantFactsUpdate(plant_height_cm=135.0)
+    )
+    grown = await rig.dossiers.ensure(sized)
+    assert "plant height 135 cm" in grown.text and "pot diameter 21 cm" in grown.text
+    assert grown.inputs_hash != stored.inputs_hash and grown.text_hash != stored.text_hash
+
+
+def test_render_formats_sizes_with_g_and_in_a_fixed_order() -> None:
+    pot = {
+        "medium": "soil",
+        "size": "medium",
+        "material": "plastic",
+        "drainage": "holes",
+        "saucer": None,
+        "radiator": False,
+        "outdoor": False,
+    }
+    inputs: dict[str, Any] = {
+        "nickname": "Fern",
+        "species_key": None,
+        "species_name": None,
+        "new_to_home_since": None,
+        "profile": {
+            "level": "genus",
+            "reviewed": False,
+            "light_class": "medium",
+            "sun_tolerance": "low",
+            "watering_sensitivity": "average",
+            "humidity_need": "medium",
+            "frost_tender": None,
+            "crown_rot_prone": None,
+        },
+        "room": None,
+        "light": None,
+        "pot": pot,
+        "status": "healthy",
+        "open_issues": [],
+        "health_digest": None,
+        "interval_days": None,
+        "check_kind": None,
+        "standing_instructions": None,
+        "notes": [],
+    }
+
+    def text_for(**sizes: float) -> str:
+        return render({**inputs, "pot": {**pot, **sizes}}, notes=0, digest_cap=1, standing_cap=1)
+
+    # dict order must not matter: the text order is fixed
+    full = text_for(plant_height_cm=80.0, height_cm=12.0, diameter_cm=15.0)
+    assert "pot size medium; pot diameter 15 cm; pot height 12 cm; plant height 80 cm;" in full
+    assert "pot size medium; plant height 0.5 cm;" in text_for(plant_height_cm=0.5)
+    assert " cm" not in text_for()

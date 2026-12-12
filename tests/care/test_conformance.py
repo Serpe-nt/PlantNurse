@@ -45,6 +45,7 @@ class Arrange:
         sensitivity: WateringSensitivity | None = WateringSensitivity.average,
         pot_size: PotSize = PotSize.medium,
         pot_diameter_cm: float | None = None,
+        pot_height_cm: float | None = None,
         drainage: Drainage = Drainage.yes,
         saucer: bool | None = None,
         canopy_width_m: float | None = None,
@@ -57,7 +58,7 @@ class Arrange:
     ) -> PlantId:
         return await self.w.plant(
             medium=medium, sensitivity=sensitivity, pot_size=pot_size, pot_diameter_cm=pot_diameter_cm,
-            drainage=drainage, saucer=saucer, canopy_width_m=canopy_width_m,
+            pot_height_cm=pot_height_cm, drainage=drainage, saucer=saucer, canopy_width_m=canopy_width_m,
             crown_rot_prone=crown_rot_prone, water_quality_sensitive=water_quality_sensitive,
             species_known=species_known, new_to_home_on=new_to_home_on, status=status, outdoor=outdoor,
         )  # fmt: skip

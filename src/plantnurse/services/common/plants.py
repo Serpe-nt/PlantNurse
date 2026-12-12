@@ -6,11 +6,33 @@ nothing and returns the value the first one wrote.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 from plantnurse.db.models.services import PlantRow
-from plantnurse.domain.enums import PlantStatus
-from plantnurse.domain.errors import NotFound
+from plantnurse.domain.enums import PlantStatus, PotSize
+from plantnurse.domain.errors import NotFound, ValidationFailed
 from plantnurse.domain.ids import PlantId
+from plantnurse.domain.presets import POT_DIAMETER_CM
 from plantnurse.services.common.uow import Tx
+
+# largest accepted value per size field, cm (owner decision 2026-12-12; services.md Inventory rule 4)
+MAX_SIZE_CM = {"pot_diameter_cm": 200.0, "pot_height_cm": 200.0, "plant_height_cm": 1000.0}
+
+
+def check_sizes(values: Mapping[str, Any]) -> None:
+    """Each given size is finite and above 0 and at most its maximum (None is allowed: it clears)."""
+    for name, maximum in MAX_SIZE_CM.items():
+        value = values.get(name)
+        if value is not None and not (0 < value <= maximum):  # False for nan and inf too
+            raise ValidationFailed(name, "out_of_range")
+
+
+def nearest_pot_size(diameter_cm: float) -> PotSize:
+    """The size whose nominal diameter is nearest; a tie goes to the larger (domain.md section 5)."""
+    return min(
+        POT_DIAMETER_CM, key=lambda s: (abs(POT_DIAMETER_CM[s] - diameter_cm), -POT_DIAMETER_CM[s])
+    )
 
 
 async def lock_plant(tx: Tx, plant_id: PlantId) -> PlantRow:

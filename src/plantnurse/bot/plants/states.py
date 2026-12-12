@@ -11,12 +11,12 @@ class AddStates(StatesGroup):
     cands = State()  # candidates, or the identification failed
     typing = State()  # waiting for a typed name
     room = State()  # choose the room
-    done = State()  # the plant exists; next steps
+    done = State()  # the plant exists and its facts were asked: the result screen
 
 
 class IntakeStates(StatesGroup):
-    asking = State()  # a multi-step answer is under way (pot, spot)
-    height_exact = State()  # waiting for a typed height
+    asking = State()  # a multi-step answer is under way (pot, spot, height)
+    typing = State()  # waiting for a typed number: a height, a pot size, a plant height or width
 
 
 class CareStates(StatesGroup):

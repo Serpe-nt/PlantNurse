@@ -546,9 +546,11 @@ class PlantFactsOut(BaseModel):
     medium: GrowingMedium
     pot_size: PotSize
     pot_diameter_cm: float | None
+    pot_height_cm: float | None        # (owner decision 2026-12-12)
     pot_material: PotMaterial
     drainage: Drainage
     saucer: bool | None
+    plant_height_cm: float | None      # (owner decision 2026-12-12)
     near_radiator: bool
     outdoor: bool
     rain_exposed: bool

@@ -187,6 +187,7 @@ class CareWorld:
         sensitivity: WateringSensitivity | None = WateringSensitivity.average,
         pot_size: PotSize = PotSize.medium,
         pot_diameter_cm: float | None = None,
+        pot_height_cm: float | None = None,
         drainage: Drainage = Drainage.yes,
         saucer: bool | None = None,
         canopy_width_m: float | None = None,
@@ -230,6 +231,8 @@ class CareWorld:
         facts: dict[str, Any] = {}
         if pot_diameter_cm is not None:
             facts["pot_diameter_cm"] = pot_diameter_cm
+        if pot_height_cm is not None:
+            facts["pot_height_cm"] = pot_height_cm
         if saucer is not None:
             facts["saucer"] = saucer
         if facts:

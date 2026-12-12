@@ -19,9 +19,9 @@ def round_half_up(value: float) -> int:
     return math.floor(value + 0.5)
 
 
-def amount_ml(volume: float, fraction: float) -> int:
+def amount_ml(volume: float, fraction: float, factor: float = 1.0) -> int:
     step = k.AMOUNT_STEP_ML
-    return max(step, round_half_up(volume * fraction / step) * step)
+    return max(step, round_half_up(volume * fraction * factor / step) * step)
 
 
 def _note(name: str, text: str) -> TechniqueNote:
@@ -38,7 +38,10 @@ class Techniques:
         profile = await self.d.profile(plant)
         diameter = pot_diameter(plant)
         estimate = diameter is None
-        volume = math.pi * (k.UNKNOWN_POT_CM if diameter is None else diameter) ** 3 / 4
+        width = k.UNKNOWN_POT_CM if diameter is None else diameter
+        height = plant.pot_height_cm or width  # null: as deep as it is wide
+        volume = math.pi * width**2 * height / 4
+        factor = k.WATERING_FACTOR.get(await self.d.sensitivity(plant), 1.0)  # no profile: 1.0
         suffix = " (estimate)" if estimate else ""
         notes: list[TechniqueNote] = []
         lo: int | None = None
@@ -54,14 +57,14 @@ class Techniques:
             text = "Change or top up the water."
         elif plant.drainage is Drainage.no:
             method = WateringMethod.measured_small
-            lo = hi = amount_ml(volume, k.NO_DRAINAGE_FRACTION)
+            lo = hi = amount_ml(volume, k.NO_DRAINAGE_FRACTION, factor)
             text = f"About {lo} ml{suffix}, poured slowly in small amounts."
             notes.append(
                 _note("no_drainage", "This pot has no drainage hole: see its standing risk.")
             )
         else:
-            lo = amount_ml(volume, k.AMOUNT_FRACTION[0])
-            hi = amount_ml(volume, k.AMOUNT_FRACTION[1])
+            lo = amount_ml(volume, k.AMOUNT_FRACTION[0], factor)
+            hi = amount_ml(volume, k.AMOUNT_FRACTION[1], factor)
             if profile.crown_rot_prone:
                 method = WateringMethod.bottom
                 text = (
@@ -72,7 +75,7 @@ class Techniques:
                 method = WateringMethod.soak_and_drain
                 text = f"About {lo}–{hi} ml{suffix}, soak and drain."
             if plant.drainage is Drainage.unknown:
-                small = round_half_up(k.NO_DRAINAGE_FRACTION * volume)
+                small = round_half_up(k.NO_DRAINAGE_FRACTION * factor * volume)
                 notes.insert(
                     0,
                     _note(

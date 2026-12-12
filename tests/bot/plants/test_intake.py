@@ -10,7 +10,8 @@ from aiogram.methods import SendChatAction
 
 from plantnurse.bot.ui.constants import WORKING_ACTION_INTERVAL_S, WORKING_LINE
 from plantnurse.domain.ai import IdentifyOutput
-from plantnurse.domain.enums import PhotoSource
+from plantnurse.domain.enums import GrowingMedium, PhotoSource, PotSize
+from plantnurse.domain.services import PlantFactsUpdate
 from tests.bot.plants.conftest import ADMIN, Harness, go, say
 from tests.fakes.claude_client import ok
 from tests.fakes.factories_edges import identify_output
@@ -115,7 +116,13 @@ async def test_same_as_the_last_plant_copies_room_pot_and_medium(plants_harness:
     await h.tap_and_pump(ADMIN, "82%")
     await h.tap_and_pump(ADMIN, "Bedroom")
     first = max(await h.world.services.inventory.plants(), key=lambda p: int(p.id))
+    await h.tap_and_pump(ADMIN, "Finish later")
     await h.tap_and_pump(ADMIN, "Add several")
+    await h.world.services.inventory.update_facts(
+        await h.world.admin(),
+        first.id,
+        PlantFactsUpdate(medium=GrowingMedium.bark, pot_size=PotSize.large),
+    )
     script_identify(h)
     h.session.photo(ADMIN)
     await go(h)
@@ -124,6 +131,7 @@ async def test_same_as_the_last_plant_copies_room_pot_and_medium(plants_harness:
     await h.tap_and_pump(ADMIN, "Same as the last plant")
     plants = await h.world.services.inventory.plants()
     second = max(plants, key=lambda p: int(p.id))
+    first = await h.world.services.inventory.plant(first.id)  # as it was updated
     assert second.id != first.id
     assert second.placement is not None and first.placement is not None
     assert second.placement.room_id == first.placement.room_id

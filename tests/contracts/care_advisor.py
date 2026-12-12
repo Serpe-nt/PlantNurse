@@ -59,6 +59,7 @@ class CareAdvisorArrange(Protocol):
         sensitivity: WateringSensitivity | None = WateringSensitivity.average,
         pot_size: PotSize = PotSize.medium,
         pot_diameter_cm: float | None = None,
+        pot_height_cm: float | None = None,
         drainage: Drainage = Drainage.yes,
         saucer: bool | None = None,
         canopy_width_m: float | None = None,
@@ -255,6 +256,40 @@ class CareAdvisorConformance:
             and technique.notes == ()
         )
         assert technique.text == f"About {low}–{high} ml, soak and drain."
+
+    @pytest.mark.parametrize(
+        ("sensitivity", "diameter", "height", "drainage", "low", "high"),
+        [
+            (AVG, 15, None, Drainage.yes, 400, 650),
+            (WET, 15, None, Drainage.yes, 500, 800),
+            (DRY, 15, None, Drainage.yes, 300, 550),
+            (None, 15, None, Drainage.yes, 400, 650),  # no profile: factor 1.0
+            (AVG, 18, 16, Drainage.yes, 600, 1000),  # V is about 4,070 ml
+            (AVG, 18, 18, Drainage.yes, 700, 1150),  # a pot as tall as wide: the old cube rule
+            (AVG, 15, None, Drainage.no, 250, 250),
+            (WET, 15, None, Drainage.no, 300, 300),
+            (DRY, 15, None, Drainage.no, 200, 200),
+        ],
+    )
+    async def test_amounts_follow_pot_volume_and_watering_sensitivity(
+        self,
+        subject: Subject[CareAdvisor],
+        sensitivity: WateringSensitivity | None,
+        diameter: float,
+        height: float | None,
+        drainage: Drainage,
+        low: int,
+        high: int,
+    ) -> None:
+        pid = await arr_of(subject).plant(
+            sensitivity=sensitivity,
+            pot_diameter_cm=diameter,
+            pot_height_cm=height,
+            drainage=drainage,
+        )
+        technique = await subject.impl.technique_for(pid)
+        assert (technique.amount_min_ml, technique.amount_max_ml) == (low, high)
+        assert not technique.amount_is_estimate
 
     async def test_a_measured_diameter_overrides_the_pot_size(
         self, subject: Subject[CareAdvisor]

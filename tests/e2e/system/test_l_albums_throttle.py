@@ -62,6 +62,7 @@ async def test_albums_and_throttle(
         assert {a.source for a in attachments} == {PhotoSource.identification}
         assert h.ai.calls("identify") == 1
         assert len(requests_of(h, "identify")) == 1
+        await alex.tap(alex.screen(), "Finish later")  # this walk does not care about facts
         await alex.tap(alex.screen(), "Done")
 
         # 2. Three texts within one second: all handled, in order.

@@ -239,3 +239,20 @@ Chief-owned files, none blocking:
 | `docs/requests/core-004.md` (planning readiness wording) | accepted (6cf35da); decision written into the file |
 | `docs/requests/light-006.md`, `docs/requests/ai-006.md` (live tests blocked by the network guard) | accepted (d0a821f) |
 | `docs/requests/web-ops-003.md` | decided (a5bd92e): 1 accepted, `advice` null for archived plants; 2 accepted, light fake `room_id=` and `height_source=` (drop `mirror_into_light`); 3 declined, `value_error` with the field path stays. written into the file when `track/web` merged |
+
+
+### Owner changes after deploy (2026-12-12)
+
+The bot runs on the VPS (doctor 0 failed on 2026-12-10). `set_bot_profile.py` crashed on a real database (16a51b9, fixed and run). The owner then decided:
+
+| Decision | Where |
+|---|---|
+| Add plant asks every fact right after the room, one screen each, with Skip and Finish later; skipped facts are asked later as before (A24 amended) | PLAN A24 and "Lazy facts"; ACCEPTANCE 5.6, 5.8 |
+| Typed pot size ("18 x 16", or "30 x 20 x 25" for square pots as the equal-area width), new `plants.pot_height_cm` and `plant_height_cm` (migration 0003), plant width as canopy width | domain.md §5, §7; services.md Inventory rules 4, 9 |
+| Watering amount from V = π·d²·h/4, shares × 1.2 / 1.0 / 0.8 by watering sensitivity (starting values) | care-advisor.md §3 rule 1, 2a; §10 |
+| The dossier carries the pot's and the plant's sizes | ai-routes.md §6 |
+| Identification shows Pl@ntNet's part ("Pl@ntNet agrees", "from Pl@ntNet", asked or did not answer) | ACCEPTANCE 5.8 |
+
+Tasks S1 (core: models, migration, inventory, technique), S2 (bot: facts in Add plant, typed sizes, Pl@ntNet lines, card), S3 (web: Facts block), S4 (ai: dossier), S5 (core: fake create_plant parity, e2e) each passed review. Full check green: 4958 passed, 3 skipped; timing 5; web 264.
+
+Left open: the e2e suite no longer taps a bark answer through the bot (S5 moved plant 1 to soil to check the volume rule; bark stays covered at service level); Back in the middle of the Add plant facts returns to a fresh Add plant screen (the plant is kept, facts asked later); the light model still uses the stand presets, not the plant's height.

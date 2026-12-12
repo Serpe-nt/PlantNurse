@@ -187,6 +187,33 @@ async def test_fact_updates_validate_and_a_repeat_writes_nothing(world: World) -
     assert cleared.pot_diameter_cm is None and cleared.saucer is None
 
 
+async def test_a_typed_diameter_names_the_size_it_set_in_the_event(world: World) -> None:
+    plant = PlantId(world.ids["monstera"])  # a medium pot
+    await world.inventory.update_facts(world.admin, plant, PlantFactsUpdate(pot_diameter_cm=28))
+    (event,) = (await world.events("plant_facts_changed"))[-1:]
+    assert event.fields == ("pot_diameter_cm", "pot_size")
+    assert (await world.inventory.plant(plant)).pot_size is PotSize.extra_large
+    # a size given with the diameter is the person's own: only the diameter changes
+    await world.inventory.update_facts(
+        world.admin, plant, PlantFactsUpdate(pot_diameter_cm=11, pot_size=PotSize.extra_large)
+    )
+    (event,) = (await world.events("plant_facts_changed"))[-1:]
+    assert event.fields == ("pot_diameter_cm",)
+    # a diameter that maps to the size already stored changes only the diameter
+    await world.inventory.update_facts(world.admin, plant, PlantFactsUpdate(pot_diameter_cm=29))
+    (event,) = (await world.events("plant_facts_changed"))[-1:]
+    assert event.fields == ("pot_diameter_cm",)
+
+
+async def test_a_plant_created_with_a_pot_height_has_the_pot_fact_answered(world: World) -> None:
+    room = await study(world)
+    plant = await world.inventory.create_plant(
+        world.admin, NewPlant(room_id=room.id, pot_height_cm=20)
+    )
+    assert (await world.inventory.fact_states(plant.id))[LazyFact.pot] is FactState.answered
+    assert plant.pot_size is PotSize.unknown  # a height alone says nothing of the width
+
+
 async def test_a_move_adds_a_placement_and_keeps_the_history(world: World) -> None:
     room = await study(world)
     plant = await world.inventory.create_plant(

@@ -64,6 +64,12 @@ _MONTHS = [
     "November",
     "December",
 ]
+# Pot and plant sizes in cm: (key in the pot inputs, label in the text), in text order.
+_SIZE_LABELS: Final = (
+    ("diameter_cm", "pot diameter"),
+    ("height_cm", "pot height"),
+    ("plant_height_cm", "plant height"),
+)
 _ALLOWED = re.compile(r"new to the home since [A-Z][a-z]+ \d{4}")
 
 
@@ -140,8 +146,11 @@ def render(inputs: dict[str, Any], *, notes: int, digest_cap: int, standing_cap:
     )
     lines.append(f"Room: {room}; {light}.")
     pot = i["pot"]
+    sizes = "".join(  # owner decision 2026-12-12: only the sizes that are set, in this order
+        f"; {label} {pot[key]:g} cm" for key, label in _SIZE_LABELS if pot.get(key) is not None
+    )
     lines.append(
-        f"Pot and medium: medium {pot['medium']}; pot size {pot['size']}; material {pot['material']}; "
+        f"Pot and medium: medium {pot['medium']}; pot size {pot['size']}{sizes}; material {pot['material']}; "
         f"drainage {pot['drainage']}; saucer {_yes(pot['saucer'])}; near a radiator {_yes(pot['radiator'])}; "
         f"outdoors {_yes(pot['outdoor'])}."
     )
@@ -276,6 +285,16 @@ class Dossiers:
                 f"new to the home since {_MONTHS[plant.new_to_home_on.month - 1]} "
                 f"{plant.new_to_home_on.year}"
             )
+        # sizes enter the inputs only when set, so a plant without them keeps its stored inputs hash
+        sizes = {
+            key: value
+            for key, value in (
+                ("diameter_cm", plant.pot_diameter_cm),
+                ("height_cm", plant.pot_height_cm),
+                ("plant_height_cm", plant.plant_height_cm),
+            )
+            if value is not None
+        }
         return {
             "format": FORMAT_VERSION,
             "nickname": plant.nickname,
@@ -306,6 +325,7 @@ class Dossiers:
                 "saucer": plant.saucer,
                 "radiator": plant.near_radiator,
                 "outdoor": plant.outdoor,
+                **sizes,
             },
             "status": plant.status.value,
             "open_issues": open_issues,

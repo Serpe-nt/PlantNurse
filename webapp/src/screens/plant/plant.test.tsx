@@ -151,6 +151,20 @@ describe('PlantDetail', () => {
     expect(page.querySelector('a[href*="heatmap"]')).toBeNull();
   });
 
+  it('shows the pot as width × height and the plant height only when set', async () => {
+    const d = detail();
+    installServer(base({ 'GET /api/plants/21': { body: detail({ facts: { ...d.facts, pot_diameter_cm: 18, pot_height_cm: 16, plant_height_cm: 60 } }) } }));
+    const text = (await show()).textContent ?? '';
+    expect(text).toContain('medium, 18 × 16 cm, plastic');
+    expect(text).toContain('Plant height60 cm');
+  });
+
+  it('says only the width when the pot height is unknown, and no plant height row', async () => {
+    const text = (await show()).textContent ?? '';
+    expect(text).toContain('medium, 14 cm wide, plastic');
+    expect(text).not.toContain('Plant height');
+  });
+
   it('shows who recorded each past care entry and an unknown species as unknown', async () => {
     const d = detail();
     installServer(base({ 'GET /api/plants/21': { body: detail({ facts: { ...d.facts, species_name: null, species_confidence: null }, light: { ...d.light, state: 'species_unknown', band: null, thresholds: null, basis_dli: null, scorch: null } }) } }));

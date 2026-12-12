@@ -81,9 +81,11 @@ class PlantFactsOut(BaseModel):
     medium: GrowingMedium
     pot_size: PotSize
     pot_diameter_cm: float | None
+    pot_height_cm: float | None
     pot_material: PotMaterial
     drainage: Drainage
     saucer: bool | None
+    plant_height_cm: float | None
     near_radiator: bool
     outdoor: bool
     rain_exposed: bool
@@ -283,9 +285,11 @@ async def plant_detail(
             medium=plant.medium,
             pot_size=plant.pot_size,
             pot_diameter_cm=plant.pot_diameter_cm,
+            pot_height_cm=plant.pot_height_cm,
             pot_material=plant.pot_material,
             drainage=plant.drainage,
             saucer=plant.saucer,
+            plant_height_cm=plant.plant_height_cm,
             near_radiator=plant.near_radiator,
             outdoor=plant.outdoor,
             rain_exposed=plant.rain_exposed,

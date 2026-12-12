@@ -10,6 +10,7 @@ from contextlib import AbstractAsyncContextManager
 from plantnurse.bot.flows.join import REFUSAL
 from plantnurse.bot.ui.constants import STRANGER_REFUSAL
 from plantnurse.domain.ai import GuardCheckOutput
+from plantnurse.domain.care_advisor import CareAdvisor
 from plantnurse.domain.enums import (
     Compass8,
     DecisionAction,
@@ -20,7 +21,6 @@ from plantnurse.domain.enums import (
     PotSize,
     WindowSizePreset,
 )
-from plantnurse.domain.services import PlantFactsUpdate
 from tests.e2e.harness import Harness, Member
 from tests.e2e.system.helpers_1 import report_traffic, stranger, table_counts
 from tests.fakes.claude_client import ok
@@ -79,13 +79,24 @@ async def test_the_first_week(
         await alex.tap(alex.screen(), "80%")
         await alex.tap(alex.screen(), "Bedroom")
         (first,) = await h.services.inventory.plants()
-        facts = PlantFactsUpdate(
-            medium=GrowingMedium.bark,
-            pot_size=PotSize.large,
-            pot_material=PotMaterial.terracotta,
-            drainage=Drainage.yes,
-        )
-        await h.services.inventory.update_facts(await h.admin_actor(), first.id, facts)
+        # The first plant: every fact question is answered, the pot as a typed size.
+        for question, answer in (
+            ("How far from the window", "1 to 2 m"),
+            ("which side of the window", "Left"),
+            ("Where does it stand", "On a shelf"),
+        ):
+            assert question in alex.screen().text
+            await alex.tap(alex.screen(), answer)
+        assert "without the pot" in alex.screen().text
+        await alex.send_text("45")
+        await alex.send_text("30")  # the width across the leaves
+        assert "How big is the pot" in alex.screen().text
+        await alex.tap(alex.screen(), "Type the size")
+        await alex.send_text("18 x 16")
+        for answer in ("Yes", "Terracotta", "Potting soil", "About a week ago"):
+            await alex.tap(alex.screen(), answer)  # drainage, material, medium, last watering
+        await alex.tap(alex.screen(), "No, it has been here")
+        assert "✅ Added" in alex.screen().text and "Triage" not in alex.screen().text
         for n in (2, 3):  # "Add several" keeps the room, the pot and the medium of the last plant
             await alex.tap(alex.screen(), "Add several")
             await alex.send_photo(
@@ -93,6 +104,7 @@ async def test_the_first_week(
             )  # another caption: another identification
             await alex.tap(alex.screen(), "80%")
             await alex.tap(alex.screen(), "Same as the last plant")
+            await alex.tap(alex.screen(), "Finish later")  # these walks do not care about facts
         await alex.tap(alex.screen(), "Done")
         plants = await h.services.inventory.plants()
         assert sorted(p.nickname for p in plants) == ["Fern", "Monstera", "Pothos"]
@@ -103,9 +115,18 @@ async def test_the_first_week(
             bedroom.id
         }  # the room of the first plant, not the first listed
         shape = {
-            (p.medium, p.pot_size, p.pot_material, p.drainage) for p in plants
-        }  # exactly what plant 1 was given
-        assert shape == {(GrowingMedium.bark, PotSize.large, PotMaterial.terracotta, Drainage.yes)}
+            (p.medium, p.pot_size, p.pot_diameter_cm, p.pot_height_cm, p.pot_material, p.drainage)
+            for p in plants
+        }  # exactly what plant 1 was given: the typed 18 x 16 and the nearest size word
+        assert shape == {
+            (GrowingMedium.soil, PotSize.medium, 18.0, 16.0, PotMaterial.terracotta, Drainage.yes)
+        }
+        one = await h.services.inventory.plant(first.id)
+        assert one.placement is not None
+        assert (one.plant_height_cm, one.placement.canopy_width_m) == (45.0, 0.3)
+        # 18 cm wide, 16 cm deep, soil, drainage: 15 to 25 % of pi * 18^2 * 16 / 4 = 4,072 ml, to 50 ml
+        technique = await h.container.get(CareAdvisor).technique_for(first.id)
+        assert (technique.amount_min_ml, technique.amount_max_ml) == (600, 1000)
 
         # 2. Anna joins through a one-time link; a second use, a revoked link and a stranger get a refusal.
         await alex.send_text("/home")
@@ -147,7 +168,7 @@ async def test_the_first_week(
         mine, hers = (await h.care_message_pages(alex))[0], (await h.care_message_pages(anna))[0]
         # Anna answers the first item that is a soil check, Alex's copy shows it done by her.
         await anna.tap_item(hers, "Monstera", "check the soil")
-        await anna.tap(hers, "Light and silvery")  # a bark pot is judged by weight and roots
+        await anna.tap(hers, "Moist")  # a soil pot is judged by the finger test
         mine = (await h.care_message_pages(alex))[0]
         line = next(x for x in mine.text.split("\n") if "checked by" in x)
         assert "Monstera" in line and helper.display_name in line

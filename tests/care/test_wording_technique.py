@@ -191,6 +191,55 @@ async def test_worked_amounts_for_each_pot_size_with_drainage(
     assert not t.amount_is_estimate and t.notes == () and not t.empty_saucer
 
 
+@pytest.mark.parametrize(
+    ("sensitivity", "diameter", "height", "note_ml"),
+    [
+        (WateringSensitivity.average, 15, None, 265),
+        (WateringSensitivity.moisture_loving, 15, None, 318),
+        (WateringSensitivity.drought_tolerant, 15, None, 212),
+        (None, 15, None, 265),
+        (WateringSensitivity.average, 18, 16, 407),
+    ],
+)
+async def test_the_drainage_unknown_note_uses_the_volume_and_the_sensitivity(
+    world: CareWorld,
+    sensitivity: WateringSensitivity | None,
+    diameter: float,
+    height: float | None,
+    note_ml: int,
+) -> None:
+    pid = await world.plant(
+        drainage=Drainage.unknown,
+        sensitivity=sensitivity,
+        pot_diameter_cm=diameter,
+        pot_height_cm=height,
+    )
+    t = await world.advisor.technique_for(pid)
+    assert t.notes[0].key == "technique.note.drainage_unknown"
+    assert t.notes[0].text == f"If the pot has no drainage hole, give only about {note_ml} ml."
+
+
+async def test_a_pot_height_alone_does_not_make_the_amount_a_measurement(world: CareWorld) -> None:
+    pid = await world.plant(pot_size=PotSize.unknown, pot_height_cm=20)
+    t = await world.advisor.technique_for(pid)
+    assert (
+        t.amount_is_estimate
+    )  # the width is still the 15 cm nominal; the height is the entered 20
+    assert (t.amount_min_ml, t.amount_max_ml) == (550, 900)
+    assert t.text == "About 550–900 ml (estimate), soak and drain."
+
+
+async def test_a_pot_height_without_a_diameter_uses_the_size_nominal_width(
+    world: CareWorld,
+) -> None:
+    # a large pot is 22 cm wide; 22 cm tall would be 1,250-2,100 ml, 11 cm tall is half of it
+    t = await world.advisor.technique_for(
+        await world.plant(pot_size=PotSize.large, pot_height_cm=11)
+    )
+    assert (t.amount_min_ml, t.amount_max_ml) == (650, 1050)
+    assert not t.amount_is_estimate
+
+
 async def test_no_drainage_gives_one_small_measured_amount_and_its_note(world: CareWorld) -> None:
     w = world
     t = await w.advisor.technique_for(await w.plant(drainage=Drainage.no))

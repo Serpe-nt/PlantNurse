@@ -80,7 +80,7 @@ A Telegram bot for one household that keeps 10–30 indoor and balcony plants al
 | A21 | A shared watering can be claimed with "I'll water this" | Avoids double watering |
 | A22 | Chat replays earlier answers as text only, without the model's thinking blocks | Removes a class of API errors for little quality cost (A1, A13) |
 | A23 | The AI classifies a species' light need into one of five classes; code maps classes to thresholds | Model-generated light numbers are unreliable (L3) |
-| A24 | Intake is lean: photo and room first; other facts are asked later, one at a time | Thirty plants should not take 400 taps (T5) |
+| A24 | Add plant asks every fact right after the room, one screen each, each skippable; a skipped fact is asked later, one at a time (owner decision 2026-12-12), replacing "photo and room first, other facts later" | The owner wants the facts at setup; Skip keeps thirty plants quick (T5) |
 | A25 | Care messages carry no banner image; generated art is used on cards, onboarding and empty states, and each asset is approved by the admin before use | Simpler nudges (T19) |
 
 ## 4. Architecture
@@ -303,7 +303,7 @@ Generated images never carry text, numbers or data; code composites those. The l
 ### 5.7 Getting thirty plants in without four hundred taps
 
 - **Lean intake.** Photo → species candidates → room. That creates the plant. Nickname defaults to the species or "Plant 7" and can be changed later. "Same as the last plant" pre-fills room, pot and medium.
-- **Lazy facts.** Spot, height, pot, medium, last watering, "new to the home" are asked later, one question at a time, either as an "intake question" item riding in a care message or when the card is first opened. A plant is usable for care from the moment it exists.
+- **Lazy facts.** Spot, height, pot, medium, last watering and "new to the home" are asked in Add plant right after the room, one screen each, with Skip on each (owner decision 2026-12-12). A fact skipped there, or not reached, is asked later, one question at a time, either as an "intake question" item riding in a care message or when the card is first opened. A plant is usable for care from the moment it exists.
 - **Soil walk.** A screen per room with one row per plant and that plant's three reading buttons. Each tap is its own reading for its own plant, so the no-bulk rule for readings stands. The first care message after onboarding links to it instead of listing thirty separate checks.
 - **Add without a photo.** A typed name creates a plant when identification or the city lookup is unavailable.
 - Nothing is invented: "I don't know" is valid for species, medium and last watering. A last watering the member does report is stored as an approximate entry with origin "intake": it seeds the estimator and is shown as reported, but it starts no care cycle and is not counted as care done in the app.

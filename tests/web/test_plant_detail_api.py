@@ -16,7 +16,7 @@ from plantnurse.domain.enums import (
 )
 from plantnurse.domain.ids import PlantId, SpeciesKey
 from plantnurse.domain.nudges import FrostPayload
-from plantnurse.domain.services import CareInput, ReadingInput, UndoTarget
+from plantnurse.domain.services import CareInput, PlantFactsUpdate, ReadingInput, UndoTarget
 from tests.fakes.engine import GENERIC_PROFILE
 from tests.fakes.factories import decision
 from tests.fakes.household import HouseholdIds
@@ -76,6 +76,23 @@ async def test_facts_placement_advice_and_wording_come_from_the_services(screens
     assert [a["label"] for a in body["check"]["answers"]] == [a.label for a in wording.answers]
     assert [i["kind"] for i in body["items"]] == ["water"]
     assert body["quick_care"] == ["water", "feed", "mist", "rotate", "clean_leaves"]
+
+
+async def test_the_pot_and_plant_sizes_come_from_the_plant(screens: Screens) -> None:
+    pid = PlantId(screens.ids["monstera"])
+    body = await detail(screens, "monstera")
+    assert (body["facts"]["pot_height_cm"], body["facts"]["plant_height_cm"]) == (None, None)
+    await screens.world.services.inventory.update_facts(
+        await screens.world.admin(),
+        pid,
+        PlantFactsUpdate(pot_diameter_cm=18, pot_height_cm=16, plant_height_cm=60),
+    )
+    facts = (await detail(screens, "monstera"))["facts"]
+    assert (facts["pot_diameter_cm"], facts["pot_height_cm"], facts["plant_height_cm"]) == (
+        18,
+        16,
+        60,
+    )
 
 
 async def test_standing_risks_and_best_spot_are_the_advisors_words_unchanged(

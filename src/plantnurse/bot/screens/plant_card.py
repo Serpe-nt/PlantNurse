@@ -27,6 +27,7 @@ from plantnurse.bot.ui.theme import (
 )
 from plantnurse.container import Container
 from plantnurse.domain.bot_framework import (
+    BotDeps,
     Button,
     IntakeQuestionParams,
     PhotoRef,
@@ -35,8 +36,16 @@ from plantnurse.domain.bot_framework import (
     ScreenContext,
     View,
 )
-from plantnurse.domain.enums import PhotoSize, SpotDistance, SpotSide, TaskKind
+from plantnurse.domain.enums import (
+    PhotoSize,
+    PotMaterial,
+    PotSize,
+    SpotDistance,
+    SpotSide,
+    TaskKind,
+)
 from plantnurse.domain.errors import NotAvailable, NotFound
+from plantnurse.domain.ids import PlantId
 from plantnurse.domain.services import Plant
 
 logger = logging.getLogger(__name__)
@@ -51,6 +60,18 @@ SPOT_WORDS = {
 SIDE_WORDS = {SpotSide.left: "left", SpotSide.centre: "centre", SpotSide.right: "right"}
 FACT_LINES = 3  # facts shown under the next action
 ESTIMATE_LINES = 2  # estimates shown under it
+
+
+def _words(code: str) -> str:
+    return code.replace("_", " ")
+
+
+async def mark_card_opened(container: Container, deps: BotDeps, plant_id: PlantId) -> bool:
+    """Write the card's first-open key; True when this call wrote it (a flow that just asked the facts writes it)."""
+    async with container.db.transaction() as session:
+        return await deps.state.set_if_absent(
+            session, f"card_opened:{int(plant_id)}", {"opened_at": deps.clock.now().isoformat()}
+        )
 
 
 class PlantCardScreen(Screen[PlantParams]):
@@ -68,6 +89,7 @@ class PlantCardScreen(Screen[PlantParams]):
         await self._first_open(ctx, plant)
         lines = [self._header(plant), await self._species(ctx, plant)]
         lines.append(await self._place(ctx, plant))
+        lines.extend(self._sizes(plant))
         lines.append(f"{STATUS_MARK[plant.status]} Status: {STATUS_WORD[plant.status]}")
         lines.append(await self._light(ctx, plant))
         lines.extend(await self._advice(ctx, plant))
@@ -110,11 +132,7 @@ class PlantCardScreen(Screen[PlantParams]):
 
     async def _first_open(self, ctx: ScreenContext, plant: Plant) -> None:
         """The first open of a card writes its key and, when asked, shows the next missing fact."""
-        key = f"card_opened:{int(plant.id)}"
-        async with self._c.db.transaction() as session:
-            first = await ctx.deps.state.set_if_absent(
-                session, key, {"opened_at": ctx.now.isoformat()}
-            )
+        first = await mark_card_opened(self._c, ctx.deps, plant.id)
         reg = registry_of(self._c)
         if first and reg.screen("intake_question") is not None:
             fact = await ctx.deps.inventory.next_missing_fact(plant.id)
@@ -157,6 +175,24 @@ class PlantCardScreen(Screen[PlantParams]):
         if placement.spot_side is not None:
             spot.append(f"{SIDE_WORDS[placement.spot_side]} side")
         return f"📍 {where}" + (f" · {', '.join(spot)}" if spot else "")
+
+    @staticmethod
+    def _sizes(plant: Plant) -> list[str]:
+        """Pot and plant size as told: typed centimetres when there are any, else the size word."""
+        if plant.pot_diameter_cm is None:
+            size = None if plant.pot_size is PotSize.unknown else _words(plant.pot_size.value)
+        elif plant.pot_height_cm is None:
+            size = f"{plant.pot_diameter_cm:g} cm wide"
+        else:
+            size = f"{plant.pot_diameter_cm:g} \u00d7 {plant.pot_height_cm:g} cm"
+        material = (
+            None if plant.pot_material is PotMaterial.unknown else _words(plant.pot_material.value)
+        )
+        pot = ", ".join(esc(p) for p in (size, material) if p)
+        lines = [f"Pot: {pot}"] if pot else []
+        if plant.plant_height_cm is not None:
+            lines.append(f"Plant: about {plant.plant_height_cm:g} cm tall")
+        return lines
 
     @staticmethod
     async def _light(ctx: ScreenContext, plant: Plant) -> str:

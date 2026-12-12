@@ -400,6 +400,7 @@ I don't know | callback | style=None | disabled=no ; Not now | callback | style=
 🟢 <b>Monstera</b>
 🌿 Monstera deliciosa (estimate)
 📍 Living room
+Pot: large
 🟢 Status: healthy
 Light: 🌤️ good (estimate)
 💧 <b>Next:</b> Water
@@ -887,12 +888,16 @@ Balcony | callback | style=None | disabled=no
 🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
 
 === add plant: added
-🌱 <b>Add a plant</b>
-✅ Added <b>Monstera deliciosa</b>.
+Added Monstera deliciosa. Answer what you know; skip the rest.
+
+❓ <b>Monstera deliciosa</b> · Its spot
+How far from the window does it stand?
 --- keyboard
-🪴 Open plant | callback | style=None | disabled=no
-🌱 Add several | callback | style=None | disabled=no
-Done | callback | style=None | disabled=no
+On the sill | callback | style=None | disabled=no ; Under 1 m | callback | style=None | disabled=no
+1 to 2 m | callback | style=None | disabled=no ; 2 to 3 m | callback | style=None | disabled=no
+Over 3 m | callback | style=None | disabled=no
+I don't know | callback | style=None | disabled=no ; Skip | callback | style=None | disabled=no
+Finish later | callback | style=None | disabled=no
 ← Back | callback | style=None | disabled=no
 🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
 
@@ -932,6 +937,7 @@ How big is the pot?
 --- keyboard
 Small | callback | style=None | disabled=no ; Medium | callback | style=None | disabled=no
 Large | callback | style=None | disabled=no ; Extra large | callback | style=None | disabled=no
+📏 Type the size | callback | style=None | disabled=no
 I don't know | callback | style=None | disabled=no ; Not now | callback | style=None | disabled=no
 ← Back | callback | style=None | disabled=no
 🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
@@ -1115,6 +1121,7 @@ How big is the pot?
 --- keyboard
 Small | callback | style=None | disabled=no ; Medium | callback | style=None | disabled=no
 Large | callback | style=None | disabled=no ; Extra large | callback | style=None | disabled=no
+📏 Type the size | callback | style=None | disabled=no
 I don't know | callback | style=None | disabled=no ; Not now | callback | style=None | disabled=no
 ← Back | callback | style=None | disabled=no
 🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
@@ -1220,7 +1227,7 @@ Your monthly plant report is ready — open it from Home.
 Still open today:
 
 <b>Living room</b>
-1. 💧 <b>Sansevieria</b> - water. About 400–650 ml, soak and drain. (estimate)
+1. 💧 <b>Sansevieria</b> - water. About 300–550 ml, soak and drain. (estimate)
 --- keyboard
 1 💧 | callback | style=None | disabled=no
 📱 Open app | webapp | style=None | disabled=no
@@ -1245,7 +1252,7 @@ AI spend for December 2026 is $10.40, over the $10.00 threshold.
 
 === action sheet: water [pushed]
 💧 <b>Rosemary</b> · Water
-About 400–650 ml, soak and drain. (estimate)
+About 300–550 ml, soak and drain. (estimate)
 --- keyboard
 💧 Watered | callback | style=success | disabled=no
 Not yet: moist below | callback | style=None | disabled=no
@@ -1296,7 +1303,7 @@ New growth | callback | style=None | disabled=no ; Symptom gone | callback | sty
 <b>Living room</b>
 2. 💧 <b>Orchid</b> - water. Soak for 10–15 minutes, then drain, when the roots look light and silvery. (estimate)
 <b>Balcony</b>
-3. 💧 <b>Rosemary</b> - water. About 400–650 ml, soak and drain. (estimate)
+3. 💧 <b>Rosemary</b> - water. About 300–550 ml, soak and drain. (estimate)
 --- keyboard
 1 💧 | callback | style=None | disabled=no ; 2 💧 | callback | style=None | disabled=no ; 3 💧 | callback | style=None | disabled=no
 💧 Mark 3 waterings done | callback | style=success | disabled=no
