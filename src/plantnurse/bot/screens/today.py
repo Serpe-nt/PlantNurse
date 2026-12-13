@@ -24,6 +24,7 @@ from plantnurse.domain.bot_framework import (
     ScreenContext,
     View,
 )
+from plantnurse.domain.care_advisor import RoomPattern
 from plantnurse.domain.ids import OccurrenceId, PlantId, RoomId
 from plantnurse.domain.services import Occurrence, Plant
 
@@ -80,6 +81,12 @@ class TodayScreen(Screen[NoParams]):
             ),
         )
         lines = ["📅 <b>Today</b> · " + fmt_date(ctx.today)]
+        patterns: tuple[RoomPattern, ...] = await soft_call(
+            "today", "room_patterns", partial(deps.care_advisor.room_patterns, None), ()
+        )
+        for p in patterns:  # shown, never sent: a pattern makes no message
+            names = ", ".join(esc(plants[i].nickname) for i in sorted(p.plant_ids) if i in plants)
+            lines.append(f"🏠 {esc(rooms.get(p.room_id, NO_ROOM_WORD))} ({names}): {esc(p.text)}")
         sheet = reg.single("task_sheet")
         sheet_screen = reg.screen(sheet) if sheet is not None else None
         rows: list[tuple[Button, ...]] = []

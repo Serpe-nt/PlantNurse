@@ -35,6 +35,7 @@ from plantnurse.domain.care_advisor import (
     ReportPlant,
     ReportRisk,
     ReportStatusChange,
+    RoomPattern,
     StandingRisk,
     Technique,
     TechniqueNote,
@@ -43,6 +44,7 @@ from plantnurse.domain.care_advisor import (
 )
 from plantnurse.domain.enums import (
     BestSpotOutcome,
+    CareKind,
     CheckKind,
     DiagnosisAction,
     Drainage,
@@ -84,10 +86,13 @@ from plantnurse.domain.ids import (
     PlantId,
     ProtocolId,
     RiskId,
+    RoomId,
     SpeciesKey,
 )
+from plantnurse.domain.light_weather import fallback_dark_months, growing_start
 from plantnurse.domain.presets import POT_DIAMETER_CM
 from plantnurse.domain.services import (
+    CareEntry,
     CompletionInput,
     DiagnosisCause,
     DiagnosisContent,
@@ -109,6 +114,9 @@ AMOUNT_FRACTION = (0.15, 0.25)
 NO_DRAINAGE_FRACTION = 0.10
 WATERING_FACTOR = {"moisture_loving": 1.2, "average": 1.0, "drought_tolerant": 0.8}
 AMOUNT_STEP_ML = 50
+OUTGROWN_RATIO = 3.0  # plant height over pot diameter (owner decision 2026-12-13)
+AMOUNT_UP, AMOUNT_DOWN = 1.15, 0.85  # learned amount per dries_too_fast / chronically_wet
+AMOUNT_CLAMP = (0.5, 1.5)
 PEST_SERIES: dict[PestType, tuple[int, int]] = {  # rounds, days apart (lower bound)
     PestType.spider_mites: (3, 5),
     PestType.mealybug: (4, 7),
@@ -124,8 +132,13 @@ MODELLED = (
     StandingRiskKind.pot_too_large,
     StandingRiskKind.species_unknown,
     StandingRiskKind.new_to_home,
+    StandingRiskKind.outgrown_pot,
 )
 RISK_TEXT: dict[StandingRiskKind, tuple[str, str]] = {
+    StandingRiskKind.outgrown_pot: (
+        "The plant is more than three times as tall as its pot is wide, so the roots have likely filled the pot (estimate).",
+        "Repot into a pot about 2–5 cm wider in spring, when it starts growing again.",
+    ),
     StandingRiskKind.no_drainage: (
         "Water cannot drain out of this pot, so the roots can sit in water.",
         "Repot into a pot with a drainage hole, or water in small measured amounts.",
@@ -174,6 +187,7 @@ ESTIMATE_KINDS = {
     StandingRiskKind.cold_draught,
     StandingRiskKind.chronically_wet,
     StandingRiskKind.dries_too_fast,
+    StandingRiskKind.outgrown_pot,
 }
 
 # -- check wording (normative strings, care-advisor.md section 4) ---------------------------------
@@ -315,6 +329,15 @@ def amount_ml(volume: float, fraction: float, factor: float = 1.0) -> int:
     )
 
 
+def amount_note(a: float) -> str | None:
+    p = round_half_up(abs(a - 1) * 100)
+    if p < 1:
+        return None
+    if a > 1:
+        return f"Amount tuned up {p}%: it dried out early before."
+    return f"Amount tuned down {p}%: the soil stayed wet too long."
+
+
 def date_text(d: date) -> str:
     return f"{d:%a} {d.day} {d:%b}"
 
@@ -355,6 +378,7 @@ class FakeCareAdvisor:
         self.announced: set[str] = set()
         self.seen: set[tuple[str, MemberId]] = set()
         self._cursor = 0
+        self.arranged_patterns: list[RoomPattern] = []  # room patterns are arranged, never computed
 
     # -- helpers -----------------------------------------------------------------------------------
 
@@ -471,6 +495,17 @@ class FakeCareAdvisor:
                 TriggerFact(name="canopy_width_cm", value=f"{c:g}"),
                 TriggerFact(name="pot_diameter_cm", value=f"{d:g}"),
             )
+        if kind is StandingRiskKind.outgrown_pot:
+            if plant.medium is GrowingMedium.water_culture:
+                return False, ()
+            d = self._diameter(plant)
+            h = plant.plant_height_cm
+            if d is None or h is None:
+                return None, ()
+            return h > OUTGROWN_RATIO * d, (
+                TriggerFact(name="plant_height_cm", value=f"{h:g}"),
+                TriggerFact(name="pot_diameter_cm", value=f"{d:g}"),
+            )
         if kind is StandingRiskKind.species_unknown:
             return plant.species_key is None, ()
         if kind is StandingRiskKind.new_to_home:
@@ -512,11 +547,16 @@ class FakeCareAdvisor:
                     watch.rounds[n] = oid
             fix_id = watch.rounds.get(1)
         else:
+            due = (
+                growing_start(today, fallback_dark_months(None))
+                if kind is StandingRiskKind.outgrown_pot
+                else today
+            )
             fix_id = await self._create(
                 TaskKind.risk_fix,
                 TaskOrigin.risk_fix,
                 plant.id,
-                today,
+                due,
                 f"care:risk_fix:{risk_id}",
                 f"risk:{risk_id}",
                 {"risk_kind": kind.value, "text": fix},
@@ -596,6 +636,15 @@ class FakeCareAdvisor:
         for kind in MODELLED:
             holds, trigger = self._trigger(plant, kind)
             current = next((r for r in self._open_of(plant_id) if r.kind is kind), None)
+            if (
+                current is not None
+                and kind is StandingRiskKind.outgrown_pot
+                and self._repotted_since(plant_id, current.opened_at)
+            ):
+                # a repot resolves it and holds it closed while the trigger holds (undo not modelled)
+                self.holds.add((plant_id, kind))
+                await self._close(current, RiskCloseReason.resolved)
+                continue
             if holds is True:
                 if current is None and (plant_id, kind) not in self.holds:
                     await self._open(plant, kind, trigger)
@@ -619,10 +668,44 @@ class FakeCareAdvisor:
         self.holds.add((risk.plant_id, risk.kind))
         return await self._close(risk, RiskCloseReason.dismissed, by=actor.member_id, note=text)
 
+    # -- room patterns (section 2.3): the fake returns what a test arranged -------------------------
+
+    async def room_patterns(self, room_id: RoomId | None = None) -> tuple[RoomPattern, ...]:
+        found = sorted(self.arranged_patterns, key=lambda p: p.room_id)
+        return tuple(p for p in found if room_id is None or p.room_id == room_id)
+
     # -- technique and check wording ---------------------------------------------------------------
+
+    def _repots(self, plant_id: PlantId) -> list[CareEntry]:
+        return [
+            e
+            for e in self.s.care_entries.values()
+            if e.plant_id == plant_id and e.kind is CareKind.repot and e.voided_at is None
+        ]
+
+    def _repotted_since(self, plant_id: PlantId, since: datetime) -> bool:
+        return any(e.recorded_at >= since for e in self._repots(plant_id))
+
+    def _learned_factor(self, plant_id: PlantId) -> float:
+        """Section 3 rule 2b: risks opened since the latest repot; capped at 1.0 while outgrown_pot is open."""
+        since = max((e.happened_at for e in self._repots(plant_id)), default=None)
+        counted = [
+            r
+            for r in self.risks.values()
+            if r.plant_id == plant_id
+            and r.close_reason is not RiskCloseReason.dismissed
+            and (since is None or r.opened_at > since)
+        ]
+        fast = sum(r.kind is StandingRiskKind.dries_too_fast for r in counted)
+        wet = sum(r.kind is StandingRiskKind.chronically_wet for r in counted)
+        a = min(AMOUNT_CLAMP[1], max(AMOUNT_CLAMP[0], AMOUNT_UP**fast * AMOUNT_DOWN**wet))
+        if any(r.kind is StandingRiskKind.outgrown_pot for r in self._open_of(plant_id)):
+            a = min(a, 1.0)
+        return a
 
     async def technique_for(self, plant_id: PlantId) -> Technique:
         plant = self.s.plant(plant_id)
+        learned = 1.0
         profile = await self._profile(plant)
         d = self._diameter(plant)
         estimate = d is None
@@ -653,7 +736,8 @@ class FakeCareAdvisor:
             estimate = False
         elif plant.drainage is Drainage.no:
             method = WateringMethod.measured_small
-            lo = hi = amount_ml(volume, NO_DRAINAGE_FRACTION, factor)
+            learned = min(self._learned_factor(plant_id), 1.0)
+            lo = hi = amount_ml(volume, NO_DRAINAGE_FRACTION, factor * learned)
             text = f"About {lo} ml{suffix}, poured slowly in small amounts."
             notes.append(
                 TechniqueNote(
@@ -662,8 +746,9 @@ class FakeCareAdvisor:
                 )
             )
         else:
-            lo = amount_ml(volume, AMOUNT_FRACTION[0], factor)
-            hi = amount_ml(volume, AMOUNT_FRACTION[1], factor)
+            learned = self._learned_factor(plant_id)
+            lo = amount_ml(volume, AMOUNT_FRACTION[0], factor * learned)
+            hi = amount_ml(volume, AMOUNT_FRACTION[1], factor * learned)
             if profile.crown_rot_prone:
                 method = WateringMethod.bottom
                 text = f"About {lo}–{hi} ml{suffix}, water from below: stand the pot in water for 15 minutes, then drain."
@@ -675,7 +760,7 @@ class FakeCareAdvisor:
                     0,
                     TechniqueNote(
                         key="technique.note.drainage_unknown",
-                        text=f"If the pot has no drainage hole, give only about {round_half_up(NO_DRAINAGE_FRACTION * factor * volume)} ml.",
+                        text=f"If the pot has no drainage hole, give only about {round_half_up(NO_DRAINAGE_FRACTION * factor * learned * volume)} ml.",
                     ),
                 )
         empty_saucer = bool(plant.saucer) and method in (
@@ -708,6 +793,8 @@ class FakeCareAdvisor:
             empty_saucer=empty_saucer,
             text=text,
             notes=tuple(notes),
+            amount_factor=round(learned, 2),
+            amount_note=amount_note(learned),
         )
 
     def _gnats(self, plant_id: PlantId) -> bool:

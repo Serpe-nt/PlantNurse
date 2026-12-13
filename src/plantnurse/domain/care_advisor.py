@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Protocol
+from typing import Literal, Protocol
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
@@ -68,6 +68,22 @@ class StandingRisk(BaseModel):
     close_note: str | None = None  # the admin's dismissal reason (standing_risks.close_note)
 
 
+RoomPatternCause = Literal[
+    "radiator", "cold_draught", "too_dark", "scorch_risk", "dry_heated_air", "unknown"
+]
+
+
+class RoomPattern(BaseModel):
+    """Several plants in one room with signs at once (section 2.3, owner decision 2026-12-13)."""
+
+    model_config = ConfigDict(frozen=True)
+    room_id: RoomId
+    plant_ids: tuple[PlantId, ...]  # the plants with a sign, ascending
+    since: date  # household-local date of the earliest sign counted
+    cause: RoomPatternCause
+    text: str  # display-ready
+
+
 class TechniqueNote(BaseModel):
     model_config = ConfigDict(frozen=True)
     key: str  # "technique.note.<name>"
@@ -85,6 +101,8 @@ class Technique(BaseModel):
     empty_saucer: bool
     text: str  # one line: "About 400-650 ml, soak and drain."
     notes: tuple[TechniqueNote, ...]
+    amount_factor: float = 1.0  # learned factor, section 3 rule 2b (owner decision 2026-12-13)
+    amount_note: str | None = None  # "Amount tuned up 15%: it dried out early before.", or None
 
 
 class CheckAnswer(BaseModel):
@@ -263,6 +281,7 @@ class CareAdvisor(Protocol):
     async def open_risks(self) -> tuple[StandingRisk, ...]: ...
     async def evaluate_risks(self, plant_id: PlantId) -> tuple[StandingRisk, ...]: ...
     async def dismiss_risk(self, actor: Actor, risk_id: RiskId, reason: str) -> StandingRisk: ...
+    async def room_patterns(self, room_id: RoomId | None = None) -> tuple[RoomPattern, ...]: ...
 
     # Technique and check wording (§3, §4)
     async def technique_for(self, plant_id: PlantId) -> Technique: ...

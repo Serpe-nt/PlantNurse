@@ -49,7 +49,15 @@ def register(container: Container) -> None:
     async def decision_stored(event: ev.DecisionStoredEvent) -> None:
         await planner.sync_plant(event.plant_id)
 
+    async def evaluation_completed(event: ev.EvaluationCompletedEvent) -> None:
+        await planner.spring_wake_up(event.local_date)
+
     bus = container.events
+    bus.subscribe(
+        ev.EvaluationCompletedEvent,
+        "engine.care_windows.evaluation_completed",
+        evaluation_completed,
+    )
     bus.subscribe(ev.DecisionStoredEvent, "engine.care_windows.decision_stored", decision_stored)
     bus.subscribe(
         ev.ReadingRecordedEvent, "engine.care_windows.reading_recorded", planner.on_reading

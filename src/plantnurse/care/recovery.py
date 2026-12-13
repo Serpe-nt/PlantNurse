@@ -16,6 +16,7 @@ from plantnurse.care.wording import (
     MOVE_HELD,
     PHOTO_TEXT,
     REPOT_HELD,
+    RISK_PHOTO_TEXT,
     WATER_HELD,
     date_text,
 )
@@ -288,35 +289,75 @@ class Recovery:
             ):
                 data["rescue"] = RescueState.requested.value
                 await self.s.save(proto)
-            await self._weekly_photo(proto)
+            await self._progress_photo(proto, plant)
             await self._upgrade(proto, plant)
             await self._stall(proto)
 
-    async def _weekly_photo(self, proto: Protocol) -> None:
-        started_on = await self.d.local(proto.started_at)
-        today = await self.d.today()
-        n = (today - started_on).days // k.PHOTO_EVERY_DAYS
-        if n < 1:
-            return
+    async def _photo_payload(self, plant_id: PlantId, text: str) -> dict[str, Any]:
+        """The view and reference of the plant's latest photo, else a whole-plant view (rule 5)."""
         view, reference = ViewType.whole_plant, None
-        latest = await self.d.photos.attachments(proto.plant_id, limit=1)
+        latest = await self.d.photos.attachments(plant_id, limit=1)
         if latest:
             reference = int(latest[0].id)
             if latest[0].view_type is not ViewType.unknown:
                 view = latest[0].view_type
-        await self.d.occurrence(
+        return {"view_type": view.value, "reference_attachment_id": reference, "text": text}
+
+    async def _progress_photo(self, proto: Protocol, plant: Plant) -> None:
+        """One photo request per 7 days while critical, 14 while stressed, by the status on the day (rule 5)."""
+        data = proto.data
+        started_on = await self.d.local(proto.started_at)
+        last = date.fromisoformat(data["photo_due"]) if data.get("photo_due") else started_on
+        step = (
+            k.PHOTO_EVERY_DAYS_CRITICAL
+            if plant.status is PlantStatus.critical
+            else k.PHOTO_EVERY_DAYS_STRESSED
+        )
+        due = last + timedelta(days=step)
+        if await self.d.today() < due:
+            return
+        n = int(data.get("photo_n", 0)) + 1
+        made = await self.d.occurrence(
             proto.plant_id,
             TaskKind.photo_request,
             TaskOrigin.photo_request,
-            started_on + timedelta(days=k.PHOTO_EVERY_DAYS * n),
+            due,
             f"care:photo:{proto.id}:{n}",
             source_ref=f"episode:{proto.id}",
-            payload={
-                "view_type": view.value,
-                "reference_attachment_id": reference,
-                "text": PHOTO_TEXT,
-            },
+            payload=await self._photo_payload(proto.plant_id, PHOTO_TEXT),
         )
+        data["photo_n"], data["photo_due"] = n, made.due_on.isoformat()
+        await self.s.save(proto)
+
+    async def risk_photos(self) -> None:
+        """A healthy plant with a leaf-visible open risk gets a photo request every 30 days (rule 5a)."""
+        today = await self.d.today()
+        for plant in await self.d.inventory.plants():
+            if plant.status is not PlantStatus.healthy:
+                continue  # rule 5 applies while stressed or critical
+            ref = f"risk_photo:{plant.id}"
+            opened = [
+                r.opened_at for r in await self.s.risks_of(plant.id) if r.kind in k.RISK_PHOTO_KINDS
+            ]
+            if not opened:
+                for occ in await self.d.tasks.open_for_plant(plant.id):
+                    if occ.kind is TaskKind.photo_request and occ.source_ref == ref:
+                        await self.d.tasks.cancel(SYSTEM, occ.id, reason="risk_closed")
+                continue
+            anchor = await self.d.local(min(opened))
+            n = (today - anchor).days // k.RISK_PHOTO_EVERY_DAYS
+            if n < 1:
+                continue
+            due = anchor + timedelta(days=k.RISK_PHOTO_EVERY_DAYS * n)
+            await self.d.occurrence(
+                plant.id,
+                TaskKind.photo_request,
+                TaskOrigin.photo_request,
+                due,
+                f"care:photo:risk:{plant.id}:{due.isoformat()}",
+                source_ref=ref,
+                payload=await self._photo_payload(plant.id, RISK_PHOTO_TEXT),
+            )
 
     async def _withdrawn(self, plant_id: PlantId, suggested_at: datetime) -> bool:
         """A symptom observed or recorded, or a check-in answered worse, since the suggestion (rule 6).
@@ -433,6 +474,7 @@ class Recovery:
                         StandingRiskKind.no_drainage,
                         StandingRiskKind.pot_too_large,
                         StandingRiskKind.chronically_wet,
+                        StandingRiskKind.outgrown_pot,
                     }
                 )
             )

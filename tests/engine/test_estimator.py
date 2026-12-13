@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -50,6 +50,21 @@ def inputs(**changes: object) -> UnlearnedInputs:
 
 
 BASE = unlearned_interval(inputs())[0]
+
+
+async def test_the_rest_interval_starts_two_weeks_before_the_dark_months(
+    engine_world: EngineWorld,
+) -> None:
+    w = engine_world  # dark months October to March (the latitude fallback)
+    pid = await past_calibration(w)
+    w.clock.set(datetime(2026, 9, 16, 10, 0, tzinfo=UTC))
+    before = await w.engine.estimate(pid)
+    w.clock.set(datetime(2026, 9, 17, 10, 0, tzinfo=UTC))  # 14 days later is October 1
+    after = await w.engine.estimate(pid)
+    assert (before.season, after.season) == (GrowthSeason.growing, GrowthSeason.rest)
+    assert after.unlearned_interval_days == before.unlearned_interval_days * 12 / 8
+    assert after.factors == before.factors
+    assert after.learned_factor == before.learned_factor
 
 
 def test_the_base_interval_is_the_class_and_season() -> None:

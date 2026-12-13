@@ -9,9 +9,17 @@ from plantnurse.care import constants as k
 from plantnurse.care.deps import Deps
 from plantnurse.care.pests import Pests
 from plantnurse.care.risks import pot_diameter
-from plantnurse.care.wording import GNAT_NOTE
+from plantnurse.care.store import Store
+from plantnurse.care.wording import AMOUNT_DOWN, AMOUNT_UP, GNAT_NOTE
 from plantnurse.domain.care_advisor import Technique, TechniqueNote
-from plantnurse.domain.enums import Drainage, GrowingMedium, WateringMethod
+from plantnurse.domain.enums import (
+    CareKind,
+    Drainage,
+    GrowingMedium,
+    RiskCloseReason,
+    StandingRiskKind,
+    WateringMethod,
+)
 from plantnurse.domain.ids import PlantId
 
 
@@ -28,10 +36,40 @@ def _note(name: str, text: str) -> TechniqueNote:
     return TechniqueNote(key=f"technique.note.{name}", text=text)
 
 
+def _amount_note(learned: float) -> str | None:
+    p = round_half_up(abs(learned - 1) * 100)
+    if p < 1:
+        return None
+    return (AMOUNT_UP if learned > 1 else AMOUNT_DOWN).format(p=p)
+
+
 class Techniques:
-    def __init__(self, deps: Deps, pests: Pests) -> None:
+    def __init__(self, deps: Deps, pests: Pests, store: Store) -> None:
         self.d = deps
         self.pests = pests
+        self.s = store
+
+    async def learned_factor(self, plant_id: PlantId, *, capped: bool) -> float:
+        """The learned amount factor a (rule 2b), from risks opened after the latest non-voided repot."""
+        repots = [
+            e.happened_at for e in await self.d.care.entries(plant_id) if e.kind is CareKind.repot
+        ]
+        since = max(repots, default=None)
+        risks = await self.s.risks_of(plant_id, open_only=False)
+        counted = [
+            r
+            for r in risks
+            if r.close_reason is not RiskCloseReason.dismissed
+            and (since is None or r.opened_at > since)
+        ]
+        fast = sum(r.kind is StandingRiskKind.dries_too_fast for r in counted)
+        wet = sum(r.kind is StandingRiskKind.chronically_wet for r in counted)
+        low, high = k.LEARNED_RANGE
+        a = min(max(k.LEARNED_FASTER**fast * k.LEARNED_WETTER**wet, low), high)
+        outgrown = any(
+            r.kind is StandingRiskKind.outgrown_pot and r.closed_at is None for r in risks
+        )
+        return min(a, 1.0) if capped or outgrown else a
 
     async def technique_for(self, plant_id: PlantId) -> Technique:
         plant = await self.d.inventory.plant(plant_id)
@@ -41,7 +79,18 @@ class Techniques:
         width = k.UNKNOWN_POT_CM if diameter is None else diameter
         height = plant.pot_height_cm or width  # null: as deep as it is wide
         volume = math.pi * width**2 * height / 4
-        factor = k.WATERING_FACTOR.get(await self.d.sensitivity(plant), 1.0)  # no profile: 1.0
+        sensitivity = k.WATERING_FACTOR.get(await self.d.sensitivity(plant), 1.0)  # no profile: 1.0
+        has_amount = plant.medium not in (
+            GrowingMedium.bark,
+            GrowingMedium.clay_pebbles_reservoir,
+            GrowingMedium.water_culture,
+        )
+        learned = (
+            await self.learned_factor(plant_id, capped=plant.drainage is Drainage.no)
+            if has_amount
+            else 1.0
+        )
+        factor = sensitivity * learned
         suffix = " (estimate)" if estimate else ""
         notes: list[TechniqueNote] = []
         lo: int | None = None
@@ -106,4 +155,6 @@ class Techniques:
             empty_saucer=empty_saucer,
             text=text,
             notes=tuple(notes),
+            amount_factor=round(learned, 2),
+            amount_note=_amount_note(learned),
         )

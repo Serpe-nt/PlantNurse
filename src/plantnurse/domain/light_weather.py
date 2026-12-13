@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import date, timedelta
 from types import MappingProxyType
 from typing import Annotated, Final, Literal, Protocol
 
@@ -273,6 +273,26 @@ def fallback_dark_months(latitude: float | None) -> tuple[int, ...]:
         if latitude is not None and latitude < 0
         else FALLBACK_DARK_MONTHS
     )
+
+
+# Intervals stretch this many days before the dark months (owner decision 2026-12-13).
+REST_LEAD_DAYS: Final = 14
+
+
+def growing_start(today: date, dark_months: tuple[int, ...]) -> date:
+    """Today outside the dark months, else the first day of the first later month that is not dark (section 2.12)."""
+    dark = set(dark_months)
+    if today.month not in dark or len(dark) >= 12:
+        return today
+    year, month = today.year, today.month
+    while month in dark:
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return date(year, month, 1)
+
+
+def is_rest_day(day: date, dark_months: tuple[int, ...], lead_days: int = REST_LEAD_DAYS) -> bool:
+    """A rest-month day: its month is dark, or the day lead_days later falls in a dark month (section 2.12)."""
+    return day.month in dark_months or (day + timedelta(days=lead_days)).month in dark_months
 
 
 # --- Light DTOs needed by light_band ---------------------------------------------------------------

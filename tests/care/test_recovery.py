@@ -777,7 +777,17 @@ async def test_a_growth_entry_at_week_three_restarts_the_clock(world: CareWorld)
 # -- weekly photo -----------------------------------------------------------------------------
 
 
-async def test_a_photo_is_asked_every_seven_days_while_stressed_and_never_once_healthy(
+async def photo_dues(w: CareWorld, pid: PlantId, start: date, days: int) -> list[date]:
+    """Run the daily jobs on each of the days after start; the due days of every photo request seen."""
+    due: set[date] = set()
+    for offset in range(1, days + 1):
+        w.set_today(start + timedelta(days=offset))
+        await jobs(w)
+        due |= {o.due_on for o in await open_of(w, pid, TaskKind.photo_request)}
+    return sorted(due)
+
+
+async def test_a_photo_is_asked_every_fourteen_days_while_stressed_and_never_once_healthy(
     world: CareWorld,
 ) -> None:
     w = world
@@ -785,15 +795,11 @@ async def test_a_photo_is_asked_every_seven_days_while_stressed_and_never_once_h
     pid = await w.plant(status=PlantStatus.stressed)
     await jobs(w)
     assert await open_of(w, pid, TaskKind.photo_request) == []
-    due: set[date] = set()
-    for offset in range(1, 23):
-        w.set_today(MAY + timedelta(days=offset))
-        await jobs(w)
-        due |= {o.due_on for o in await open_of(w, pid, TaskKind.photo_request)}
-    assert sorted(due) == [MAY + 7 * DAY, MAY + 14 * DAY, MAY + 21 * DAY]
+    assert await photo_dues(w, pid, MAY, 30) == [MAY + 14 * DAY, MAY + 28 * DAY]
+    photos = await open_of(w, pid, TaskKind.photo_request)
+    assert all((o.payload or {})["view_type"] == "whole_plant" for o in photos)
     assert all(
-        (o.payload or {})["view_type"] == "whole_plant"
-        for o in await open_of(w, pid, TaskKind.photo_request)
+        (o.payload or {})["text"] == "Progress photo, same angle as last time." for o in photos
     )
     await w.set_status(pid, PlantStatus.healthy)
     await w.drain()
@@ -801,3 +807,34 @@ async def test_a_photo_is_asked_every_seven_days_while_stressed_and_never_once_h
     w.set_today(MAY + timedelta(days=40))
     await jobs(w)
     assert await open_of(w, pid, TaskKind.photo_request) == []
+
+
+async def test_a_critical_plant_is_asked_every_seven_days(world: CareWorld) -> None:
+    w = world
+    w.set_today(MAY)
+    w.ai.refuses = True  # no rescue plan: only the photo cadence is under test
+    pid = await w.plant(status=PlantStatus.critical)
+    assert await photo_dues(w, pid, MAY, 22) == [MAY + n * 7 * DAY for n in (1, 2, 3)]
+
+
+async def test_the_next_photo_follows_the_status_on_the_day_it_is_created(
+    world: CareWorld,
+) -> None:
+    w = world
+    w.set_today(MAY)
+    w.ai.refuses = True  # no rescue plan: only the photo cadence is under test
+    pid = await w.plant(status=PlantStatus.stressed)
+    assert await photo_dues(w, pid, MAY, 14) == [MAY + 14 * DAY]
+    await w.set_status(pid, PlantStatus.critical)  # worse after the first photo: weekly from here
+    assert await photo_dues(w, pid, MAY + 14 * DAY, 16) == [
+        MAY + 14 * DAY,
+        MAY + 21 * DAY,
+        MAY + 28 * DAY,
+    ]
+    await w.set_status(pid, PlantStatus.stressed)  # and better again: two weeks after the last one
+    assert await photo_dues(w, pid, MAY + 30 * DAY, 20) == [
+        MAY + 14 * DAY,
+        MAY + 21 * DAY,
+        MAY + 28 * DAY,
+        MAY + 42 * DAY,
+    ]

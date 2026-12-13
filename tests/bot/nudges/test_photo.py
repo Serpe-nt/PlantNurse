@@ -140,6 +140,62 @@ async def test_a_comparison_with_an_earlier_photo_shows_the_result(runner: Runne
     del earlier
 
 
+async def compare_with(runner: Runner, outcome: ComparisonOutcome) -> None:
+    """Send the photo of a basil photo request that the comparison finds better or worse."""
+    bridge_comparison(runner)
+    await runner.world.services.photos.add(
+        runner.actor("alex", Role.admin),
+        runner.plant("basil"),
+        png(),
+        source=PhotoSource.timeline,
+        operation_id="earlier",
+    )
+    runner.h.clock.advance(timedelta(days=7))
+    runner.h.ai.arrange.script(
+        "photo_compare",
+        ok(
+            CompareOutput(
+                outcome=outcome,
+                evidence="Some evidence.",
+                inconclusive_reason=None,
+                retake_hint=None,
+                earlier_view=ViewType.whole_plant,
+                later_view=ViewType.whole_plant,
+            )
+        ),
+    )
+    await runner.sheet("basil", TaskKind.photo_request)
+    await runner.tap(HELPER, "Send photo")
+    runner.h.session.photo(HELPER)
+    runner.h.clock.advance(timedelta(seconds=2))
+    await runner.h.pump()
+    await runner.emit()
+
+
+async def test_a_worse_comparison_offers_diagnose_which_opens_the_diagnosis_flow(
+    runner: Runner,
+) -> None:
+    await compare_with(runner, ComparisonOutcome.worse)
+    assert "Worse than the earlier photo" in runner.text(HELPER)
+    assert any("Diagnose" in label for label in runner.labels(HELPER))
+    await runner.tap(HELPER, "Diagnose")
+    assert "What do you see?" in runner.text(HELPER)
+
+
+async def test_a_better_comparison_offers_no_diagnose(runner: Runner) -> None:
+    await compare_with(runner, ComparisonOutcome.better)
+    assert "Better than the earlier photo" in runner.text(HELPER)
+    assert not any("Diagnose" in label for label in runner.labels(HELPER))
+
+
+async def test_the_photo_item_in_the_care_message_does_not_say_weekly(runner: Runner) -> None:
+    item = await runner.item("basil", TaskKind.photo_request)
+    await runner.create(await runner.care_content([item]), ["alex", "anna"])
+    await runner.release()
+    assert "photo, same angle as last time." in runner.text(HELPER)
+    assert "weekly" not in runner.text(HELPER).lower()
+
+
 async def test_a_photo_telegram_will_not_hand_over_leaves_the_request_waiting(
     runner: Runner, caplog: Any
 ) -> None:

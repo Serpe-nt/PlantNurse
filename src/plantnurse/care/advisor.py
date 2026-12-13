@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from plantnurse.care.deps import Deps
+from plantnurse.care.patterns import Patterns
 from plantnurse.care.pests import Pests
 from plantnurse.care.recovery import Recovery
 from plantnurse.care.report import Reports
@@ -22,12 +23,13 @@ from plantnurse.domain.care_advisor import (
     PlanView,
     RecoveryEpisode,
     ReportNotice,
+    RoomPattern,
     StandingRisk,
     Technique,
     UpgradeSuggestion,
 )
 from plantnurse.domain.enums import GrowingMedium, WateringSensitivity
-from plantnurse.domain.ids import MemberId, PlantId, RiskId
+from plantnurse.domain.ids import MemberId, PlantId, RiskId, RoomId
 
 if TYPE_CHECKING:
     from plantnurse.container import Container
@@ -39,10 +41,11 @@ class CareAdvisorImpl:
         self.store = Store(self.d)
         self.pests = Pests(self.d, self.store)
         self.risks = Risks(self.d, self.store, self.pests)
-        self.techniques = Techniques(self.d, self.pests)
+        self.techniques = Techniques(self.d, self.pests, self.store)
         self.spots = Spots(self.d, self.store)
         self.recovery = Recovery(self.d, self.store, self.pests)
         self.reports = Reports(self.d, self.store)
+        self.patterns = Patterns(self.d, self.store)
 
     # -- standing risks ------------------------------------------------------------------------
     async def standing_risks(self, plant_id: PlantId) -> tuple[StandingRisk, ...]:
@@ -58,6 +61,9 @@ class CareAdvisorImpl:
 
     async def dismiss_risk(self, actor: Actor, risk_id: RiskId, reason: str) -> StandingRisk:
         return await self.risks.dismiss(actor, risk_id, reason)
+
+    async def room_patterns(self, room_id: RoomId | None = None) -> tuple[RoomPattern, ...]:
+        return await self.patterns.room_patterns(room_id)
 
     # -- technique and check wording -----------------------------------------------------------
     async def technique_for(self, plant_id: PlantId) -> Technique:

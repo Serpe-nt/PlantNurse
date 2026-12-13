@@ -36,6 +36,7 @@ from plantnurse.domain.bot_framework import (
     ScreenContext,
     View,
 )
+from plantnurse.domain.care_advisor import RoomPattern
 from plantnurse.domain.enums import (
     PhotoSize,
     PotMaterial,
@@ -93,6 +94,7 @@ class PlantCardScreen(Screen[PlantParams]):
         lines.append(f"{STATUS_MARK[plant.status]} Status: {STATUS_WORD[plant.status]}")
         lines.append(await self._light(ctx, plant))
         lines.extend(await self._advice(ctx, plant))
+        lines.extend(await self._shared_cause(ctx, plant))
         lines.extend(await self._suggestions(ctx, plant))
         for entry in reg.entries("card_lines"):
             lines.extend(
@@ -233,7 +235,25 @@ class PlantCardScreen(Screen[PlantParams]):
         lines += [f"⚠️ {esc(s)}" for s in dict.fromkeys(a.summary for a in advice.alerts)]
         if advice.technique:
             lines.append(f"How: {esc(advice.technique)}")
+        technique = await soft_call(
+            "plant_card", "technique", partial(ctx.deps.care_advisor.technique_for, plant.id), None
+        )
+        if technique is not None and technique.amount_note is not None:
+            lines.append(esc(technique.amount_note))
         return lines
+
+    @staticmethod
+    async def _shared_cause(ctx: ScreenContext, plant: Plant) -> list[str]:
+        """One line when the plant is among several in its room with signs at once."""
+        if plant.placement is None or plant.archived_at is not None:
+            return []
+        patterns: tuple[RoomPattern, ...] = await soft_call(
+            "plant_card",
+            "room_patterns",
+            partial(ctx.deps.care_advisor.room_patterns, plant.placement.room_id),
+            (),
+        )
+        return [f"🏠 {esc(p.text)}" for p in patterns if plant.id in p.plant_ids]
 
     @staticmethod
     async def _suggestions(ctx: ScreenContext, plant: Plant) -> list[str]:

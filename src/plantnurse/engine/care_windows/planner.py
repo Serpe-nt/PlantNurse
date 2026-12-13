@@ -33,6 +33,7 @@ from plantnurse.domain.enums import (
 )
 from plantnurse.domain.errors import Conflict, NotFound
 from plantnurse.domain.ids import OccurrenceId, PlantId, ReadingId
+from plantnurse.domain.light_weather import growing_start
 from plantnurse.domain.services import (
     Care,
     CareEntry,
@@ -46,6 +47,7 @@ from plantnurse.engine.care_windows import constants as k
 from plantnurse.engine.care_windows.calibration import assign_days
 from plantnurse.engine.care_windows.part import CareWindowsImpl
 from plantnurse.engine.estimator.model import round_half_up
+from plantnurse.engine.estimator.service import EstimatorService
 from plantnurse.engine.guards.facts import load_facts
 from plantnurse.state import JsonValue
 
@@ -667,9 +669,68 @@ class Planner:
         await self.ensure_chores(plant, today)
         await self.ensure_intake(plant, today)
 
+    # -- spring wake-up (engine.md section 4 rule 1; owner decision 2026-12-13) -----------------------
+
+    @staticmethod
+    def _spring_start(day: date, dark: tuple[int, ...]) -> date | None:
+        """The first day of the growing run that `day` is in, when a dark month came just before it."""
+        if day.month in dark or not dark:
+            return None
+        year, month = day.year, day.month
+        for _ in range(12):
+            prev_year, prev_month = (year - 1, 12) if month == 1 else (year, month - 1)
+            if prev_month in dark:
+                return growing_start(date(prev_year, prev_month, 1), dark)
+            year, month = prev_year, prev_month
+        return None
+
+    async def spring_wake_up(self, local_day: date) -> None:
+        """Once a year, on the first evaluation on or after the growing start
+        and at most SPRING_WINDOW_DAYS after it: bring every active plant's
+        open repot_check (due within 180 days) and first feed of the season to that day. Safe to run twice."""
+        dark = await EstimatorService(self.deps).dark_months()
+        start = self._spring_start(local_day, dark)
+        if start is None or local_day > start + timedelta(days=k.SPRING_WINDOW_DAYS):
+            return  # a later first evaluation (a fresh install in summer) runs no round that year
+        marker = f"{k.SPRING_MARKER_PREFIX}{start.year}"
+        if await self._get(marker) is not None:
+            return
+        horizon = local_day + timedelta(days=k.SPRING_REPOT_HORIZON_DAYS)
+        tasks = self.deps.get(Tasks)
+        for plant in await self._active():
+            await self.ensure_chores(plant, local_day)  # a feed a dark month held back exists now
+            open_ = await tasks.open_for_plant(plant.id)
+            feed_ok = False
+            if plant.species_key is not None and plant.medium is not GrowingMedium.water_culture:
+                st = await self.deps.get(Engine).evaluation_state(plant.id)
+                feed_ok = (
+                    local_day.month in st.feeding_months and st.guards.feed is not FeedAdvice.held
+                )
+            for occ in open_:
+                first_feed = occ.kind is TaskKind.feed and occ.origin is TaskOrigin.recurrence
+                repot = occ.kind is TaskKind.repot_check and occ.due_on <= horizon
+                if occ.state is not TaskState.open or occ.due_on <= local_day:
+                    continue
+                if not (repot or (first_feed and feed_ok)):
+                    continue
+                win = await self.part.window_for(occ.kind, occ.origin, plant.id, local_day)
+                try:
+                    await tasks.redate(
+                        SYSTEM,
+                        occ.id,
+                        due_on=local_day,
+                        earliest_on=win.earliest_on,
+                        latest_on=win.latest_on,
+                        reset_original=True,
+                    )
+                except Conflict:  # resolved meanwhile
+                    continue
+        await self._set(marker, {"on": local_day.isoformat()})
+
     async def reconcile_occurrences(self, local_day: date) -> None:
         """Idempotent: first checks, each plant's decision item and the calibration spread, so that
         planning never depends on the order events were delivered in (engine.md section 4 rule 2)."""
+        await self.spring_wake_up(local_day)
         for plant in await self._active():
             await self.ensure_first_check(plant)
             await self.sync_plant(plant.id, local_day)

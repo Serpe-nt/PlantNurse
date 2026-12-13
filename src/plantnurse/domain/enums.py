@@ -162,7 +162,7 @@ DiagnosisAction = StrEnum(
 )
 StandingRiskKind = StrEnum(
     "StandingRiskKind",
-    "no_drainage pot_too_large too_dark scorch_risk radiator cold_draught species_unknown chronically_wet dries_too_fast new_to_home",
+    "no_drainage pot_too_large too_dark scorch_risk radiator cold_draught species_unknown chronically_wet dries_too_fast new_to_home outgrown_pot",
 )
 RiskCloseReason = StrEnum("RiskCloseReason", "resolved dismissed condition_gone")
 ProtocolKind = StrEnum("ProtocolKind", "pest pest_watch recovery")

@@ -73,7 +73,7 @@ All are `StrEnum` with snake_case values (the value is the member name unless sh
 | `IssueKey` | `overwatering_or_root_rot`, `underwatering`, `low_light`, `scorch`, `pests`, `nutrient_deficiency`, `cold_damage`, `low_humidity`, `transplant_shock`, `root_bound`, `other`, `unknown` |
 | `PestType` | `spider_mites`, `mealybug`, `scale`, `thrips`, `aphids`, `fungus_gnats`, `other` |
 | `DiagnosisAction` | `water`, `withhold_water`, `feed`, `feed_half_strength`, `repot`, `move`, `isolate`, `prune`, `treat_pests`, `improve_drainage`, `adjust_humidity`, `observe` |
-| `StandingRiskKind` | `no_drainage`, `pot_too_large`, `too_dark`, `scorch_risk`, `radiator`, `cold_draught`, `species_unknown`, `chronically_wet`, `dries_too_fast`, `new_to_home` |
+| `StandingRiskKind` | `no_drainage`, `pot_too_large`, `too_dark`, `scorch_risk`, `radiator`, `cold_draught`, `species_unknown`, `chronically_wet`, `dries_too_fast`, `new_to_home`, `outgrown_pot` (owner decision 2026-12-13) |
 | `RiskCloseReason` | `resolved`, `dismissed`, `condition_gone` |
 | `ProtocolKind` | `pest`, `pest_watch`, `recovery` |
 | `ProtocolState` | `active`, `completed`, `cancelled` |
@@ -180,6 +180,7 @@ Each carries its fields as attributes and a message that names them and nothing 
 | `ObstructionPreset` (elevation over the 180° in front of the window, centred on its outward normal) | open_sky 0°; partly_blocked 20°; heavily_blocked 40° |
 | `HeightPreset` canopy height above the floor (m) | floor 0.4; table 0.9; sill = sill height of the nearest window + 0.2 (0.9 + 0.2 when the room has none); shelf 1.2; exact = as entered |
 | Default canopy height when nobody entered one | 0.8 m, `HeightSource.default` (an estimate) |
+| Stand surface height (m), used when the plant's height is known (owner decision 2026-12-13) | floor 0; table 0.75*; sill = sill height of the nearest window (0.9 when the room has none); shelf 1.0*. Canopy height = stand surface + pot height + half the plant height (`services.md` Inventory rule 5) |
 | Default canopy width | 0.3 m when unknown (an estimate) |
 | `SpotDistance` (distance of the canopy centre from the window's wall, m) | sill 0.15; under_1m 0.5; between_1_2m 1.5; between_2_3m 2.5; over_3m 3.5 (clamped to stay 0.1 m inside the floor) |
 | `SpotSide` (offset along the wall from the window centre, m) | centre 0; left/right: half the window width + 0.3, to the left or right as seen from inside facing the window (left and right: `light-weather.md` §2.3) |

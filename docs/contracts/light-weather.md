@@ -219,6 +219,8 @@ ATTRIBUTION_COPERNICUS: Final = "Generated using Copernicus Climate Change Servi
 FALLBACK_DARK_MONTHS: Final = (1, 2, 3, 10, 11, 12)   # northern hemisphere, or no location
 FALLBACK_DARK_MONTHS_SOUTH: Final = (4, 5, 6, 7, 8, 9)
 def fallback_dark_months(latitude: float | None) -> tuple[int, ...]: ...  # SOUTH when latitude < 0, else FALLBACK_DARK_MONTHS; callers' choice when Weather.dark_months is not available
+def growing_start(today: date, dark_months: tuple[int, ...]) -> date: ...  # today when its month is not dark, else the first day of the first later month that is not dark; today when every month is dark (owner decision 2026-12-13)
+def is_rest_day(day: date, dark_months: tuple[int, ...], lead_days: int = 14) -> bool: ...  # day's month is dark, or day + lead_days falls in a dark month (owner decision 2026-12-13)
 ```
 
 Rules: every helper is deterministic and side-effect free; room → ENU → room and room → screen → room return the input within 1 mm at any rotation; `window_span` reproduces the §2.3 table.

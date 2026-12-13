@@ -64,7 +64,7 @@ WATERINGS = (TaskKind.water, TaskKind.refill)
 ADVISED = (TaskKind.water, TaskKind.refill, TaskKind.check, TaskKind.reservoir_check)
 PHRASE = {
     TaskKind.rotate: "quarter turn.",
-    TaskKind.photo_request: "weekly photo, same angle as last time.",
+    TaskKind.photo_request: "photo, same angle as last time.",
     TaskKind.intake_question: "a quick question.",
     TaskKind.follow_up: "follow-up: how is it now?",
     TaskKind.rescue_checkpoint: "rescue check-in.",

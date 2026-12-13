@@ -13,7 +13,7 @@ The care package works on why plants decline: it opens and closes standing risks
 
 ## Protocol: CareAdvisor
 
-Provided by `care` (T34) via `container.provide(CareAdvisor, ...)`. Consumed by: engine (T30: `standing_risks`, `open_risks`, `technique_for`, `active_pest_protocol`), nudge planning (T37: `report_ready`, `mark_announced`), bot (T13 `BotDeps`; T26: `check_wording`, `technique_for`, `recovery_episode`, `current_plan`; T40: `check_wording`, `technique_for`; T50: `standing_risks`, `dismiss_risk`, `best_spot`, `upgrade_suggestion`, `latest_report`, `report_unseen`, `mark_seen`, `check_wording_for`), web (T33: `standing_risks`, `best_spot`, `check_wording`), render (T32: `standing_risks`), ai (T25: `recovery_episode`, the episode and its start for a second opinion, `ai-routes.md`), the demo seed and e2e suites (T52, T53).
+Provided by `care` (T34) via `container.provide(CareAdvisor, ...)`. Consumed by: engine (T30: `standing_risks`, `open_risks`, `technique_for`, `active_pest_protocol`), nudge planning (T37: `report_ready`, `mark_announced`), bot (T13 `BotDeps`; T26: `check_wording`, `technique_for`, `recovery_episode`, `current_plan`; T40: `check_wording`, `technique_for`; T50: `standing_risks`, `dismiss_risk`, `best_spot`, `upgrade_suggestion`, `latest_report`, `report_unseen`, `mark_seen`, `check_wording_for`), web (T33: `standing_risks`, `best_spot`, `check_wording`), render (T32: `standing_risks`), ai (T25: `recovery_episode`, the episode and its start for a second opinion, `ai-routes.md`), the demo seed and e2e suites (T52, T53), and the bot's plant card and Today screen (H3: `room_patterns`, `Technique.amount_note`; owner decision 2026-12-13)
 
 ```python
 from datetime import date, datetime
@@ -21,7 +21,7 @@ from typing import Protocol
 
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.enums import GrowingMedium, WateringSensitivity
-from plantnurse.domain.ids import MemberId, PlantId, RiskId
+from plantnurse.domain.ids import MemberId, PlantId, RiskId, RoomId
 
 
 class CareAdvisor(Protocol):
@@ -30,6 +30,7 @@ class CareAdvisor(Protocol):
     async def open_risks(self) -> tuple[StandingRisk, ...]: ...
     async def evaluate_risks(self, plant_id: PlantId) -> tuple[StandingRisk, ...]: ...
     async def dismiss_risk(self, actor: Actor, risk_id: RiskId, reason: str) -> StandingRisk: ...
+    async def room_patterns(self, room_id: RoomId | None = None) -> tuple[RoomPattern, ...]: ...  # §2.3
 
     # Technique and check wording (§3, §4)
     async def technique_for(self, plant_id: PlantId) -> Technique: ...
@@ -116,6 +117,7 @@ Starting values are marked `*` (not from the owner's defaults). "Known" means re
 | `chronically_wet` | in each of the two most recent consecutive cycles that reached their estimated due day: a non-voided reading of level `wet` (not `moist`, not `still_moist`) that happened on or after the estimated due day and before the next cycle-starting watering | soil, unknown only | the most recent cycle that reached its due day has no such reading | true |
 | `dries_too_fast` | in two different cycles among the last three: a `drooping` symptom observed before that cycle's estimated due day, or a ready reading that happened before 60%* of that cycle's estimated interval | soil, unknown, bark | fewer than two of the last three cycles qualify | true |
 | `new_to_home` | `plants.new_to_home_on` is set and today < that date + 14 days | all | 14 days have passed, or the date is cleared | false |
+| `outgrown_pot` (owner decision 2026-12-13) | `plants.plant_height_cm` is set and more than 3 times the pot diameter (`pot_diameter_cm`, else the `PotSize` nominal diameter); pot size `unknown` with no diameter never opens it | all except water culture | both known and the condition false; or a non-voided `repot` care entry recorded after it opened, which closes it `resolved` and then holds it closed like a dismissal (§2.2 rule 6) while the trigger keeps holding | true |
 
 Cycles come from `Engine.cycle_estimates(plant_id)` (`engine.md`), newest first: a cycle's start is `cycle_started_at`, its estimated due day `estimated_ready_on`, its estimated interval `interval_days`. Readings come from `Care.readings`; symptoms from `Health.symptoms(plant_id, since=..., include_closed=True)`. Bark and reservoir plants never get `chronically_wet`; reservoir and water-culture plants never get `dries_too_fast` or `no_drainage`.
 
@@ -125,7 +127,7 @@ Cycles come from `Engine.cycle_estimates(plant_id)` (`engine.md`), newest first:
 
 1. **One open risk per plant and kind.** `evaluate_risks` opens a risk when its trigger holds and no open risk of that kind exists for the plant; it never duplicates (the table's partial unique index backs this). Running it any number of times with unchanged facts changes nothing and writes no event.
 2. **Closing.** An open risk closes when its "known false" condition holds. Unknown never closes a risk (a drainage fact changed from `no` to `unknown` leaves `no_drainage` open). Close reason: `resolved` when the risk's fix occurrence was completed before the condition went away, otherwise `condition_gone`. `closed_by` is null for both.
-3. **Fix occurrence.** Opening a risk creates exactly one occurrence through `Tasks.create`: kind `risk_fix`, origin `risk_fix`, due today, window from `Engine.window_for`, `source_ref` `risk:<risk_id>`, payload `{"risk_kind": kind, "text": fix}`, idempotency key `care:risk_fix:<risk_id>`, actor `SYSTEM`. Exception: `new_to_home` creates no `risk_fix` occurrence; its fix is the pest watch (§7 rule 7) and `fix_occurrence_id` names the first pest-watch inspection. When a risk closes, its fix occurrence, if still open or snoozed, is cancelled (`Tasks.cancel(SYSTEM, ..., reason="risk_closed")`). Completing the fix occurrence alone never closes the risk.
+3. **Fix occurrence.** Opening a risk creates exactly one occurrence through `Tasks.create`: kind `risk_fix`, origin `risk_fix`, due today, window from `Engine.window_for`, `source_ref` `risk:<risk_id>`, payload `{"risk_kind": kind, "text": fix}`, idempotency key `care:risk_fix:<risk_id>`, actor `SYSTEM`. Exception: `new_to_home` creates no `risk_fix` occurrence; its fix is the pest watch (§7 rule 7) and `fix_occurrence_id` names the first pest-watch inspection. When a risk closes, its fix occurrence, if still open or snoozed, is cancelled (`Tasks.cancel(SYSTEM, ..., reason="risk_closed")`). Completing the fix occurrence alone never closes the risk. Exception (owner decision 2026-12-13): the fix occurrence of `outgrown_pot` is due on `growing_start(today, dark_months)` (`light-weather.md` §2.12): today outside the dark months, else the first day after them, so repotting waits for spring.
 4. **Diagnosis-noticed risks.** On `diagnosis_recorded`, each kind in `DiagnosisContent.risks_noticed` opens a risk with `source_diagnosis_id` set and trigger `(("diagnosis_id", "<id>"),)`, unless one of that kind is already open (then nothing changes). Such a risk is `is_estimate = true` and closes only when the admin dismisses it or the table's "known false" condition holds (`chronically_wet` and `dries_too_fast` from a diagnosis close only by dismissal).
 5. **Dismissal.** `dismiss_risk(actor, risk_id, reason)`: admin only (`PermissionDenied` for helper, stranger and system); `NotFound("risk", id)`; `reason` stripped must be 1–200 characters (the risk dismissal reason limit, `domain.md` §6), else `ValidationFailed("reason", ...)`. It closes the risk with `close_reason = dismissed`, `closed_by` = the admin, stores the reason in `standing_risks.close_note`, cancels the open fix occurrence, and writes one `risk_closed` event. Dismissing a risk that is already closed returns it unchanged and writes nothing (idempotent).
 6. **A dismissal holds while the trigger holds.** After a dismissal, re-evaluation does not reopen that kind for that plant as long as its trigger keeps holding. The first evaluation that finds the trigger not holding ends the hold; a later trigger opens a new risk. The hold is kept in `package_state` (`dismissed:<plant_id>:<kind>`).
@@ -146,8 +148,38 @@ Cycles come from `Engine.cycle_estimates(plant_id)` (`engine.md`), newest first:
     | `chronically_wet` | The soil was still wet at the due day in two cycles in a row (estimate). | Check drainage and pot size; water only when the check says dry. |
     | `dries_too_fast` | The soil dried out early twice in recent cycles (estimate). | Check whether the pot is too small or the spot too hot; a larger pot may help. |
     | `new_to_home` | New plants can bring pests with them. | Keep it a little apart and check it for pests at one and two weeks. |
+    | `outgrown_pot` | The plant is more than three times as tall as its pot is wide, so the roots have likely filled the pot (estimate). | Repot into a pot about 2–5 cm wider in spring, when it starts growing again. |
 
 11. **Archive and purge.** `Inventory.archive` cancels the plant's open occurrences (fix occurrences and protocol occurrences included) in its own transaction and lists them in `plant_archived.cancelled_occurrence_ids` (`services.md`, `events.md`); care cancels none of them. On `plant_archived`: open risks close with `condition_gone`; active protocols end with state `cancelled`. Care creates no occurrence for an archived plant. On `plant_restored`: `evaluate_risks`. On `plant_purged`: rows go by cascade; care deletes its `package_state` keys naming the plant and removes the plant's lines from stored reports (totals unchanged).
+
+### 2.3 Room patterns (owner decision 2026-12-13)
+
+```python
+RoomPatternCause = Literal["radiator", "cold_draught", "too_dark", "scorch_risk", "dry_heated_air", "unknown"]
+
+
+class RoomPattern(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    room_id: RoomId
+    plant_ids: tuple[PlantId, ...]     # the plants with a sign, ascending
+    since: date                         # household-local date of the earliest sign counted
+    cause: RoomPatternCause
+    text: str                           # display-ready
+```
+
+1. **Sign.** An active indoor plant has a sign when, in the last 14* days (household-local today and the 13 days before), a symptom was observed (`Health.symptoms(plant_id, since=..., include_closed=True)`, by `observed_at`) or its status changed to `stressed` or `critical` (`Health.status_history(plant_id, since=...)`).
+2. **Pattern.** A room has a pattern when 2* or more active plants whose current placement is in that room have a sign. `room_patterns(room_id)` returns that room's pattern or `()`; `room_patterns()` returns every room's, ordered by `room_id`. Outdoor rooms never have one. It is computed when asked: nothing is stored, and it writes no event, no occurrence and no message. An unknown `room_id` raises `NotFound("room", id)`.
+3. **Cause.** Among the open risks of the plants with a sign, the kind among `radiator`, `cold_draught`, `too_dark`, `scorch_risk` that the most of them have is the cause (ties in that order). With none of those: `dry_heated_air` when `Weather.heating_season().on` (`NotAvailable` counts as off), else `unknown`.
+4. **Texts** (starting wording):
+
+    | Cause | Text |
+    |---|---|
+    | `radiator` | Several plants here show problems at once. The likely cause is the radiator: move them at least a metre away until spring. |
+    | `cold_draught` | Several plants here show problems at once. The likely cause is cold air from the window: keep it closed while it is freezing. |
+    | `too_dark` | Several plants here show problems at once. The likely cause is too little light: see Light for brighter spots. |
+    | `scorch_risk` | Several plants here show problems at once. The likely cause is strong sun: move them back from the window at midday. |
+    | `dry_heated_air` | Several plants here show problems at once. The likely cause is dry heated air: group them and raise the humidity. |
+    | `unknown` | Several plants here show problems at once. Look for a shared cause: heating, draughts, light or pests. |
 
 ## 3. Technique
 
@@ -172,6 +204,8 @@ class Technique(BaseModel):
     empty_saucer: bool
     text: str                      # one line: "About 400–650 ml, soak and drain."
     notes: tuple[TechniqueNote, ...]
+    amount_factor: float = 1.0     # the learned factor a of rule 2b, 2 decimals (owner decision 2026-12-13)
+    amount_note: str | None = None # "Amount tuned up 15%: it dried out early before.", or None
 ```
 
 Rules (`technique_for(plant_id)`; medium `unknown` is treated as soil):
@@ -179,6 +213,7 @@ Rules (`technique_for(plant_id)`; medium `unknown` is treated as soil):
 1. **Pot volume.** A cylinder: V = π · d² · h / 4 (cm³ = ml), d = `pot_diameter_cm`, else the `PotSize` nominal diameter; h = `pot_height_cm`, else d (as deep as it is wide) (owner decision 2026-12-12). With pot size unknown and no diameter, d = 15 cm* (the medium nominal) and `amount_is_estimate = true`; the text then says "(estimate)" after the amount.
 2. **Rounding.** Amounts round half up to the nearest 50 ml, never below 50 ml.
 2a. **Watering sensitivity** (owner decision 2026-12-12). The shares of V in rules 3 and 4 and in the drainage-unknown note are multiplied by a factor f from the plant's watering sensitivity (the same one the check wording uses): moisture-loving 1.2*, average 1.0*, drought-tolerant 0.8*; no profile 1.0. The sensitivity changes how much, the care cycle and readings still decide when.
+2b. **Learned amount** (owner decision 2026-12-13). The shares of rules 3 and 4 and of the drainage-unknown note are also multiplied by a = 1.15*^n_fast × 0.85*^n_wet, clamped to 0.5*–1.5*, where n_fast and n_wet count the plant's `dries_too_fast` and `chronically_wet` risks (open or closed, except `dismissed`) opened after its latest non-voided `repot` care entry (all of them when there is none). a is capped at 1.0 while an `outgrown_pot` risk is open (fix the cause first) and for `measured_small` (no drainage). It applies only to methods with an amount. `amount_factor` = a rounded to 2 decimals. With p = round half up of |a − 1| × 100: p ≥ 1 and a > 1 gives `amount_note` "Amount tuned up {p}%: it dried out early before."; p ≥ 1 and a < 1 gives "Amount tuned down {p}%: the soil stayed wet too long."; otherwise `None`. The engine's clamp of an AI-proposed amount (0.5–1.5×) is measured against this tuned range. The estimator still learns the interval from readings; amount and interval are not capped together, because a reading still decides every watering.
 3. **Soil, drainage `yes` or `unknown`:** method `soak_and_drain`; or `bottom` when the plant's profile has `crown_rot_prone`. Amount 15–25% of V × f. Text `"About {min}–{max} ml, soak and drain."` or `"About {min}–{max} ml, water from below: stand the pot in water for 15 minutes, then drain."` With drainage `unknown` add note `technique.note.drainage_unknown`: "If the pot has no drainage hole, give only about {round(0.10 · f · V)} ml."
 4. **Soil, drainage `no`:** method `measured_small`; amount ≈ 10% of V × f (`amount_min_ml = amount_max_ml`). Text `"About {n} ml, poured slowly in small amounts."`; note `technique.note.no_drainage`: "This pot has no drainage hole: see its standing risk."
 5. **Saucer.** When `plants.saucer` is true and the method is `soak_and_drain`, `bottom` or `bark_soak`: `empty_saucer = true` and note `technique.note.saucer`: "Empty the saucer after 15 minutes."
@@ -383,11 +418,12 @@ Rules:
 3. **Stages to occurrences.** On `plan_recorded` (plan kind `rescue`, or `second_opinion` with a `revised_plan`; the plan is read with `Health.latest_plan`), and on `diagnosis_recorded` for a plant that is stressed or whose diagnosis suggests `stressed`, the plan's stages become occurrences, dated from the plan's record date (`starts_on`). A diagnosis without a staged plan is turned into one: each action other than `observe` at day 0, plus two checkpoints at day 7 and day 14 asking for the diagnosis's follow-up observation (else `new_growth`). Mapping per stage:
    - `water`, `withhold_water`, `feed`, `feed_half_strength`: no occurrence (waterings come from decisions; feeding follows the feed guard). Shown through `Engine.guarded_advice` in `current_plan`: a water or feed step the advice does not allow is `held`, wording "Check the soil first" (water) or "No feeding for now" (feed).
    - `isolate` → kind `isolate`; `treat_pests` → nothing when a pest protocol is active (the protocol owns rounds), else kind `pest_treatment`; every other action, and any stage with an observation → kind `rescue_checkpoint`. All with origin `rescue_checkpoint`, observation set when the stage has one, payload `{"action": action, "wording": wording}`, `source_ref` `plan:<health_log_id>` or `diagnosis:<id>`, idempotency key `care:plan:<health_log_id>:<index>` or `care:diag:<diagnosis_id>:<index>`, window from `window_for`.
-   - `repot` is kept only when the cause allows it: the diagnosis issue key is `pests` or `root_bound`; or it is `overwatering_or_root_rot` with an open `soft_stem` symptom (rot) or a current reading of level `wet` (waterlogged soil); or the plant has an open `no_drainage`, `pot_too_large` or `chronically_wet` risk. Otherwise it is `held` with reason "Repotting adds stress to a struggling plant." and no occurrence.
+   - `repot` is kept only when the cause allows it: the diagnosis issue key is `pests` or `root_bound`; or it is `overwatering_or_root_rot` with an open `soft_stem` symptom (rot) or a current reading of level `wet` (waterlogged soil); or the plant has an open `no_drainage`, `pot_too_large`, `chronically_wet` or `outgrown_pot` (owner decision 2026-12-13) risk. Otherwise it is `held` with reason "Repotting adds stress to a struggling plant." and no occurrence.
    - `move` before `hold_in_place_until` is `held` with reason "Keep it in one place for the first two weeks." unless the issue key is `low_light` or `scorch`.
    - A replacement plan supersedes (`Tasks.supersede`) the open occurrences created from the previous plan of the same plant.
 4. **current_plan(plant_id)** returns the latest rescue or second-opinion plan with stages, else the latest staged plan, else the plan derived from the latest diagnosis of the active episode, with every step's `held` state computed now; `None` when there is none.
-5. **Weekly photo.** While a plant is stressed or critical: one occurrence kind `photo_request`, origin `photo_request`, due on episode day 7, 14, 21, … (created by the daily job on its due day), payload `{"view_type": <view type of the plant's latest photo, else "whole_plant">, "reference_attachment_id": <id or null>, "text": "Weekly photo, same angle as last time."}`, idempotency key `care:photo:<episode_id>:<n>`. None once healthy.
+5. **Episode photo.** While a plant is stressed or critical: one occurrence kind `photo_request`, origin `photo_request`, every 7 days while critical and every 14 days while stressed (owner decision 2026-12-13): the first is due on episode day 7 (critical) or 14 (stressed), each next one that many days, by the status on the day it is created, after the previous request's due day (created by the daily job on its due day), payload `{"view_type": <view type of the plant's latest photo, else "whole_plant">, "reference_attachment_id": <id or null>, "text": "Progress photo, same angle as last time."}`, idempotency key `care:photo:<episode_id>:<n>`. None once healthy.
+5a. **Risk photo** (owner decision 2026-12-13). A healthy plant with an open risk whose effect shows on the leaves (`too_dark`, `scorch_risk`, `radiator`, `cold_draught`, `chronically_wet`, `dries_too_fast`) gets one `photo_request` every 30 days, the first due 30 days after the earliest such risk that is still open opened, created by the daily job on its due day; payload as rule 5 with the text "Monthly photo, same angle as last time, to see how it copes."; idempotency key `care:photo:risk:<plant_id>:<due date>`. None while the plant is stressed or critical (rule 5 applies), none for other risk kinds (`no_drainage`, `pot_too_large`, `species_unknown`, `new_to_home`, `outgrown_pot`), and an open one is cancelled when no such risk remains open. The bot compares the photo like any photo request (`ai-routes.md` PhotoComparison).
 6. **Upgrade suggestion.** The daily job suggests an upgrade of exactly one level (critical → stressed, stressed → healthy, never two) when all hold: a positive sign after the latest symptom observation of the episode (or after the episode start when there is none); no symptom observed in the last `DEFAULTS.upgrade_clean_period` (14 days); the last status change is at least that long ago. One suggestion per current status (kept in the recovery protocol data, event `upgrade_suggested`); it disappears on any status change, and `upgrade_suggestion` returns None (withdrawn) once a symptom is observed or recorded (either time) or a check-in is answered `worse` after its `suggested_at`, checked when it is read; a later daily run may suggest again when the conditions hold anew. The admin confirms it through `Health.set_status`; nothing else acts on it. The engine keeps check-first for one more cycle after an upgrade; care does nothing for that. For this rule a `follow_up` or `rescue_checkpoint` answered `worse` (`care-rules.md` §8) counts as a symptom observation: a positive sign must follow it and it restarts the clean period. Answers `better` and `symptom_gone` are not positive signs here; `new_growth` is, through the growth entry it writes (owner decision, core-002).
 7. **Stall.** The stall clock starts at the episode start and restarts at each positive sign and at each `follow_up` or `rescue_checkpoint` answered `better`, `new_growth` or `symptom_gone` (`care-rules.md` §8; owner decision, core-002). When `DEFAULTS.stall_after` (28 days) have passed since the clock start and the last of those days is not in a dark month, or `DEFAULTS.stall_after_dark` (56 days) have passed when it is, the job `care.ai_requests` calls `PlantIntelligence.second_opinion(plant_id, SecondOpinionReason.stalled_recovery, SYSTEM)`. At most one stall second opinion per episode (`care-rules.md` §11.5); `second_opinion_requested_at` records it.
 
@@ -506,7 +542,7 @@ Jobs (registered by `care.register(container)` on the container's job registry, 
 | Name | Schedule | After | Does |
 |---|---|---|---|
 | `care.risks` | `Daily(at=SettingRef("evaluation_time"))` | `light.yesterday` | `evaluate_risks` for every active plant; `engine.evaluate` runs after it (`engine.md` §5) |
-| `care.daily` | `Daily(at=SettingRef("evaluation_time"))` | `care.risks` | weekly photo requests; upgrade suggestions; stall checks (queues second opinions); rescue retries; seasonal look-ahead; pest-watch start for plants missing one; prunes `weather_alert:*` keys older than 14 days* |
+| `care.daily` | `Daily(at=SettingRef("evaluation_time"))` | `care.risks` | episode and risk photo requests (§6 rules 5, 5a); upgrade suggestions; stall checks (queues second opinions); rescue retries; seasonal look-ahead; pest-watch start for plants missing one; prunes `weather_alert:*` keys older than 14 days* |
 | `care.ai_requests` | `EveryTick` | — | makes queued rescue-plan and second-opinion calls, one plant at a time, so no subscriber waits on the AI |
 | `care.monthly_report` | `Monthly(day=1, at=time(6, 30))` | — | `build_report` for the previous month |
 
@@ -520,7 +556,7 @@ Events care writes (`events.md`; one per change, in the same transaction as the 
 
 Shared numbers come from `DEFAULTS` (`config.md`): `upgrade_clean_period` (14 days), `stall_after` (28 days), `stall_after_dark` (56 days), `frost_margin_c` and `frost_urgent_within` (applied by Weather). Light classes and verdict thresholds are Light's (`Light.thresholds`); dark months are `Weather.dark_months()` (typical outdoor daily light under 40% of the yearly maximum), else `fallback_dark_months(latitude)` (`light-weather.md`). Owner defaults held in `care/constants.py` (PLAN section 18): pest neighbour radius 1 m; clean inspections +7 and +21 days; new to home 14 days; pest series of §7 and the shelf rule (both within 2 m, both on a shelf preset, same room) are marked `*` in PLAN and carry `# starting value`.
 
-Starting values chosen here (T34 marks them `# starting value` and reports them): pot too large ratio 2.0 and margin 10 cm; cold draught radius 1.0 m, temperature 0 °C, horizon 36 h; dries-too-fast early fraction 0.6; stepped move ratio 2.0 and step 7 days; best-spot current-spot radius 0.5 m; spring-scorch warning horizon 3 months; seasonal advisory lead 21 days; staged checkpoints day 7 and 14; episode hold 14 days; weekly photo every 7 days; rescue attempts 3 per episode; amount 15–25% of pot volume, no drainage 10%, rounding 50 ml, unknown pot 15 cm; watering-sensitivity factors 1.2, 1.0 and 0.8; saucer 15 minutes; bark soak 10–15 minutes; method-hint depths 12 and 25 cm; `other` pest series 3 rounds 7–10 days; weather-alert marker retention 14 days.
+Starting values chosen here (T34 marks them `# starting value` and reports them): pot too large ratio 2.0 and margin 10 cm; cold draught radius 1.0 m, temperature 0 °C, horizon 36 h; dries-too-fast early fraction 0.6; stepped move ratio 2.0 and step 7 days; best-spot current-spot radius 0.5 m; spring-scorch warning horizon 3 months; seasonal advisory lead 21 days; staged checkpoints day 7 and 14; episode hold 14 days; weekly photo every 7 days; rescue attempts 3 per episode; amount 15–25% of pot volume, no drainage 10%, rounding 50 ml, unknown pot 15 cm; watering-sensitivity factors 1.2, 1.0 and 0.8; saucer 15 minutes; bark soak 10–15 minutes; method-hint depths 12 and 25 cm; `other` pest series 3 rounds 7–10 days; weather-alert marker retention 14 days; learned amount 1.15 per `dries_too_fast` and 0.85 per `chronically_wet`, clamped 0.5–1.5; room pattern window 14 days and 2 plants. Owner choices of 2026-12-13 (not starting values): outgrown pot ratio 3; photo every 7 days while critical, 14 while stressed, 30 for a risk photo.
 
 ## 11. `package_state` keys (package `care`)
 
@@ -583,4 +619,6 @@ Rules the suite checks (the fake and the real implementation both pass them):
 10. Every plant-taking method raises `NotFound` for an unknown plant ID.
 11. No method of the protocol calls the AI.
 
-Behaviour that depends on light, weather, the estimator or the AI (too dark, scorch, cold draught, chronically wet, dries too fast, best-spot ranking and words, stepped moves, look-ahead, rescue and stall calls, upgrades, neighbour inspections, outdoor alerts) is tested in `tests/care/` against the light, weather, intelligence and nudge fakes, per T34's acceptance criteria.
+12. Owner decision 2026-12-13: `outgrown_pot` opens for a 15 cm pot after `update_facts(plant_height_cm=50)` and not with 40; it never opens with pot size `unknown` and no diameter; it has one fix occurrence. A plant with no risks has `amount_factor == 1.0` and `amount_note is None`. `room_patterns()` is `()` when no plant has a sign.
+
+Behaviour that depends on light, weather, the estimator or the AI (learned amounts, room patterns, episode and risk photos, too dark, scorch, cold draught, chronically wet, dries too fast, best-spot ranking and words, stepped moves, look-ahead, rescue and stall calls, upgrades, neighbour inspections, outdoor alerts) is tested in `tests/care/` against the light, weather, intelligence and nudge fakes, per T34's acceptance criteria.

@@ -204,6 +204,7 @@ class Handlers:
                 await self.a.pests.ensure_watch(plant)
         await self._sync_pests()
         await self.a.recovery.daily()
+        await self.a.recovery.risk_photos()
         cutoff = self.d.now() - k.WEATHER_ALERT_KEEP
         for key, value in (await self.d.slist("weather_alert:")).items():
             at = value.get("at") if isinstance(value, dict) else None

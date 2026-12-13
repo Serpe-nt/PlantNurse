@@ -61,6 +61,10 @@ RISK_TEXT: dict[StandingRiskKind, tuple[str, str]] = {
         "New plants can bring pests with them.",
         "Keep it a little apart and check it for pests at one and two weeks.",
     ),
+    K.outgrown_pot: (
+        "The plant is more than three times as tall as its pot is wide, so the roots have likely filled the pot (estimate).",
+        "Repot into a pot about 2–5 cm wider in spring, when it starts growing again.",
+    ),
 }
 # is_estimate per kind (care-advisor.md 2.1); a diagnosis-noticed risk is always an estimate
 ESTIMATE_KINDS = frozenset(
@@ -71,6 +75,7 @@ ESTIMATE_KINDS = frozenset(
         K.cold_draught,
         K.chronically_wet,
         K.dries_too_fast,
+        K.outgrown_pot,
     }
 )
 
@@ -83,7 +88,19 @@ MOVE_HELD = "Keep it in one place for the first two weeks."
 WATER_HELD = "Check the soil first"
 FEED_HELD = "No feeding for now"
 CHECKPOINT_WORDING = "Check how it looks."
-PHOTO_TEXT = "Weekly photo, same angle as last time."
+PHOTO_TEXT = "Progress photo, same angle as last time."
+RISK_PHOTO_TEXT = "Monthly photo, same angle as last time, to see how it copes."
+AMOUNT_UP = "Amount tuned up {p}%: it dried out early before."
+AMOUNT_DOWN = "Amount tuned down {p}%: the soil stayed wet too long."
+PATTERN_LEAD = "Several plants here show problems at once."
+PATTERN_TEXT = {
+    "radiator": "The likely cause is the radiator: move them at least a metre away until spring.",
+    "cold_draught": "The likely cause is cold air from the window: keep it closed while it is freezing.",
+    "too_dark": "The likely cause is too little light: see Light for brighter spots.",
+    "scorch_risk": "The likely cause is strong sun: move them back from the window at midday.",
+    "dry_heated_air": "The likely cause is dry heated air: group them and raise the humidity.",
+    "unknown": "Look for a shared cause: heating, draughts, light or pests.",
+}
 
 
 def date_text(day: date) -> str:

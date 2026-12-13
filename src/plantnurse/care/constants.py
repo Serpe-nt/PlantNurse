@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from plantnurse.config import DEFAULTS
-from plantnurse.domain.enums import PestType, WateringSensitivity
+from plantnurse.domain.enums import PestType, StandingRiskKind, WateringSensitivity
 
 # -- standing risks (section 2.1) ----------------------------------------------------------------
 POT_TOO_LARGE_RATIO = 2.0  # starting value: pot diameter above this multiple of the canopy width
@@ -23,6 +23,14 @@ DRIES_FAST_NEEDED = 2  # starting value: qualifying cycles among them
 CHRONICALLY_WET_CYCLES = 2  # starting value: consecutive cycles with a wet reading at the due day
 NEW_TO_HOME_DAYS = 14  # owner default: how long a plant counts as new
 DISMISSAL_REASON_MAX = 200  # domain.md section 6: risk dismissal reason limit
+OUTGROWN_POT_RATIO = (
+    3.0  # owner choice 2026-12-13: plant height above this multiple of the pot diameter
+)
+
+# -- room patterns (section 2.3) -----------------------------------------------------------------
+PATTERN_WINDOW_DAYS = 14  # starting value: signs this recent count (today and the 13 days before)
+PATTERN_MIN_PLANTS = 2  # starting value: plants with a sign in one room that make a pattern
+PATTERN_CAUSES = ("radiator", "cold_draught", "too_dark", "scorch_risk")  # tie order of the cause
 
 # -- light advice (section 5) --------------------------------------------------------------------
 CURRENT_SPOT_RADIUS_M = 0.5  # starting value: a candidate this close to the plant is its own spot
@@ -38,7 +46,19 @@ HEIGHT_WORDS = ((0.3, "at floor level"), (0.8, "at table height"), (1.2, "at she
 # -- recovery (section 6) ------------------------------------------------------------------------
 HOLD_IN_PLACE_DAYS = 14  # starting value: keep the plant where it is for the episode start
 CHECKPOINT_DAYS = (7, 14)  # starting value: staged checkpoints
-PHOTO_EVERY_DAYS = 7  # starting value: weekly photo request
+PHOTO_EVERY_DAYS_CRITICAL = 7  # owner choice 2026-12-13: progress photo every 7 days while critical
+PHOTO_EVERY_DAYS_STRESSED = 14  # owner choice 2026-12-13: and every 14 days while stressed
+RISK_PHOTO_EVERY_DAYS = (
+    30  # owner choice 2026-12-13: monthly photo of a healthy plant with a leaf-visible risk
+)
+RISK_PHOTO_KINDS = (  # owner choice 2026-12-13: risks whose effect shows on the leaves
+    StandingRiskKind.too_dark,
+    StandingRiskKind.scorch_risk,
+    StandingRiskKind.radiator,
+    StandingRiskKind.cold_draught,
+    StandingRiskKind.chronically_wet,
+    StandingRiskKind.dries_too_fast,
+)
 RESCUE_ATTEMPTS = 3  # starting value: rescue-plan attempts per episode
 UPGRADE_CLEAN = DEFAULTS.upgrade_clean_period  # owner default: days without a new symptom
 STALL_AFTER = DEFAULTS.stall_after  # owner default: no positive sign for this long
@@ -72,6 +92,9 @@ WATERING_FACTOR = {  # starting value: multiplies the shares above by the plant'
     WateringSensitivity.average: 1.0,
     WateringSensitivity.drought_tolerant: 0.8,
 }
+LEARNED_FASTER = 1.15  # starting value: amount factor per dries_too_fast risk since the last repot
+LEARNED_WETTER = 0.85  # starting value: amount factor per chronically_wet risk since the last repot
+LEARNED_RANGE = (0.5, 1.5)  # starting value: the learned factor is clamped to this
 AMOUNT_STEP_ML = 50  # starting value: amounts round half up to this
 UNKNOWN_POT_CM = 15.0  # starting value: nominal diameter when the pot size is unknown
 HINT_SHALLOW_CM = 12.0  # starting value: below this a finger will do

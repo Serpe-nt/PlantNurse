@@ -108,6 +108,7 @@ _FACT_OF_FIELD: Mapping[str, LazyFact] = {
     "saucer": LazyFact.pot,
     "new_to_home_on": LazyFact.new_to_home,
 }
+_SIZE_FIELDS = frozenset({"plant_height_cm", "pot_height_cm", "pot_diameter_cm", "pot_size"})
 _REQUIRED_FIELDS = (
     "medium",
     "pot_size",
@@ -651,6 +652,15 @@ class InventoryService:
                     fields=tuple(changed_fields),
                     resolved_occurrence_ids=resolved,
                 )
+            if _SIZE_FIELDS.intersection(changed_fields):
+                current = await self._current(tx.session, plant_id)
+                room = await self._room(tx.session, current.room_id)
+                height = self._stand_height_here(room, plant, current)
+                if height is not None and abs(height - current.canopy_height_m) > 1e-9:
+                    tx.expected_events += 1  # the placement's own event beside plant_facts_changed
+                    await self._add_placement(
+                        tx, actor, current, (), room=room, canopy_height_m=height
+                    )
             return await self._plant_dto(tx.session, plant)
 
     @staticmethod
@@ -758,6 +768,22 @@ class InventoryService:
         )
         return new
 
+    @staticmethod
+    def _stand_height_here(room: Room, plant: PlantRow, current: PlantPlacementRow) -> float | None:
+        """The canopy height of the current placement recomputed from the plant's sizes."""
+        at_window = next((w for w in room.windows if w.id == current.window_id), None)
+        position = (
+            None if current.x_m is None or current.y_m is None else (current.x_m, current.y_m)
+        )
+        return geo.stand_height(
+            room,
+            plant,
+            current.height_preset,
+            current.height_source,
+            window=at_window,
+            position=position,
+        )
+
     async def set_spot(
         self,
         actor: Actor,
@@ -785,8 +811,29 @@ class InventoryService:
                 if window is None:
                     raise ValidationFailed("window_id", "unknown_window")
                 x, y = geo.spot_position(room, window, distance, side)
-                validate_position(geo.frame_of(room), x, y, current.canopy_height_m)
-                changes.update(x_m=x, y_m=y)
+                height = geo.stand_height(
+                    room,
+                    plant,
+                    current.height_preset,
+                    current.height_source,
+                    window=window,
+                    position=(x, y),
+                )
+                if height is None:
+                    height = current.canopy_height_m
+                validate_position(geo.frame_of(room), x, y, height)
+                changes.update(x_m=x, y_m=y, canopy_height_m=height)
+            else:  # the position stays, the window link goes: the nearest window decides the sill
+                position = (
+                    None
+                    if current.x_m is None or current.y_m is None
+                    else (current.x_m, current.y_m)
+                )
+                height = geo.stand_height(
+                    room, plant, current.height_preset, current.height_source, position=position
+                )
+                if height is not None:
+                    changes["canopy_height_m"] = height
             _, resolved = await self._answer_facts(
                 tx, actor, plant_id, {LazyFact.spot}, FactState.answered, occurrence_id
             )
@@ -814,9 +861,14 @@ class InventoryService:
                 None if current.x_m is None or current.y_m is None else (current.x_m, current.y_m)
             )
             at_window = next((w for w in room.windows if w.id == current.window_id), None)
-            height = geo.preset_height(
-                room, preset, exact_m, field="exact_m", window=at_window, position=position
+            source = HeightSource.entered if preset is HeightPreset.exact else HeightSource.preset
+            height = geo.stand_height(
+                room, plant, preset, source, window=at_window, position=position
             )
+            if height is None:
+                height = geo.preset_height(
+                    room, preset, exact_m, field="exact_m", window=at_window, position=position
+                )
             if canopy_width_m is not None and not (
                 canopy_width_m > 0 and math.isfinite(canopy_width_m)
             ):
@@ -826,9 +878,7 @@ class InventoryService:
             changes: dict[str, Any] = {
                 "canopy_height_m": height,
                 "height_preset": preset,
-                "height_source": HeightSource.entered
-                if preset is HeightPreset.exact
-                else HeightSource.preset,
+                "height_source": source,
             }
             if canopy_width_m is not None:
                 changes["canopy_width_m"] = canopy_width_m
@@ -856,20 +906,23 @@ class InventoryService:
                 else (placement.x_m, placement.y_m)
             )
             preset = placement.height_preset
-            if preset is None:  # keep the current height, preset and source (an estimate stays one)
-                height = current.canopy_height_m
+            if preset is None:  # keep the preset and source (an estimate stays one)
                 preset = current.height_preset
                 source = current.height_source
             else:
+                source = (
+                    HeightSource.entered if preset is HeightPreset.exact else HeightSource.preset
+                )
+            height = geo.stand_height(room, plant, preset, source, position=position)
+            if height is None and placement.height_preset is None:
+                height = current.canopy_height_m  # nothing to recompute: the height is kept
+            elif height is None:
                 height = geo.preset_height(
                     room,
                     preset,
                     placement.canopy_height_m,
                     field="canopy_height_m",
                     position=position,
-                )
-                source = (
-                    HeightSource.entered if preset is HeightPreset.exact else HeightSource.preset
                 )
             if position is not None:
                 validate_position(geo.frame_of(room), position[0], position[1], height)

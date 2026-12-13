@@ -18,11 +18,14 @@ from plantnurse.domain.enums import (
     PotSize,
     SpotDistance,
     SpotSide,
+    Wall,
 )
 from plantnurse.domain.errors import NotFound, PermissionDenied, ValidationFailed
 from plantnurse.domain.ids import MemberId, PlantId, RoomId, SpeciesKey, WindowId
 from plantnurse.domain.services import NewPlant, PlacementInput, PlantFactsUpdate
 from plantnurse.services.common.plants import bump_care_state_revision, set_plant_status
+from tests.fakes.factories import room as room_geometry
+from tests.fakes.factories import window as window_geometry
 from tests.services.conftest import World
 from tests.services.helpers import geometry_of, second_helper, study
 
@@ -484,3 +487,104 @@ async def test_the_geometry_hash_follows_the_room_windows_and_placement(world: W
     geometry = geometry_of(room).model_copy(update={"height_m": 2.8})
     await world.inventory.save_room(world.admin, room.id, room.revision, geometry)
     assert await world.inventory.geometry_hash(aloe) not in (first, moved)
+
+
+async def test_canopy_height_from_the_plant_height_through_every_placement_write(
+    world: World,
+) -> None:
+    aloe = (
+        await world.inventory.create_plant(
+            world.admin, NewPlant(room_id=room_of(world, "bedroom"), nickname="Ficus")
+        )
+    ).id
+    world.clock.advance(MIN)
+    await world.inventory.update_facts(
+        world.admin,
+        aloe,
+        PlantFactsUpdate(pot_diameter_cm=18, pot_height_cm=16, plant_height_cm=60),
+    )
+    placed = len(await world.events("placement_changed"))
+    # nothing was entered yet: the default height stays, and no placement is appended
+    first = await world.inventory.placement_at(aloe, world.clock.now())
+    assert first is not None and first.height_source is HeightSource.default
+    assert len(await world.events("placement_changed")) == placed
+    world.clock.advance(MIN)
+    table = await world.inventory.set_height(world.admin, aloe, HeightPreset.table)
+    assert table.canopy_height_m == 1.21  # 0.75 + 0.16 + 0.60 / 2
+    world.clock.advance(MIN)
+    window = WindowId(world.ids["bedroom_north"])
+    spot = await world.inventory.set_spot(
+        world.admin, aloe, window, SpotDistance.under_1m, SpotSide.centre
+    )
+    assert spot.canopy_height_m == 1.21 and spot.height_preset is HeightPreset.table
+    # the plant grows: one placement, one placement_changed, one revision, the same transaction
+    world.clock.advance(MIN)
+    revision = (await world.inventory.plant(aloe)).revision
+    placed = len(await world.events("placement_changed"))
+    await world.inventory.update_facts(world.admin, aloe, PlantFactsUpdate(plant_height_cm=100))
+    grown = await world.inventory.placement_at(aloe, world.clock.now())
+    assert grown is not None and grown.id != spot.id and grown.canopy_height_m == 1.41
+    assert (grown.x_m, grown.y_m, grown.window_id) == (spot.x_m, spot.y_m, spot.window_id)
+    assert (grown.height_preset, grown.height_source) == (HeightPreset.table, HeightSource.preset)
+    assert (grown.recorded_at, grown.effective_from) == (world.clock.now(), world.clock.now())
+    assert len(await world.events("placement_changed")) == placed + 1
+    assert (await world.inventory.plant(aloe)).revision == revision + 1
+    # the same value, or a pot change that leaves the height as it is, appends nothing
+    world.clock.advance(MIN)
+    await world.inventory.update_facts(world.admin, aloe, PlantFactsUpdate(plant_height_cm=100))
+    await world.inventory.update_facts(world.admin, aloe, PlantFactsUpdate(pot_size=PotSize.large))
+    assert len(await world.events("placement_changed")) == placed + 1
+    assert (await world.inventory.placement_at(aloe, world.clock.now())) == grown
+    # a move with no preset keeps the stand and follows the plant's height
+    world.clock.advance(MIN)
+    moved = await world.inventory.place(
+        world.admin,
+        aloe,
+        PlacementInput(room_id=RoomId(world.ids["living_room"]), x_m=None, y_m=None),
+    )
+    assert moved.height_preset is HeightPreset.table and moved.canopy_height_m == 1.41
+    # exact keeps what was entered
+    world.clock.advance(MIN)
+    exact = await world.inventory.set_height(world.admin, aloe, HeightPreset.exact, 0.5)
+    await world.inventory.update_facts(world.admin, aloe, PlantFactsUpdate(plant_height_cm=20))
+    assert (await world.inventory.placement_at(aloe, world.clock.now())) == exact
+
+
+async def test_the_sill_stand_uses_the_nearest_window_and_caps_at_the_room_height(
+    world: World,
+) -> None:
+    both = await world.inventory.create_room(
+        world.admin,
+        room_geometry(
+            "Two sills",
+            windows=(
+                window_geometry(wall=Wall.C, sill_m=0.5, height_m=0.6),
+                window_geometry(wall=Wall.A, sill_m=1.2, height_m=0.6),
+            ),
+        ),
+    )
+    low, high = (next(w for w in both.windows if w.wall is wall) for wall in (Wall.C, Wall.A))
+    plant = await world.inventory.create_plant(
+        world.admin,
+        NewPlant(room_id=both.id, nickname="Sill", pot_height_cm=10, plant_height_cm=None),
+    )
+    await world.inventory.update_facts(world.admin, plant.id, PlantFactsUpdate(plant_height_cm=20))
+    world.clock.advance(MIN)
+    at_low = await world.inventory.set_spot(
+        world.admin, plant.id, low.id, SpotDistance.sill, SpotSide.centre
+    )
+    assert at_low.height_source is HeightSource.default  # an estimate stays as it is
+    world.clock.advance(MIN)
+    sill = await world.inventory.set_height(world.admin, plant.id, HeightPreset.sill)
+    assert sill.canopy_height_m == 0.5 + 0.10 + 0.10  # the sill of the window it stands at
+    world.clock.advance(MIN)
+    at_high = await world.inventory.set_spot(
+        world.admin, plant.id, high.id, SpotDistance.sill, SpotSide.centre
+    )
+    assert at_high.canopy_height_m == 1.4  # 1.2 + 0.10 + 0.10
+    world.clock.advance(MIN)
+    await world.inventory.update_facts(world.admin, plant.id, PlantFactsUpdate(plant_height_cm=500))
+    capped = await world.inventory.placement_at(plant.id, world.clock.now())
+    assert (
+        capped is not None and capped.canopy_height_m == both.height_m
+    )  # 3.8 capped at the 2.6 m ceiling

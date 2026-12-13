@@ -61,6 +61,15 @@ CHORE_INTERVAL_DAYS: Mapping[TaskKind, int] = MappingProxyType(
         TaskKind.flush: 30,  # clay pebbles with a reservoir only
     }
 )
+SPRING_MARKER_PREFIX = (
+    "spring:"  # package_state key per year ("spring:<year>"): the wake-up round has run
+)
+SPRING_WINDOW_DAYS = (
+    14  # the round runs only this many days after the growing start; starting value
+)
+SPRING_REPOT_HORIZON_DAYS = (
+    180  # an open repot_check due within this many days is brought to the wake-up day
+)
 INTAKE_ASK_GAP_DAYS = (
     14  # a new intake question for a plant comes at most this often; starting value
 )

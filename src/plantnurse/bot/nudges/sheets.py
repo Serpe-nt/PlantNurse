@@ -16,6 +16,7 @@ from plantnurse.bot.nudges.callbacks import NaAct, NaBack, NaUndo
 from plantnurse.bot.nudges.constants import BACK_TO_LIST
 from plantnurse.bot.nudges.render import ADVISED, OPEN, WATERINGS, Ctx, evidence_line
 from plantnurse.bot.nudges.runtime import Stale
+from plantnurse.bot.plants.callbacks import TriCb
 from plantnurse.bot.ui.text import esc
 from plantnurse.bot.ui.theme import (
     ACTION_WORD,
@@ -299,6 +300,15 @@ async def render_sheet(
                 if photo.hint:
                     lines.append(esc(photo.hint))
                 rows.append((act("📷 Retake", "retake", occ, rev),))
+            elif photo.outcome == "worse":  # the same entry the plant card uses
+                rows.append(
+                    (
+                        Button(
+                            label="🩺 Diagnose",
+                            callback_data=TriCb(act="start", plant_id=plant.id).pack(),
+                        ),
+                    )
+                )
     else:
         stale = rt.mem.stale.get((chat_id, occ.id))
         if occ.kind in ADVISED:

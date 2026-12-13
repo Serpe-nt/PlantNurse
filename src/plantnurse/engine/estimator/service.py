@@ -16,7 +16,7 @@ from plantnurse.domain.enums import (
     UnavailableReason,
 )
 from plantnurse.domain.errors import NotAvailable
-from plantnurse.domain.light_weather import Light, Weather, fallback_dark_months
+from plantnurse.domain.light_weather import Light, Weather, fallback_dark_months, is_rest_day
 from plantnurse.domain.presets import POT_DIAMETER_CM
 from plantnurse.domain.services import CycleHistory, Household
 from plantnurse.engine.estimator.model import (
@@ -94,8 +94,9 @@ class EstimatorService:
 
     @staticmethod
     def _season(at: datetime, facts: Facts, dark: tuple[int, ...]) -> GrowthSeason:
-        month = at.astimezone(facts.zone).month
-        return GrowthSeason.rest if month in dark else GrowthSeason.growing
+        # rest from two weeks before the dark months (light-weather.md section 2.12)
+        rest = is_rest_day(local_date(at, facts.zone), dark)
+        return GrowthSeason.rest if rest else GrowthSeason.growing
 
     async def estimate(self, facts: Facts, light: LightSummary | None = None) -> EstimatorOutput:
         dark = await self.dark_months()

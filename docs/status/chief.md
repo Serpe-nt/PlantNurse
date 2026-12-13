@@ -256,3 +256,57 @@ The bot runs on the VPS (doctor 0 failed on 2026-12-10). `set_bot_profile.py` cr
 Tasks S1 (core: models, migration, inventory, technique), S2 (bot: facts in Add plant, typed sizes, Pl@ntNet lines, card), S3 (web: Facts block), S4 (ai: dossier), S5 (core: fake create_plant parity, e2e) each passed review. Full check green: 4958 passed, 3 skipped; timing 5; web 264.
 
 Left open: the e2e suite no longer taps a bark answer through the bot (S5 moved plant 1 to soil to check the volume rule; bark stays covered at service level); Back in the middle of the Add plant facts returns to a fresh Add plant screen (the plant is kept, facts asked later); the light model still uses the stand presets, not the plant's height. S6 (bot) added "📏 Height and size" to Edit for plants added before the change; review asked for the adder test, added.
+
+### Owner choices for the next batch (2026-12-13)
+
+The owner picked one option for each of fourteen ideas to make the bot more automatic, smarter about plant health and quieter. Not yet designed or built.
+
+| # | Idea | Owner choice |
+|---|---|---|
+| 1 | A chore left untapped round after round | After 3 ignored rounds, ask once: keep it, halve how often, or stop this chore for this plant |
+| 2 | One tap for a whole round | A "<room> done" button per room (no whole-round button) |
+| 3 | Care-message time | Suggest a better time once, from when the member acts; the member accepts or not |
+| 4 | Fewer care days | Auto-cluster: move flexible waterings (average, drought-tolerant) inside their safe windows so they share days |
+| 5 | Weekly mode | One household setting: a Sunday plan, then only must-do items and urgent alerts |
+| 6 | Vacation mode | Full: pre-trip watering, plants to move, at-risk list, and a temporary helper invite for the away dates |
+| 7 | Indoor heat forecast | Silent: hot sunny days pull window plants' waterings a day earlier; a dull week stretches them |
+| 8 | Hardware sensors | Keep out: A19 stays |
+| 9 | Learned amount | From risks: "dries too fast" raises the plant's amount 15% per episode (at most 1.5x); "chronically wet" lowers it (at least 0.5x) |
+| 10 | Outgrown pot | A "likely root-bound" risk on the card and a repot check placed in spring |
+| 11 | Plant height in the light model | Use it: canopy height from the stand plus the plant height |
+| 12 | Several plants in one room with symptoms within 2 weeks | One room-level message: the likely cause and one fix list |
+| 13 | Monthly photo trend | At-risk plants only (stressed, critical or with an open risk); the owner accepts the vision spend |
+| 14 | Seasons ahead | Both: stretch intervals 2 weeks before the dark months, and one spring wake-up round |
+
+Follow-up choices (same day):
+
+| # | Question | Owner choice |
+|---|---|---|
+| 15 | What a "<room> done" button covers | Waterings and chores in that room; checks still need their reading |
+| 16 | Weekly plan day | Sunday, at the care-round time |
+| 17 | Vacation sitter | A temporary helper invite for the away dates, removed automatically after |
+| 18 | Hot day for pulling waterings earlier | Threshold from each plant's species profile |
+| 19 | Telling the user about a tuned amount | A line on the plant card, such as "Amount tuned +15% (dries fast)" |
+| 20 | When "likely root-bound" is raised | Plant height over 3 times the pot width |
+| 21 | How the room pattern (12) is shown | On the plant cards and the Today screen only; no message (replaces "one room-level message" in 12) |
+| 22 | Trend photo cadence (13) | By severity: weekly for critical, every 2 weeks for stressed, monthly for plants with an open risk |
+| 23 | What starts the spring wake-up round | The end of the dark months for the location, from the weather data |
+| 24 | Plain text such as "watered the kitchen plants" | Logs care at once with Undo for 10 minutes, no Confirm (conflicts with ai-routes.md §17 rule 17; to be settled before it is built) |
+| 25 | Long-healthy plants | After 3 months healthy and on time: no checks, wider windows, chores less often; any symptom resets |
+| 26 | Evening reminder | Keep as now |
+| 27 | Build order | Health first (9 to 14), then the rest |
+
+Health batch, built first (owner's order). Contracts amended first, marked "(owner decision 2026-12-13)": care-advisor.md (`outgrown_pot`, §2.3 room patterns, §3 rule 2b learned amount, §6 rules 5 and 5a photos, §10, §12 rule 12), engine.md (rest days from 14 days before the dark months; spring wake-up, at most 14 days after the growing start), light-weather.md §2.12 (`growing_start`, `is_rest_day`), services.md Inventory rule 5 (canopy height from the plant's height; `place` without a preset recomputes it), domain.md (risk kind, stand surface heights), care-rules.md §11.7, PLAN 8.6, ACCEPTANCE 7.7 and 7.12–7.17. The owner confirmed stressed plants get a photo every 2 weeks (was weekly).
+
+| Task | Agent | Result |
+|---|---|---|
+| H1a care: learned amount, `outgrown_pot`, room patterns, photo cadence, risk photos | dev-core | PASS (care 231) |
+| H1b engine: rest days, spring wake-up round | dev-core | PASS after the 14-day cap (engine 410) |
+| H2 inventory: canopy height from plant height | dev-core | PASS (services 493) |
+| H3 bot: amount note and shared-cause lines, photo wording, Diagnose after "Worse" | dev-bot | PASS (bot 659) |
+
+The permission system refused dev agents' edits to `domain/**` and `tests/fakes/**` (Chief-only in CLAUDE.md), so the Chief made them: the risk kind, the two season helpers with tests, the `Technique` fields, `RoomPattern` and the protocol method, `FakeCareAdvisor` parity (learned amount, `outgrown_pot`, arranged room patterns) and conformance rule 12. The diagnose wire snapshots now list `outgrown_pot` (a diagnosis may notice it); one e2e assertion now looks for the new photo wording. Full check green: 5022 passed, 3 skipped; timing 5; web 264.
+
+Left open (from the reviews): a risk photo opened before a plant turned stressed is not cancelled until it is healthy again, so it can sit beside the episode photo; a first critical photo can be created already overdue; the spring round also moves an open mid-season feed (only inside its 14-day window) and sets its marker even with no plants; plants whose height was entered earlier get the new canopy height at their next size or placement write; a Today pattern line whose plants are all archived shows "()"; no test for `cold_draught` as a room-pattern cause or for Weather-provided dark months in the spring round.
+
+Not started (the noise batch, ideas 1–7 and 15–26): before building, #24 needs the owner to settle its conflict with ai-routes.md §17 rule 17 and the CLAUDE.md Actors rule (an AI parse writing care without a member's confirmation); #18 needs a heat-tolerance field in the species profile, which changes the species route; #7 must exempt drought-tolerant plants ("never early").

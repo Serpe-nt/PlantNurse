@@ -65,6 +65,12 @@ HEIGHT_PRESET_M = MappingProxyType(
     {HeightPreset.floor: 0.4, HeightPreset.table: 0.9, HeightPreset.shelf: 1.2}
 )
 SILL_PRESET_ABOVE_SILL_M = 0.2
+# Stand surface above the floor, used when the plant's height is known (owner decision 2026-12-13);
+# `sill` is the nearest window's sill itself (SILL_PRESET_NO_WINDOW_SILL_M with no window).
+STAND_SURFACE_M = MappingProxyType(
+    {HeightPreset.floor: 0.0, HeightPreset.table: 0.75, HeightPreset.shelf: 1.0}
+)
+DEFAULT_POT_HEIGHT_CM = 15.0  # pot height when neither pot dimension nor pot size is known
 SILL_PRESET_NO_WINDOW_SILL_M = 0.9  # the sill assumed when the room has no window
 DEFAULT_CANOPY_HEIGHT_M = 0.8  # when nobody entered one: HeightSource.default, an estimate
 DEFAULT_CANOPY_WIDTH_M = 0.3  # when unknown: an estimate

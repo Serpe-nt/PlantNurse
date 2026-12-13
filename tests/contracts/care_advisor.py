@@ -425,6 +425,38 @@ class CareAdvisorConformance:
         )
         assert risk.is_estimate
 
+    async def test_outgrown_pot(self, subject: Subject[CareAdvisor]) -> None:
+        """Rule 12 (owner decision 2026-12-13): plant height over 3 times the pot diameter."""
+        arr = arr_of(subject)
+        tall = await arr.plant(pot_size=PotSize.medium)
+        short = await arr.plant(pot_size=PotSize.medium)
+        unknown = await arr.plant(pot_size=PotSize.unknown)
+        await arr.update_facts(tall, plant_height_cm=50)
+        await arr.update_facts(short, plant_height_cm=40)
+        await arr.update_facts(unknown, plant_height_cm=200)
+        assert StandingRiskKind.outgrown_pot in self._kinds(await subject.impl.evaluate_risks(tall))
+        assert StandingRiskKind.outgrown_pot not in self._kinds(
+            await subject.impl.evaluate_risks(short)
+        )
+        assert StandingRiskKind.outgrown_pot not in self._kinds(
+            await subject.impl.evaluate_risks(unknown)
+        )
+        risk = next(
+            r
+            for r in await subject.impl.standing_risks(tall)
+            if r.kind is StandingRiskKind.outgrown_pot
+        )
+        assert risk.is_estimate and risk.fix_occurrence_id is not None
+
+    async def test_no_risk_means_no_learned_amount_and_no_room_pattern(
+        self, subject: Subject[CareAdvisor]
+    ) -> None:
+        """Rule 12 (owner decision 2026-12-13)."""
+        pid = await arr_of(subject).plant()
+        technique = await subject.impl.technique_for(pid)
+        assert technique.amount_factor == 1.0 and technique.amount_note is None
+        assert await subject.impl.room_patterns() == ()
+
     async def test_species_unknown_opens_and_closes_with_condition_gone(
         self, subject: Subject[CareAdvisor]
     ) -> None:

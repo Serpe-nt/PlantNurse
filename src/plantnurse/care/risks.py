@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import math
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from plantnurse.care import constants as k
@@ -16,6 +16,7 @@ from plantnurse.care.wording import RISK_TEXT
 from plantnurse.domain.actor import SYSTEM, Actor
 from plantnurse.domain.care_advisor import StandingRisk, TriggerFact
 from plantnurse.domain.enums import (
+    CareKind,
     Drainage,
     GrowingMedium,
     ReadingLevel,
@@ -28,6 +29,7 @@ from plantnurse.domain.enums import (
 )
 from plantnurse.domain.errors import NotAvailable, NotFound, PermissionDenied, ValidationFailed
 from plantnurse.domain.ids import DiagnosisId, PlantId, RiskId
+from plantnurse.domain.light_weather import growing_start
 from plantnurse.domain.presets import POT_DIAMETER_CM
 from plantnurse.domain.services import Plant
 
@@ -157,6 +159,31 @@ class Risks:
     async def _j_species_unknown(self, plant: Plant) -> Judgement:
         return Judgement(plant.species_key is None)
 
+    async def _j_outgrown_pot(self, plant: Plant) -> Judgement:
+        if plant.medium is GrowingMedium.water_culture:
+            return Judgement(False)
+        d = pot_diameter(plant)
+        height = plant.plant_height_cm
+        if d is None or height is None:
+            return Judgement(None)
+        facts = (fact("plant_height_cm", float(height)), fact("pot_diameter_cm", float(d)))
+        return Judgement(height > k.OUTGROWN_POT_RATIO * d, facts)
+
+    async def _repotted_since(self, plant_id: PlantId, opened_at: datetime) -> bool:
+        """A non-voided repot entry recorded at or after the moment a risk opened."""
+        return any(
+            e.kind is CareKind.repot and e.recorded_at >= opened_at
+            for e in await self.d.care.entries(plant_id)
+        )
+
+    async def _hold_valid(self, plant_id: PlantId, hold: object) -> bool:
+        """A repot hold stands while its repot entry is not voided; an undone repot lets the risk reopen."""
+        if not isinstance(hold, dict) or "repot_after" not in hold:
+            return True  # a dismissal hold
+        return await self._repotted_since(
+            plant_id, datetime.fromisoformat(str(hold["repot_after"]))
+        )
+
     async def _j_new_to_home(self, plant: Plant) -> Judgement:
         on = plant.new_to_home_on
         if on is None:
@@ -241,10 +268,19 @@ class Risks:
                 hold_key = f"dismissed:{plant_id}:{kind.value}"
                 risk = current.get(kind)
                 if judgement.holds is True:
-                    if risk is None and await self.d.sget(hold_key) is None:
+                    hold = await self.d.sget(hold_key)
+                    if hold is not None and not await self._hold_valid(plant_id, hold):
+                        await self.d.sdel(hold_key)
+                        hold = None
+                    if risk is None and hold is None:
                         await self._open(plant, kind, judgement.facts)
                     elif risk is not None:
-                        await self._ensure_fix(plant, risk)
+                        if kind is K.outgrown_pot and await self._repotted_since(
+                            plant_id, risk.opened_at
+                        ):
+                            await self._resolve_by_repot(risk, hold_key)
+                        else:
+                            await self._ensure_fix(plant, risk)
                 elif judgement.holds is False:
                     if await self.d.sget(hold_key) is not None:
                         await self.d.sdel(hold_key)
@@ -290,12 +326,15 @@ class Risks:
         if risk.kind is K.new_to_home:
             fix = await self.pests.ensure_watch(plant)
         else:
+            due = await self.d.today()
+            if risk.kind is K.outgrown_pot:  # repotting waits for spring
+                due = growing_start(due, await self.d.dark_months())
             fix = (
                 await self.d.occurrence(
                     plant.id,
                     TaskKind.risk_fix,
                     TaskOrigin.risk_fix,
-                    await self.d.today(),
+                    due,
                     f"care:risk_fix:{risk.risk_id}",
                     source_ref=f"risk:{risk.risk_id}",
                     payload={"risk_kind": risk.kind.value, "text": RISK_TEXT[risk.kind][1]},
@@ -305,6 +344,14 @@ class Risks:
             return risk
         await self.s.set_fix(risk.risk_id, fix)
         return risk.model_copy(update={"fix_occurrence_id": fix})
+
+    async def _resolve_by_repot(self, risk: StandingRisk, hold_key: str) -> None:
+        """A repot after the risk opened closes it `resolved` and holds it closed while the trigger holds."""
+        await self._cancel_fix(risk)
+        await self.d.sset(
+            hold_key, {"risk_id": int(risk.risk_id), "repot_after": risk.opened_at.isoformat()}
+        )
+        await self.s.close_risk(risk.risk_id, RiskCloseReason.resolved)
 
     async def _cancel_fix(self, risk: StandingRisk) -> RiskCloseReason:
         """Cancel a still-open fix occurrence; the reason tells whether it was completed first."""

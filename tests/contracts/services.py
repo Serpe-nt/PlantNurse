@@ -87,6 +87,7 @@ from plantnurse.domain.services import (
     NewPlant,
     Notes,
     Photos,
+    Placement,
     PlacementInput,
     PlantFactsUpdate,
     ReadingInput,
@@ -721,6 +722,91 @@ class InventoryConformance:
         assert (kept.value.field, kept.value.reason) == (given.value.field, given.value.reason)
         assert kept.value.reason == "exceeds_ceiling"
         assert (await inv.placement_at(plant, subject.clock.now())) == current
+
+    async def test_canopy_height_follows_the_plant_height_on_a_stand(
+        self, subject: Subject[Inventory]
+    ) -> None:
+        arr = arr_of(subject)
+        inv = subject.impl
+        hall = await inv.create_room(arr.admin, room_geometry("Hall", windows=()))  # height 2.6 m
+        plant = (await inv.create_plant(arr.admin, NewPlant(room_id=hall.id, nickname="Ficus"))).id
+
+        async def current() -> Placement:
+            found = await inv.placement_at(plant, subject.clock.now())
+            assert found is not None
+            return found
+
+        async def placed() -> int:
+            return len(await arr.events("placement_changed"))
+
+        subject.clock.advance(MIN)
+        await inv.update_facts(
+            arr.admin, plant, PlantFactsUpdate(pot_diameter_cm=18, pot_height_cm=16)
+        )
+        before = await placed()
+        default = await current()
+        assert default.height_source is HeightSource.default
+        # the unentered default is left alone, whatever the plant's height
+        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(plant_height_cm=60))
+        assert await placed() == before and await current() == default
+        subject.clock.advance(MIN)
+        table = await inv.set_height(arr.admin, plant, HeightPreset.table)
+        assert table.canopy_height_m == pytest.approx(1.21)  # 0.75 + 0.16 + 0.60 / 2
+        assert table.height_source is HeightSource.preset
+        # a change that moves the height appends one placement and one event
+        subject.clock.advance(MIN)
+        before = await placed()
+        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(plant_height_cm=80))
+        grown = await current()
+        assert grown.id != table.id and grown.canopy_height_m == pytest.approx(1.31)
+        assert (grown.room_id, grown.x_m, grown.y_m, grown.canopy_width_m) == (
+            table.room_id,
+            table.x_m,
+            table.y_m,
+            table.canopy_width_m,
+        )
+        assert (grown.height_preset, grown.height_source) == (
+            HeightPreset.table,
+            HeightSource.preset,
+        )
+        assert await placed() == before + 1
+        # a result that does not change the height appends nothing
+        subject.clock.advance(MIN)
+        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(pot_size=PotSize.large))
+        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(plant_height_cm=80))
+        assert await placed() == before + 1 and (await current()).id == grown.id
+        # pot height wins over the diameter, the diameter over the size, the size over 15 cm
+        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(pot_height_cm=None))
+        assert (await current()).canopy_height_m == pytest.approx(0.75 + 0.18 + 0.40)
+        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(pot_diameter_cm=None))
+        assert (await current()).canopy_height_m == pytest.approx(0.75 + 0.22 + 0.40)  # large pot
+        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(pot_size=PotSize.unknown))
+        assert (await current()).canopy_height_m == pytest.approx(0.75 + 0.15 + 0.40)
+        # every stand preset; the sill with no window in the room is 0.9 m
+        for preset, surface in (
+            (HeightPreset.floor, 0.0),
+            (HeightPreset.sill, 0.9),
+            (HeightPreset.shelf, 1.0),
+        ):
+            subject.clock.advance(MIN)
+            placed_at = await inv.set_height(arr.admin, plant, preset)
+            assert placed_at.canopy_height_m == pytest.approx(surface + 0.15 + 0.40)
+        # exact keeps what was entered; the cap is the room height
+        subject.clock.advance(MIN)
+        exact = await inv.set_height(arr.admin, plant, HeightPreset.exact, 1.7)
+        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(plant_height_cm=90))
+        assert (await current()).id == exact.id and exact.canopy_height_m == 1.7
+        subject.clock.advance(MIN)
+        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(plant_height_cm=500))
+        tall = await inv.set_height(arr.admin, plant, HeightPreset.shelf)
+        assert tall.canopy_height_m == hall.height_m
+        # a move with no preset re-derives the height in the new room
+        low = await inv.create_room(arr.admin, room_geometry("Loft", height_m=1.5, windows=()))
+        subject.clock.advance(MIN)
+        moved = await inv.place(
+            arr.admin, plant, PlacementInput(room_id=low.id, x_m=None, y_m=None)
+        )
+        assert (moved.height_preset, moved.canopy_height_m) == (HeightPreset.shelf, 1.5)
 
     async def test_placements_since_keeps_the_current_one_and_later_ones(
         self, subject: Subject[Inventory]

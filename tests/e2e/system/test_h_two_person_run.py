@@ -547,7 +547,9 @@ async def test_a_removed_member_leaves_nothing_behind(
             if o.kind is TaskKind.photo_request
         ]
         assert [o.state for o in photo] == [TaskState.open]
-        assert any("weekly photo" in p.text for p in await h.care_message_pages(alex))
+        assert any(
+            "photo, same angle as last time" in p.text for p in await h.care_message_pages(alex)
+        )
         h.assert_private_only()
         report_traffic(h)
 

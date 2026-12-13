@@ -3,9 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Collection
+from typing import Protocol
 
 from plantnurse.domain.canonical import content_hash
-from plantnurse.domain.enums import HeightPreset, RoomKind, SpotDistance, SpotSide
+from plantnurse.domain.enums import (
+    HeightPreset,
+    HeightSource,
+    PotSize,
+    RoomKind,
+    SpotDistance,
+    SpotSide,
+)
 from plantnurse.domain.errors import ValidationFailed
 from plantnurse.domain.ids import WindowId
 from plantnurse.domain.light_weather import (
@@ -16,14 +24,24 @@ from plantnurse.domain.light_weather import (
     window_span,
 )
 from plantnurse.domain.presets import (
+    DEFAULT_POT_HEIGHT_CM,
     HEIGHT_PRESET_M,
+    POT_DIAMETER_CM,
     SILL_PRESET_ABOVE_SILL_M,
     SILL_PRESET_NO_WINDOW_SILL_M,
     SPOT_DISTANCE_M,
     SPOT_FLOOR_MARGIN_M,
     SPOT_SIDE_EXTRA_M,
+    STAND_SURFACE_M,
 )
 from plantnurse.domain.services import Placement, Room, RoomGeometry, Window, WindowInput
+
+
+class PlantSizes(Protocol):
+    plant_height_cm: float | None
+    pot_height_cm: float | None
+    pot_diameter_cm: float | None
+    pot_size: PotSize
 
 
 def frame_of(room: Room | RoomGeometry) -> RoomFrame:
@@ -122,17 +140,46 @@ def preset_height(
             raise ValidationFailed(field, "out_of_range")
         return exact_m
     if preset is HeightPreset.sill:
-        if window is None and room.windows:
-            if position is not None:
-                window = min(
-                    room.windows,
-                    key=lambda w: (distance_to_window(room, w, *position), w.id),
-                )
-            else:
-                window = min(room.windows, key=lambda w: (w.sill_m, w.id))
-        sill = window.sill_m if window is not None else SILL_PRESET_NO_WINDOW_SILL_M
-        return sill + SILL_PRESET_ABOVE_SILL_M
+        return _sill_m(room, window, position) + SILL_PRESET_ABOVE_SILL_M
     return HEIGHT_PRESET_M[preset]
+
+
+def _sill_m(room: Room, window: Window | None, position: tuple[float, float] | None) -> float:
+    if window is None and room.windows:
+        if position is not None:
+            window = min(room.windows, key=lambda w: (distance_to_window(room, w, *position), w.id))
+        else:
+            window = min(room.windows, key=lambda w: (w.sill_m, w.id))
+    return window.sill_m if window is not None else SILL_PRESET_NO_WINDOW_SILL_M
+
+
+def stand_height(
+    room: Room,
+    plant: PlantSizes,
+    preset: HeightPreset,
+    source: HeightSource,
+    *,
+    window: Window | None = None,
+    position: tuple[float, float] | None = None,
+) -> float | None:
+    """Canopy height from the plant's own height (services.md Inventory rule 5): stand surface +
+    pot height + half the plant height, in metres, rounded to 0.01 and capped at the room height.
+    None when the rule does not apply: no plant height, preset exact, or an unentered default."""
+    if (
+        plant.plant_height_cm is None
+        or preset is HeightPreset.exact
+        or source is HeightSource.default
+    ):
+        return None
+    surface = (
+        _sill_m(room, window, position) if preset is HeightPreset.sill else STAND_SURFACE_M[preset]
+    )
+    pot_cm = (
+        plant.pot_height_cm
+        or plant.pot_diameter_cm
+        or POT_DIAMETER_CM.get(plant.pot_size, DEFAULT_POT_HEIGHT_CM)
+    )
+    return min(round(surface + pot_cm / 100 + plant.plant_height_cm / 200, 2), room.height_m)
 
 
 def geometry_hash(room: Room, placement: Placement) -> str:

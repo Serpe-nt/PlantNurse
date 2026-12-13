@@ -318,7 +318,8 @@
               "species_unknown",
               "chronically_wet",
               "dries_too_fast",
-              "new_to_home"
+              "new_to_home",
+              "outgrown_pot"
             ],
             "type": "string"
           }
