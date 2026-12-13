@@ -98,6 +98,7 @@ RISK_LABEL: Final = {  # one fixed short label per standing risk
     StandingRiskKind.chronically_wet: "Stays too wet",
     StandingRiskKind.dries_too_fast: "Dries out fast",
     StandingRiskKind.new_to_home: "New to the home",
+    StandingRiskKind.outgrown_pot: "Outgrown pot",
 }
 
 ACTION_WORD: Final = {

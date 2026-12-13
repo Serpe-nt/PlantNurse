@@ -51,6 +51,7 @@ RISK_WORD = {
     StandingRiskKind.chronically_wet: "stays too wet",
     StandingRiskKind.dries_too_fast: "dries out too fast",
     StandingRiskKind.new_to_home: "new to the home",
+    StandingRiskKind.outgrown_pot: "outgrown its pot",
 }
 
 

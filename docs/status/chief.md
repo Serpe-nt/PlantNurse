@@ -310,3 +310,40 @@ The permission system refused dev agents' edits to `domain/**` and `tests/fakes/
 Left open (from the reviews): a risk photo opened before a plant turned stressed is not cancelled until it is healthy again, so it can sit beside the episode photo; a first critical photo can be created already overdue; the spring round also moves an open mid-season feed (only inside its 14-day window) and sets its marker even with no plants; plants whose height was entered earlier get the new canopy height at their next size or placement write; a Today pattern line whose plants are all archived shows "()"; no test for `cold_draught` as a room-pattern cause or for Weather-provided dark months in the spring round.
 
 Not started (the noise batch, ideas 1–7 and 15–26): before building, #24 needs the owner to settle its conflict with ai-routes.md §17 rule 17 and the CLAUDE.md Actors rule (an AI parse writing care without a member's confirmation); #18 needs a heat-tolerance field in the species profile, which changes the species route; #7 must exempt drought-tolerant plants ("never early").
+
+### QA round (2026-12-13)
+
+The owner asked for QA agents to find bugs and issues (find only; fixes to be decided). Six read-only hunters (care and engine, services and database, bot, AI, web and ops, noise simulation) looked at 19ec196..623d167. The Chief re-ran the key probes; they reproduce. Probes are in the session scratchpad under `qa-<area>/`. The tree stayed clean.
+
+| # | Severity | Finding | Where | Status |
+|---|---|---|---|---|
+| Q1 | high | `outgrown_pot` has no label: the card image fails (KeyError, image skipped) and the Health report screen crashes for a month that holds it | `render/theme.py` RISK_LABEL, `bot/insights/health_report.py` RISK_WORD | confirmed |
+| Q2 | medium | The spring round pulls the next feed forward: a plant fed 1–3 days before the growing start is fed again on it (10 of 11 plants in the simulation) | `engine/care_windows/planner.py` spring_wake_up | confirmed |
+| Q3 | medium | Ignored progress photo requests pile up: 4–5 open requests for one plant, all listed in each care message (older code did the same) | `care/recovery.py` _progress_photo | confirmed |
+| Q4 | medium | A diagnosis-noticed `outgrown_pot` on a plant with no height never closes, even after a repot; the amount stays capped at 1.0. The diagnose prompt does not list the kind although the schema allows it | `care/risks.py` evaluate, `ai/prompts/diagnose_v1.md` | confirmed |
+| Q5 | medium | Add plant result screen: Done and Back reopen the last fact question; its "Not now" can turn an answered fact into skipped | `bot/plants/lazy.py` end_add, `bot/ui/nav.py` | confirmed |
+| Q6 | medium | Skip or "I don't know" on a later screen of a fact discards earlier answers of that fact (typed pot size, spot distance) | `bot/plants/lazy.py` answer, _settle | confirmed |
+| Q7 | medium | Edit, Height and size: "Not now" or "I don't know" on the stand turns an answered height fact into skipped or unknown, so it is asked again | `bot/plants/lazy.py`, `services/inventory/service.py` set_fact_state | confirmed |
+| Q8 | medium | Snooze on a future-dated item (the spring repot fix) pulls it earlier: earliest_on becomes tomorrow | `services/care_tasks/tasks.py` snooze, `web/screen_models.py` snooze_to, bot snooze_row | confirmed |
+| Q9 | medium | A member who does every listed chore rotates about weekly and does humidity care about every 4 days; care messages reach 29–32 items and 4–5 pages | care-rules §6 rows 11–12, §7.2 | confirmed (design; noise batch) |
+| Q10 | low | A repeat diagnosis re-opens `outgrown_pot` right after a repot (noticed risks ignore holds; same hole for dismissals) | `care/risks.py` open_noticed | confirmed |
+| Q11 | low | Risk photos are created up to 29 days overdue (first run after deploy, re-anchoring) | `care/recovery.py` risk_photos | confirmed |
+| Q12 | low | A late repeat tap on an earlier fact question hijacks the Add loop; a stale Skip turns an answered fact into skipped | `bot/plants/lazy.py` live_flow, IqCb has no token | confirmed |
+| Q13 | low | Typed sizes have no plausibility check: "1.5" (metres) is 1.5 cm, "1,000" is 1 cm | `bot/plants/sizes.py` | confirmed |
+| Q14 | low | Diagnose from a "Worse" sheet, and Triage generally, opens for an archived plant (could spend a diagnosis) | `bot/nudges/sheets.py`, `bot/plants/triage.py` | confirmed |
+| Q15 | low | Add plant asks the window distance in a room with no window; in a multi-window room the spot is accepted but no position stored | `bot/plants/lazy.py` _apply, _window_for | partly confirmed |
+| Q16 | low | Overdue must-do waterings of healthy plants bring a care message and an evening reminder every day with no back-off | care-rules §7.5 | confirmed |
+| Q17 | low | Optional photo requests and risk fixes make a care day on their latest day | `engine/care_windows/care_days.py` | traced (design) |
+| Q18 | low | All first feeds land on the growing start; skipped intake questions return in batches of 7–11 | `planner.py` feed month gate, ensure_intake | confirmed |
+| Q19 | low | "Pl@ntNet agrees" for a 2% hit; Pl@ntNet-only scores ranked with Claude confidences | `ai/identify.py` merge_plantnet | confirmed |
+| Q20 | low | Rest-day boundary: the due date jumps 4 days at the 14-day lead point; risk triggers keep the old date | `engine/estimator/service.py` _season | confirmed |
+| Q21 | low | The drainage-unknown note scales up with the learned factor, though a no-drainage pot is capped at 1.0 | `care/technique.py` (as written in §3 rule 2b) | traced |
+| Q22 | low | Clearing the plant height leaves the derived canopy; a later size word keeps a stale typed diameter | `services/inventory/service.py` | confirmed |
+| Q23 | low | The Add plant height answer writes two placements (set_height, then update_facts) | `bot/plants/lazy.py` _apply | traced |
+| Q24 | low | Mini App rounds sizes to one decimal, hides a pot height without a diameter, and lists plant height last | `webapp/src/screens/plant/PlantDetail.tsx` | traced |
+| Q25 | low | RUNBOOK §8 rollback step 2 can mislead after migration 0003 (old pre-migrate folders; the lighter rollback cannot start an old image) | `docs/RUNBOOK.md` | traced |
+| Q26 | low | `technique_for` reads every care entry of the plant on each call; `spring_wake_up` runs unguarded first in reconcile, so one plant's error blocks planning for all | `care/technique.py`, `planner.py` | traced |
+| Q27 | low | `FakeInventory.update_facts` writes an event on a no-op, unlike the real service (older) | `tests/fakes/services.py` | confirmed |
+| Q28 | low | A slow Pl@ntNet can hold the identify lock well past 20 s (per-phase timeout) | `ai/plantnet.py` | traced |
+
+Checked and fine (highlights): the care-message rules held over 61 simulated days with two members (at most one care message a day, none on non-care days, reminders and quiet hours correct across DST); the AI amount clamp uses the tuned range; migration 0003 up and down kept every row; restore of a 0002 backup migrates; size validation refuses 0, negatives, NaN and infinity; escaping and callback sizes of the new lines; Pl@ntNet gating and logging.
