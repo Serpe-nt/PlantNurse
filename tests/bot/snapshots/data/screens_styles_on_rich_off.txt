@@ -1056,6 +1056,7 @@ Tue 1 Dec · Alex · on the timeline
 ✏️ Rename | callback | style=None | disabled=no ; 🌿 Species | callback | style=None | disabled=no
 📍 Move to another room | callback | style=None | disabled=no
 📍 Spot | callback | style=None | disabled=no ; 🪴 Pot | callback | style=None | disabled=no ; 🌱 Medium | callback | style=None | disabled=no
+📏 Height and size | callback | style=None | disabled=no
 🔥 Near a radiator: no | callback | style=None | disabled=no
 🌧 Exposed to rain: no | callback | style=None | disabled=no
 📦 Archive | callback | style=None | disabled=no
@@ -1081,6 +1082,7 @@ Renamed.
 ✏️ Rename | callback | style=None | disabled=no ; 🌿 Species | callback | style=None | disabled=no
 📍 Move to another room | callback | style=None | disabled=no
 📍 Spot | callback | style=None | disabled=no ; 🪴 Pot | callback | style=None | disabled=no ; 🌱 Medium | callback | style=None | disabled=no
+📏 Height and size | callback | style=None | disabled=no
 🔥 Near a radiator: no | callback | style=None | disabled=no
 🌧 Exposed to rain: no | callback | style=None | disabled=no
 📦 Archive | callback | style=None | disabled=no
@@ -1098,6 +1100,7 @@ Archived.
 ✏️ Rename | callback | style=None | disabled=no ; 🌿 Species | callback | style=None | disabled=no
 📍 Move to another room | callback | style=None | disabled=no
 📍 Spot | callback | style=None | disabled=no ; 🪴 Pot | callback | style=None | disabled=no ; 🌱 Medium | callback | style=None | disabled=no
+📏 Height and size | callback | style=None | disabled=no
 🔥 Near a radiator: no | callback | style=None | disabled=no
 🌧 Exposed to rain: no | callback | style=None | disabled=no
 ♻️ Restore | callback | style=None | disabled=no

@@ -140,6 +140,7 @@ class EditPlantScreen(Screen[PlantParams]):
                 intake_button(reg, plant, LazyFact.medium),
             )
         )
+        rows.append((intake_button(reg, plant, LazyFact.height),))
         rows.append(
             (
                 Button(

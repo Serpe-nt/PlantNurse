@@ -188,6 +188,7 @@ TITLES: dict[LazyFact, str] = {
 }
 BUTTON_LABELS: dict[LazyFact, str] = {
     LazyFact.spot: "📍 Spot",
+    LazyFact.height: "📏 Height and size",
     LazyFact.pot: "🪴 Pot",
     LazyFact.medium: "🌱 Medium",
 }
@@ -692,7 +693,7 @@ def build_router(container: Container) -> Any:
 
 
 def intake_button(registry: Any, plant: Plant, fact: LazyFact) -> Button:
-    """A button that opens a lazy-fact question (the edit screen uses it for spot, pot and medium)."""
+    """A button that opens a lazy-fact question (the edit screen uses it for spot, height, pot and medium)."""
     return screen_button(
         registry,
         BUTTON_LABELS[fact],
