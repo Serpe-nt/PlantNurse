@@ -772,13 +772,15 @@ class InventoryConformance:
         assert await placed() == before + 1
         # a result that does not change the height appends nothing
         subject.clock.advance(MIN)
-        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(pot_size=PotSize.large))
+        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(pot_size=PotSize.medium))
         await inv.update_facts(arr.admin, plant, PlantFactsUpdate(plant_height_cm=80))
         assert await placed() == before + 1 and (await current()).id == grown.id
         # pot height wins over the diameter, the diameter over the size, the size over 15 cm
         await inv.update_facts(arr.admin, plant, PlantFactsUpdate(pot_height_cm=None))
         assert (await current()).canopy_height_m == pytest.approx(0.75 + 0.18 + 0.40)
-        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(pot_diameter_cm=None))
+        await inv.update_facts(
+            arr.admin, plant, PlantFactsUpdate(pot_diameter_cm=None, pot_size=PotSize.large)
+        )
         assert (await current()).canopy_height_m == pytest.approx(0.75 + 0.22 + 0.40)  # large pot
         await inv.update_facts(arr.admin, plant, PlantFactsUpdate(pot_size=PotSize.unknown))
         assert (await current()).canopy_height_m == pytest.approx(0.75 + 0.15 + 0.40)
@@ -807,6 +809,111 @@ class InventoryConformance:
             arr.admin, plant, PlacementInput(room_id=low.id, x_m=None, y_m=None)
         )
         assert (moved.height_preset, moved.canopy_height_m) == (HeightPreset.shelf, 1.5)
+
+    async def test_clearing_the_plant_height_recomputes_the_canopy(
+        self, subject: Subject[Inventory]
+    ) -> None:
+        arr = arr_of(subject)
+        inv = subject.impl
+        hall = await inv.create_room(arr.admin, room_geometry("Hall", windows=()))
+        plant = (await inv.create_plant(arr.admin, NewPlant(room_id=hall.id, nickname="Ficus"))).id
+        other = (await inv.create_plant(arr.admin, NewPlant(room_id=hall.id, nickname="Bare"))).id
+        subject.clock.advance(MIN)
+        bare = await inv.set_height(arr.admin, other, HeightPreset.table)  # no plant height
+        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(plant_height_cm=60))
+        subject.clock.advance(MIN)
+        tall = await inv.set_height(arr.admin, plant, HeightPreset.table)
+        assert tall.canopy_height_m > bare.canopy_height_m
+        subject.clock.advance(MIN)
+        before = len(await arr.events("placement_changed"))
+        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(plant_height_cm=None))
+        found = await inv.placement_at(plant, subject.clock.now())
+        assert found is not None and found.id != tall.id
+        assert found.canopy_height_m == bare.canopy_height_m
+        assert (found.height_preset, found.height_source) == (
+            HeightPreset.table,
+            HeightSource.preset,
+        )
+        assert len(await arr.events("placement_changed")) == before + 1
+        # clearing it again changes nothing
+        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(plant_height_cm=None))
+        assert len(await arr.events("placement_changed")) == before + 1
+        # the sill preset without a window is 0.9 m plus 0.2 m
+        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(plant_height_cm=40))
+        subject.clock.advance(MIN)
+        await inv.set_height(arr.admin, plant, HeightPreset.sill)
+        subject.clock.advance(MIN)
+        await inv.update_facts(arr.admin, plant, PlantFactsUpdate(plant_height_cm=None))
+        found = await inv.placement_at(plant, subject.clock.now())
+        assert found is not None and found.canopy_height_m == pytest.approx(1.1)
+
+    async def test_an_explicit_pot_size_clears_a_typed_diameter_of_another_size(
+        self, subject: Subject[Inventory]
+    ) -> None:
+        arr = arr_of(subject)
+        inv = subject.impl
+        living = RoomId(arr.ids["living_room"])
+        plant = (
+            await inv.create_plant(
+                arr.admin,
+                NewPlant(room_id=living, nickname="Pot", pot_diameter_cm=18, pot_height_cm=17),
+            )
+        ).id
+        same = await inv.update_facts(arr.admin, plant, PlantFactsUpdate(pot_size=PotSize.medium))
+        assert (same.pot_diameter_cm, same.pot_height_cm) == (18, 17)  # same size: kept
+        both = await inv.update_facts(
+            arr.admin, plant, PlantFactsUpdate(pot_size=PotSize.small, pot_diameter_cm=40)
+        )
+        assert (both.pot_size, both.pot_diameter_cm, both.pot_height_cm) == (
+            PotSize.small,
+            40,
+            17,
+        )
+        subject.clock.advance(MIN)
+        word = await inv.update_facts(arr.admin, plant, PlantFactsUpdate(pot_size=PotSize.small))
+        assert (word.pot_size, word.pot_diameter_cm, word.pot_height_cm) == (
+            PotSize.small,
+            None,
+            None,
+        )
+        event = (await arr.events("plant_facts_changed"))[-1]
+        assert event.fields == ("pot_diameter_cm", "pot_height_cm")  # the size was already small
+
+    async def test_update_facts_names_only_what_changed_and_a_no_op_writes_no_event(
+        self, subject: Subject[Inventory]
+    ) -> None:
+        arr = arr_of(subject)
+        inv = subject.impl
+        plant = pid(arr, "aloe")
+        current = await inv.plant(plant)
+        before = len(await arr.events("plant_facts_changed"))
+        await inv.update_facts(
+            arr.admin, plant, PlantFactsUpdate(nickname=current.nickname, pot_diameter_cm=21)
+        )
+        events = await arr.events("plant_facts_changed")
+        assert len(events) == before + 1 and events[-1].fields == ("pot_diameter_cm", "pot_size")
+        await inv.update_facts(
+            arr.admin, plant, PlantFactsUpdate(nickname=current.nickname, pot_diameter_cm=21)
+        )
+        assert len(await arr.events("plant_facts_changed")) == before + 1
+
+    async def test_set_fact_state_never_downgrades_an_answered_fact(
+        self, subject: Subject[Inventory]
+    ) -> None:
+        arr = arr_of(subject)
+        inv = subject.impl
+        plant = pid(arr, "pelargonium")
+        await inv.set_height(arr.admin, plant, HeightPreset.table)
+        assert (await inv.fact_states(plant))[LazyFact.height] is FactState.answered
+        before = len(await arr.events("fact_state_changed"))
+        for state in (FactState.skipped, FactState.unknown):
+            await inv.set_fact_state(arr.admin, plant, LazyFact.height, state)
+            assert (await inv.fact_states(plant))[LazyFact.height] is FactState.answered
+        assert len(await arr.events("fact_state_changed")) == before
+        # the other way is still open: a skipped fact can be answered
+        await inv.set_fact_state(arr.admin, plant, LazyFact.spot, FactState.skipped)
+        await inv.set_fact_state(arr.admin, plant, LazyFact.spot, FactState.answered)
+        assert (await inv.fact_states(plant))[LazyFact.spot] is FactState.answered
 
     async def test_placements_since_keeps_the_current_one_and_later_ones(
         self, subject: Subject[Inventory]
@@ -2052,6 +2159,20 @@ class TasksConformance:
         assert (
             await subject.impl.snooze(arr.admin, occ, before.latest_on + 3 * DAYS)
         ).id == occ  # exactly the limit
+
+    async def test_snooze_before_the_window_opens_is_refused_and_moves_nothing(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        arr = arr_of(subject)
+        day = today(subject)
+        occ = await occurrence(arr, subject, "aloe", key="future", earliest=5, latest=9)
+        before = await subject.impl.get(occ)
+        with pytest.raises(Refused) as err:
+            await subject.impl.snooze(arr.helper, occ, day + DAYS)
+        assert err.value.code == "not_open_yet"
+        after = await subject.impl.get(occ)
+        assert (after.state, after.earliest_on) == (TaskState.open, before.earliest_on)
+        assert len(await arr.events("occurrence_snoozed")) == 0
 
     async def test_snooze_until_must_be_after_today(self, subject: Subject[Tasks]) -> None:
         arr = arr_of(subject)

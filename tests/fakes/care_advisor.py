@@ -760,7 +760,7 @@ class FakeCareAdvisor:
                     0,
                     TechniqueNote(
                         key="technique.note.drainage_unknown",
-                        text=f"If the pot has no drainage hole, give only about {round_half_up(NO_DRAINAGE_FRACTION * factor * learned * volume)} ml.",
+                        text=f"If the pot has no drainage hole, give only about {round_half_up(NO_DRAINAGE_FRACTION * factor * min(learned, 1.0) * volume)} ml.",
                     ),
                 )
         empty_saucer = bool(plant.saucer) and method in (
@@ -1278,6 +1278,8 @@ class FakeCareAdvisor:
     async def _diagnosed(self, event: ev.DiagnosisRecordedEvent) -> None:
         plant = self.s.placed(event.plant_id)
         for kind in event.risks_noticed:
+            if kind is StandingRiskKind.outgrown_pot or (plant.id, kind) in self.holds:
+                continue  # measured only; a hold keeps it closed (QA round 2026-12-13)
             if not any(r.kind is kind for r in self._open_of(plant.id)):
                 await self._open(
                     plant,

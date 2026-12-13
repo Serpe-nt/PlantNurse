@@ -31,5 +31,6 @@ FETCH_FAILED_LINE: Final = (
 HELD_FEED: Final = "Hold off feeding for now"  # the card's line for feeding the engine holds
 NOT_ALLOWED_LINE: Final = "You cannot do that here."
 TOO_LATE_UNDO_LINE: Final = "Too late to undo. The admin can still correct it."
+ARCHIVED_LINE: Final = "This plant is archived."
 NOT_CHECKED_LINE: Final = "Not checked: this plant's task is a water change or top-up."
 UNKNOWN_NAME_LINE: Final = "Please type a name."

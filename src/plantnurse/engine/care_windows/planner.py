@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Literal
 
 from plantnurse.clock import local_date
@@ -600,7 +600,10 @@ class Planner:
         )
         if occ.origin is TaskOrigin.recurrence and occ.kind in k.CHORE_INTERVAL_DAYS and chore_done:
             assert occ.resolved_at is not None
-            anchor = await self._care_date(plant.id, occ.resolved_record, occ.resolved_at)
+            # done early never shortens the interval: count from the later of done and due (QA Q9)
+            anchor = max(
+                await self._care_date(plant.id, occ.resolved_record, occ.resolved_at), occ.due_on
+            )
             await self._set(
                 self._chore_key(plant.id, occ.kind),
                 {
@@ -638,8 +641,16 @@ class Planner:
         fact = await self.deps.get(Inventory).next_missing_fact(plant.id)
         if fact is None:
             return
+        # spread: at most N due per day across the household, the excess to the next day with room;
+        # callers go in plant ID order, so the order is stable (care-rules.md 7.4)
+        load = Counter(
+            o.due_on for o in await tasks.open_all() if o.kind is TaskKind.intake_question
+        )
+        due = today
+        while load[due] >= k.INTAKE_QUESTIONS_PER_DAY:
+            due += timedelta(days=1)
         win = await self.part.window_for(
-            TaskKind.intake_question, TaskOrigin.intake_question, plant.id, today
+            TaskKind.intake_question, TaskOrigin.intake_question, plant.id, due
         )
         asked = await tasks.create(
             SYSTEM,
@@ -647,7 +658,7 @@ class Planner:
                 plant_id=plant.id,
                 kind=TaskKind.intake_question,
                 origin=TaskOrigin.intake_question,
-                due_on=today,
+                due_on=due,
                 earliest_on=win.earliest_on,
                 latest_on=win.latest_on,
                 idempotency_key=f"engine:intake:{plant.id}:{fact.value}:{today.isoformat()}",
@@ -695,37 +706,65 @@ class Planner:
         marker = f"{k.SPRING_MARKER_PREFIX}{start.year}"
         if await self._get(marker) is not None:
             return
-        horizon = local_day + timedelta(days=k.SPRING_REPOT_HORIZON_DAYS)
-        tasks = self.deps.get(Tasks)
+        dark_from = datetime.combine(
+            self._dark_run_start(start, dark), time.min, tzinfo=await self.deps.zone()
+        )
+        failed = False
         for plant in await self._active():
-            await self.ensure_chores(plant, local_day)  # a feed a dark month held back exists now
-            open_ = await tasks.open_for_plant(plant.id)
-            feed_ok = False
-            if plant.species_key is not None and plant.medium is not GrowingMedium.water_culture:
-                st = await self.deps.get(Engine).evaluation_state(plant.id)
-                feed_ok = (
-                    local_day.month in st.feeding_months and st.guards.feed is not FeedAdvice.held
+            try:  # one plant's error never blocks the others (QA Q26)
+                await self._wake_plant(plant, local_day, dark_from)
+            except Exception as exc:
+                failed = True
+                logger.error(
+                    "spring wake-up failed",
+                    extra={"plant_id": int(plant.id), "error_type": type(exc).__name__},
                 )
-            for occ in open_:
-                first_feed = occ.kind is TaskKind.feed and occ.origin is TaskOrigin.recurrence
-                repot = occ.kind is TaskKind.repot_check and occ.due_on <= horizon
-                if occ.state is not TaskState.open or occ.due_on <= local_day:
-                    continue
-                if not (repot or (first_feed and feed_ok)):
-                    continue
-                win = await self.part.window_for(occ.kind, occ.origin, plant.id, local_day)
-                try:
-                    await tasks.redate(
-                        SYSTEM,
-                        occ.id,
-                        due_on=local_day,
-                        earliest_on=win.earliest_on,
-                        latest_on=win.latest_on,
-                        reset_original=True,
-                    )
-                except Conflict:  # resolved meanwhile
-                    continue
-        await self._set(marker, {"on": local_day.isoformat()})
+        if not failed:  # otherwise the next evaluation in the window runs it again (idempotent)
+            await self._set(marker, {"on": local_day.isoformat()})
+
+    @staticmethod
+    def _dark_run_start(start: date, dark: tuple[int, ...]) -> date:
+        """The first day of the run of dark months that ended just before the growing `start`."""
+        year, month = (start.year - 1, 12) if start.month == 1 else (start.year, start.month - 1)
+        for _ in range(12):
+            prev_year, prev_month = (year - 1, 12) if month == 1 else (year, month - 1)
+            if prev_month not in dark:
+                break
+            year, month = prev_year, prev_month
+        return date(year, month, 1)
+
+    async def _wake_plant(self, plant: Plant, local_day: date, dark_from: datetime) -> None:
+        """One plant's part of the spring round."""
+        tasks = self.deps.get(Tasks)
+        horizon = local_day + timedelta(days=k.SPRING_REPOT_HORIZON_DAYS)
+        await self.ensure_chores(plant, local_day)  # a feed a dark month held back exists now
+        open_ = await tasks.open_for_plant(plant.id)
+        feed_ok = False
+        if plant.species_key is not None and plant.medium is not GrowingMedium.water_culture:
+            st = await self.deps.get(Engine).evaluation_state(plant.id)
+            feed_ok = local_day.month in st.feeding_months and st.guards.feed is not FeedAdvice.held
+            if feed_ok:  # not the first of the season when one was fed since the dark months began
+                fed = await self.deps.get(Care).entries(plant.id, since=dark_from)
+                feed_ok = not any(e.kind is CareKind.feed for e in fed)
+        for occ in open_:
+            first_feed = occ.kind is TaskKind.feed and occ.origin is TaskOrigin.recurrence
+            repot = occ.kind is TaskKind.repot_check and occ.due_on <= horizon
+            if occ.state is not TaskState.open or occ.due_on <= local_day:
+                continue
+            if not (repot or (first_feed and feed_ok)):
+                continue
+            win = await self.part.window_for(occ.kind, occ.origin, plant.id, local_day)
+            try:
+                await tasks.redate(
+                    SYSTEM,
+                    occ.id,
+                    due_on=local_day,
+                    earliest_on=win.earliest_on,
+                    latest_on=win.latest_on,
+                    reset_original=True,
+                )
+            except Conflict:  # resolved meanwhile
+                continue
 
     async def reconcile_occurrences(self, local_day: date) -> None:
         """Idempotent: first checks, each plant's decision item and the calibration spread, so that

@@ -11,7 +11,7 @@ from plantnurse.domain.bot_framework import (
     PlantParams,
     TriageParams,
 )
-from plantnurse.domain.enums import LazyFact, PhotoSource
+from plantnurse.domain.enums import LazyFact, PhotoSource, PotSize
 from plantnurse.domain.ids import PlantId
 from tests.bot.plants.conftest import ADMIN, Harness, assert_clean, go, press
 from tests.bot.plants.test_intake import script_identify
@@ -77,9 +77,11 @@ async def test_lazy_height_cancel_at_the_exact_step(plants_harness: Harness) -> 
 async def test_lazy_pot_cancel_through_not_now_midway(plants_harness: Harness) -> None:
     h = plants_harness
     await open_on(h, "pq", IntakeQuestionParams(plant_id=monstera(h), fact=LazyFact.pot))
-    await h.tap_and_pump(ADMIN, "Large")  # the second of three steps
-    await h.tap_and_pump(ADMIN, "Not now")
+    await h.tap_and_pump(ADMIN, "Large")  # the first of three steps
+    await h.tap_and_pump(ADMIN, "Not now")  # leaves out the drainage only
+    await h.tap_and_pump(ADMIN, "Not now")  # and the material
     await assert_clean(h)
+    assert (await h.world.services.inventory.plant(monstera(h))).pot_size is PotSize.large
 
 
 @pytest.mark.parametrize("step", ["Rename", "Species", "Move to another room"])

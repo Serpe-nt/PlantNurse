@@ -27,10 +27,16 @@ function Photo({ id, name }: { id: number | null; name: string }): JSX.Element |
   return image.url ? <img class="plant-photo" src={image.url} alt={`Latest photo of ${name}`} /> : <div class="plant-photo plant-photo-empty">{image.failed ? 'Photo unavailable' : 'Loading photo'}</div>;
 }
 
-// "18 × 16 cm" when both are known, "18 cm wide" for the width alone.
+// Sizes as typed: at most 2 decimals, no trailing zeros (14.25 stays 14.25).
+const size = (value: number): string => String(Number(value.toFixed(2)));
+
+// "18 × 16 cm" when both are known, "18 cm wide" or "16 cm deep" for one alone.
 function potSize(f: PlantDetailOut['facts']): string | null {
-  if (!f.pot_diameter_cm) return null;
-  return f.pot_height_cm ? `${num(f.pot_diameter_cm)} × ${num(f.pot_height_cm)} cm` : `${num(f.pot_diameter_cm)} cm wide`;
+  const w = f.pot_diameter_cm;
+  const h = f.pot_height_cm;
+  if (w && h) return `${size(w)} × ${size(h)} cm`;
+  if (w) return `${size(w)} cm wide`;
+  return h ? `${size(h)} cm deep` : null;
 }
 
 function Facts({ data, timeZone }: { data: PlantDetailOut; timeZone: string | undefined }): JSX.Element {
@@ -46,11 +52,11 @@ function Facts({ data, timeZone }: { data: PlantDetailOut; timeZone: string | un
     ['Species', species],
     ['Room', p ? p.room_name : f.outdoor ? 'Outdoors' : 'Not placed'],
     ['Pot', [words(f.pot_size), potSize(f), words(f.pot_material)].filter(Boolean).join(', ')],
+    ...(f.plant_height_cm ? [['Plant height', `${size(f.plant_height_cm)} cm`] as [string, string]] : []),
     ['Growing medium', words(f.medium)],
     ['Drainage', words(f.drainage)],
     ['Added by', `${f.added_by.display_name}, ${formatInstantDay(f.added_at, timeZone)}`],
   ];
-  if (f.plant_height_cm) rows.push(['Plant height', `${num(f.plant_height_cm)} cm`]);
   if (p) rows.splice(3, 0, ['Canopy height', `${num(p.canopy_height_m)} m${p.height_is_estimate ? ' (estimate)' : ''}`]);
   return (
     <dl class="plant-facts">

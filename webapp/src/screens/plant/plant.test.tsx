@@ -159,6 +159,23 @@ describe('PlantDetail', () => {
     expect(text).toContain('Plant height60 cm');
   });
 
+  it('shows sizes as typed, with at most two decimals', async () => {
+    const d = detail();
+    installServer(base({ 'GET /api/plants/21': { body: detail({ facts: { ...d.facts, pot_diameter_cm: 14.25, pot_height_cm: 16.5, plant_height_cm: 60.0 } }) } }));
+    const text = (await show()).textContent ?? '';
+    expect(text).toContain('14.25 × 16.5 cm');
+    expect(text).toContain('Plant height60 cm');
+  });
+
+  it('says "deep" when only the pot height is known, and lists plant height right after the pot', async () => {
+    const d = detail();
+    installServer(base({ 'GET /api/plants/21': { body: detail({ facts: { ...d.facts, pot_diameter_cm: null, pot_height_cm: 16, plant_height_cm: 60 } }) } }));
+    const text = (await show()).textContent ?? '';
+    expect(text).toContain('medium, 16 cm deep, plastic');
+    expect(text.indexOf('Plant height')).toBeGreaterThan(text.indexOf('Pot'));
+    expect(text.indexOf('Plant height')).toBeLessThan(text.indexOf('Growing medium'));
+  });
+
   it('says only the width when the pot height is unknown, and no plant height row', async () => {
     const text = (await show()).textContent ?? '';
     expect(text).toContain('medium, 14 cm wide, plastic');

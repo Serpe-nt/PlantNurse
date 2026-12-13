@@ -832,9 +832,4 @@ async def test_the_next_photo_follows_the_status_on_the_day_it_is_created(
         MAY + 28 * DAY,
     ]
     await w.set_status(pid, PlantStatus.stressed)  # and better again: two weeks after the last one
-    assert await photo_dues(w, pid, MAY + 30 * DAY, 20) == [
-        MAY + 14 * DAY,
-        MAY + 21 * DAY,
-        MAY + 28 * DAY,
-        MAY + 42 * DAY,
-    ]
+    assert await photo_dues(w, pid, MAY + 30 * DAY, 20) == [MAY + 28 * DAY, MAY + 42 * DAY]

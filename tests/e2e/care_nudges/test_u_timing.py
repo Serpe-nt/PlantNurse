@@ -81,7 +81,9 @@ async def test_a_late_care_message_is_not_followed_by_the_evening_reminder(
         occurrence = await h.services.tasks.get(recorded.opened_watering_id)
         assert occurrence.is_must_do(DAY1) and occurrence.state.value == "open"
 
-        # the control: the next day the same item is carried into the 08:00 message, and 19:00 is 11 h later
+        # the control: the watering item is past its latest day by DAY2 and a healthy plant is reminded on the
+        # latest day only, so a chore whose latest day is DAY2 is the item: 08:00 message, 19:00 is 11 h later
+        await chore_due(h, "monstera", DAY2)
         await jump_to(h, h.local(DAY2, 5, 59))
         await h.advance_to(h.local(DAY2, 8, 5))
         morning = await nudges(h, NudgeKind.care_message, DAY2)

@@ -91,11 +91,17 @@ class Navigator:
 
     # -- public --------------------------------------------------------------------------------
     async def open(
-        self, name: str, params: ScreenParams | None = None, *, notice: str | None = None
+        self,
+        name: str,
+        params: ScreenParams | None = None,
+        *,
+        notice: str | None = None,
+        replace: bool = False,
     ) -> None:
+        """Show a screen; replace takes the place of the current one instead of stacking on it."""
         self._guard()
         async with self._rt.nav_lock(self._chat_id):
-            await self._open(name, params, notice)
+            await self._open(name, params, notice, replace=replace)
 
     async def refresh(self, *, notice: str | None = None) -> None:
         self._guard()
@@ -122,6 +128,11 @@ class Navigator:
 
     async def current(self) -> ScreenRef | None:
         return self._ref(await self._read())
+
+    async def parent(self) -> ScreenRef | None:
+        """The screen Back would return to, or None."""
+        stack = self._stack(await self._read())
+        return stack[-1] if stack else None
 
     async def message_id(self) -> int | None:
         rec = await self._read()
@@ -235,7 +246,13 @@ class Navigator:
         return ScreenRef(name=screen.name, params=params), notice
 
     async def _open(
-        self, name: str, params: ScreenParams | None, notice: str | None, *, on_open: bool = True
+        self,
+        name: str,
+        params: ScreenParams | None,
+        notice: str | None,
+        *,
+        on_open: bool = True,
+        replace: bool = False,
     ) -> None:
         ref, notice = self._resolve(name, params, notice)
         rec = await self._read()
@@ -243,7 +260,7 @@ class Navigator:
         stack = self._stack(rec)
         if ref.name == HOME:
             stack = []
-        elif current is not None and current.name != ref.name:
+        elif current is not None and current.name != ref.name and not replace:
             stack = [*stack, current][-BACK_STACK_MAX:]
         # Rule 13: a different screen than the current one is an arrival; the same name is paging or refresh.
         arrival = on_open and (current is None or current.name != ref.name)

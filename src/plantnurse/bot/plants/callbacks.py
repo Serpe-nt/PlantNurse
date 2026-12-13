@@ -10,6 +10,7 @@ from pydantic import Field
 from plantnurse.domain.enums import CareKind, ReadingLevel, SymptomKind
 from plantnurse.domain.ids import OccurrenceId, PlantId
 
+Code1 = Annotated[str, Field(max_length=1)]
 Code8 = Annotated[str, Field(max_length=8)]
 Code12 = Annotated[str, Field(max_length=12)]
 Code14 = Annotated[str, Field(max_length=14)]
@@ -23,11 +24,15 @@ class AddCb(CallbackData, prefix="pad"):
 
 
 class IqCb(CallbackData, prefix="piq"):
-    """An answer to a lazy-fact question for a plant; fact is a two-letter code, code the answer's."""
+    """An answer to a lazy-fact question for a plant; fact is a two-letter code, code the answer's.
+
+    stage is the screen of the question the button was drawn on: a late tap on an earlier one is stale.
+    """
 
     plant_id: PlantId
     fact: Code8
     code: Code12
+    stage: Code1 = "0"
 
 
 class IqOccCb(CallbackData, prefix="pio"):
@@ -37,6 +42,7 @@ class IqOccCb(CallbackData, prefix="pio"):
     fact: Code8
     code: Code12
     rev: int
+    stage: Code1 = "0"
 
 
 class ReadCb(CallbackData, prefix="prd"):

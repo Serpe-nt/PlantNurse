@@ -76,6 +76,12 @@ class AddPlantScreen(Screen[NoParams]):
     def __init__(self, container: Container) -> None:
         self._flows = FlowStore(container)
 
+    async def on_open(self, ctx: ScreenContext, params: NoParams) -> None:
+        """Arriving from another screen starts afresh: an old result screen's flow is over."""
+        step, data = await self._flows.step(ctx.chat_id, GROUP)
+        if step == "done" and data.get("shown"):  # shown: the result was on screen before
+            await self._flows.reset(ctx.chat_id)
+
     async def render(self, ctx: ScreenContext, params: NoParams) -> View:
         step, data = await self._flows.step(ctx.chat_id, GROUP)
         head = "🌱 <b>Add a plant</b>"

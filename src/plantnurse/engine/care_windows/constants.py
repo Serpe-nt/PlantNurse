@@ -70,6 +70,9 @@ SPRING_WINDOW_DAYS = (
 SPRING_REPOT_HORIZON_DAYS = (
     180  # an open repot_check due within this many days is brought to the wake-up day
 )
+INTAKE_QUESTIONS_PER_DAY = (
+    2  # at most this many intake questions due on one day across the household; starting value
+)
 INTAKE_ASK_GAP_DAYS = (
     14  # a new intake question for a plant comes at most this often; starting value
 )

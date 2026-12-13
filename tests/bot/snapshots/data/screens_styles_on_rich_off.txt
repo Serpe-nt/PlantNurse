@@ -386,11 +386,9 @@ $20 a month | callback | style=None | disabled=no ; $50 a month | callback | sty
 
 === card: intake question first
 ❓ <b>Monstera</b> · Its spot
-How far from the window does it stand?
+Which window is it nearest to?
 --- keyboard
-On the sill | callback | style=None | disabled=no ; Under 1 m | callback | style=None | disabled=no
-1 to 2 m | callback | style=None | disabled=no ; 2 to 3 m | callback | style=None | disabled=no
-Over 3 m | callback | style=None | disabled=no
+South window | callback | style=None | disabled=no ; East window | callback | style=None | disabled=no
 I don't know | callback | style=None | disabled=no ; Not now | callback | style=None | disabled=no
 ← Back | callback | style=None | disabled=no
 🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
@@ -890,11 +888,9 @@ Balcony | callback | style=None | disabled=no
 Added Monstera deliciosa. Answer what you know; skip the rest.
 
 ❓ <b>Monstera deliciosa</b> · Its spot
-How far from the window does it stand?
+Which window is it nearest to?
 --- keyboard
-On the sill | callback | style=None | disabled=no ; Under 1 m | callback | style=None | disabled=no
-1 to 2 m | callback | style=None | disabled=no ; 2 to 3 m | callback | style=None | disabled=no
-Over 3 m | callback | style=None | disabled=no
+South window | callback | style=None | disabled=no ; East window | callback | style=None | disabled=no
 I don't know | callback | style=None | disabled=no ; Skip | callback | style=None | disabled=no
 Finish later | callback | style=None | disabled=no
 ← Back | callback | style=None | disabled=no
@@ -910,11 +906,9 @@ Type the plant's name.
 
 === question: spot
 ❓ <b>Monstera</b> · Its spot
-How far from the window does it stand?
+Which window is it nearest to?
 --- keyboard
-On the sill | callback | style=None | disabled=no ; Under 1 m | callback | style=None | disabled=no
-1 to 2 m | callback | style=None | disabled=no ; 2 to 3 m | callback | style=None | disabled=no
-Over 3 m | callback | style=None | disabled=no
+South window | callback | style=None | disabled=no ; East window | callback | style=None | disabled=no
 I don't know | callback | style=None | disabled=no ; Not now | callback | style=None | disabled=no
 ← Back | callback | style=None | disabled=no
 🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no

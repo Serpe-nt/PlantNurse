@@ -62,31 +62,38 @@ def genus_of(key: str) -> str:
 def merge_plantnet(
     candidates: Sequence[IdentificationCandidate], hits: Sequence[tuple[PlantNetHit, SpeciesKey]]
 ) -> tuple[IdentificationCandidate, ...]:
-    """Merge Pl@ntNet's hits (best first) into the candidates by genus: `both` on agreement, `plantnet`
-    for a genus only it names (its best species, at or above MIN_SCORE); best first, at most three."""
+    """Merge Pl@ntNet's hits (best first) into the candidates by genus: `both` when its hit of the genus
+    scores at least MIN_SCORE, `plantnet` for a genus only it names (its best species, at or above
+    MIN_SCORE). Claude's candidates come first; Pl@ntNet-only ones follow by their own score (its scores
+    are never ranked against Claude confidences); at most three."""
     best: dict[str, tuple[PlantNetHit, SpeciesKey]] = {}
     for hit, key in hits:
         best.setdefault(genus_of(key), (hit, key))
     merged = [
-        c.model_copy(update={"source": "both"}) if genus_of(c.species_key) in best else c
+        c.model_copy(update={"source": "both"})
+        if (agreed := best.get(genus_of(c.species_key))) and agreed[0].score >= MIN_SCORE
+        else c
         for c in candidates
     ]
     known = {genus_of(c.species_key) for c in candidates}
-    for genus, (hit, key) in best.items():
-        if genus not in known and hit.score >= MIN_SCORE:
-            merged.append(
-                IdentificationCandidate(
-                    species_key=key,
-                    scientific_name=hit.scientific_name,
-                    genus=hit.genus,
-                    common_name=hit.common_name,
-                    confidence=hit.score,
-                    features_seen=(),
-                    look_alikes=(),
-                    source="plantnet",
-                )
+    only = sorted(
+        ((g, h, k) for g, (h, k) in best.items() if g not in known and h.score >= MIN_SCORE),
+        key=lambda t: -t[1].score,
+    )
+    for _, hit, key in only:
+        merged.append(
+            IdentificationCandidate(
+                species_key=key,
+                scientific_name=hit.scientific_name,
+                genus=hit.genus,
+                common_name=hit.common_name,
+                confidence=hit.score,
+                features_seen=(),
+                look_alikes=(),
+                source="plantnet",
             )
-    return tuple(sorted(merged, key=lambda c: -c.confidence)[:3])
+        )
+    return tuple(merged[:3])
 
 
 class Identifier:

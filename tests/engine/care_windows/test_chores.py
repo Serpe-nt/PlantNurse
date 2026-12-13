@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 import pytest
@@ -193,7 +193,8 @@ async def test_completing_a_rotation_creates_the_next_from_the_day_it_happened_a
     first = (await chores(w, pid))[TaskKind.rotate]
     ref = await complete(w, first, datetime(2027, 3, 3, 12, 0, tzinfo=UTC))
     nxt = (await chores(w, pid))[TaskKind.rotate]
-    assert nxt.id != first.id and nxt.due_on == date(2027, 3, 17)  # 14 days after the third
+    # done on the third, before its due day: counted from the due day (QA Q9)
+    assert nxt.id != first.id and nxt.due_on == first.due_on + 14 * DAY
     assert nxt.predecessor_id == first.id
     await run_job(w)
     await run_job(w)  # running the generator again creates nothing more
@@ -207,7 +208,7 @@ async def test_completing_a_rotation_creates_the_next_from_the_day_it_happened_a
     assert len(await occurrences_of(w, pid, TaskKind.rotate)) == 1
     again = await complete(w, first, datetime(2027, 3, 4, 12, 0, tzinfo=UTC))  # done again
     assert again != ref
-    assert (await chores(w, pid))[TaskKind.rotate].due_on == date(2027, 3, 18)
+    assert (await chores(w, pid))[TaskKind.rotate].due_on == first.due_on + 14 * DAY
 
 
 async def test_care_logged_without_its_task_still_starts_the_next_chore(
@@ -222,7 +223,7 @@ async def test_care_logged_without_its_task_still_starts_the_next_chore(
     )
     await w.drain()
     nxt = (await chores(w, pid))[TaskKind.water_change]
-    assert nxt.id != first.id and nxt.due_on == w.today - 2 * DAY + timedelta(days=7)
+    assert nxt.id != first.id and nxt.due_on == max(first.due_on, w.today - 2 * DAY) + 7 * DAY
 
 
 async def test_a_members_cancel_counts_as_a_skip_and_the_systems_does_not(
@@ -235,7 +236,7 @@ async def test_a_members_cancel_counts_as_a_skip_and_the_systems_does_not(
     await w.tasks.cancel(w.admin, skipped.id, reason="not needed")
     await w.drain()
     nxt = (await chores(w, kept))[TaskKind.clean_leaves]
-    assert nxt.id != skipped.id and nxt.due_on == w.today + timedelta(days=30)
+    assert nxt.id != skipped.id and nxt.due_on == max(skipped.due_on, w.today) + timedelta(days=30)
     await w.inventory.archive(w.admin, archived)
     await w.drain()
     assert await w.tasks.open_for_plant(archived) == ()  # nothing follows an archive

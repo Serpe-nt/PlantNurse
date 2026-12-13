@@ -72,9 +72,12 @@ async def test_every_fact_is_asked_in_order_and_the_card_opens_with_a_notice(
     inventory.set_height = spy  # type: ignore[method-assign]
     plant = await new_plant(h)
     text = h.screen(ADMIN).text
-    assert "Added Rubber plant" in text and "How far from the window" in text
+    assert "Added Rubber plant" in text
     labels = [b.text for b in h.buttons(ADMIN)]
     assert {"I don't know", "Skip", "Finish later"} <= set(labels)
+    assert "Which window" in text  # the living room has two windows
+    await h.tap_and_pump(ADMIN, "South window")
+    assert "How far from the window" in h.screen(ADMIN).text
     await h.tap_and_pump(ADMIN, "1 to 2 m")
     await h.tap_and_pump(ADMIN, "Left")
     assert "Where does it stand" in h.screen(ADMIN).text
@@ -259,7 +262,7 @@ async def test_the_width_goes_in_the_same_call_as_the_stand_and_the_height_is_a_
     await say(h, ADMIN, "0")
     assert "from 1 to 500" in h.screen(ADMIN).text
     await say(h, ADMIN, "35,5")
-    assert calls == ["set_height width=0.355", "update_facts ['plant_height_cm']"]
+    assert calls == ["update_facts ['plant_height_cm']", "set_height width=0.355"]
     now = await inventory.plant(plant)
     assert now.plant_height_cm == 80.0
     assert now.placement is not None and now.placement.canopy_width_m == pytest.approx(0.355)

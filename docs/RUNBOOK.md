@@ -350,17 +350,34 @@ backup is lost** (care entries, notes, photos added since). The newer data stays
    docker compose stop plantnurse
    ```
    **Success:** `docker compose ps` lists no running service.
-2. Find the pre-migration backup (the newest folder that ends in `-pre-migrate`).
+2. Find the pre-migration backup that this upgrade made. Folders ending in `-pre-migrate` are kept
+   14 days, so an old one from an earlier upgrade may still be there: do not take the newest by
+   name without checking it. List them with their dates and notes:
    ```
-   sudo ls -1 data/backups | grep pre-migrate
-   sudo cat data/backups/NAME-OF-THE-NEWEST/manifest.json
+   sudo sh -c 'for d in data/backups/*-pre-migrate; do echo "$d"; grep -E "created_at|note" "$d/manifest.json"; done'
    ```
-   **Success:** the manifest says `"reason": "pre-migrate"` and shows when it was made. If there is
-   no such folder, the upgrade did not change the schema: skip to the "Lighter rollback" below.
+   Each folder is named `YYYYMMDDTHHMMSSZ-pre-migrate`. Its `manifest.json` has `"created_at"` (UTC)
+   and `"note"`, which is `OLD-to-NEW` for the database revision before and after that migration.
+   For the 0002 to 0003 upgrade the note is `0002_schema-to-0003_plant_sizes`. The right folder is
+   the one whose `created_at` is the time of the `docker compose up -d` in section 7, step 5
+   (minutes or hours ago, not days), and whose note ends in the revision the new version
+   migrated to.
+   Copy its folder name into `NAME` in step 3.
+
+   **Success:** you have one folder whose manifest says `"reason": "pre-migrate"`, a `created_at` from
+   this upgrade and the expected note.
+
+   **If no folder is from this upgrade**, the upgrade did not change the schema (every older one
+   has an older `created_at`): use the "Lighter rollback" below instead.
+
+   **Going back to an image older than the database's revision always needs the full restore of
+   that folder** (steps 3 to 6). Once the database has been migrated (here to `0003_plant_sizes`),
+   the old image cannot start on it: its migrations do not know that revision. Starting the
+   previous image on the migrated data does not work and is not a rollback.
 3. Move the data aside and make a fresh empty data folder. Keep this terminal open: the next
    step uses the `FAILED` and `NAME` variables (set `NAME` to the folder name from step 2).
    ```
-   NAME=NAME-OF-THE-NEWEST
+   NAME=NAME-OF-THE-FOLDER-FROM-STEP-2
    FAILED=data.failed-$(date +%Y%m%d)
    sudo mv data "$FAILED"
    mkdir data && sudo chown 10001:10001 data && sudo chmod 700 data
@@ -389,7 +406,7 @@ backup is lost** (care entries, notes, photos added since). The newer data stays
    **Success:** `healthy` again, and `docker compose exec -T plantnurse python scripts/doctor.py` ends
    with `0 failed`.
 
-**Lighter rollback** (the schema did not change, so the old image can read the current data):
+**Lighter rollback**, only when step 2 found no folder from this upgrade (the schema did not change, so the old image can read the current data; it does not work once the database has been migrated):
 ```
 docker compose stop plantnurse
 PLANTNURSE_TAG=previous docker compose up -d

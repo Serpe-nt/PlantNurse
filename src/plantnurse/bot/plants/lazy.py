@@ -13,15 +13,20 @@ from plantnurse.bot.plants.callbacks import IqCb, IqOccCb
 from plantnurse.bot.plants.common import FlowStore, make_router, member_name, message_id_of, op_id
 from plantnurse.bot.plants.constants import CANCEL_LABEL
 from plantnurse.bot.plants.sizes import (
+    PLANT_HEIGHT_CONFIRM_BELOW_CM,
     PLANT_HEIGHT_HINT,
     PLANT_HEIGHT_MAX_CM,
     PLANT_WIDTH_HINT,
     PLANT_WIDTH_MAX_CM,
     POT_HINT,
+    POT_WIDTH_CONFIRM_BELOW_CM,
+    SEPARATOR_HINT,
+    has_separator,
     parse_cm,
     parse_pot,
 )
 from plantnurse.bot.plants.states import AddStates, IntakeStates
+from plantnurse.bot.screens.rooms import facing
 from plantnurse.bot.ui.callbacks import screen_button
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
@@ -49,12 +54,23 @@ from plantnurse.domain.enums import (
     TaskResponse,
 )
 from plantnurse.domain.errors import ValidationFailed
-from plantnurse.domain.ids import OccurrenceId, PlantId, WindowId
-from plantnurse.domain.services import CareEntry, CompletionInput, Plant, PlantFactsUpdate
+from plantnurse.domain.ids import OccurrenceId, PlantId
+from plantnurse.domain.services import (
+    CareEntry,
+    CompletionInput,
+    Plant,
+    PlantFactsUpdate,
+    Room,
+    Window,
+)
 
 GROUP = "IntakeStates"
 HEIGHT_HINT = "That height does not work. Please type a number of centimetres, for example 60."
 UNKNOWN, SKIP, LATER, CANCEL = "unknown", "skip", "later", "cancel"
+CONFIRM, AGAIN = "ok", "again"  # the answers to "is that right?" for an unusually small typed size
+ALREADY_LINE = "Already answered."
+NO_WINDOW_LINE = "This room has no window, so there is no spot to measure from."
+WHICH_WINDOW = "Which window is it nearest to?"
 HEIGHT_MAX_CM = 1000.0  # a typed canopy height above this is mistyped; the services judge the rest
 SKIP_LABEL, NOT_NOW_LABEL, LATER_LABEL = "Skip", "Not now", "Finish later"
 ADD_ORDER = (  # the order Inventory.next_missing_fact asks in
@@ -251,6 +267,12 @@ async def stages_for(
 ) -> tuple[Stage, ...]:
     """The stages to ask; a member answering through a task, who cannot edit facts, gets no plant sizes."""
     stages = FACT_STAGES[fact]
+    if fact is LazyFact.spot:
+        room = await _room_of(deps, plant)
+        if room is None or not room.windows:
+            return (Stage(NO_WINDOW_LINE),)  # nothing to answer: "I don't know" settles it
+        if len(room.windows) > 1:
+            return (_window_stage(room.rotation_deg, room.windows), *stages)
     if (
         fact is LazyFact.height
         and occurrence_id is not None
@@ -258,6 +280,22 @@ async def stages_for(
     ):
         return stages[:1]
     return stages
+
+
+async def _room_of(deps: BotDeps, plant: Plant) -> Room | None:
+    return None if plant.placement is None else await deps.inventory.room(plant.placement.room_id)
+
+
+def _window_stage(rotation_deg: float, windows: tuple[Window, ...]) -> Stage:
+    """Which window, named by the compass side it faces (a number tells two on one side apart)."""
+    sides = [facing(rotation_deg, w.wall) for w in windows]
+    seen: dict[str, int] = {}
+    options: list[tuple[str, str]] = []
+    for window, side in zip(windows, sides, strict=True):
+        seen[side] = seen.get(side, 0) + 1
+        number = f" {seen[side]}" if sides.count(side) > 1 else ""
+        options.append((f"w{int(window.id)}", f"{side.capitalize()} window{number}"))
+    return Stage(WHICH_WINDOW, tuple(options))
 
 
 class IntakeQuestionScreen(Screen[IntakeQuestionParams]):
@@ -281,41 +319,52 @@ class IntakeQuestionScreen(Screen[IntakeQuestionParams]):
         step, data = await self._flows.step(ctx.chat_id, GROUP)
         flow = live_flow(step, data, plant.id, params.fact)
         stages = await stages_for(ctx.deps, ctx.actor, plant, params.fact, params.occurrence_id)
-        stage = stages[min(flow.stage, len(stages) - 1)]
+        at = min(flow.stage, len(stages) - 1)
+        stage = stages[at]
         adding = flow.add is not None
         rev = plant.care_state_revision
+
+        def cb(code: str) -> str:
+            return self._cb(params, rev, code, at)
+
         rows: list[tuple[Button, ...]] = []
+        if (kind := flow.vals.get("confirm")) and flow.typed:  # a very small size: is it meant?
+            value = flow.vals["ph"] if kind == "ph" else flow.vals["d"]
+            wide = " wide" if kind == "pot" else ""
+            rows.append(
+                (
+                    Button(label="Yes", callback_data=cb(CONFIRM)),
+                    Button(label="Type again", callback_data=cb(AGAIN)),
+                )
+            )
+            return View(text=f"{head}\n{value:g} cm{wide}, is that right?", rows=tuple(rows))
         if flow.typed in ("exact", "pot"):  # waiting for a number; Cancel leaves
-            rows.append((Button(label=CANCEL_LABEL, callback_data=self._cb(params, rev, CANCEL)),))
+            rows.append((Button(label=CANCEL_LABEL, callback_data=cb(CANCEL)),))
             return View(text=f"{head}\n{TYPED_PROMPT[flow.typed]}", rows=tuple(rows))
         if flow.typed is None:
-            options = [
-                Button(label=label, callback_data=self._cb(params, rev, code))
-                for code, label in stage.options
-            ]
+            options = [Button(label=label, callback_data=cb(code)) for code, label in stage.options]
             rows = [tuple(options[i : i + 2]) for i in range(0, len(options), 2)]
         rows.append(
             (
-                Button(label="I don't know", callback_data=self._cb(params, rev, UNKNOWN)),
-                Button(
-                    label=SKIP_LABEL if adding else NOT_NOW_LABEL,
-                    callback_data=self._cb(params, rev, SKIP),
-                ),
+                Button(label="I don't know", callback_data=cb(UNKNOWN)),
+                Button(label=SKIP_LABEL if adding else NOT_NOW_LABEL, callback_data=cb(SKIP)),
             )
         )
         if adding:
-            rows.append((Button(label=LATER_LABEL, callback_data=self._cb(params, rev, LATER)),))
+            rows.append((Button(label=LATER_LABEL, callback_data=cb(LATER)),))
         lines = [head, TYPED_PROMPT[flow.typed] if flow.typed else stage.prompt]
         if params.fact is LazyFact.last_watering:
             lines.append("I will keep this as a reported estimate, not as care done in the app.")
         return View(text="\n".join(lines), rows=tuple(rows))
 
     @staticmethod
-    def _cb(params: IntakeQuestionParams, rev: int, code: str) -> str:
+    def _cb(params: IntakeQuestionParams, rev: int, code: str, stage: int) -> str:
         fact = FACT_CODES[params.fact]
         if params.occurrence_id is None:
-            return IqCb(plant_id=params.plant_id, fact=fact, code=code).pack()
-        return IqOccCb(occurrence_id=params.occurrence_id, fact=fact, code=code, rev=rev).pack()
+            return IqCb(plant_id=params.plant_id, fact=fact, code=code, stage=str(stage)).pack()
+        return IqOccCb(
+            occurrence_id=params.occurrence_id, fact=fact, code=code, rev=rev, stage=str(stage)
+        ).pack()
 
 
 async def last_watering_line(ctx: ScreenContext, plant: Plant) -> tuple[str, ...]:
@@ -327,13 +376,6 @@ async def last_watering_line(ctx: ScreenContext, plant: Plant) -> tuple[str, ...
     when = "today" if days <= 0 else f"about {days} days ago"
     who = await member_name(ctx.deps, entry.member_id)
     return (f"💧 Last watering: {when}, reported by {esc(who)}",)
-
-
-def _window_for(plant: Plant, room_windows: tuple[Any, ...]) -> WindowId | None:
-    placement = plant.placement
-    if placement is not None and placement.window_id is not None:
-        return placement.window_id
-    return room_windows[0].id if len(room_windows) == 1 else None
 
 
 @dataclass
@@ -352,6 +394,7 @@ class Run:
     op: str  # operation ID of the tap or message, for completing a task
     occ: OccurrenceId | None = None
     rev: int = 0
+    editing: bool = False  # opened from the Edit screen: Not now leaves, changing nothing
 
 
 async def run_for(
@@ -371,6 +414,7 @@ async def run_for(
     step = raw.split(":", 1)[1] if raw.startswith(f"{GROUP}:") else None
     plant = await deps.inventory.plant(plant_id)
     flow = live_flow(step, await state.get_data(), plant.id, fact)
+    parent = await nav.parent()
     return Run(
         container,
         actor,
@@ -384,6 +428,10 @@ async def run_for(
         op,
         occ,
         rev or plant.care_state_revision,
+        editing=occ is None
+        and flow.add is None
+        and parent is not None
+        and parent.name == "edit_plant",
     )
 
 
@@ -410,22 +458,28 @@ async def continue_add(
 ) -> None:
     """Add plant: ask the next fact not answered and not yet offered, or end on the plant card."""
     states = await deps.inventory.fact_states(plant_id)
-    nxt = next(
-        (
-            f
-            for f in ADD_ORDER
-            if f.value not in add["done"]
-            and states.get(f) not in (FactState.answered, FactState.unknown)
-        ),
-        None,
-    )
+    plant = await deps.inventory.plant(plant_id)
+    nxt: LazyFact | None = None
+    for fact in ADD_ORDER:
+        if fact.value in add["done"] or states.get(fact) in (FactState.answered, FactState.unknown):
+            continue
+        room = await _room_of(deps, plant)
+        if fact is LazyFact.spot and (room is None or not room.windows):
+            # nothing to measure from: the spot is unknown, and not asked
+            await deps.inventory.set_fact_state(nav.actor, plant_id, fact, FactState.unknown)
+            continue
+        nxt = fact
+        break
     if nxt is None:
         await end_add(container, deps, nav, state, plant_id, add)
         return
     await state.set_state(IntakeStates.asking)
     await state.update_data(iq=_iq(plant_id, nxt, Flow(add=add)))
-    await nav.open(
-        "intake_question", IntakeQuestionParams(plant_id=plant_id, fact=nxt), notice=notice
+    await nav.open(  # in place of Add plant, so Done and Back from the result leave it
+        "intake_question",
+        IntakeQuestionParams(plant_id=plant_id, fact=nxt),
+        notice=notice,
+        replace=True,
     )
 
 
@@ -442,7 +496,8 @@ async def end_add(
     await state.clear()
     await state.set_data({"seen": seen, "plant_id": int(plant_id), "problems": add.get("problems")})
     await state.set_state(AddStates.done)
-    await nav.open("add_plant")
+    await nav.open("add_plant", replace=True)
+    await state.update_data(shown=True)  # a later arrival at Add plant then starts afresh
 
 
 async def _next(run: Run) -> None:
@@ -482,19 +537,22 @@ async def _apply(run: Run, vals: dict[str, Any]) -> None:
     inv = deps.inventory
     fact = run.fact
     if fact is LazyFact.spot:
-        windows: tuple[Any, ...] = ()
-        if plant.placement is not None:
-            windows = (await inv.room(plant.placement.room_id)).windows
+        room = await _room_of(deps, plant)
+        windows = () if room is None else room.windows
+        lead = 1 if len(windows) > 1 else 0  # the window pick comes first when there are several
+        window = windows[0].id if len(windows) == 1 else None
+        if lead:
+            window = next(w.id for w in windows if f"w{int(w.id)}" == vals["0"])
+        side = vals.get(str(lead + 1))
+        # a side left out is the middle of the window: the position estimate
+        chosen = SpotSide.centre if side is None else SpotSide(side)
         await inv.set_spot(
-            actor,
-            plant.id,
-            _window_for(plant, windows),
-            SpotDistance(vals["0"]),
-            SpotSide(vals["1"]),
-            occurrence_id=occ,
+            actor, plant.id, window, SpotDistance(vals[str(lead)]), chosen, occurrence_id=occ
         )
     elif fact is LazyFact.height:
         stand = vals["0"]
+        if "ph" in vals:  # the plant's own height first: the stand then writes one placement
+            await inv.update_facts(actor, plant.id, PlantFactsUpdate(plant_height_cm=vals["ph"]))
         if stand in (UNKNOWN, SKIP):
             await _settle(run, stand)
         else:
@@ -507,8 +565,6 @@ async def _apply(run: Run, vals: dict[str, Any]) -> None:
                 canopy_width_m=width,
                 occurrence_id=occ,
             )
-        if "ph" in vals:
-            await inv.update_facts(actor, plant.id, PlantFactsUpdate(plant_height_cm=vals["ph"]))
     elif fact is LazyFact.pot:
         if vals["0"] == "type":  # typed centimetres; the services set the nearest size word
             size: dict[str, Any] = {"pot_diameter_cm": vals["d"], "pot_height_cm": vals.get("h")}
@@ -518,14 +574,11 @@ async def _apply(run: Run, vals: dict[str, Any]) -> None:
                 "pot_diameter_cm": None,
                 "pot_height_cm": None,
             }
-        await inv.update_facts(
-            actor,
-            plant.id,
-            PlantFactsUpdate(
-                **size, drainage=Drainage(vals["1"]), pot_material=MATERIALS[vals["2"]]
-            ),
-            occurrence_id=occ,
-        )
+        if "1" in vals:  # a sub-screen that was skipped stays as it was
+            size["drainage"] = Drainage(vals["1"])
+        if "2" in vals:
+            size["pot_material"] = MATERIALS[vals["2"]]
+        await inv.update_facts(actor, plant.id, PlantFactsUpdate(**size), occurrence_id=occ)
     elif fact is LazyFact.medium:
         await inv.update_facts(
             actor, plant.id, PlantFactsUpdate(medium=MEDIA[vals["0"]]), occurrence_id=occ
@@ -565,25 +618,56 @@ async def _step_on(run: Run, stage_no: int, vals: dict[str, Any]) -> None:
     await _next(run)
 
 
-async def answer(run: Run, code: str) -> None:
-    """One tap on a question's button."""
+async def _is_live(run: Run) -> bool:
+    """Whether the screen showing is this plant's question for this fact."""
+    current = await run.nav.current()
+    params = current.params if current is not None else None
+    return (
+        current is not None
+        and current.name == "intake_question"
+        and isinstance(params, IntakeQuestionParams)
+        and params.plant_id == run.plant.id
+        and params.fact is run.fact
+    )
+
+
+async def answer(run: Run, code: str, stage_at: str = "0") -> None:
+    """One tap on a question's button; a late tap on an earlier question or screen changes nothing."""
     flow = run.flow
+    stages = await stages_for(run.deps, run.actor, run.plant, run.fact, run.occ)
+    stage_no = min(flow.stage, len(stages) - 1)
+    if stage_at != str(stage_no) or not await _is_live(run):
+        await run.nav.refresh(notice=ALREADY_LINE)
+        return
     if code in (CANCEL, LATER):  # leaves; in Add plant the plant is kept and the rest asked later
         if flow.add is not None:
             await end_add(run.container, run.deps, run.nav, run.state, run.plant.id, flow.add)
         else:
             await _finish(run.nav, run.state)
         return
-    stages = await stages_for(run.deps, run.actor, run.plant, run.fact, run.occ)
-    stage_no = min(flow.stage, len(stages) - 1)
     stage = stages[stage_no]
     vals = dict(flow.vals)
+    if code in (CONFIRM, AGAIN):
+        kind = vals.pop("confirm", None)
+        if kind is None:
+            await run.nav.refresh(notice=ALREADY_LINE)
+        elif code == AGAIN:
+            for key in ("ph", "d", "h"):
+                vals.pop(key, None)
+            await _store(run, stage_no, vals, kind)
+            await run.nav.refresh()
+        else:
+            await _step_on(run, stage_no, vals)
+        return
     if code in (UNKNOWN, SKIP):
-        if run.fact is LazyFact.height and stage_no == 0 and len(stages) > 1:
+        lead = max(len(stages) - len(FACT_STAGES[run.fact]), 0)  # screens before the first answer
+        if run.editing and code == SKIP:  # Edit: Not now leaves from any screen, nothing changes
+            await _finish(run.nav, run.state)
+        elif stage_no > lead:  # a later screen: only this one is left out, the rest is kept
+            await _step_on(run, stage_no, vals)
+        elif run.fact is LazyFact.height and stage_no == 0 and len(stages) > 1:
             vals["0"] = code  # no stand to record, but the plant's own height can still be asked
             await _step_on(run, 0, vals)
-        elif stage.typed is not None:  # a plant size left unset
-            await _step_on(run, stage_no, vals)
         else:
             await _settle(run, code)
             await _next(run)
@@ -604,8 +688,11 @@ async def typed_answer(run: Run, text: str) -> None:
     """A typed number or size; one that does not parse keeps the question and says what is expected."""
     kind = run.flow.typed
     assert kind is not None
-    vals = dict(run.flow.vals)
+    vals = {k: v for k, v in run.flow.vals.items() if k != "confirm"}
     value: Any
+    if has_separator(text):
+        await run.nav.refresh(notice=SEPARATOR_HINT)
+        return
     if kind == "pot":
         value = parse_pot(text)
         if value is not None:
@@ -619,6 +706,14 @@ async def typed_answer(run: Run, text: str) -> None:
                 vals["exact_m"] = value / 100
     if value is None:
         await run.nav.refresh(notice=TYPED_HINT[kind])
+        return
+    small = (kind == "ph" and value < PLANT_HEIGHT_CONFIRM_BELOW_CM) or (
+        kind == "pot" and value[0] < POT_WIDTH_CONFIRM_BELOW_CM
+    )
+    if small:  # unusually small: ask before keeping it
+        vals["confirm"] = kind
+        await _store(run, run.flow.stage, vals, kind)
+        await run.nav.refresh()
         return
     await _step_on(run, run.flow.stage, vals)
 
@@ -641,7 +736,7 @@ def build_router(container: Container) -> Any:
         run = await run_for(
             container, actor, ctx, deps, nav, state, callback_data.plant_id, fact, op
         )
-        await answer(run, callback_data.code)
+        await answer(run, callback_data.code, callback_data.stage)
 
     @router.callback_query(IqOccCb.filter())
     async def on_occurrence_answer(
@@ -660,7 +755,7 @@ def build_router(container: Container) -> Any:
         run = await run_for(
             container, actor, ctx, deps, nav, state, plant_id, fact, op, occ, callback_data.rev
         )
-        await answer(run, callback_data.code)
+        await answer(run, callback_data.code, callback_data.stage)
 
     @router.message(IntakeStates.typing, F.text)
     async def on_typed(

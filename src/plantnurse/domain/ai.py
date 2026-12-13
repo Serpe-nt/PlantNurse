@@ -178,7 +178,7 @@ class Identification(_Frozen):
     outcome: Literal["identified", "unknown"]
     candidates: tuple[
         IdentificationCandidate, ...
-    ]  # 1..3, confidence non-increasing; () when unknown
+    ]  # 1..3, Claude's by confidence, then Pl@ntNet-only by score; () when unknown
     unknown_reason: (
         Literal["not_identifiable", "refused", "truncated", "invalid_output"] | None
     )  # set iff unknown

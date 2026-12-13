@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 # --- starting values -----------------------------------------------------------------------------
 PLANTNET_URL: Final = "https://my-api.plantnet.org/v2/identify/all"  # all floras
-TIMEOUT_S: Final = 20.0  # starting value: one request
+TIMEOUT_S: Final = 20.0  # starting value: the whole call, connect to last byte
 CONCURRENCY: Final = 2  # starting value: requests in flight (Pl@ntNet allows 20 per client)
 NB_RESULTS: Final = 3  # starting value: species asked for
 MIN_SCORE: Final = 0.1  # starting value: a Pl@ntNet-only genus below this is not offered
@@ -84,9 +84,11 @@ class PlantNet:
             if not key or not images or not await self._enabled():  # checked at dispatch
                 return None
             try:
-                async with httpx.AsyncClient(
-                    transport=self._transport, timeout=self._timeout_s
-                ) as http:
+                # httpx's timeout is per phase; this bounds connect to last byte as a whole
+                async with (
+                    asyncio.timeout(self._timeout_s),
+                    httpx.AsyncClient(transport=self._transport, timeout=self._timeout_s) as http,
+                ):
                     response = await http.post(
                         PLANTNET_URL,
                         params={"api-key": key, "nb-results": NB_RESULTS, "lang": LANGUAGE},
@@ -96,7 +98,10 @@ class PlantNet:
                         ],
                         data={"organs": ["auto"] * len(images)},
                     )
-            except httpx.HTTPError as exc:  # transport faults carry no key; log the type only
+            except (
+                httpx.HTTPError,
+                TimeoutError,
+            ) as exc:  # transport faults carry no key; log the type only
                 logger.warning("plantnet request failed", extra={"error_type": type(exc).__name__})
                 return None
         if response.status_code == 404:  # "Species not found": consulted, nothing to offer

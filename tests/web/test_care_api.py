@@ -758,6 +758,20 @@ async def test_snooze_is_refused_where_the_engine_says_it_is_not_allowed(
     assert refused.status_code == 409 and refused.json()["error"] == "not_allowed"
 
 
+async def test_no_snooze_date_while_the_engine_has_no_limit(
+    screens: Screens, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    water = await make_task(screens, "monstera", TaskKind.water)
+
+    async def window_not_open(_: OccurrenceId) -> None:
+        return None
+
+    monkeypatch.setattr(screens.world.engine, "snooze_limit", window_not_open)
+    async with screens.session() as api:
+        item = await board_item(api, water)
+    assert item["snooze_to"] is None
+
+
 async def test_snooze_past_the_limit_is_refused(
     screens: Screens, monkeypatch: pytest.MonkeyPatch
 ) -> None:

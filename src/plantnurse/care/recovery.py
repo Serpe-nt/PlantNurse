@@ -52,7 +52,13 @@ from plantnurse.domain.enums import (
 )
 from plantnurse.domain.errors import AIError
 from plantnurse.domain.ids import DiagnosisId, OccurrenceId, PlantId
-from plantnurse.domain.services import DiagnosisContent, Plant, SecondOpinion, StagedPlan
+from plantnurse.domain.services import (
+    DiagnosisContent,
+    Occurrence,
+    Plant,
+    SecondOpinion,
+    StagedPlan,
+)
 
 OPEN = (TaskState.open, TaskState.snoozed)
 FEED_ACTIONS = (DiagnosisAction.feed, DiagnosisAction.feed_half_strength)
@@ -321,19 +327,28 @@ class Recovery:
             proto.plant_id,
             TaskKind.photo_request,
             TaskOrigin.photo_request,
-            due,
+            max(due, await self.d.today()),  # a late one is due the day it is created (rule 5b)
             f"care:photo:{proto.id}:{n}",
             source_ref=f"episode:{proto.id}",
             payload=await self._photo_payload(proto.plant_id, PHOTO_TEXT),
         )
+        await self._supersede_other_photos(made)
         data["photo_n"], data["photo_due"] = n, made.due_on.isoformat()
         await self.s.save(proto)
+
+    async def _supersede_other_photos(self, keep: Occurrence) -> None:
+        """One open photo request per plant: a new one supersedes the others (rule 5b)."""
+        if keep.state not in OPEN:
+            return  # a repeat run met a request already resolved: it replaces nothing
+        for occ in await self.d.tasks.open_for_plant(keep.plant_id):
+            if occ.kind is TaskKind.photo_request and occ.id != keep.id:
+                await self.d.tasks.supersede(SYSTEM, occ.id, by=keep.id)
 
     async def risk_photos(self) -> None:
         """A healthy plant with a leaf-visible open risk gets a photo request every 30 days (rule 5a)."""
         today = await self.d.today()
         for plant in await self.d.inventory.plants():
-            if plant.status is not PlantStatus.healthy:
+            if plant.status is not PlantStatus.healthy or await self.active(plant.id) is not None:
                 continue  # rule 5 applies while stressed or critical
             ref = f"risk_photo:{plant.id}"
             opened = [
@@ -349,15 +364,16 @@ class Recovery:
             if n < 1:
                 continue
             due = anchor + timedelta(days=k.RISK_PHOTO_EVERY_DAYS * n)
-            await self.d.occurrence(
+            made = await self.d.occurrence(
                 plant.id,
                 TaskKind.photo_request,
                 TaskOrigin.photo_request,
-                due,
+                max(due, today),  # created late: due today; the key keeps the nominal day
                 f"care:photo:risk:{plant.id}:{due.isoformat()}",
                 source_ref=ref,
                 payload=await self._photo_payload(plant.id, RISK_PHOTO_TEXT),
             )
+            await self._supersede_other_photos(made)
 
     async def _withdrawn(self, plant_id: PlantId, suggested_at: datetime) -> bool:
         """A symptom observed or recorded, or a check-in answered worse, since the suggestion (rule 6).

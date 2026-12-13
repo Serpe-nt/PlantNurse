@@ -102,7 +102,9 @@ class EstimatorService:
         dark = await self.dark_months()
         light = light or await self.light_summary(facts)
         base = self._inputs(facts, light.band, await self.heating(), GrowthSeason.growing)
-        season = self._season(facts.now, facts, dark)
+        seed = facts.start or facts.intake  # an intake watering seeds a plant with no cycle
+        # the cycle's start day decides rest or growing, as in cycle_estimates (engine.md rule 7)
+        season = self._season(seed.happened_at if seed else facts.now, facts, dark)
         interval, factors = unlearned_interval(replace(base, season=season))
         learned = 1.0
         if facts.plant.medium is not GrowingMedium.water_culture:
@@ -113,7 +115,6 @@ class EstimatorService:
                 )[0],
             )
         current = interval * learned
-        seed = facts.start or facts.intake  # an intake watering seeds a plant with no cycle
         ready = (
             None
             if facts.plant.medium is GrowingMedium.water_culture or seed is None

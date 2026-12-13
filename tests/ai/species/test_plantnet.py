@@ -156,6 +156,18 @@ async def test_a_transport_error_is_not_consulted_and_the_key_is_not_logged(
     assert [getattr(r, "error_type", None) for r in caplog.records] == ["ConnectError"]
 
 
+async def test_a_call_that_never_finishes_ends_at_the_bound_and_is_not_consulted(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    server = Server()
+    server.gate = asyncio.Event()  # never set
+    plantnet = client(server, Switch(), timeout_s=0.05)
+    with caplog.at_level("DEBUG"):
+        assert await asyncio.wait_for(plantnet.identify(IMAGES), 5) is None
+    assert len(server.requests) == 1
+    assert [getattr(r, "error_type", None) for r in caplog.records] == ["TimeoutError"]
+
+
 def cand(name: str, confidence: float, source: str = "claude") -> IdentificationCandidate:
     return IdentificationCandidate(
         species_key=SpeciesKey(name.lower()),
@@ -182,10 +194,33 @@ def test_merge_marks_agreement_and_adds_a_genus_only_plantnet_names() -> None:
     )
     assert [(c.scientific_name, c.source) for c in merged] == [
         ("Ficus lyrata", "both"),  # same genus: agreement
-        ("Pilea peperomioides", "plantnet"),
         ("Monstera deliciosa", "claude"),
+        ("Pilea peperomioides", "plantnet"),  # Pl@ntNet-only come after every Claude candidate
     ]
-    assert merged[1].confidence == 0.6  # Hoya at 0.05 is below MIN_SCORE and left out
+    assert merged[2].confidence == 0.6  # Hoya at 0.05 is below MIN_SCORE and left out
+
+
+def test_a_weak_hit_of_the_same_genus_is_not_agreement_a_strong_one_is() -> None:
+    weak = merge_plantnet(
+        [cand("Ficus lyrata", 0.9)], [hit("Pilea peperomioides", 0.8), hit("Ficus benjamina", 0.02)]
+    )
+    assert [(c.scientific_name, c.source) for c in weak] == [
+        ("Ficus lyrata", "claude"),
+        ("Pilea peperomioides", "plantnet"),
+    ]
+    strong = merge_plantnet([cand("Ficus lyrata", 0.9)], [hit("Ficus benjamina", 0.7)])
+    assert [c.source for c in strong] == ["both"]
+
+
+def test_plantnet_only_candidates_follow_claudes_ordered_by_their_own_score() -> None:
+    merged = merge_plantnet(
+        [cand("Ficus lyrata", 0.45)], [hit("Pilea peperomioides", 0.55), hit("Hoya carnosa", 0.6)]
+    )
+    assert [(c.scientific_name, c.source) for c in merged] == [
+        ("Ficus lyrata", "claude"),
+        ("Hoya carnosa", "plantnet"),
+        ("Pilea peperomioides", "plantnet"),
+    ]
 
 
 def test_merge_keeps_three_at_most() -> None:
@@ -220,6 +255,52 @@ async def test_the_identifier_consults_plantnet_after_a_claude_candidate_and_doe
     assert [c.source for c in second.candidates] == ["claude"] and len(server.requests) == 1
     assert fake.calls("identify") == 1
     assert json.dumps(first.model_dump(mode="json"))  # serialisable
+
+
+async def test_a_hung_plantnet_still_returns_claudes_candidates(
+    make_identifier: Callable[..., Identifier],
+    album: Album,
+    fake: FakeClaudeClient,
+    fake_services: FakeWorld,
+) -> None:
+    server = Server()
+    server.gate = asyncio.Event()  # never set
+    identifier = make_identifier(plantnet=client(server, Switch(), timeout_s=0.05))
+    a = await album.add((1, 2, 3))
+    fake.script("identify", ok(identify_output(0.9, names=["Ficus lyrata"])))
+    result = await asyncio.wait_for(identifier.identify((a,), await fake_services.admin()), 5)
+    assert result.outcome == "identified" and result.plantnet_consulted is False
+    assert [(c.scientific_name, c.source) for c in result.candidates] == [
+        ("Ficus lyrata", "claude")
+    ]
+
+
+async def test_claudes_candidates_out_of_order_are_sorted_by_the_clamp_with_and_without_plantnet(
+    make_identifier: Callable[..., Identifier],
+    album: Album,
+    fake: FakeClaudeClient,
+    fake_services: FakeWorld,
+) -> None:
+    admin = await fake_services.admin()
+    names = ["Ficus lyrata", "Hoya carnosa", "Monstera deliciosa"]
+    for plantnet, photo in (
+        (None, (1, 2, 3)),
+        (client(Server(body=answer(("Pilea peperomioides", "Pilea", 0.9))), Switch()), (4, 5, 6)),
+    ):
+        identifier = make_identifier(plantnet=plantnet)
+        a = await album.add(photo)
+        fake.script("identify", ok(identify_output(0.3, 0.8, 0.5, names=names)))
+        result = await identifier.identify((a,), admin)
+        claude = [c for c in result.candidates if c.source == "claude"]
+        assert [c.scientific_name for c in claude] == [
+            "Hoya carnosa",
+            "Monstera deliciosa",
+            "Ficus lyrata",
+        ][: len(claude)]
+        assert [c.confidence for c in claude] == sorted(
+            (c.confidence for c in claude), reverse=True
+        )
+        assert len(result.candidates) <= 3
 
 
 async def test_plantnet_is_not_asked_when_claude_named_nothing(

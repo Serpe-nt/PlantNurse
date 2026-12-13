@@ -124,7 +124,10 @@ class Techniques:
                 method = WateringMethod.soak_and_drain
                 text = f"About {lo}–{hi} ml{suffix}, soak and drain."
             if plant.drainage is Drainage.unknown:
-                small = round_half_up(k.NO_DRAINAGE_FRACTION * factor * volume)
+                # a pot that may have no drainage is never tuned up (rule 2b)
+                small = round_half_up(
+                    k.NO_DRAINAGE_FRACTION * sensitivity * min(learned, 1.0) * volume
+                )
                 notes.insert(
                     0,
                     _note(

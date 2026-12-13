@@ -25,6 +25,7 @@ from plantnurse.domain.enums import (
     NudgeKind,
     NudgeState,
     NudgeSwitch,
+    PlantStatus,
     TaskKind,
     UrgentAlertKind,
     WateringSensitivity,
@@ -46,6 +47,7 @@ from plantnurse.domain.nudges import (
 from plantnurse.domain.services import Inventory, Occurrence, Plant, Tasks, Users
 from plantnurse.engine import constants as engine_k
 from plantnurse.engine.care_windows import care_days, reconcile_occurrences
+from plantnurse.engine.care_windows.care_days import effective_latest
 from plantnurse.engine.care_windows.part import CareWindowsImpl
 from plantnurse.engine.guards.facts import Deps
 from plantnurse.engine.nudge_planning import constants as k
@@ -62,6 +64,10 @@ from plantnurse.state import JsonValue
 logger = logging.getLogger(__name__)
 
 _UTC_FORMAT = "%Y%m%dT%H%M%SZ"  # an instant inside a key (nudges.md section 1)
+
+
+def _healthy(plants: dict[PlantId, Plant]) -> frozenset[PlantId]:
+    return frozenset(p.id for p in plants.values() if p.status is PlantStatus.healthy)
 
 
 def utc_text(instant: datetime) -> str:
@@ -237,7 +243,14 @@ class Planner:
         drought = await self._drought_waterings(open_items, plants)
         carried = await self._carried(day, open_items)
         is_day = bool(carried) or bool(
-            care_days(open_items, preferred, day, 1, drought_waterings=drought)
+            care_days(
+                open_items,
+                preferred,
+                day,
+                1,
+                drought_waterings=drought,
+                healthy_plants=_healthy(plants),
+            )
         )
         due = {o.id: o for o in await self.deps.get(Tasks).due_on(day) if o.plant_id in plants}
         due.update({o.id: o for o in carried})
@@ -296,7 +309,13 @@ class Planner:
         if release_at >= rules.cutoff(day):
             return
         plants = await self._plants()
-        must = [o for o in await self._open_items(plants) if o.is_must_do(day)]
+        # a healthy plant's overdue item is reminded on its latest day only (care-rules.md 7.5, Q16)
+        healthy = _healthy(plants)
+        must = [
+            o
+            for o in await self._open_items(plants)
+            if o.is_must_do(day) and (o.plant_id not in healthy or day == effective_latest(o))
+        ]
         if not must:
             return
         recent: set[MemberId] = set()

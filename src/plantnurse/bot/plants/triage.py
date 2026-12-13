@@ -28,6 +28,7 @@ from plantnurse.bot.plants.common import (
     photo_part,
 )
 from plantnurse.bot.plants.constants import (
+    ARCHIVED_LINE,
     CANCEL_LABEL,
     DIAGNOSIS_MAX_PHOTOS,
     HELD_FEED,
@@ -106,6 +107,8 @@ class TriageScreen(Screen[TriageParams]):
             return await self._list(ctx, data.get("tri_page", 0))
         plant = await ctx.deps.inventory.plant(plant_id)
         head = f"🩺 <b>{esc(plant.nickname)}</b> · Triage"
+        if plant.archived_at is not None:  # nothing to look into, and no AI call for it
+            return View(text=f"{head}\n{ARCHIVED_LINE}")
         if step is None and tri.get("finished") and tri.get("plant_id") == int(plant.id):
             step = "done"
         elif step is None or tri.get("plant_id") != int(plant.id):
@@ -505,6 +508,13 @@ def build_router() -> Any:
         state: FSMContext,
     ) -> None:
         act, plant_id = callback_data.act, callback_data.plant_id
+        if (
+            act in ("start", "plant", "go", "skip", "diag")
+            and plant_id is not None
+            and (await deps.inventory.plant(plant_id)).archived_at is not None
+        ):
+            await nav.refresh(notice=ARCHIVED_LINE)
+            return
         if act == "cancel":
             await state.clear()
             await nav.back()

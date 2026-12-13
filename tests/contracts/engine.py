@@ -845,6 +845,19 @@ class EngineWindowsConformance:
             ).latest_on
             assert await subject.impl.snooze_limit(occ) == latest + timedelta(days=allowance)
 
+    async def test_snooze_is_not_offered_before_the_window_opens(
+        self, subject: Subject[Engine]
+    ) -> None:
+        arrange = cast(CompletionArrange, subject.arrange)
+        day = today_of(subject)
+        pid = await self._plant(subject, DRY)
+        now = await arrange.occurrence(pid, TaskKind.rotate, day, origin=TaskOrigin.recurrence)
+        later = await arrange.occurrence(
+            pid, TaskKind.rotate, day + timedelta(days=10), origin=TaskOrigin.recurrence
+        )
+        assert await subject.impl.snooze_limit(now) is not None
+        assert await subject.impl.snooze_limit(later) is None  # its window opens on day + 3
+
     async def test_snooze_is_not_offered_where_the_rules_say(
         self, subject: Subject[Engine]
     ) -> None:
@@ -893,10 +906,9 @@ class EngineWindowsConformance:
         assert result.from_date == day
         assert [d.day for d in result.days] == [day + timedelta(days=i) for i in range(14)]
         flags = [d.is_care_day for d in result.days]
-        assert (
-            flags[0] is False
-        )  # the watering window runs to tomorrow; nothing has reached its latest day
-        assert all(flags[1:])  # the watering is at its latest day tomorrow and overdue after
+        # watering latest day 1, rotate latest day 7, both of a healthy plant: each makes a care day
+        # on its latest day, the two after, then every third day (care-rules.md 7.1, QA round)
+        assert flags == [i in {1, 2, 3, 6, 7, 8, 9, 12} for i in range(14)]
         assert result.next_care_day == day + timedelta(days=1)
         assert water in result.days[1].occurrence_ids
         assert waterer in result.days[1].plant_ids
@@ -910,7 +922,7 @@ class EngineWindowsConformance:
         pid = await self._plant(subject, AVG)
         await arrange.occurrence(pid, TaskKind.rotate, day, origin=TaskOrigin.recurrence)
         result = await subject.impl.upcoming(day, 14)
-        assert [d.is_care_day for d in result.days] == [False] * 7 + [True] * 7
+        assert [d.is_care_day for d in result.days] == [i in {7, 8, 9, 12} for i in range(14)]
         assert result.next_care_day == day + timedelta(days=7)
 
     async def test_upcoming_lists_every_active_plant_with_estimates_marked(

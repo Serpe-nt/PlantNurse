@@ -384,23 +384,25 @@ async def test_the_monthly_report_is_a_screen_a_badge_and_one_line_never_its_own
         await h.alex.send_text("/start")
         assert "Report ready" in h.alex.text_of(h.alex.screen())
 
-        # one line in the next care message
+        # one line in the next care message, whatever day it lands on (overdue items back off)
+        next_day = (await h.container.get(Engine).upcoming(JAN2, 14)).next_care_day
+        assert next_day is not None
         heard = (len(h.alex.received()), len(h.anna.received()))
-        await jump_to(h, h.local(JAN2, 5, 59))
-        await h.advance_to(h.local(JAN2, 8, 5))
-        (message,) = await nudges(h, NudgeKind.care_message, JAN2)
+        await jump_to(h, h.local(next_day, 5, 59))
+        await h.advance_to(h.local(next_day, 8, 5))
+        (message,) = await nudges(h, NudgeKind.care_message, next_day)
         content = message.content
         assert isinstance(content, CareMessageContent)
         notice_line = content.report_line
         assert content.report_month == "2026-12" and notice_line
         for member in (h.alex, h.anna):
-            pages = await h.care_message_pages(member, JAN2)
+            pages = await h.care_message_pages(member, next_day)
             assert notice_line in html.unescape(member.text_of(pages[0]))
             assert all(notice_line not in member.text_of(p) for p in pages[1:])
             assert len(member.received()) == heard[0 if member is h.alex else 1] + len(pages)
         assert await advisor.report_ready() is None, "announced when the message went out"
         assert not [
-            k for k in NudgeKind if k is not NudgeKind.care_message and await nudges(h, k, JAN2)
+            k for k in NudgeKind if k is not NudgeKind.care_message and await nudges(h, k, next_day)
         ]
 
         # the badge shows until this member opens the report; the other member keeps theirs

@@ -67,7 +67,8 @@ class CareWindowsImpl:
 
     async def snooze_limit(self, occurrence_id: OccurrenceId) -> date | None:
         """Original latest day + the class allowance (so repeated snoozes never extend an item past
-        the first limit); None where snooze is not offered or tomorrow is already past the limit."""
+        the first limit); None where snooze is not offered, before the window opens, or when tomorrow is
+        already past the limit."""
         occ = await self.deps.get(Tasks).get(occurrence_id)
         if (
             occ.state not in (TaskState.open, TaskState.snoozed)
@@ -80,7 +81,12 @@ class CareWindowsImpl:
         limit = occ.original_latest_on + timedelta(
             days=windows.snooze_allowance(await self.sensitivity_of(plant))
         )
-        return limit if await self.deps.today() + timedelta(days=1) <= limit else None
+        today = await self.deps.today()
+        if (
+            occ.state is TaskState.open and today < occ.earliest_on
+        ):  # window not open: nothing to put off
+            return None
+        return limit if today + timedelta(days=1) <= limit else None
 
     async def _open_items(self) -> tuple[tuple[Plant, ...], list[Occurrence]]:
         plants = tuple(sorted(await self.deps.get(Inventory).plants(), key=lambda p: p.id))
@@ -98,8 +104,16 @@ class CareWindowsImpl:
                 )
         household = self.deps.opt(Household)
         preferred = (await household.settings()).preferred_care_days if household else ()
+        healthy = frozenset(p.id for p in plants if p.status is PlantStatus.healthy)
         care = set(
-            care_days(items, preferred, from_date, days, drought_waterings=frozenset(drought))
+            care_days(
+                items,
+                preferred,
+                from_date,
+                days,
+                drought_waterings=frozenset(drought),
+                healthy_plants=healthy,
+            )
         )
         out: list[UpcomingDay] = []
         for offset in range(days):

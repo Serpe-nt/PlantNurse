@@ -1427,9 +1427,21 @@ class FakeInventory:
                 raise ValidationFailed(key, "required")
         if values.get("pot_diameter_cm") is not None and "pot_size" not in values:
             values["pot_size"] = _nearest_pot_size(values["pot_diameter_cm"])
-            fields = sorted(values)
+            values = dict(sorted(values.items()))
+        if (  # an explicit size word wins over a typed diameter that points to another size
+            values.get("pot_size") is not None
+            and "pot_diameter_cm" not in values
+            and plant.pot_diameter_cm is not None
+            and _nearest_pot_size(plant.pot_diameter_cm) is not values["pot_size"]
+        ):
+            values["pot_diameter_cm"] = None
+            values.setdefault("pot_height_cm", None)
+            values = dict(sorted(values.items()))
+        if "nickname" in values:
+            values["nickname"] = values["nickname"].strip()
         changed = [k for k, v in values.items() if getattr(plant, k) != v]
         s.set_plant(plant_id, **values)
+        facts_before = dict(s.facts.get(plant_id, {}))
         bumped: set[PlantId] = set()
         resolved: list[OccurrenceId] = []
         for fact in LAZY_FACT_ORDER:
@@ -1442,12 +1454,13 @@ class FakeInventory:
                 resolved.extend(
                     s.answer_fact(actor, plant_id, fact, FactState.answered, oid, bumped)
                 )
-        s.emit(
-            ev.PlantFactsChangedEvent,
-            plant_id=plant_id,
-            fields=tuple(fields),
-            resolved_occurrence_ids=tuple(resolved),
-        )
+        if changed or resolved or s.facts.get(plant_id, {}) != facts_before:
+            s.emit(
+                ev.PlantFactsChangedEvent,
+                plant_id=plant_id,
+                fields=tuple(changed),
+                resolved_occurrence_ids=tuple(resolved),
+            )
         if {"plant_height_cm", "pot_height_cm", "pot_diameter_cm", "pot_size"} & set(changed):
             current = s.placements[plant_id][-1]
             at = None if current.x_m is None or current.y_m is None else (current.x_m, current.y_m)
@@ -1458,6 +1471,7 @@ class FakeInventory:
                 current.height_source,
                 current.window_id,
                 at,
+                cleared="plant_height_cm" in changed and values["plant_height_cm"] is None,
             )
             if stand is not None and abs(stand - current.canopy_height_m) > 1e-9:
                 added = self._append_placement(plant_id, canopy_height_m=stand)
@@ -1648,10 +1662,13 @@ class FakeInventory:
         source: HeightSource,
         window_id: WindowId | None,
         position: tuple[float, float] | None,
+        *,
+        cleared: bool = False,
     ) -> float | None:
-        """Canopy height from the plant's own height (Inventory rule 5); None when it does not apply."""
+        """Canopy height from the plant's own height (Inventory rule 5); None when it does not
+        apply. `cleared`: the plant height was just cleared, so the preset's own height applies."""
         if (
-            plant.plant_height_cm is None
+            (plant.plant_height_cm is None and not cleared)
             or preset is HeightPreset.exact
             or source is HeightSource.default
         ):
@@ -1668,6 +1685,12 @@ class FakeInventory:
             surface = window.sill_m if window is not None else SILL_PRESET_NO_WINDOW_SILL_M
         else:
             surface = STAND_SURFACE_M[preset]
+        if plant.plant_height_cm is None:
+            return (
+                surface + SILL_PRESET_ABOVE_SILL_M
+                if preset is HeightPreset.sill
+                else HEIGHT_PRESET_M[preset]
+            )
         pot_cm = (
             plant.pot_height_cm
             or plant.pot_diameter_cm
@@ -1890,7 +1913,12 @@ class FakeInventory:
         plant = self.s.plant(plant_id)
         self._may_edit(actor, plant, "set_fact_state", facts={fact}, occurrence_id=occurrence_id)
         bumped: set[PlantId] = set()
+        before = self.s.facts.get(plant_id, {}).get(fact)
+        if before is FactState.answered:
+            state = FactState.answered  # an answer is never downgraded (rule 8)
         resolved = self.s.answer_fact(actor, plant_id, fact, state, occurrence_id, bumped)
+        if before is state and not resolved:
+            return
         self.s.emit(
             ev.FactStateChangedEvent,
             plant_id=plant_id,
@@ -3707,6 +3735,8 @@ class FakeTasks:
             raise Conflict("occurrence_not_open", current=occ)
         if until <= s.today():
             raise ValidationFailed("until", "not_after_today")
+        if occ.state is TaskState.open and s.today() < occ.earliest_on:
+            raise Refused("not_open_yet")
         limit = await s.engine.snooze_limit(occurrence_id) if s.engine is not None else None
         if limit is None:
             raise Refused("not_allowed")

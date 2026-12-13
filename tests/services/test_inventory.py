@@ -532,7 +532,7 @@ async def test_canopy_height_from_the_plant_height_through_every_placement_write
     # the same value, or a pot change that leaves the height as it is, appends nothing
     world.clock.advance(MIN)
     await world.inventory.update_facts(world.admin, aloe, PlantFactsUpdate(plant_height_cm=100))
-    await world.inventory.update_facts(world.admin, aloe, PlantFactsUpdate(pot_size=PotSize.large))
+    await world.inventory.update_facts(world.admin, aloe, PlantFactsUpdate(pot_size=PotSize.medium))
     assert len(await world.events("placement_changed")) == placed + 1
     assert (await world.inventory.placement_at(aloe, world.clock.now())) == grown
     # a move with no preset keeps the stand and follows the plant's height

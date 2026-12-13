@@ -631,6 +631,15 @@ class InventoryService:
             if values.get("pot_diameter_cm") is not None and "pot_size" not in values:
                 values["pot_size"] = nearest_pot_size(values["pot_diameter_cm"])
                 values = dict(sorted(values.items()))  # the event names fields in sorted order
+            if (  # an explicit size word wins over a typed diameter that points to another size
+                values.get("pot_size") is not None
+                and "pot_diameter_cm" not in values
+                and plant.pot_diameter_cm is not None
+                and nearest_pot_size(plant.pot_diameter_cm) is not values["pot_size"]
+            ):
+                values["pot_diameter_cm"] = None
+                values.setdefault("pot_height_cm", None)
+                values = dict(sorted(values.items()))
             changed_fields = []
             for name, value in values.items():
                 if name == "nickname":
@@ -775,7 +784,7 @@ class InventoryService:
         position = (
             None if current.x_m is None or current.y_m is None else (current.x_m, current.y_m)
         )
-        return geo.stand_height(
+        height = geo.stand_height(
             room,
             plant,
             current.height_preset,
@@ -783,6 +792,21 @@ class InventoryService:
             window=at_window,
             position=position,
         )
+        if (  # no plant height: what the preset gives (rule 5, clearing)
+            height is None
+            and plant.plant_height_cm is None
+            and current.height_preset is not HeightPreset.exact
+            and current.height_source is not HeightSource.default
+        ):
+            height = geo.preset_height(
+                room,
+                current.height_preset,
+                None,
+                field="canopy_height_m",
+                window=at_window,
+                position=position,
+            )
+        return height
 
     async def set_spot(
         self,
@@ -1148,6 +1172,9 @@ class InventoryService:
             await self._require_fact_edit(
                 tx, actor, plant, "set_fact_state", facts={fact}, occurrence_id=occurrence_id
             )
+            row = await tx.session.get(PlantFactRow, (plant_id, fact))
+            if row is not None and row.state is FactState.answered:
+                state = FactState.answered  # an answer is never downgraded (rule 8)
             changed, resolved = await self._answer_facts(
                 tx, actor, plant_id, {fact}, state, occurrence_id
             )

@@ -103,12 +103,14 @@ async def test_a_second_snooze_cannot_pass_the_first_limit(engine_world: EngineW
 async def test_a_fern_watering_never_snoozes_past_its_latest_day(engine_world: EngineWorld) -> None:
     w = engine_world
     fern = await w.new_plant(sensitivity=WET)
-    occ = await WindowsArrange(w).occurrence(fern, TaskKind.water, w.today + 3 * DAY)
+    occ = await WindowsArrange(w).occurrence(
+        fern, TaskKind.water, w.today + DAY
+    )  # window opens today
     latest = (await w.tasks.get(occ)).latest_on
     assert await w.engine.snooze_limit(occ) == latest  # no allowance: up to the latest day itself
     with pytest.raises(Refused):
         await w.tasks.snooze(w.admin, occ, latest + DAY)
-    w.clock.set(w.clock.now() + 3 * DAY)  # on its latest day snooze is not offered
+    w.clock.set(w.clock.now() + DAY)  # on its latest day snooze is not offered
     assert await w.engine.snooze_limit(occ) is None
     with pytest.raises(Refused) as refused:
         await w.tasks.snooze(w.admin, occ, w.today + DAY)

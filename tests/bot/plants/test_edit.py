@@ -152,7 +152,7 @@ async def test_edit_height_and_size_walks_stand_height_width_and_applies_once(
     await say(h, ADMIN, "80")
     assert "across the leaves" in h.screen(ADMIN).text
     await say(h, ADMIN, "35")
-    assert calls == ["set_height width=0.35", "update_facts ['plant_height_cm']"]
+    assert calls == ["update_facts ['plant_height_cm']", "set_height width=0.35"]
     now = await inventory.plant(plant)
     assert now.plant_height_cm == 80.0
     assert now.placement is not None and now.placement.canopy_width_m == pytest.approx(0.35)

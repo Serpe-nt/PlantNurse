@@ -56,11 +56,12 @@ async def test_the_rest_interval_starts_two_weeks_before_the_dark_months(
     engine_world: EngineWorld,
 ) -> None:
     w = engine_world  # dark months October to March (the latitude fallback)
-    pid = await past_calibration(w)
+    # the cycle's start day decides: Sep 16 is growing, Sep 17 (14 days before October 1) is rest
     w.clock.set(datetime(2026, 9, 16, 10, 0, tzinfo=UTC))
-    before = await w.engine.estimate(pid)
-    w.clock.set(datetime(2026, 9, 17, 10, 0, tzinfo=UTC))  # 14 days later is October 1
-    after = await w.engine.estimate(pid)
+    early = await past_calibration(w, last_hours_ago=0)
+    w.clock.set(datetime(2026, 9, 17, 10, 0, tzinfo=UTC))
+    late = await past_calibration(w, last_hours_ago=0)
+    before, after = await w.engine.estimate(early), await w.engine.estimate(late)
     assert (before.season, after.season) == (GrowthSeason.growing, GrowthSeason.rest)
     assert after.unlearned_interval_days == before.unlearned_interval_days * 12 / 8
     assert after.factors == before.factors

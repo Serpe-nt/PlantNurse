@@ -175,8 +175,8 @@ async def test_the_drainage_unknown_note_follows_the_learned_factor(world: CareW
     await noticed(w, pid, K.dries_too_fast)
     t = await w.advisor.technique_for(pid)
     assert (
-        t.notes[0].text == "If the pot has no drainage hole, give only about 305 ml."
-    )  # 0.10 x 1.15 x V
+        t.notes[0].text == "If the pot has no drainage hole, give only about 265 ml."
+    )  # 0.10 x min(1.15, 1.0) x V: never tuned up (QA round)
 
 
 # -- outgrown pot -----------------------------------------------------------------------------------
@@ -455,11 +455,8 @@ async def test_a_healthy_plant_with_a_leaf_risk_gets_a_photo_every_thirty_days(
         "text"
     ] == "Monthly photo, same angle as last time, to see how it copes."
     assert (photo.payload or {})["view_type"] == "whole_plant"
-    await daily(w, JUNE + 60 * DAY)
-    assert {o.due_on for o in await open_of(w, pid, TaskKind.photo_request)} == {
-        JUNE + 30 * DAY,
-        JUNE + 60 * DAY,
-    }
+    await daily(w, JUNE + 60 * DAY)  # the new one supersedes the ignored one (rule 5b)
+    assert [o.due_on for o in await open_of(w, pid, TaskKind.photo_request)] == [JUNE + 60 * DAY]
 
 
 async def test_the_first_photo_counts_from_the_earliest_open_risk(world: CareWorld) -> None:

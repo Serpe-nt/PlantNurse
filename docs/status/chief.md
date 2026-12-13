@@ -347,3 +347,26 @@ The owner asked for QA agents to find bugs and issues (find only; fixes to be de
 | Q28 | low | A slow Pl@ntNet can hold the identify lock well past 20 s (per-phase timeout) | `ai/plantnet.py` | traced |
 
 Checked and fine (highlights): the care-message rules held over 61 simulated days with two members (at most one care message a day, none on non-care days, reminders and quiet hours correct across DST); the AI amount clamp uses the tuned range; migration 0003 up and down kept every row; restore of a 0002 backup migrates; size validation refuses 0, negatives, NaN and infinity; escaping and callback sizes of the new lines; Pl@ntNet gating and logging.
+
+### QA fix round (2026-12-13)
+
+Owner: "fix all". Q1 shipped first as a hotfix (68d80f3), with exhaustiveness tests for both risk-kind tables. The rest was fixed in one round, briefs F1–F9, each reviewed PASS (F8, docs only, checked by the Chief).
+
+Owner decisions taken for this round (AskUserQuestion, 2026-12-13):
+- Q9: a chore done early counts its next one from the due day (never shortens the interval).
+- Q16: a healthy plant's ignored must-do item makes a care day on its latest day, the two days after, then every third day; its evening reminder only on its latest day. Stressed and critical plants unchanged.
+- Q17: risk photos and risk fixes ride along; they never make a care day alone.
+- Q18: at most 2 intake questions due per day across the household.
+
+Chief defaults (no owner question needed):
+- Q13: a comma with exactly 3 digits ("1,000") is refused with a hint; a plant height under 5 cm or a pot width under 4 cm asks to confirm.
+- Q20: the current estimate takes the season from the cycle's start day, as `cycle_estimates` does.
+- Q4/Q10: `outgrown_pot` is measured only and never opened from a diagnosis (no prompt change, no snapshot change); a diagnosis never reopens a held kind.
+- Q6: a skipped spot side is stored as `centre` (the middle of the window) as the position estimate.
+- Q26: the `Care.entries` kind filter was skipped (a protocol change for a low item); the spring round is isolated per plant instead.
+
+Contracts amended (marked "QA round"): care-rules §7 rules 1, 4, 5 and the recurrence row; care-advisor §2.1 outgrown_pot, §2.2 rule 4, §3 rule 2b, §6 rule 5b; engine rule 7, Spring wake-up, windows rule 5, the care_days signature; services Inventory rules 4, 5, 8 and Tasks rule 6; ai-routes Identification rule 3 and the candidates comment. ACCEPTANCE 7.18 added.
+
+Chief-only edits: fake care advisor (diagnosis skips outgrown_pot and held kinds; drainage note min(a, 1.0)); fake engine (care-day back-off and ride-along; snooze_limit None before the window opens) with two conformance expectations updated and one case added; domain/ai.py comment.
+
+Left open: the intake spread relies on callers going in plant-ID order (event-driven creation for one plant takes the first day with room); TriReadCb/TriSymCb have no archived check (stale buttons only, no AI call); a room with no window shows the spot question in Edit with only "I don't know" and "Not now".

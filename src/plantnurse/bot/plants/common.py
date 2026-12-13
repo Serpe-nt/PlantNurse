@@ -58,6 +58,14 @@ class FlowStore:
         storage = self._storage()
         return await storage.get_data(storage.key(chat_id, "default"))
 
+    async def reset(self, chat_id: int, keep: tuple[str, ...] = ("seen",)) -> None:
+        """End the flow of a chat, keeping only the named data keys."""
+        storage = self._storage()
+        key = storage.key(chat_id, "default")
+        data = await storage.get_data(key)
+        await storage.set_state(key, None)
+        await storage.set_data(key, {k: v for k, v in data.items() if k in keep})
+
     async def step(self, chat_id: int, group: str) -> tuple[str | None, dict[str, Any]]:
         """The state's name inside its group ('cands' for 'AddStates:cands') and the flow data."""
         raw = await self.state(chat_id)

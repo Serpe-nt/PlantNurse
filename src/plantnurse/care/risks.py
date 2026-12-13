@@ -267,6 +267,13 @@ class Risks:
                 judgement = await self.judge(plant, kind)
                 hold_key = f"dismissed:{plant_id}:{kind.value}"
                 risk = current.get(kind)
+                if (
+                    kind is K.outgrown_pot
+                    and risk is not None
+                    and await self._repotted_since(plant_id, risk.opened_at)
+                ):  # a repot closes it whatever the trigger says (rule 6 hold follows)
+                    await self._resolve_by_repot(risk, hold_key)
+                    continue
                 if judgement.holds is True:
                     hold = await self.d.sget(hold_key)
                     if hold is not None and not await self._hold_valid(plant_id, hold):
@@ -275,12 +282,7 @@ class Risks:
                     if risk is None and hold is None:
                         await self._open(plant, kind, judgement.facts)
                     elif risk is not None:
-                        if kind is K.outgrown_pot and await self._repotted_since(
-                            plant_id, risk.opened_at
-                        ):
-                            await self._resolve_by_repot(risk, hold_key)
-                        else:
-                            await self._ensure_fix(plant, risk)
+                        await self._ensure_fix(plant, risk)
                 elif judgement.holds is False:
                     if await self.d.sget(hold_key) is not None:
                         await self.d.sdel(hold_key)
@@ -302,7 +304,10 @@ class Risks:
                 return
             open_kinds = {r.kind for r in await self.s.risks_of(plant_id)}
             for kind in kinds:
-                if kind not in open_kinds:
+                if kind is K.outgrown_pot or kind in open_kinds:
+                    continue  # outgrown_pot is measured only (rule 4)
+                hold = await self.d.sget(f"dismissed:{plant_id}:{kind.value}")
+                if hold is None or not await self._hold_valid(plant_id, hold):
                     await self._open(
                         plant, kind, (fact("diagnosis_id", int(diagnosis_id)),), diagnosis_id
                     )
