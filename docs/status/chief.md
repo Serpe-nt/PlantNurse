@@ -373,6 +373,26 @@ Left open: the intake spread relies on callers going in plant-ID order (event-dr
 
 ### Final QA round (2026-12-13 to 14)
 
+**Summary.** Every finding is fixed except three:
+- N2 is not fixed. Ignored chores and intake questions never lapse; that is feature work under owner choice 1.
+- C4 and N3 are unchanged on purpose.
+
+Tested and pushed as 45f7533: full check green with 5161 passed and 3 skipped; timing 5 passed; web 266 passed. Deploy 45f7533 to the VPS. If the VPS still runs 623d167, it has the Q1 crash: the card image and the Health report fail for a plant with `outgrown_pot`. 68d80f3 and later fix it.
+
+**Defaults the Chief chose while the owner was away (please confirm or change).** The contracts mark each one "owner decision ... final QA round":
+- A dismissal of a risk noticed by a diagnosis holds for 90 days.
+- Setup (intake) questions ride along: they never bring a care message by themselves.
+- A Pl@ntNet-only species pick stores no confidence and shows no "% sure".
+- Edit hides "I don't know" on the first screen of a fact that is already answered.
+- A skipped spot side is stored as `centre`.
+
+**Intake starvation.** The 2-per-message cap always picks the earliest due questions, so two unanswered questions keep both slots and the others never show. Owner choice 1 covers chores, not this case. It needs its own choice, for example a lifetime for setup questions or rotation.
+
+**Noise probe after the fixes.** The hunter's 60-day autumn run (11 plants, Pothos and AloeBig ignored) was re-run:
+- Before: care messages on 59 of 60 days, 39 of them caused only by the ignored plants.
+- After: care messages on 52 of 60 days, 7 of them caused only by the ignored plants. 14 days came only from the stressed fern, which is messaged daily by design.
+- Messages still average 19 items, with a maximum of 27, because the stale items ride along in every message. That is N2.
+
 The owner asked for one more QA round with every finding fixed, then a shutdown of the PC. Six read-only hunters (care, engine, services, bot, ai/web/ops, noise over 45–60 simulated days) checked 333011f. Findings went to briefs G1–G7, and each passed review (G5, G6 and G7 are small and the Chief checked their diffs). The Chief re-ran the hunters' care and engine probes after the fixes and read their output.
 
 Fixed:
