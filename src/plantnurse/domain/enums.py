@@ -359,3 +359,5 @@ CHORE_KINDS: frozenset[TaskKind] = frozenset(
         TaskKind.repot_check,
     }
 )
+# How often a plant's chore of one kind comes: the member's answer after it lapsed (care-rules.md 7.11).
+ChoreCadence = StrEnum("ChoreCadence", "normal half stopped")

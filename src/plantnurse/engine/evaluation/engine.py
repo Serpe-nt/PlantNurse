@@ -13,6 +13,7 @@ from sqlalchemy import select
 from plantnurse.clock import local_date
 from plantnurse.container import Container
 from plantnurse.db.models.engine import JobRunRow
+from plantnurse.domain.actor import Actor
 from plantnurse.domain.ai import AdvisorFailure, DecisionAdvisor, DecisionProposal
 from plantnurse.domain.engine import (
     AttentionItem,
@@ -26,6 +27,7 @@ from plantnurse.domain.engine import (
     Upcoming,
 )
 from plantnurse.domain.enums import (
+    ChoreCadence,
     DecisionAction,
     DecisionSource,
     GrowingMedium,
@@ -190,6 +192,14 @@ class EngineImpl:
 
     async def upcoming(self, from_date: date, days: int = 14) -> Upcoming:
         return await (await self._part()).upcoming(from_date, days)
+
+    async def chore_cadences(self, plant_id: PlantId) -> dict[TaskKind, ChoreCadence]:
+        return await (await self._part()).chore_cadences(plant_id)
+
+    async def set_chore_cadence(
+        self, actor: Actor, plant_id: PlantId, kind: TaskKind, cadence: ChoreCadence
+    ) -> None:
+        await (await self._part()).set_chore_cadence(actor, plant_id, kind, cadence)
 
     async def attention(self) -> tuple[AttentionItem, ...]:
         return await (await self._part()).attention()

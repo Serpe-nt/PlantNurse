@@ -83,3 +83,6 @@ async def test_a_photo_sent_after_its_request_was_replaced_for_good_is_kept_and_
     photos = list(runner.world.services.store.attachments.values())
     assert len(photos) == 1  # real care is never refused
     assert PHOTO_KEPT_LINE in runner.text(HELPER)
+    assert (
+        "replaced" not in PHOTO_KEPT_LINE and "already closed" in PHOTO_KEPT_LINE
+    )  # K2: also true when completed

@@ -19,6 +19,7 @@ import functools
 import hashlib
 import inspect
 import io
+import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -1409,13 +1410,7 @@ class FakeInventory:
         facts = {fact_of[f] for f in fields if f in fact_of}
         self._may_edit(actor, plant, "update_facts", facts=facts, occurrence_id=occurrence_id)
         values = {f: getattr(update, f) for f in fields}
-        nickname = values.get("nickname")
-        if "nickname" in values and (nickname is None or not nickname.strip()):
-            raise ValidationFailed("nickname", "empty")
-        if nickname is not None and len(nickname) > limits.PLANT_NICKNAME:
-            raise ValidationFailed("nickname", "too_long")
-        _check_sizes(values)
-        for key in (
+        for key in (  # the real service's order: required, nickname, sizes
             "medium",
             "pot_size",
             "pot_material",
@@ -1425,6 +1420,12 @@ class FakeInventory:
         ):
             if key in values and values[key] is None:
                 raise ValidationFailed(key, "required")
+        nickname = values.get("nickname")
+        if "nickname" in values and (nickname is None or not nickname.strip()):
+            raise ValidationFailed("nickname", "empty")
+        if nickname is not None and len(nickname.strip()) > limits.PLANT_NICKNAME:
+            raise ValidationFailed("nickname", "too_long")
+        _check_sizes(values)
         if values.get("pot_diameter_cm") is not None and "pot_size" not in values:
             values["pot_size"] = _nearest_pot_size(values["pot_diameter_cm"])
             values = dict(sorted(values.items()))
@@ -1634,8 +1635,12 @@ class FakeInventory:
         at = None if current.x_m is None or current.y_m is None else (current.x_m, current.y_m)
         height = self._stand_height(room, plant, preset, source, current.window_id, at)
         if height is None:
-            height = self._preset_height(room, current, preset, exact_m)
-        if canopy_width_m is not None and canopy_width_m <= 0:
+            height = self._preset_height(
+                room, preset, exact_m, window_id=current.window_id, position=at
+            )
+        if canopy_width_m is not None and not (
+            canopy_width_m > 0 and math.isfinite(canopy_width_m)
+        ):
             raise ValidationFailed("canopy_width_m", "out_of_range")
         if current.x_m is not None and current.y_m is not None:
             validate_position(_frame(room), current.x_m, current.y_m, height)
@@ -1674,15 +1679,7 @@ class FakeInventory:
         ):
             return None
         if preset is HeightPreset.sill:
-            window = next((w for w in room.windows if w.id == window_id), None)
-            if window is None and room.windows:
-                if position is None:
-                    window = min(room.windows, key=lambda w: (w.sill_m, w.id))
-                else:
-                    window = min(
-                        room.windows, key=lambda w: (_distance_to(room, w, position), w.id)
-                    )
-            surface = window.sill_m if window is not None else SILL_PRESET_NO_WINDOW_SILL_M
+            surface = self._sill_surface(room, window_id, position)
         else:
             surface = STAND_SURFACE_M[preset]
         if plant.plant_height_cm is None:
@@ -1698,22 +1695,45 @@ class FakeInventory:
         )
         return min(round(surface + pot_cm / 100 + plant.plant_height_cm / 200, 2), room.height_m)
 
+    @staticmethod
+    def _sill_surface(
+        room: Room, window_id: WindowId | None, position: tuple[float, float] | None
+    ) -> float:
+        """The sill of the window the plant stands at: the nearest one when only the position is known, else the lowest."""
+        window = next((w for w in room.windows if w.id == window_id), None)
+        if window is None and room.windows:
+            if position is None:
+                window = min(room.windows, key=lambda w: (w.sill_m, w.id))
+            else:
+                window = min(room.windows, key=lambda w: (_distance_to(room, w, position), w.id))
+        return window.sill_m if window is not None else SILL_PRESET_NO_WINDOW_SILL_M
+
     def _preset_height(
-        self, room: Room, current: Placement, preset: HeightPreset, exact_m: float | None
+        self,
+        room: Room,
+        preset: HeightPreset,
+        exact_m: float | None,
+        *,
+        field: str = "exact_m",
+        window_id: WindowId | None = None,
+        position: tuple[float, float] | None = None,
     ) -> float:
         if preset is HeightPreset.exact:
-            if exact_m is None or exact_m <= 0:
-                raise ValidationFailed("exact_m", "out_of_range")
+            if exact_m is None or not exact_m > 0:
+                raise ValidationFailed(field, "out_of_range")
             return exact_m
         if preset is HeightPreset.sill:
-            sills = [w.sill_m for w in room.windows]
-            return (
-                min(sills) if sills else SILL_PRESET_NO_WINDOW_SILL_M
-            ) + SILL_PRESET_ABOVE_SILL_M
+            return self._sill_surface(room, window_id, position) + SILL_PRESET_ABOVE_SILL_M
         return HEIGHT_PRESET_M[preset]
 
     async def place(self, actor: Actor, plant_id: PlantId, placement: PlacementInput) -> Placement:
         _need(actor, "place", admin=True)
+        if (placement.x_m is None) != (placement.y_m is None):
+            raise ValidationFailed("x_m" if placement.x_m is None else "y_m", "incomplete")
+        if placement.canopy_width_m is not None and not (
+            placement.canopy_width_m > 0 and math.isfinite(placement.canopy_width_m)
+        ):
+            raise ValidationFailed("canopy_width_m", "out_of_range")
         s = self.s
         plant = s.plant(plant_id)
         current = s.placements[plant_id][-1]
@@ -1735,11 +1755,15 @@ class FakeInventory:
             height = (
                 stand
                 if stand is not None
-                else self._preset_height(room, current, preset, placement.canopy_height_m)
+                else self._preset_height(
+                    room, preset, placement.canopy_height_m, field="canopy_height_m", position=at
+                )
             )
         if placement.x_m is not None and placement.y_m is not None:
             validate_position(_frame(room), placement.x_m, placement.y_m, height)
         when = placement.effective_from or s.now()
+        if when > s.now() + FUTURE_SLACK:
+            raise ValidationFailed("effective_from", "future")
         if when < current.effective_from:
             raise ValidationFailed("effective_from", "before_current")
         new = Placement(
@@ -1751,7 +1775,9 @@ class FakeInventory:
             canopy_height_m=height,
             height_preset=preset,
             height_source=source,
-            canopy_width_m=placement.canopy_width_m,
+            canopy_width_m=placement.canopy_width_m  # the width belongs to the plant: carried over
+            if placement.canopy_width_m is not None
+            else current.canopy_width_m,
             window_id=None,
             spot_distance=None,
             spot_side=None,

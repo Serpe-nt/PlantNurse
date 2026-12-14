@@ -723,6 +723,94 @@ class InventoryConformance:
         assert kept.value.reason == "exceeds_ceiling"
         assert (await inv.placement_at(plant, subject.clock.now())) == current
 
+    async def test_a_canopy_above_the_room_and_bad_placement_input_are_refused(
+        self, subject: Subject[Inventory]
+    ) -> None:
+        """Rule 5 (QA round 3): set_height, place and set_spot validate like the real service, so a 9 m canopy in a 2.5 m room never lands."""
+        arr = arr_of(subject)
+        inv = subject.impl
+        plant = await self._helper_plant(subject)
+        low = await inv.create_room(arr.admin, room_geometry("Low", height_m=2.5, windows=()))
+        subject.clock.advance(MIN)
+        await inv.place(
+            arr.admin,
+            plant,
+            PlacementInput(room_id=low.id, x_m=1.0, y_m=1.0, canopy_width_m=0.4),
+        )
+        now = subject.clock.now
+        before = await inv.placement_at(plant, now())
+        assert before is not None
+
+        async def refused(call: Any, field: str, reason: str) -> None:
+            with pytest.raises(ValidationFailed) as caught:
+                await call
+            assert (caught.value.field, caught.value.reason) == (field, reason)
+            assert await inv.placement_at(plant, now()) == before
+
+        await refused(
+            inv.set_height(arr.admin, plant, HeightPreset.exact, 9.0),
+            "canopy_height_m",
+            "exceeds_ceiling",
+        )
+        await refused(
+            inv.place(
+                arr.admin,
+                plant,
+                PlacementInput(
+                    room_id=low.id,
+                    x_m=1.0,
+                    y_m=1.0,
+                    height_preset=HeightPreset.exact,
+                    canopy_height_m=9.0,
+                ),
+            ),
+            "canopy_height_m",
+            "exceeds_ceiling",
+        )
+        await refused(
+            inv.place(arr.admin, plant, PlacementInput(room_id=low.id, x_m=1.0, y_m=None)),
+            "y_m",
+            "incomplete",
+        )
+        await refused(
+            inv.place(arr.admin, plant, PlacementInput(room_id=low.id, x_m=None, y_m=1.0)),
+            "x_m",
+            "incomplete",
+        )
+        await refused(
+            inv.place(arr.admin, plant, PlacementInput(room_id=low.id, x_m=1.0, y_m=9.0)),
+            "y_m",
+            "outside_floor",
+        )
+        for bad in (0.0, -1.0, math.nan, math.inf):
+            await refused(
+                inv.set_height(arr.admin, plant, HeightPreset.table, canopy_width_m=bad),
+                "canopy_width_m",
+                "out_of_range",
+            )
+            await refused(
+                inv.place(
+                    arr.admin,
+                    plant,
+                    PlacementInput(room_id=low.id, x_m=1.0, y_m=1.0, canopy_width_m=bad),
+                ),
+                "canopy_width_m",
+                "out_of_range",
+            )
+        await refused(
+            inv.place(
+                arr.admin,
+                plant,
+                PlacementInput(room_id=low.id, x_m=1.0, y_m=1.0, effective_from=now() + 10 * MIN),
+            ),
+            "effective_from",
+            "future",
+        )
+        # the width belongs to the plant: a place without one keeps it
+        subject.clock.advance(MIN)
+        moved = await inv.place(arr.admin, plant, PlacementInput(room_id=low.id, x_m=2.0, y_m=1.0))
+        assert moved.canopy_width_m == 0.4
+
     async def test_canopy_height_follows_the_plant_height_on_a_stand(
         self, subject: Subject[Inventory]
     ) -> None:

@@ -14,6 +14,8 @@ from plantnurse.bot.plants.constants import CANCEL_LABEL, NOT_ALLOWED_LINE, UNKN
 from plantnurse.bot.plants.lazy import intake_button
 from plantnurse.bot.plants.states import EditStates
 from plantnurse.bot.registry import registry_of
+from plantnurse.bot.ui.callbacks import screen_button
+from plantnurse.bot.ui.chores import changed_chores
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
 from plantnurse.bot.ui.theme import ARCHIVED_MARK
@@ -119,6 +121,7 @@ class EditPlantScreen(Screen[PlantParams]):
     async def _menu(self, ctx: ScreenContext, plant: Plant, head: str, admin: bool) -> View:
         reg = registry_of(self._c)
         lines = [head]
+        room = None
         if plant.placement is not None:
             room = await ctx.deps.inventory.room(plant.placement.room_id)
             lines.append(f"📍 {esc(room.name)}")
@@ -133,14 +136,20 @@ class EditPlantScreen(Screen[PlantParams]):
             rows.append(
                 (Button(label="📍 Move to another room", callback_data=_cb(plant, "move")),)
             )
+        # a room with no window has no spot to measure from: no Spot button
+        has_window = bool(room is not None and room.windows)
         rows.append(
             (
-                intake_button(reg, plant, LazyFact.spot),
+                *((intake_button(reg, plant, LazyFact.spot),) if has_window else ()),
                 intake_button(reg, plant, LazyFact.pot),
                 intake_button(reg, plant, LazyFact.medium),
             )
         )
         rows.append((intake_button(reg, plant, LazyFact.height),))
+        if await changed_chores(ctx.deps.engine, plant.id):  # only a plant with a changed chore
+            rows.append(
+                (screen_button(reg, "🔧 Chores", "edit_chores", PlantParams(plant_id=plant.id)),)
+            )
         rows.append(
             (
                 Button(

@@ -61,6 +61,15 @@ class SoilWalkLink(BaseModel):
     plant_ids: tuple[PlantId, ...]  # same order as occurrence_ids
 
 
+class CadenceQuestion(BaseModel):
+    """Asked once after a plant's chore of this kind first lapsed (care-rules.md 7.11)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    plant_id: PlantId
+    kind: TaskKind  # one of CHORE_KINDS
+
+
 class CareMessageContent(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -75,6 +84,7 @@ class CareMessageContent(BaseModel):
     rooms: tuple[RoomGroup, ...] = ()  # every other item, one walk through the home
     soil_walks: tuple[SoilWalkLink, ...] = ()  # first checks collapsed per room
     photo_requests: tuple[CareItem, ...] = ()
+    cadence_questions: tuple[CadenceQuestion, ...] = ()  # keep / half as often / stop (7.11)
 
 
 class EveningReminderContent(BaseModel):
@@ -358,6 +368,7 @@ class NudgeStore(Protocol):
     async def nudges_on(
         self, local_date: date, kind: NudgeKind | None = None
     ) -> tuple[Nudge, ...]: ...
+    async def released_care_messages(self, since: date) -> tuple[Nudge, ...]: ...
     async def page_at(self, chat_id: int, message_id: int) -> NudgePage | None: ...
     async def pages(self, nudge_id: NudgeId) -> tuple[NudgePage, ...]: ...
     async def pages_for_occurrence(self, occurrence_id: OccurrenceId) -> tuple[NudgePage, ...]: ...

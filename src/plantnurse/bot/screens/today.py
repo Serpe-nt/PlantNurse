@@ -85,7 +85,13 @@ class TodayScreen(Screen[NoParams]):
             "today", "room_patterns", partial(deps.care_advisor.room_patterns, None), ()
         )
         for p in patterns:  # shown, never sent: a pattern makes no message
-            names = ", ".join(esc(plants[i].nickname) for i in sorted(p.plant_ids) if i in plants)
+            names = ", ".join(
+                esc(plants[i].nickname)
+                for i in sorted(p.plant_ids)
+                if i in plants and plants[i].archived_at is None
+            )
+            if not names:  # no active plant to name: no "()" line
+                continue
             lines.append(f"🏠 {esc(rooms.get(p.room_id, NO_ROOM_WORD))} ({names}): {esc(p.text)}")
         sheet = reg.single("task_sheet")
         sheet_screen = reg.screen(sheet) if sheet is not None else None

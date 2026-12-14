@@ -717,6 +717,47 @@ class NudgeStoreConformance:
             other_day.id
         ]
 
+    # 12
+    async def test_released_care_messages(self, subject: Subject[NudgeStore]) -> None:
+        arr = arrange_of(subject)
+
+        async def made(
+            key: str, day: date, kind: NudgeKind = NudgeKind.care_message, *, release: bool
+        ) -> Nudge:
+            content: NudgeContent = (
+                CareMessageContent(local_date=day, weather=None)
+                if kind is NudgeKind.care_message
+                else QuietWeekContent(local_date=day, next_care_day=None, plant_count=0)
+            )
+            nudge = await subject.impl.create(
+                NewNudge(
+                    kind=kind,
+                    local_date=day,
+                    idempotency_key=key,
+                    plant_id=None,
+                    content=content,
+                    release_at=subject.clock.now() + HOUR,
+                    recipients=(arr.member_id("alex"),),
+                )
+            )
+            return await subject.impl.release(nudge.id) if release else nudge
+
+        def d(n: int) -> date:
+            return DAY + timedelta(days=n)
+
+        late = await made("late", d(2), release=True)  # created first: ordered by date, not by ID
+        early = await made("early", d(0), release=True)
+        await made("planned", d(1), release=False)  # not released
+        cancelled = await made("cancelled", d(3), release=False)
+        await subject.impl.cancel(cancelled.id, DeliveryReason.nothing_open)
+        await made("quiet", d(1), NudgeKind.quiet_week_note, release=True)  # not a care message
+        assert [n.id for n in await subject.impl.released_care_messages(d(0))] == [
+            early.id,
+            late.id,
+        ]
+        assert [n.id for n in await subject.impl.released_care_messages(d(1))] == [late.id]
+        assert await subject.impl.released_care_messages(d(3)) == ()
+
     # 14
     async def test_last_message_at(self, subject: Subject[NudgeStore]) -> None:
         arr = arrange_of(subject)

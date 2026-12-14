@@ -15,6 +15,7 @@ from plantnurse.domain.ids import OccurrenceId, PlantId, RoomId
 from plantnurse.domain.light_weather import WeatherSummary
 from plantnurse.domain.nudges import (
     AdminNoticeContent,
+    CadenceQuestion,
     CareItem,
     CareMessageContent,
     ClaimQuestionContent,
@@ -119,6 +120,7 @@ def care_message_content(
     *,
     weather: WeatherSummary | None,
     report: tuple[str, str] | None,
+    cadence_questions: Sequence[CadenceQuestion] = (),
 ) -> CareMessageContent:
     """Sections as in nudges.md section 3 rules 1 to 5; `report` is (month, line) when one is due."""
     trouble = [
@@ -143,6 +145,7 @@ def care_message_content(
         photo_requests=tuple(
             sorted((e.item for e in photos), key=lambda i: (i.plant_id, i.occurrence_id))
         ),
+        cadence_questions=tuple(cadence_questions),
     )
 
 

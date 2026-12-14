@@ -16,18 +16,34 @@ from typing import Any
 from aiogram import Router
 from aiogram.types import CallbackQuery
 
-from plantnurse.bot.nudges.callbacks import NaAck, NaAct, NaBack, NaBulk, NaCq, NaItem, NaUndo
+from plantnurse.bot.nudges.callbacks import (
+    NaAck,
+    NaAct,
+    NaBack,
+    NaBulk,
+    NaCad,
+    NaCq,
+    NaItem,
+    NaUndo,
+)
 from plantnurse.bot.nudges.constants import (
     ALREADY_UNDONE_LINE,
+    CADENCE_ANSWERED,
+    CADENCE_GONE_LINE,
+    CADENCE_KEY,
+    CADENCE_NOT_A_CHORE_LINE,
+    CADENCE_PLANT_GONE_LINE,
+    CADENCE_STALE_LINE,
     NOT_ALLOWED_LINE,
     SNOOZE_REFUSED_LINE,
     TOO_LATE_UNDO_LINE,
     UNDONE_LINE,
 )
 from plantnurse.bot.nudges.pages import put, rerender_nudge, show_list, show_sheet
-from plantnurse.bot.nudges.render import OPEN, WATERINGS
+from plantnurse.bot.nudges.render import OPEN, WATERINGS, answered_code
 from plantnurse.bot.nudges.runtime import Nudges, PhotoWait
 from plantnurse.bot.nudges.sheets import OBSERVATIONS, stale_changed
+from plantnurse.bot.ui.chores import chore_word
 from plantnurse.bot.ui.constants import GONE_LINE
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
@@ -44,6 +60,7 @@ from plantnurse.domain.bot_framework import (
 )
 from plantnurse.domain.enums import (
     CareKind,
+    ChoreCadence,
     LazyFact,
     NudgeKind,
     ObservationKind,
@@ -53,7 +70,7 @@ from plantnurse.domain.enums import (
 )
 from plantnurse.domain.errors import Conflict, NotFound, PermissionDenied, Refused, ValidationFailed
 from plantnurse.domain.ids import OccurrenceId
-from plantnurse.domain.nudges import ClaimQuestionContent, NudgePage
+from plantnurse.domain.nudges import CareMessageContent, ClaimQuestionContent, NudgePage
 from plantnurse.domain.services import (
     AdviceChanged,
     AlreadyResolved,
@@ -72,6 +89,11 @@ SIMPLE: dict[str, TaskResponse] = {
     "ok": TaskResponse.nothing_found,
     "found": TaskResponse.found_something,
     "notnow": TaskResponse.not_now,
+}
+CADENCE_ANSWERS = {  # the three buttons of a cadence question; Keep is the normal cadence
+    "keep": ChoreCadence.normal,
+    "half": ChoreCadence.half,
+    "stop": ChoreCadence.stopped,
 }
 OBSERVED: dict[str, ObservationKind] = {code: obs for code, obs, _ in OBSERVATIONS}
 
@@ -434,6 +456,58 @@ def build_router(rt: Nudges) -> Router:
         except (Refused, PermissionDenied) as exc:
             logger.info("acknowledge refused", extra={"error_type": type(exc).__name__})
         await rerender_nudge(rt, callback_data.nudge_id)
+
+    @router.callback_query(NaCad.filter())
+    async def on_cadence(
+        query: CallbackQuery, callback_data: NaCad, actor: Actor, ctx: ScreenContext, nav: Navigator
+    ) -> None:
+        """Keep, half as often or stop for one plant's chore; an answer already given changes nothing."""
+        tap = await tap_of(rt, query, actor, ctx, nav)
+        page, deps = tap.page, tap.deps
+        if page is None:
+            await nav.refresh()
+            return
+        cadence = CADENCE_ANSWERS.get(callback_data.act)
+        try:
+            kind = TaskKind(callback_data.kind)
+        except ValueError:
+            kind = None
+        nudge = await deps.nudge_store.get(page.nudge_id)
+        asked = isinstance(nudge.content, CareMessageContent) and any(
+            q.plant_id == callback_data.plant_id and q.kind is kind
+            for q in nudge.content.cadence_questions
+        )
+        if cadence is None or kind is None or not asked:
+            await tap.list(CADENCE_GONE_LINE)
+            return
+        try:
+            nickname = (await deps.inventory.plant(callback_data.plant_id)).nickname
+        except NotFound:
+            await tap.list(CADENCE_PLANT_GONE_LINE)
+            return
+        who = f"{chore_word(kind).capitalize()} ({nickname})"
+        before = await answered_code(rt, callback_data.plant_id, kind)
+        if before is not None:
+            await tap.list(f"{CADENCE_STALE_LINE} {who}: {CADENCE_ANSWERED[before]}")
+            return
+        try:
+            await deps.engine.set_chore_cadence(actor, callback_data.plant_id, kind, cadence)
+        except PermissionDenied:
+            await tap.list(NOT_ALLOWED_LINE)
+            return
+        except NotFound:
+            await tap.list(CADENCE_PLANT_GONE_LINE)
+            return
+        except ValidationFailed:
+            await tap.list(CADENCE_NOT_A_CHORE_LINE)
+            return
+        async with rt.container.db.transaction() as session:
+            await deps.state.set_if_absent(
+                session,
+                f"{CADENCE_KEY}{int(callback_data.plant_id)}:{kind.value}",
+                callback_data.act,
+            )
+        await rerender_nudge(rt, page.nudge_id)  # every member's copy shows the answer
 
     @router.callback_query(NaCq.filter())
     async def on_claim_answer(

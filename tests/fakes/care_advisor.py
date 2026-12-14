@@ -94,6 +94,7 @@ from plantnurse.domain.light_weather import fallback_dark_months, growing_start
 from plantnurse.domain.presets import POT_DIAMETER_CM
 from plantnurse.domain.services import (
     CareEntry,
+    CareInput,
     CompletionInput,
     DiagnosisCause,
     DiagnosisContent,
@@ -704,7 +705,10 @@ class FakeCareAdvisor:
         ]
 
     def _repotted_since(self, plant_id: PlantId, since: datetime) -> bool:
-        return any(e.recorded_at >= since for e in self._repots(plant_id))
+        """A repot that happened on or after the local day the risk opened (a backdated one never counts)."""
+        zone = self.s.zone()
+        day = local_date(since, zone)
+        return any(local_date(e.happened_at, zone) >= day for e in self._repots(plant_id))
 
     def _learned_factor(self, plant_id: PlantId) -> float:
         """Section 3 rule 2b: risks opened since the latest repot; capped at 1.0 while outgrown_pot is open."""
@@ -1265,6 +1269,8 @@ class FakeCareAdvisor:
             plant_id: PlantId | None = getattr(event, "plant_id", None)
             if isinstance(event, ev.PlantArchivedEvent):
                 await self._archived(event.plant_id)
+            elif isinstance(event, ev.PlantPurgedEvent):
+                self._purged(event.plant_id)
             elif (
                 plant_id is None
                 or plant_id not in s.plants
@@ -1287,6 +1293,11 @@ class FakeCareAdvisor:
                 await self.evaluate_risks(plant_id)
             elif isinstance(event, ev.OccurrenceResolvedEvent):
                 await self._resolved(event)
+
+    def _purged(self, plant_id: PlantId) -> None:
+        """Like the real on_purged: the plant's dismissal holds go with it."""
+        self.holds = {h for h in self.holds if h[0] != plant_id}
+        self.diagnosis_holds = {h: d for h, d in self.diagnosis_holds.items() if h[0] != plant_id}
 
     async def _archived(self, plant_id: PlantId) -> None:
         for risk in self._open_of(plant_id):
@@ -1567,6 +1578,14 @@ class FakeCareAdvisorArrange:
 
     async def archive(self, plant_id: PlantId) -> None:
         await self.sv.inventory.archive(await self._base.admin(), plant_id)
+
+    async def repot(self, plant_id: PlantId, *, happened_at: datetime | None = None) -> None:
+        await self.sv.care.log_care(
+            await self._base.admin(),
+            plant_id,
+            CareInput(kind=CareKind.repot, happened_at=happened_at),
+        )
+        await self.advisor.settle()
 
     async def settle(self) -> None:
         await self.advisor.settle()

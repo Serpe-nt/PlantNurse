@@ -10,6 +10,7 @@ from plantnurse.care.handlers import Handlers
 from plantnurse.domain.actor import Actor, member_actor
 from plantnurse.domain.care_advisor import CareAdvisor
 from plantnurse.domain.enums import (
+    CareKind,
     Drainage,
     GrowingMedium,
     IssueKey,
@@ -26,7 +27,7 @@ from plantnurse.domain.enums import (
     WateringSensitivity,
 )
 from plantnurse.domain.ids import DiagnosisId, PlantId
-from plantnurse.domain.services import CompletionInput, Users
+from plantnurse.domain.services import CareInput, CompletionInput, Users
 from tests.care.conftest import CareWorld
 from tests.contracts.care_advisor import CareAdvisorConformance
 from tests.contracts.subject import Subject
@@ -103,6 +104,12 @@ class Arrange:
 
     async def archive(self, plant_id: PlantId) -> None:
         await self.w.inventory.archive(self.w.admin, plant_id)
+
+    async def repot(self, plant_id: PlantId, *, happened_at: datetime | None = None) -> None:
+        await self.w.care.log_care(
+            self.w.admin, plant_id, CareInput(kind=CareKind.repot, happened_at=happened_at)
+        )
+        await self.w.drain()
 
     async def settle(self) -> None:
         await self.w.drain()

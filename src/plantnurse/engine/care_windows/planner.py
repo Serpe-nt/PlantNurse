@@ -16,11 +16,15 @@ from plantnurse.clock import local_date
 from plantnurse.config import DEFAULTS
 from plantnurse.container import Container
 from plantnurse.domain import events as ev
-from plantnurse.domain.actor import SYSTEM
+from plantnurse.domain.actor import SYSTEM, Actor
 from plantnurse.domain.engine import DecisionStore, Engine, EvaluationState
+from plantnurse.domain.enums import (
+    CHORE_KINDS as DOMAIN_CHORE_KINDS,
+)
 from plantnurse.domain.enums import (
     CareKind,
     CareOrigin,
+    ChoreCadence,
     DecisionAction,
     FeedAdvice,
     GrowingMedium,
@@ -31,7 +35,7 @@ from plantnurse.domain.enums import (
     TaskResponse,
     TaskState,
 )
-from plantnurse.domain.errors import Conflict, NotFound
+from plantnurse.domain.errors import Conflict, NotFound, PermissionDenied, ValidationFailed
 from plantnurse.domain.ids import OccurrenceId, PlantId, ReadingId
 from plantnurse.domain.light_weather import growing_start
 from plantnurse.domain.services import (
@@ -44,6 +48,7 @@ from plantnurse.domain.services import (
     Tasks,
 )
 from plantnurse.engine.care_windows import constants as k
+from plantnurse.engine.care_windows.cadence import Cadences, interval_days
 from plantnurse.engine.care_windows.calibration import assign_days
 from plantnurse.engine.care_windows.part import CareWindowsImpl
 from plantnurse.engine.estimator.model import round_half_up
@@ -76,6 +81,7 @@ class Planner:
         self.part = part
         self.deps = part.deps
         self.state = container.state_for(k.PACKAGE)
+        self.cadences = Cadences(container)
 
     # -- small helpers --------------------------------------------------------------------------
 
@@ -508,7 +514,10 @@ class Planner:
         *,
         catch_up: bool,
     ) -> None:
-        interval = k.CHORE_INTERVAL_DAYS[kind]
+        cadence = await self.cadences.get(plant.id, kind)
+        if cadence is ChoreCadence.stopped:
+            return  # none is created while a member has stopped it (care-rules.md 7.11)
+        interval = interval_days(kind, cadence)
         saved = await self._get(self._chore_key(plant.id, kind))
         prev: OccurrenceId | None = None
         rec = ""
@@ -536,6 +545,63 @@ class Planner:
                 predecessor_id=prev,
             ),
         )
+
+    async def chore_cadences(self, plant_id: PlantId) -> dict[TaskKind, ChoreCadence]:
+        if await self._plant(plant_id) is None:
+            raise NotFound("plant", plant_id)
+        return await self.cadences.all(plant_id)
+
+    async def set_chore_cadence(
+        self, actor: Actor, plant_id: PlantId, kind: TaskKind, cadence: ChoreCadence
+    ) -> None:
+        """engine.md section 1 rule 13: admin or helper; half doubles the interval, stopped withdraws
+        the open one and creates none, back to normal creates the next like a first chore."""
+        if not actor.can_log_care:
+            raise PermissionDenied("set_chore_cadence", actor.kind)
+        plant = await self._plant(plant_id)
+        if plant is None:
+            raise NotFound("plant", plant_id)
+        if kind not in DOMAIN_CHORE_KINDS:
+            raise ValidationFailed("kind", "not_a_chore")
+        await self.cadences.mark_asked(plant_id, kind)  # an answer, whatever it is
+        old = await self.cadences.get(plant_id, kind)
+        if cadence is old:
+            return
+        await self.cadences.set(plant_id, kind, cadence)
+        open_ = [
+            o
+            for o in await self.deps.get(Tasks).open_for_plant(plant_id)
+            if o.kind is kind and o.origin is TaskOrigin.recurrence
+        ]
+        if cadence is ChoreCadence.stopped:
+            for occ in open_:
+                await self._supersede(occ)
+        elif cadence is ChoreCadence.half and old is ChoreCadence.normal:
+            for occ in open_:  # one more interval after its due day
+                due = occ.due_on + timedelta(days=interval_days(kind))
+                win = await self.part.window_for(kind, TaskOrigin.recurrence, plant_id, due)
+                try:
+                    await self.deps.get(Tasks).redate(
+                        SYSTEM,
+                        occ.id,
+                        due_on=due,
+                        earliest_on=win.earliest_on,
+                        latest_on=win.latest_on,
+                        reset_original=True,
+                    )
+                except Conflict:  # resolved meanwhile
+                    continue
+        if old is ChoreCadence.stopped:  # like a first chore of that kind, under a new key
+            today = await self.deps.today()
+            first = today + timedelta(days=int(plant_id) % interval_days(kind, cadence))
+            await self._set(
+                self._chore_key(plant_id, kind),
+                {
+                    "anchor": (first - timedelta(days=interval_days(kind, cadence))).isoformat(),
+                    "rec": f"resume:{today.isoformat()}",
+                },
+            )
+            await self.ensure_chores(plant, today)
 
     async def ensure_chores(self, plant: Plant, today: date) -> None:
         """Create every chore the plant has none open for (first ones, or ones a season held back)."""
@@ -809,3 +875,4 @@ class Planner:
         keys += list(await self.state.list(f"{k.STATE_PREFIX}chore:{pid}:"))
         for key in keys:
             await self._del(key)
+        await self.cadences.purge(pid)

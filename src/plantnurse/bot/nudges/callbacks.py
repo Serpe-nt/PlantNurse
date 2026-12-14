@@ -8,7 +8,7 @@ from aiogram.filters.callback_data import CallbackData
 from pydantic import Field
 
 from plantnurse.domain.enums import ReadingLevel
-from plantnurse.domain.ids import NudgeId, OccurrenceId
+from plantnurse.domain.ids import NudgeId, OccurrenceId, PlantId
 
 Code8 = Annotated[str, Field(max_length=8)]
 
@@ -55,6 +55,14 @@ class NaAck(CallbackData, prefix="nak"):
     """Acknowledge an urgent alert."""
 
     nudge_id: NudgeId
+
+
+class NaCad(CallbackData, prefix="ncd"):
+    """Answer a cadence question (care-rules.md 7.11): kind is a TaskKind value, act keep, half or stop."""
+
+    plant_id: PlantId
+    kind: Annotated[str, Field(max_length=14)]
+    act: Code8
 
 
 class NaCq(CallbackData, prefix="ncq"):

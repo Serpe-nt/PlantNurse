@@ -73,8 +73,27 @@ SPRING_REPOT_HORIZON_DAYS = (
 INTAKE_QUESTIONS_PER_DAY = (
     2  # at most this many intake questions due on one day across the household; starting value
 )
+INTAKE_PER_MESSAGE = (
+    2  # intake questions one care message carries at most, earliest due first; starting value (7.4)
+)
 INTAKE_ASK_GAP_DAYS = (
     14  # a new intake question for a plant comes at most this often; starting value
+)
+
+# -- lapse and chore cadence (care-rules.md section 7 rule 11) ---------------------------------------------
+
+LAPSE_AFTER_ROUNDS = 3  # ignored care messages after which an item lapses; starting value
+RISK_FIX_LAPSE_DAYS = 30  # a lapsed risk fix comes back this many days later; starting value
+LAPSE_LOOKBACK_DAYS = 90  # released care messages older than this are not counted (bounds the read)
+CADENCE_HALF_FACTOR = 2  # "half as often" multiplies a chore's interval by this
+CADENCE_PREFIX = (
+    "cadence:"  # package_state "cadence:<plant>:<kind>": "half" or "stopped" (normal: no key)
+)
+CADENCE_ASKED_PREFIX = (
+    "cadence_asked:"  # "<plant>:<kind>": the cadence question was carried or answered
+)
+CADENCE_PENDING_PREFIX = (
+    "cadence_pending:"  # "<plant>:<kind>": {"since": date}, waits for a care message
 )
 
 # -- jobs ---------------------------------------------------------------------------------------------------

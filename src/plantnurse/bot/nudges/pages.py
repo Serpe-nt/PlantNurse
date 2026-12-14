@@ -34,6 +34,12 @@ async def page_view(
     kind = nudge.kind
     c = await make_ctx(rt, viewer, reminder=kind is NudgeKind.evening_reminder)
     if kind in (NudgeKind.care_message, NudgeKind.evening_reminder):
+        pages = await rt.deps.nudge_store.pages(
+            nudge.id
+        )  # the questions sit on the member's last page
+        last = page.page_no >= max(
+            (p.page_no for p in pages if p.member_id == page.member_id), default=0
+        )
         view = await care_page(
             c,
             nudge,
@@ -42,6 +48,7 @@ async def page_view(
             frozenset(page.occurrence_ids),
             compact=compact,
             notice=notice,
+            questions=last,
         )
         if rendered_length(view.text) > MESSAGE_LIMIT and not compact:
             return await page_view(rt, page, viewer, notice=notice, compact=True)

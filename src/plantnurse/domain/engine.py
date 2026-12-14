@@ -11,12 +11,14 @@ from typing import Literal, Protocol
 from pydantic import AwareDatetime, BaseModel, ConfigDict, field_validator
 
 from plantnurse.container import JobOutcome, JobRunner
+from plantnurse.domain.actor import Actor
 from plantnurse.domain.enums import (
     CHORE_KINDS,
     AttentionReason,
     CareKind,
     CareOrigin,
     CheckKind,
+    ChoreCadence,
     DecisionAction,
     DecisionSource,
     Drainage,
@@ -320,6 +322,10 @@ class Engine(Protocol):
     async def upcoming(self, from_date: date, days: int = 14) -> Upcoming: ...
     async def attention(self) -> tuple[AttentionItem, ...]: ...
     async def evaluate_now(self, plant_id: PlantId) -> Decision: ...
+    async def chore_cadences(self, plant_id: PlantId) -> dict[TaskKind, ChoreCadence]: ...
+    async def set_chore_cadence(
+        self, actor: Actor, plant_id: PlantId, kind: TaskKind, cadence: ChoreCadence
+    ) -> None: ...
 
 
 class CareGuard(Protocol):
@@ -345,6 +351,10 @@ class CareWindowsPart(Protocol):
     async def snooze_limit(self, occurrence_id: OccurrenceId) -> date | None: ...
     async def upcoming(self, from_date: date, days: int = 14) -> Upcoming: ...
     async def attention(self) -> tuple[AttentionItem, ...]: ...
+    async def chore_cadences(self, plant_id: PlantId) -> dict[TaskKind, ChoreCadence]: ...
+    async def set_chore_cadence(
+        self, actor: Actor, plant_id: PlantId, kind: TaskKind, cadence: ChoreCadence
+    ) -> None: ...
 
 
 def guard_action(proposed: DecisionAction, advice: GuardedAdvice) -> DecisionAction:

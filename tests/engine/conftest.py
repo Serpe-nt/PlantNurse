@@ -81,6 +81,7 @@ from plantnurse.domain.services import (
     Inventory,
     NewOccurrence,
     NewPlant,
+    Occurrence,
     ReadingInput,
     SettingsUpdate,
     Tasks,
@@ -439,6 +440,17 @@ class Arrange:
 
     async def resolve(self, occurrence_id: OccurrenceId) -> MemberId:
         return await self.w.resolve(occurrence_id)
+
+    async def snooze(self, occurrence_id: OccurrenceId, until: date) -> None:
+        await self.w.tasks.snooze(self.w.admin, occurrence_id, until)
+
+    async def open_of(self, plant_id: PlantId, kind: TaskKind) -> tuple[Occurrence, ...]:
+        await self.w.drain()  # the engine's subscribers create the next chore
+        found = [o for o in await self.w.tasks.open_for_plant(plant_id) if o.kind is kind]
+        return tuple(sorted(found, key=lambda o: (o.due_on, o.id)))
+
+    async def admin(self) -> Actor:
+        return self.w.admin
 
     async def store(self, decision: Decision) -> DecisionId:
         return await self.w.store_decision(decision)

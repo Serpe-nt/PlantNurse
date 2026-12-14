@@ -456,6 +456,20 @@ class NudgeStoreImpl:
         async with self._c.db.session() as session:
             return tuple(_nudge_of(r) for r in (await session.execute(stmt)).scalars())
 
+    async def released_care_messages(self, since: date) -> tuple[Nudge, ...]:
+        """The released care messages on local dates from `since` on (lapse counts, care-rules.md 7.11)."""
+        stmt = (
+            select(NudgeRow)
+            .where(
+                NudgeRow.kind == NudgeKind.care_message,
+                NudgeRow.state == NudgeState.released,
+                NudgeRow.local_date >= since,
+            )
+            .order_by(NudgeRow.local_date)
+        )
+        async with self._c.db.session() as session:
+            return tuple(_nudge_of(r) for r in (await session.execute(stmt)).scalars())
+
     async def _pages(self, session: AsyncSession, stmt: Any) -> tuple[NudgePage, ...]:
         out: list[NudgePage] = []
         nudges: dict[int, Nudge] = {}

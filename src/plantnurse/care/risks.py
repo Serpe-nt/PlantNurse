@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import math
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 from plantnurse.care import constants as k
@@ -170,10 +170,16 @@ class Risks:
         return Judgement(height > k.OUTGROWN_POT_RATIO * d, facts)
 
     async def _repotted_since(self, plant_id: PlantId, opened_at: datetime) -> bool:
-        """A non-voided repot entry recorded at or after the moment a risk opened."""
+        """A non-voided repot that happened on or after the household-local day the risk opened.
+
+        A repot logged today with an earlier date does not count (owner decision 2026-12-14).
+        """
+        zone = await self.d.zone()
+        day = opened_at.astimezone(zone).date()
+        start = datetime.combine(day, time.min, zone)
         return any(
-            e.kind is CareKind.repot and e.recorded_at >= opened_at
-            for e in await self.d.care.entries(plant_id)
+            e.kind is CareKind.repot and e.happened_at.astimezone(zone).date() >= day
+            for e in await self.d.care.entries(plant_id, since=start)
         )
 
     async def _diagnosis_hold_active(self, hold: object) -> bool:

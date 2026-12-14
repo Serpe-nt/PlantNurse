@@ -415,3 +415,23 @@ Deferred (needs the noise batch, not a bug fix):
 Contracts amended (marked "final QA round"): care-rules §7 rules 1, 4 and 5; engine windows rule 5, Spring wake-up retry and the care_days signature; services Inventory rule 8 (`asked` rows and the guard on every write) and Tasks rule 6; care-advisor §2.2 rule 6; ai-routes Identification rule 3; bot-framework §8 rule 13 (`reopen_arrives`, on_open for redirect targets).
 
 **Next for the owner.** Update the VPS: no migration since 0003. In `/opt/plantnurse`, follow RUNBOOK §7 steps 1–6: backup, tag previous, `git pull`, `docker compose build`, `docker compose up -d`, then healthz and doctor. Then walk ACCEPTANCE 7.18. Still open from before: LICENSE, off-site backup (RUNBOOK §9), the noise batch (#24 needs the Actors decision first).
+
+### QA round 3 (2026-12-14)
+
+The owner asked to fix everything left open and then run another QA round.
+
+Owner choices (AskUserQuestion, 2026-12-14; every one was the recommended option):
+- **Ignored chores (N2, owner choice 1).** After 3 untouched care messages a chore lapses: it moves a full interval later and nothing is recorded as done. The first lapse for a plant and chore asks once: Keep, Half as often, or Stop for this plant. No answer means Keep.
+- **Others.** Setup questions are withdrawn after 3 messages and asked again 2 weeks later, so other questions get their turn; this also fixes the intake starvation. Risk fixes move 30 days later. Risk photos are withdrawn until next month.
+- **Undo.** A plant card line ("Chores changed: …") and Edit → Chores to set each chore back to normal.
+- **Spring feeds (N3).** Keep them together on one day.
+
+Silence on the five earlier defaults (90-day hold, setup questions riding along, no % for a Pl@ntNet-only pick, Edit hiding "I don't know", skipped side stored as centre) is taken as confirmation.
+
+Noise baseline on 7660bc5, re-run from the recovered probe (`qa2-noise/probe.py` from the hunter's transcript; 60 autumn days, Pothos and AloeBig ignored): care messages on 52 of 60 days, 7 caused only by the ignored plants, 19.2 items per message on average, 27 at most.
+
+Tasks: K1 care and services leftovers (C4 by `happened_at` local date, fake purge, room-pattern tests, `technique_for` reads narrowed, `_answer_facts` guard, fake size-validation parity) — PASS. K2 bot leftovers (photo wording, no Spot in Edit without a window, card "Not now" on Height, Cancel on typed screens checked, no "()" pattern line) — PASS. L1 engine lapse, cadence questions and `set_chore_cadence`; L2 bot cadence questions, card line and Edit → Chores.
+
+Noise after L1 and L2 (same probe and scenario): care messages on 51 of 60 days, 9.7 items per message on average (was 19.2), 21 at most (was 27). Days caused only by the ignored plants went from 7 to 11: on each of them the only must-do item is an ignored plant's watering, which never lapses by owner decision; their chores, questions and risk fixes now lapse and leave the messages.
+
+Domain (Chief): `ChoreCadence` enum, `NudgeStore.released_care_messages` (and the fake), `CadenceQuestion` and `CareMessageContent.cadence_questions`, `Engine` and `CareWindowsPart` methods `chore_cadences` and `set_chore_cadence`, minimal `FakeEngine` methods. Contracts: care-rules §7 rule 11, engine §1 rule 13 and the protocol, nudges content and §7 rule 9, domain enum table, care-advisor §2.1 (C4), ACCEPTANCE 7.19.

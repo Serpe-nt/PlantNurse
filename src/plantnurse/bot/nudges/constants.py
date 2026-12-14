@@ -31,7 +31,18 @@ UNDONE_LINE: Final = "Undone."
 NOT_ALLOWED_LINE: Final = "You cannot do that here."
 SNOOZE_REFUSED_LINE: Final = "That one cannot be snoozed."
 SEND_PHOTO_LINE: Final = "Send the photo now, as a photo, and I will add it to the plant."
-PHOTO_KEPT_LINE: Final = "The photo is saved on the plant. That request was already replaced."
+PHOTO_KEPT_LINE: Final = "The photo is saved on the plant. That request is already closed."
 PHOTO_NOT_ADDED_LINE: Final = "That did not look like a photo. Please send it as a photo."
 COMPARE_FAILED_LINE: Final = "The photo is saved, but I could not compare it just now."
 LIST_CHANGED_LINE: Final = "The list changed; tap again."
+CADENCE_ASK: Final = "was left 3 times. Keep it, do it half as often, or stop it for this plant?"
+CADENCE_ANSWERED: Final = {  # the line that replaces the buttons, by answer code
+    "keep": "keeping it.",
+    "half": "half as often.",
+    "stop": "stopped for this plant.",
+}
+CADENCE_STALE_LINE: Final = "That question was already answered:"
+CADENCE_GONE_LINE: Final = "That question is no longer open."
+CADENCE_PLANT_GONE_LINE: Final = "That plant is no longer here."
+CADENCE_NOT_A_CHORE_LINE: Final = "That chore cannot be changed."
+CADENCE_KEY: Final = "cadence_answered:"  # package_state key prefix, one per plant and chore kind

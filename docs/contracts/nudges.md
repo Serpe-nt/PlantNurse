@@ -74,6 +74,10 @@ class SoilWalkLink(BaseModel):
     occurrence_ids: tuple[OccurrenceId, ...]   # the first checks this link stands for
     plant_ids: tuple[PlantId, ...]             # same order as occurrence_ids
 
+class CadenceQuestion(BaseModel):         # care-rules.md §7 rule 11 (owner decision 2026-12-14, QA round 3)
+    plant_id: PlantId
+    kind: TaskKind                          # one of CHORE_KINDS
+
 class CareMessageContent(BaseModel):
     kind: Literal[NudgeKind.care_message] = NudgeKind.care_message
     local_date: date
@@ -84,6 +88,7 @@ class CareMessageContent(BaseModel):
     rooms: tuple[RoomGroup, ...] = ()          # every other item, one walk through the home
     soil_walks: tuple[SoilWalkLink, ...] = ()  # first checks collapsed per room
     photo_requests: tuple[CareItem, ...] = ()
+    cadence_questions: tuple[CadenceQuestion, ...] = ()   # asked once after a chore first lapsed
 
 class EveningReminderContent(BaseModel):
     kind: Literal[NudgeKind.evening_reminder] = NudgeKind.evening_reminder
@@ -298,6 +303,7 @@ class NudgeStore(Protocol):
     async def get(self, nudge_id: NudgeId) -> Nudge: ...
     async def deliveries(self, nudge_id: NudgeId) -> tuple[Delivery, ...]: ...
     async def nudges_on(self, local_date: date, kind: NudgeKind | None = None) -> tuple[Nudge, ...]: ...
+    async def released_care_messages(self, since: date) -> tuple[Nudge, ...]: ...
     async def page_at(self, chat_id: int, message_id: int) -> NudgePage | None: ...
     async def pages(self, nudge_id: NudgeId) -> tuple[NudgePage, ...]: ...
     async def pages_for_occurrence(self, occurrence_id: OccurrenceId) -> tuple[NudgePage, ...]: ...
@@ -318,7 +324,7 @@ class NudgeStore(Protocol):
 9. **skip** moves a `pending` delivery, or an `uncertain` one awaiting its retry (`attempts == 1`), to `skipped` with the reason (`attempts` unchanged). On a `skipped` delivery it returns it unchanged. On `sent`, `failed` or `uncertain` with `attempts == 2`: `Conflict("final", current=delivery)`.
 10. **skip_member** skips, with reason `not_member`, every delivery of that member that `skip` accepts, across all nudges, and returns their IDs in ID order. A repeat returns `()`. Called on `member_removed`.
 11. **get** raises `NotFound` for an unknown ID. **deliveries** lists a nudge's deliveries by member ID, each with its pages.
-12. **nudges_on** lists nudges with that `local_date` (and kind, when given), any state, by ID.
+12. **nudges_on** lists nudges with that `local_date` (and kind, when given), any state, by ID. **released_care_messages** lists the care messages in state `released` with `local_date` on or after `since`, by local date then ID (lapse counting, §7 rule 9; QA round 3).
 13. **page_at**, **pages**, **pages_for_occurrence** return recorded pages only (the message exists in Telegram as far as we know). `pages_for_occurrence` returns every page, of any nudge and any member, whose `occurrence_ids` contains it, ordered by nudge ID, member ID, page number. `page_at` returns None for a message that is not a nudge page.
 14. **plant_ids of a page**: for care messages and evening reminders, the distinct `plant_id`s of the content's items and soil-walk links whose occurrences are pinned to that page, in display order; for urgent alerts, the content's `plant_ids`; for claim questions, its plant; for admin notices with `NoRecipientPayload`, its plant; otherwise `()`. This is what plant chat offers when someone replies to the page.
 15. **last_message_at**: the latest `sent_at` of the member's `sent` deliveries of any kind, or None. `uncertain`, `failed` and `skipped` deliveries do not count.
@@ -426,6 +432,7 @@ Care days, windows, must-do and escalation follow `care-rules.md` §7; the care-
 6. **Nobody to tell.** A must-do item open while `Users.recipients(care_messages)` is empty: let `since` be the later of the start of the item's latest day (`local(latest_on, 00:00)`) and the instant the recipient list last became empty (kept in the engine's `package_state` key `no_recipient_since`, `{"since": <UTC ISO> | null}`, null while the list is not empty; `domain.md` §8). At `since + DEFAULTS.no_recipient_notice_after` (48 h) and not before, `AdminNotices.notice(no_recipient:<occurrence_id>:<since>, no_recipient, NoRecipientPayload)`. When someone becomes eligible and later the list is empty again, `since` is new, so the item may be noticed again; otherwise the key prevents a repeat.
 7. **Idempotency.** Every nudge is created by its §1 key, so running planning twice for the same event creates one nudge and one delivery per recipient.
 8. **Failure isolation.** A plant whose evaluation failed is planned like any other from its occurrences (its advice is the guarded "check first"); an error planning one nudge does not stop urgent alerts or other nudges.
+9. **Lapse and cadence questions** (owner decision 2026-12-14, QA round 3). Planning applies `care-rules.md` §7 rule 11 before it builds a care message: it counts each open item's ignored rounds from the released care messages of the nudge store, lapses the items that reached 3, leaves them out, and puts each pending cadence question (kept in the engine's `package_state` until a released care message has carried it) into `cadence_questions`. Lapsed items and cadence questions never make a care day by themselves. The bot shows each question after the room walk as one line with three buttons (Keep, Half as often, Stop for this plant; callback data within 64 bytes).
 
 ## 8. Events
 

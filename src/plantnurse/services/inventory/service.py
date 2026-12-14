@@ -565,6 +565,12 @@ class InventoryService:
             actor, MemberId(row.added_by), row.added_at, self._uow.clock.now()
         )
 
+    @staticmethod
+    async def _guarded_state(tx: Tx, plant_id: int, fact: LazyFact, state: FactState) -> FactState:
+        """An answer is never downgraded (rule 8): every write of a fact state goes through here."""
+        row = await tx.session.get(PlantFactRow, (plant_id, fact))
+        return FactState.answered if row is not None and row.state is FactState.answered else state
+
     async def _answer_facts(
         self,
         tx: Tx,
@@ -578,15 +584,18 @@ class InventoryService:
         Returns (a fact row changed, resolved occurrence IDs)."""
         ordered = _ordered(facts)
         changed = False
+        effective = {f: await self._guarded_state(tx, plant_id, f, state) for f in ordered}
         for fact in ordered:
             row = await tx.session.get(PlantFactRow, (plant_id, fact))
             if row is None:
                 tx.session.add(
-                    PlantFactRow(plant_id=plant_id, fact=fact, state=state, updated_at=tx.now)
+                    PlantFactRow(
+                        plant_id=plant_id, fact=fact, state=effective[fact], updated_at=tx.now
+                    )
                 )
                 changed = True
-            elif row.state is not state:
-                row.state = state
+            elif row.state is not effective[fact]:
+                row.state = effective[fact]
                 row.updated_at = tx.now
                 changed = True
         await tx.session.flush()
@@ -600,7 +609,9 @@ class InventoryService:
                         actor=actor,
                         plant_id=PlantId(plant_id),
                         facts=ordered,
-                        state=state,
+                        state=FactState.answered
+                        if ordered and all(s is FactState.answered for s in effective.values())
+                        else state,
                         occurrence_id=occurrence_id,
                     ),
                 )
@@ -1172,9 +1183,7 @@ class InventoryService:
             await self._require_fact_edit(
                 tx, actor, plant, "set_fact_state", facts={fact}, occurrence_id=occurrence_id
             )
-            row = await tx.session.get(PlantFactRow, (plant_id, fact))
-            if row is not None and row.state is FactState.answered:
-                state = FactState.answered  # an answer is never downgraded (rule 8)
+            state = await self._guarded_state(tx, plant_id, fact, state)
             changed, resolved = await self._answer_facts(
                 tx, actor, plant_id, {fact}, state, occurrence_id
             )

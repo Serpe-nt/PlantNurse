@@ -149,6 +149,13 @@ class EdCb(CallbackData, prefix="ped"):
     ref_id: int = 0
 
 
+class ChoreCb(CallbackData, prefix="pcr"):
+    """Edit, Chores: set one changed chore of a plant back to normal (kind is a TaskKind value)."""
+
+    plant_id: PlantId
+    kind: Code14
+
+
 class SoCb(CallbackData, prefix="pso"):
     """Card action: ask for a second opinion (admin)."""
 

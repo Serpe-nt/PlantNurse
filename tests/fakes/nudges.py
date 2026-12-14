@@ -361,6 +361,16 @@ class FakeNudgeStore:
         ]
         return tuple(sorted(rows, key=lambda n: n.id))
 
+    async def released_care_messages(self, since: date) -> tuple[Nudge, ...]:
+        rows = [
+            n
+            for n in self.nudges.values()
+            if n.kind is NudgeKind.care_message
+            and n.state is NudgeState.released
+            and n.local_date >= since
+        ]
+        return tuple(sorted(rows, key=lambda n: (n.local_date, n.id)))
+
     async def page_at(self, chat_id: int, message_id: int) -> NudgePage | None:
         return next(
             (p for p in self.pages_rows if p.chat_id == chat_id and p.message_id == message_id),

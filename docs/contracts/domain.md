@@ -105,6 +105,7 @@ All are `StrEnum` with snake_case values (the value is the member name unless sh
 | `Drainage` | `yes`, `no`, `unknown` |
 | `LazyFact` | `spot`, `height`, `pot`, `medium`, `last_watering`, `new_to_home` |
 | `FactState` | `asked`, `answered`, `unknown` ("I don't know": never asked again), `skipped` (asked again later) |
+| `ChoreCadence` | `normal`, `half` (interval doubled), `stopped` (none created) — a plant's chore of one kind, `care-rules.md` §7 rule 11 (owner decision 2026-12-14) |
 | `LastWateringBand` | `today`, `few_days`, `about_week`, `longer`, `unknown` |
 | `PhotoSize` | `original`, `px2576` = "2576", `px1568` = "1568", `thumbnail` |
 | `PhotoSource` | `identification`, `diagnosis`, `timeline`, `photo_request`, `chat` |

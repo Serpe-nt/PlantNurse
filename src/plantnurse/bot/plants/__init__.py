@@ -7,13 +7,24 @@ from __future__ import annotations
 
 from aiogram.fsm.context import FSMContext
 
-from plantnurse.bot.plants import carelog, edit, intake, lazy, opinion, photos, readings, triage
+from plantnurse.bot.plants import (
+    carelog,
+    chores,
+    edit,
+    intake,
+    lazy,
+    opinion,
+    photos,
+    readings,
+    triage,
+)
 from plantnurse.bot.plants.callbacks import (
     AddCb,
     AnotherCb,
     CancelFollowCb,
     CareCb,
     CheckCb,
+    ChoreCb,
     EdCb,
     IqCb,
     IqOccCb,
@@ -74,6 +85,7 @@ CALLBACKS = (
     PhCb,
     PhPageCb,
     EdCb,
+    ChoreCb,
     SoCb,
 )
 
@@ -139,7 +151,7 @@ def register_bot(ext: BotExtensions) -> None:
         ext.callbacks.add(factory)
     ext.routers.add(intake.build_router(container))
     ext.routers.add(lazy.build_router(container))
-    for module in (readings, carelog, photos, triage, edit, opinion):
+    for module in (readings, carelog, photos, triage, edit, opinion, chores):
         ext.routers.add(module.build_router())
     for screen in (
         intake.AddPlantScreen(container),
@@ -151,6 +163,7 @@ def register_bot(ext: BotExtensions) -> None:
         photos.PhotosScreen(container),
         photos.NewPhotoScreen(container),
         edit.EditPlantScreen(container),
+        chores.EditChoresScreen(container),
     ):
         ext.screens.add(screen)
 

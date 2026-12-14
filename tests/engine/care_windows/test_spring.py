@@ -4,18 +4,29 @@ first evaluation on or after the growing start, repot checks and the first feed 
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from typing import Any, cast
 
 import pytest
 
 from plantnurse.domain.actor import SYSTEM
-from plantnurse.domain.enums import PlantStatus, StatusSource, TaskKind, TaskOrigin, TaskState
+from plantnurse.domain.enums import (
+    ChoreCadence,
+    PlantStatus,
+    StatusSource,
+    TaskKind,
+    TaskOrigin,
+    TaskState,
+)
 from plantnurse.domain.ids import OccurrenceId, PlantId
+from plantnurse.domain.light_weather import Weather
 from plantnurse.domain.services import NewOccurrence, Occurrence, Plant
 from plantnurse.engine.care_windows import constants as k
 from plantnurse.engine.care_windows import planner as pl
 from plantnurse.engine.care_windows import reconcile_occurrences
+from tests.contracts.light_weather import ELEV, LAT, LON, ZONE
 from tests.engine.care_windows.conftest import occurrences_of
 from tests.engine.conftest import EngineWorld
+from tests.fakes.light_weather import FakeWeather
 
 APRIL_1 = datetime(2027, 4, 1, 10, 0, tzinfo=UTC)  # dark months October to March (the fallback)
 APRIL_3 = datetime(2027, 4, 3, 10, 0, tzinfo=UTC)
@@ -209,3 +220,41 @@ async def test_nothing_moves_outside_the_growing_start_or_without_a_dark_month(
     await reconcile_occurrences(w.container, w.today)
     assert (await get(w, repot)).due_on == date(2027, 4, 15)
     assert await marker(w, 2026) is None and await marker(w, 2027) is None
+
+
+async def test_the_round_uses_the_weather_dark_months_when_provided(
+    engine_world: EngineWorld,
+) -> None:
+    """The fallback (October to March) makes March 2 a dark day with no round; the weather's own dark
+    months (November to February) make it the growing start's week."""
+    w = engine_world
+    weather = FakeWeather(w.clock)
+    await weather.arrange.set_location(LAT, LON, ELEV, ZONE)
+    await weather.arrange.archive_ready()
+    weather.set_dark_months((11, 12, 1, 2))
+    w.container.provide(Weather, cast(Any, weather))
+    march = datetime(2027, 3, 2, 10, 0, tzinfo=UTC)
+    w.clock.set(march)
+    pid = await w.new_plant()
+    await w.drain()
+    repot = await put(w, pid, TaskKind.repot_check, date(2027, 8, 1))
+    await reconcile_occurrences(w.container, date(2027, 3, 2))
+    assert (await get(w, repot)).due_on == date(2027, 3, 2)
+    assert await marker(w, 2027) is not None
+
+
+async def test_a_stopped_chore_is_not_created_by_the_spring_round(
+    engine_world: EngineWorld,
+) -> None:
+    w = engine_world
+    w.clock.set(APRIL_1)
+    pid = await w.new_plant()
+    await w.drain()
+    await put(w, pid, TaskKind.repot_check, date(2027, 8, 1))
+    await w.engine.set_chore_cadence(w.admin, pid, TaskKind.repot_check, ChoreCadence.stopped)
+    await w.engine.set_chore_cadence(w.admin, pid, TaskKind.feed, ChoreCadence.stopped)
+    assert await occurrences_of(w, pid, TaskKind.repot_check, TaskKind.feed) == []
+    await reconcile_occurrences(w.container, date(2027, 4, 1))
+    await w.drain()
+    assert await occurrences_of(w, pid, TaskKind.repot_check, TaskKind.feed) == []
+    assert await marker(w, 2027) is not None

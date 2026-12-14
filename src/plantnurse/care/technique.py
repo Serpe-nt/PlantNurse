@@ -22,6 +22,8 @@ from plantnurse.domain.enums import (
 )
 from plantnurse.domain.ids import PlantId
 
+LEARNED_KINDS = (StandingRiskKind.dries_too_fast, StandingRiskKind.chronically_wet)
+
 
 def round_half_up(value: float) -> int:
     return math.floor(value + 0.5)
@@ -51,17 +53,26 @@ class Techniques:
 
     async def learned_factor(self, plant_id: PlantId, *, capped: bool) -> float:
         """The learned amount factor a (rule 2b), from risks opened after the latest non-voided repot."""
-        repots = [
-            e.happened_at for e in await self.d.care.entries(plant_id) if e.kind is CareKind.repot
-        ]
-        since = max(repots, default=None)
         risks = await self.s.risks_of(plant_id, open_only=False)
-        counted = [
+        learning = [
             r
             for r in risks
-            if r.close_reason is not RiskCloseReason.dismissed
-            and (since is None or r.opened_at > since)
+            if r.close_reason is not RiskCloseReason.dismissed and r.kind in LEARNED_KINDS
         ]
+        # a repot older than every candidate risk changes nothing, so read only the newer entries
+        repots = (
+            [
+                e.happened_at
+                for e in await self.d.care.entries(
+                    plant_id, since=min(r.opened_at for r in learning)
+                )
+                if e.kind is CareKind.repot
+            ]
+            if learning
+            else []
+        )
+        since = max(repots, default=None)
+        counted = [r for r in learning if since is None or r.opened_at > since]
         fast = sum(r.kind is StandingRiskKind.dries_too_fast for r in counted)
         wet = sum(r.kind is StandingRiskKind.chronically_wet for r in counted)
         low, high = k.LEARNED_RANGE

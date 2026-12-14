@@ -82,6 +82,9 @@ class CareAdvisorArrange(Protocol):
     ) -> DiagnosisId: ...
     async def member(self, role: Role) -> Actor: ...
     async def archive(self, plant_id: PlantId) -> None: ...
+    async def repot(
+        self, plant_id: PlantId, *, happened_at: datetime | None = None
+    ) -> None: ...  # logs a repot (happened_at None: now) and settles
     async def settle(self) -> None: ...
     async def record_symptom(
         self, plant_id: PlantId, *, observed_at: datetime | None = None
@@ -452,6 +455,26 @@ class CareAdvisorConformance:
             if r.kind is StandingRiskKind.outgrown_pot
         )
         assert risk.is_estimate and risk.fix_occurrence_id is not None
+
+    async def test_a_backdated_repot_does_not_close_outgrown_pot(
+        self, subject: Subject[CareAdvisor]
+    ) -> None:
+        """§2.1 (owner decision 2026-12-14): a repot counts when it happened on or after the day the risk opened."""
+        arr = arr_of(subject)
+        old = await arr.plant(pot_size=PotSize.medium)
+        fresh = await arr.plant(pot_size=PotSize.medium)
+        for pid in (old, fresh):
+            await arr.update_facts(pid, plant_height_cm=50)
+            assert StandingRiskKind.outgrown_pot in self._kinds(
+                await subject.impl.evaluate_risks(pid)
+            )
+        subject.clock.advance(timedelta(hours=1))
+        await arr.repot(old, happened_at=subject.clock.now() - 365 * DAY)  # logged now, a year ago
+        await arr.repot(fresh)
+        assert StandingRiskKind.outgrown_pot in self._kinds(await subject.impl.evaluate_risks(old))
+        assert StandingRiskKind.outgrown_pot not in self._kinds(
+            await subject.impl.evaluate_risks(fresh)
+        )
 
     async def test_no_risk_means_no_learned_amount_and_no_room_pattern(
         self, subject: Subject[CareAdvisor]

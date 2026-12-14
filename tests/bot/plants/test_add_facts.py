@@ -288,13 +288,13 @@ async def test_an_unknown_stand_asks_the_plant_height_and_never_the_width(
 ) -> None:
     h = plants_harness
     plant = await ask_height(h)
-    await h.tap_and_pump(ADMIN, "Not now")  # the stand, put off
+    await h.tap_and_pump(ADMIN, "I don't know")  # the stand ("Not now" would put it all off)
     assert "without the pot" in h.screen(ADMIN).text
     await say(h, ADMIN, "70")
     assert await flow_state(h) is None  # no width question
     inventory = h.world.services.inventory
     assert (await inventory.plant(plant)).plant_height_cm == 70.0
-    assert (await states(h, plant))[LazyFact.height] is FactState.skipped
+    assert (await states(h, plant))[LazyFact.height] is FactState.unknown
 
 
 async def test_a_stand_the_services_refuse_is_asked_again_with_the_sizes_kept(

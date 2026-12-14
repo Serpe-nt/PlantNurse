@@ -10,7 +10,13 @@ from __future__ import annotations
 import logging
 
 from plantnurse.bot.insights.rich import send_view
-from plantnurse.bot.nudges.render import care_page, make_ctx, plan_pages, units_of
+from plantnurse.bot.nudges.render import (
+    care_page,
+    make_ctx,
+    plan_pages,
+    questions_size,
+    units_of,
+)
 from plantnurse.bot.nudges.runtime import Nudges
 from plantnurse.bot.nudges.singles import admin_view, alert_view, claim_view, quiet_view
 from plantnurse.bot.ui.out import SendState
@@ -20,6 +26,7 @@ from plantnurse.domain.enums import DeliveryReason, NudgeKind
 from plantnurse.domain.errors import ValidationFailed
 from plantnurse.domain.ids import OccurrenceId
 from plantnurse.domain.nudges import (
+    CareMessageContent,
     ClaimQuestionContent,
     Delivery,
     DeliveryFailed,
@@ -51,12 +58,26 @@ class BotNudgeSink:
             pinned = {o for p in delivery.pages for o in p.occurrence_ids}
             todo = [u for u in units_of(nudge.content) if not pinned & set(u.ids)]  # type: ignore[arg-type]
             first = max((p.page_no for p in delivery.pages), default=0) + 1
+            # a retry with every item already sent has sent the questions with them
+            reserve = (
+                await questions_size(c, nudge.content)
+                if isinstance(nudge.content, CareMessageContent) and (todo or not delivery.pages)
+                else 0
+            )
+            planned = await plan_pages(
+                c, nudge, chat_id, todo, first_page=first == 1, reserve=reserve
+            )
             out = []
-            for i, units in enumerate(
-                await plan_pages(c, nudge, chat_id, todo, first_page=first == 1)
-            ):
+            for i, units in enumerate(planned):
                 ids = tuple(o for u in units for o in u.ids)
-                view = await care_page(c, nudge, chat_id, first + i, frozenset(ids))
+                view = await care_page(
+                    c,
+                    nudge,
+                    chat_id,
+                    first + i,
+                    frozenset(ids),
+                    questions=bool(reserve) and i == len(planned) - 1,
+                )
                 out.append((first + i, ids, view))
             return out
         single = {

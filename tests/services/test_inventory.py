@@ -474,6 +474,21 @@ async def test_lazy_facts_in_intake_order(world: World) -> None:
     assert await world.inventory.missing_fact_count() >= 1  # the other plants still miss some
 
 
+async def test_answer_facts_never_downgrades_an_answer_for_any_caller(world: World) -> None:
+    """Rule 8, K1: the guard sits in the shared writer, not only in set_fact_state."""
+    plant = PlantId(world.ids["pelargonium"])
+    assert (await world.inventory.fact_states(plant))[LazyFact.medium] is FactState.answered
+    async with world.uow.transaction() as tx:
+        changed, resolved = await world.inventory._answer_facts(
+            tx, world.admin, plant, {LazyFact.medium, LazyFact.spot}, FactState.skipped, None
+        )
+        tx.no_event()
+    states = await world.inventory.fact_states(plant)
+    assert states[LazyFact.medium] is FactState.answered  # kept
+    assert states[LazyFact.spot] is FactState.skipped  # not answered before: written
+    assert changed and resolved == ()
+
+
 async def test_the_geometry_hash_follows_the_room_windows_and_placement(world: World) -> None:
     aloe = PlantId(world.ids["aloe"])
     first = await world.inventory.geometry_hash(aloe)

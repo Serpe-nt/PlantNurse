@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import date, timedelta, tzinfo
 
 from plantnurse.domain.enums import TaskKind, TaskState
@@ -38,6 +38,16 @@ def reached_latest(item: Occurrence, day: date) -> bool:
 
 def effective_latest(item: Occurrence) -> date:
     return max(item.latest_on, item.snoozed_until or item.latest_on)
+
+
+def cap_intake(items: Iterable[Occurrence], limit: int) -> list[Occurrence]:
+    """The items with at most `limit` intake questions: earliest due first, then plant ID (7.4)."""
+    items = list(items)
+    keep = sorted(
+        (o for o in items if o.kind is TaskKind.intake_question),
+        key=lambda o: (o.due_on, o.plant_id, o.id),
+    )[:limit]
+    return [o for o in items if o.kind is not TaskKind.intake_question or o in keep]
 
 
 def start_day(item: Occurrence, zone: tzinfo | None = None) -> date:

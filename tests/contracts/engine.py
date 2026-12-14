@@ -35,10 +35,12 @@ from plantnurse.container import (
     WakeFn,
     Weekly,
 )
+from plantnurse.domain.actor import SYSTEM, Actor
 from plantnurse.domain.engine import CareGuard, Decision, DecisionStore, Engine
 from plantnurse.domain.enums import (
     CareOrigin,
     CheckKind,
+    ChoreCadence,
     DecisionAction,
     DecisionSource,
     EstimateFlag,
@@ -51,7 +53,7 @@ from plantnurse.domain.enums import (
     TaskOrigin,
     WateringSensitivity,
 )
-from plantnurse.domain.errors import NotFound
+from plantnurse.domain.errors import NotFound, PermissionDenied, ValidationFailed
 from plantnurse.domain.ids import (
     CareEntryId,
     DecisionId,
@@ -64,6 +66,7 @@ from plantnurse.domain.services import (
     AdviceChanged,
     AlreadyResolved,
     Fine,
+    Occurrence,
 )
 from tests.contracts.subject import Subject
 from tests.fakes import factories
@@ -119,6 +122,19 @@ class CompletionArrange(EngineArrange, Protocol):
 
     async def resolve(self, occurrence_id: OccurrenceId) -> MemberId:
         """Complete the occurrence as a member; return who."""
+        ...
+
+    async def snooze(self, occurrence_id: OccurrenceId, until: date) -> None:
+        """Snooze the occurrence until that day, as a member (the real Tasks service)."""
+        ...
+
+    async def open_of(self, plant_id: PlantId, kind: TaskKind) -> tuple[Occurrence, ...]:
+        """The plant's open or snoozed occurrences of that kind by due day (after whatever follows a
+        resolve, such as the next chore, has happened)."""
+        ...
+
+    async def admin(self) -> Actor:
+        """A member who may log care."""
         ...
 
 
@@ -964,6 +980,80 @@ class EngineWindowsConformance:
         )
         result = await subject.impl.upcoming(day, 10)
         assert not any(d.is_care_day for d in result.days)
+
+    # -- snooze before the window opens, and chore cadence (care-rules.md 7.11) ---------------------
+
+    async def test_a_snoozed_item_is_not_offered_a_snooze_before_its_day(
+        self, subject: Subject[Engine]
+    ) -> None:
+        arrange = cast(CompletionArrange, subject.arrange)
+        day = today_of(subject)
+        pid = await self._plant(subject, DRY)
+        occ = await arrange.occurrence(pid, TaskKind.water, day)
+        assert await subject.impl.snooze_limit(occ) is not None
+        await arrange.snooze(occ, day + timedelta(days=2))
+        assert await subject.impl.snooze_limit(occ) is None
+
+    async def _chore(self, subject: Subject[Engine], kind: TaskKind) -> tuple[PlantId, Occurrence]:
+        """A plant with exactly one open recurrence chore of that kind (the real engine makes the
+        first one itself; the fake makes none)."""
+        arrange = cast(CompletionArrange, subject.arrange)
+        pid = await self._plant(subject, AVG)
+        if not await arrange.open_of(pid, kind):
+            due = today_of(subject) + timedelta(days=3)
+            await arrange.occurrence(pid, kind, due, origin=TaskOrigin.recurrence)
+        (chore,) = await arrange.open_of(pid, kind)
+        return pid, chore
+
+    async def test_set_chore_cadence_checks_permission_plant_and_kind(
+        self, subject: Subject[Engine]
+    ) -> None:
+        arrange = cast(CompletionArrange, subject.arrange)
+        pid = await self._plant(subject)
+        admin = await arrange.admin()
+        with pytest.raises(PermissionDenied):
+            await subject.impl.set_chore_cadence(SYSTEM, pid, TaskKind.rotate, ChoreCadence.half)
+        with pytest.raises(NotFound):
+            await subject.impl.set_chore_cadence(
+                admin, PlantId(999_999), TaskKind.rotate, ChoreCadence.half
+            )
+        with pytest.raises(NotFound):
+            await subject.impl.chore_cadences(PlantId(999_999))
+        with pytest.raises(ValidationFailed) as bad:
+            await subject.impl.set_chore_cadence(admin, pid, TaskKind.water, ChoreCadence.half)
+        assert (bad.value.field, bad.value.reason) == ("kind", "not_a_chore")
+        assert await subject.impl.chore_cadences(pid) == {}
+
+    async def test_a_stopped_chore_is_withdrawn_and_none_is_created_until_normal(
+        self, subject: Subject[Engine]
+    ) -> None:
+        arrange = cast(CompletionArrange, subject.arrange)
+        admin = await arrange.admin()
+        pid, _ = await self._chore(subject, TaskKind.rotate)
+        await subject.impl.set_chore_cadence(admin, pid, TaskKind.rotate, ChoreCadence.stopped)
+        assert await subject.impl.chore_cadences(pid) == {TaskKind.rotate: ChoreCadence.stopped}
+        assert await arrange.open_of(pid, TaskKind.rotate) == ()
+        await subject.impl.set_chore_cadence(admin, pid, TaskKind.rotate, ChoreCadence.normal)
+        assert await subject.impl.chore_cadences(pid) == {}
+        assert len(await arrange.open_of(pid, TaskKind.rotate)) == 1  # like a first chore
+
+    async def test_half_as_often_doubles_the_interval_of_the_next_chore(
+        self, subject: Subject[Engine]
+    ) -> None:
+        arrange = cast(CompletionArrange, subject.arrange)
+        admin = await arrange.admin()
+        pid, before = await self._chore(subject, TaskKind.rotate)
+        await subject.impl.set_chore_cadence(admin, pid, TaskKind.rotate, ChoreCadence.half)
+        assert await subject.impl.chore_cadences(pid) == {TaskKind.rotate: ChoreCadence.half}
+        (moved,) = await arrange.open_of(pid, TaskKind.rotate)
+        assert moved.due_on == before.due_on + timedelta(days=14)  # one more interval
+        await arrange.resolve(moved.id)
+        (after,) = await arrange.open_of(pid, TaskKind.rotate)
+        assert after.due_on == moved.due_on + timedelta(days=28)  # 14 days doubled
+        await subject.impl.set_chore_cadence(admin, pid, TaskKind.rotate, ChoreCadence.normal)
+        await arrange.resolve(after.id)
+        (normal,) = await arrange.open_of(pid, TaskKind.rotate)
+        assert normal.due_on == after.due_on + timedelta(days=14)
 
     async def test_upcoming_lists_every_active_plant_with_estimates_marked(
         self, subject: Subject[Engine]

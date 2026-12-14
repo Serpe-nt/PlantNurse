@@ -698,8 +698,8 @@ async def answer(run: Run, code: str, stage_at: str = "0") -> None:
             and stage_no == 0
             and len(stages) > 1
             and not (
-                code == SKIP and run.occ is not None
-            )  # a task's Not now puts the whole question off
+                code == SKIP and (run.occ is not None or run.flow.add is None)
+            )  # a task's or the card's Not now puts the whole question off
         ):
             vals["0"] = code  # no stand to record, but the plant's own height can still be asked
             await _step_on(run, 0, vals)

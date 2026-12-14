@@ -9,7 +9,16 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Mapping
 
 from plantnurse.bot.nudges import events
-from plantnurse.bot.nudges.callbacks import NaAck, NaAct, NaBack, NaBulk, NaCq, NaItem, NaUndo
+from plantnurse.bot.nudges.callbacks import (
+    NaAck,
+    NaAct,
+    NaBack,
+    NaBulk,
+    NaCad,
+    NaCq,
+    NaItem,
+    NaUndo,
+)
 from plantnurse.bot.nudges.constants import PHOTO_PRIORITY
 from plantnurse.bot.nudges.handlers import build_router, intake_params
 from plantnurse.bot.nudges.photo import photo_fallback
@@ -32,7 +41,7 @@ from plantnurse.domain.ids import OccurrenceId
 from plantnurse.domain.nudges import NudgeSink
 from plantnurse.domain.services import Occurrence
 
-CALLBACKS = (NaItem, NaBack, NaAct, NaBulk, NaUndo, NaAck, NaCq)
+CALLBACKS = (NaItem, NaBack, NaAct, NaBulk, NaUndo, NaAck, NaCq, NaCad)
 
 
 class ActionSheetScreen(Screen[OccurrenceParams]):

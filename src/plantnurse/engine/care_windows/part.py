@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
+from typing import TYPE_CHECKING
 
 from plantnurse.container import Container
+from plantnurse.domain.actor import Actor
 from plantnurse.domain.ai import SpeciesKnowledge
 from plantnurse.domain.care_advisor import CareAdvisor
 from plantnurse.domain.engine import (
@@ -17,6 +19,7 @@ from plantnurse.domain.engine import (
 )
 from plantnurse.domain.enums import (
     AttentionReason,
+    ChoreCadence,
     GrowingMedium,
     PlantStatus,
     ProfileSource,
@@ -28,9 +31,13 @@ from plantnurse.domain.enums import (
 from plantnurse.domain.ids import OccurrenceId, PlantId
 from plantnurse.domain.nudges import NudgeStore
 from plantnurse.domain.services import Household, Inventory, Occurrence, Plant, Tasks
+from plantnurse.engine.care_windows import constants as k
 from plantnurse.engine.care_windows import windows
-from plantnurse.engine.care_windows.care_days import care_days
+from plantnurse.engine.care_windows.care_days import cap_intake, care_days
 from plantnurse.engine.guards.facts import Deps
+
+if TYPE_CHECKING:
+    from plantnurse.engine.care_windows.planner import Planner
 
 _ORDER = {PlantStatus.critical: 0, PlantStatus.stressed: 1, PlantStatus.healthy: 2}
 
@@ -86,6 +93,31 @@ class CareWindowsImpl:
             return None
         return limit if today + timedelta(days=1) <= limit else None
 
+    async def chore_cadences(self, plant_id: PlantId) -> dict[TaskKind, ChoreCadence]:
+        return await self._planner().chore_cadences(plant_id)
+
+    async def set_chore_cadence(
+        self, actor: Actor, plant_id: PlantId, kind: TaskKind, cadence: ChoreCadence
+    ) -> None:
+        await self._planner().set_chore_cadence(actor, plant_id, kind, cadence)
+
+    def _planner(self) -> Planner:
+        from plantnurse.engine.care_windows.planner import (
+            Planner,  # the planner imports this module
+        )
+
+        return Planner(self.deps.container, self)
+
+    async def _lapsing(self, items: list[Occurrence]) -> frozenset[OccurrenceId]:
+        """Items that planning will lapse next (left in 3 released care messages): no care day of theirs."""
+        # deferred: nudge_planning imports this package
+        from plantnurse.engine.nudge_planning.lapse import lapsing_items
+
+        store = self.deps.opt(NudgeStore)
+        if store is None:
+            return frozenset()
+        return frozenset(o.id for o in await lapsing_items(store, items, await self.deps.today()))
+
     async def _open_items(self) -> tuple[tuple[Plant, ...], list[Occurrence]]:
         plants = tuple(sorted(await self.deps.get(Inventory).plants(), key=lambda p: p.id))
         active = {p.id for p in plants}
@@ -93,7 +125,9 @@ class CareWindowsImpl:
         return plants, items
 
     async def upcoming(self, from_date: date, days: int = 14) -> Upcoming:
-        plants, items = await self._open_items()
+        plants, everything = await self._open_items()
+        lapsing = await self._lapsing(everything)
+        items = [o for o in everything if o.id not in lapsing]
         drought: set[OccurrenceId] = set()
         for plant in plants:
             if await self.sensitivity_of(plant) is WateringSensitivity.drought_tolerant:
@@ -118,17 +152,20 @@ class CareWindowsImpl:
         for offset in range(days):
             day = from_date + timedelta(days=offset)
             rows = (
-                sorted(
-                    (
-                        o
-                        for o in items
-                        if o.includes(day)
-                        or (
-                            o.latest_on < day
-                            and (o.snoozed_until is None or day >= o.snoozed_until)
-                        )
+                cap_intake(
+                    sorted(
+                        (
+                            o
+                            for o in items
+                            if o.includes(day)
+                            or (
+                                o.latest_on < day
+                                and (o.snoozed_until is None or day >= o.snoozed_until)
+                            )
+                        ),
+                        key=lambda o: o.id,
                     ),
-                    key=lambda o: o.id,
+                    k.INTAKE_PER_MESSAGE,
                 )
                 if day in care
                 else []
@@ -142,7 +179,7 @@ class CareWindowsImpl:
                 )
             )
         first = next((d for d in out if d.is_care_day), None)
-        rows_by_plant = [await self._next_for(p, items) for p in plants]
+        rows_by_plant = [await self._next_for(p, everything) for p in plants]
         rows_by_plant.sort(key=lambda r: (r.next_on is None, r.next_on or date.max, r.plant_id))
         return Upcoming(
             from_date=from_date,

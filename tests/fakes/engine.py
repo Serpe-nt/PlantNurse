@@ -59,10 +59,12 @@ from plantnurse.domain.engine import (
     WateringSummary,
 )
 from plantnurse.domain.enums import (
+    CHORE_KINDS,
     AttentionReason,
     CareKind,
     CareOrigin,
     CheckKind,
+    ChoreCadence,
     Compass8,
     DecisionAction,
     DecisionSource,
@@ -95,7 +97,7 @@ from plantnurse.domain.enums import (
     WateringSensitivity,
     WindowSizePreset,
 )
-from plantnurse.domain.errors import NotFound
+from plantnurse.domain.errors import NotFound, PermissionDenied, ValidationFailed
 from plantnurse.domain.ids import (
     CareEntryId,
     DecisionId,
@@ -314,6 +316,18 @@ def care_days(
     return tuple(out)
 
 
+# Days between two chores (care-rules.md section 10 starting values), for the cadence effects only.
+CHORE_DAYS: dict[TaskKind, int] = {
+    TaskKind.rotate: 14,
+    TaskKind.clean_leaves: 30,
+    TaskKind.feed: 14,
+    TaskKind.mist: 7,
+    TaskKind.humidity_care: 7,
+    TaskKind.pest_check: 30,
+    TaskKind.repot_check: 365,
+}
+
+
 def plant_input_hash(store: FakeStore, plant_id: PlantId) -> str:
     """The fake's stand-in for the evaluation-state input hash: it changes when the plant's
     revision or care-state revision changes (engine.md section 2)."""
@@ -436,6 +450,11 @@ class FakeEngine:
         self.nudges = nudges
         self.advisor = advisor
         self.sensitivity_override: dict[PlantId, WateringSensitivity | None] = {}
+        self.cadences: dict[tuple[PlantId, TaskKind], ChoreCadence] = {}  # only non-normal ones
+        self._chore_n = 0
+        self.tasks: Any = (
+            None  # the Tasks fake, set by FakeEngineArrange: the cadence effects need it
+        )
 
     # -- helpers -----------------------------------------------------------------------------------
 
@@ -1200,6 +1219,77 @@ class FakeEngine:
             for i, r in enumerate(rows, start=1)
         )
 
+    # -- chore cadence (care-rules.md 7.11) -----------------------------------------------------------
+
+    async def chore_cadences(self, plant_id: PlantId) -> dict[TaskKind, ChoreCadence]:
+        self._active(plant_id)
+        return {k: c for (p, k), c in sorted(self.cadences.items()) if p == plant_id}
+
+    async def set_chore_cadence(
+        self, actor: Actor, plant_id: PlantId, kind: TaskKind, cadence: ChoreCadence
+    ) -> None:
+        if not actor.can_log_care:
+            raise PermissionDenied("set_chore_cadence", actor.kind)
+        self._active(plant_id)
+        if kind not in CHORE_KINDS:
+            raise ValidationFailed("kind", "not_a_chore")
+        old = self.cadences.get((plant_id, kind), ChoreCadence.normal)
+        if cadence is ChoreCadence.normal:
+            self.cadences.pop((plant_id, kind), None)
+        else:
+            self.cadences[(plant_id, kind)] = cadence
+        if self.tasks is None or cadence is old:
+            return
+        open_ = [
+            o
+            for o in self.s.open_occurrences(plant_id)
+            if o.kind is kind and o.origin is TaskOrigin.recurrence
+        ]
+        if (
+            cadence is ChoreCadence.stopped
+        ):  # engine.md rule 13: withdrawn, none created while stopped
+            for o in open_:
+                await self.tasks.supersede(SYSTEM, o.id)
+        elif cadence is ChoreCadence.half and old is ChoreCadence.normal:  # one more interval
+            for o in open_:
+                due = o.due_on + timedelta(days=CHORE_DAYS[kind])
+                win = await self.window_for(kind, TaskOrigin.recurrence, plant_id, due)
+                await self.tasks.redate(
+                    SYSTEM,
+                    o.id,
+                    due_on=due,
+                    earliest_on=win.earliest_on,
+                    latest_on=win.latest_on,
+                    reset_original=True,
+                )
+        if old is ChoreCadence.stopped:  # created like a first chore of that kind
+            first = self.s.today() + timedelta(days=int(plant_id) % self.chore_days(plant_id, kind))
+            await self.next_chore(plant_id, kind, first)
+
+    def chore_days(self, plant_id: PlantId, kind: TaskKind) -> int:
+        """The days between two chores of this kind for the plant (half as often doubles it)."""
+        half = self.cadences.get((plant_id, kind)) is ChoreCadence.half
+        return CHORE_DAYS[kind] * (2 if half else 1)
+
+    async def next_chore(self, plant_id: PlantId, kind: TaskKind, due: date) -> None:
+        """Create the plant's next chore of this kind, due that day, unless it is stopped."""
+        if self.tasks is None or self.cadences.get((plant_id, kind)) is ChoreCadence.stopped:
+            return
+        win = await self.window_for(kind, TaskOrigin.recurrence, plant_id, due)
+        self._chore_n += 1
+        await self.tasks.create(
+            SYSTEM,
+            NewOccurrence(
+                plant_id=plant_id,
+                kind=kind,
+                origin=TaskOrigin.recurrence,
+                due_on=due,
+                earliest_on=win.earliest_on,
+                latest_on=win.latest_on,
+                idempotency_key=f"fake:chore:{plant_id}:{kind.value}:{self._chore_n}",
+            ),
+        )
+
     async def evaluate_now(self, plant_id: PlantId) -> Decision:
         """Run one evaluation at once (system): a guarded decision, source fallback, stored."""
         advice = await self._advice(plant_id)
@@ -1450,6 +1540,7 @@ class FakeEngineArrange:
     def __init__(self, services: FakeServices, engine: FakeEngine) -> None:
         self.services = services
         self.engine = engine
+        engine.tasks = services.tasks
         self._rooms: dict[bool, RoomId] = {}
         self._n = 0
 
@@ -1607,8 +1698,26 @@ class FakeEngineArrange:
     async def resolve(self, occurrence_id: OccurrenceId) -> MemberId:
         admin = await self.admin()
         assert admin.member_id is not None
+        occ = self.services.store.occurrence(occurrence_id)
         await self.services.tasks.cancel(admin, occurrence_id, reason="arranged")
+        if occ.origin is TaskOrigin.recurrence and occ.kind in CHORE_DAYS:
+            # the engine's chore recurrence: the next one an interval after the later of done and due
+            today = self.services.store.today()
+            await self.engine.next_chore(
+                occ.plant_id,
+                occ.kind,
+                max(today, occ.due_on)
+                + timedelta(days=self.engine.chore_days(occ.plant_id, occ.kind)),
+            )
         return admin.member_id
+
+    async def snooze(self, occurrence_id: OccurrenceId, until: date) -> None:
+        admin = await self.admin()
+        await self.services.tasks.snooze(admin, occurrence_id, until)
+
+    async def open_of(self, plant_id: PlantId, kind: TaskKind) -> tuple[Occurrence, ...]:
+        found = [o for o in self.services.store.open_occurrences(plant_id) if o.kind is kind]
+        return tuple(sorted(found, key=lambda o: (o.due_on, o.id)))
 
 
 class FakeJobRunnerArrange:

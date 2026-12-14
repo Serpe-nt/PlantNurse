@@ -8,6 +8,7 @@ from functools import partial
 from plantnurse.bot.registry import registry_of
 from plantnurse.bot.screens import grid, soft_call, soft_visible
 from plantnurse.bot.ui.callbacks import screen_button
+from plantnurse.bot.ui.chores import card_chores_line
 from plantnurse.bot.ui.links import plant_app_url
 from plantnurse.bot.ui.nav import Redirect
 from plantnurse.bot.ui.text import esc
@@ -95,6 +96,7 @@ class PlantCardScreen(Screen[PlantParams]):
         lines.append(await self._light(ctx, plant))
         lines.extend(await self._advice(ctx, plant))
         lines.extend(await self._shared_cause(ctx, plant))
+        lines.extend(await self._chores(ctx, plant))
         lines.extend(await self._suggestions(ctx, plant))
         for entry in reg.entries("card_lines"):
             lines.extend(
@@ -254,6 +256,14 @@ class PlantCardScreen(Screen[PlantParams]):
             (),
         )
         return [f"🏠 {esc(p.text)}" for p in patterns if plant.id in p.plant_ids]
+
+    @staticmethod
+    async def _chores(ctx: ScreenContext, plant: Plant) -> list[str]:
+        """One line when a member changed how often a chore comes (care-rules.md 7.11)."""
+        line = await soft_call(
+            "plant_card", "chores", partial(card_chores_line, ctx.deps, plant.id), None
+        )
+        return [] if line is None else [line]
 
     @staticmethod
     async def _suggestions(ctx: ScreenContext, plant: Plant) -> list[str]:
