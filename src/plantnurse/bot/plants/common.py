@@ -66,6 +66,22 @@ class FlowStore:
         await storage.set_state(key, None)
         await storage.set_data(key, {k: v for k, v in data.items() if k in keep})
 
+    async def arrive_at_question(self, chat_id: int) -> None:
+        """A question screen was opened: Add plant's own flow ("opening") stays, any other is dropped."""
+        storage = self._storage()
+        key = storage.key(chat_id, "default")
+        data = await storage.get_data(key)
+        iq = data.get("iq")
+        if iq is not None and iq.get("opening"):
+            await storage.set_data(
+                key, {**data, "iq": {k: v for k, v in iq.items() if k != "opening"}}
+            )
+            return
+        if (await storage.get_state(key) or "").startswith("IntakeStates:"):
+            await storage.set_state(key, None)
+        if iq is not None:
+            await storage.set_data(key, {k: v for k, v in data.items() if k != "iq"})
+
     async def step(self, chat_id: int, group: str) -> tuple[str | None, dict[str, Any]]:
         """The state's name inside its group ('cands' for 'AddStates:cands') and the flow data."""
         raw = await self.state(chat_id)

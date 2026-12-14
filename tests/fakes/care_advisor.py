@@ -7,7 +7,8 @@ pot_too_large, species_unknown, new_to_home, and any risk a diagnosis notices), 
 hold, pest protocols (start and next round), recovery episodes, upgrade suggestions, the monthly
 report and its announcement. It does not model light, weather, the estimator or the AI: too_dark,
 scorch_risk, radiator, cold_draught, chronically_wet and dries_too_fast open only from a
-diagnosis; best_spot answers not_available. Events are applied when the test calls settle() (the
+diagnosis; best_spot answers not_available. It does not model photo requests (progress or risk
+photos): no conformance case may expect one. Events are applied when the test calls settle() (the
 arrange helper does), which stands in for the subscribers.
 """
 
@@ -114,6 +115,7 @@ AMOUNT_FRACTION = (0.15, 0.25)
 NO_DRAINAGE_FRACTION = 0.10
 WATERING_FACTOR = {"moisture_loving": 1.2, "average": 1.0, "drought_tolerant": 0.8}
 AMOUNT_STEP_ML = 50
+DIAGNOSIS_HOLD_DAYS = 90  # a dismissed diagnosis-noticed risk stays closed this long (rule 6)
 OUTGROWN_RATIO = 3.0  # plant height over pot diameter (owner decision 2026-12-13)
 AMOUNT_UP, AMOUNT_DOWN = 1.15, 0.85  # learned amount per dries_too_fast / chronically_wet
 AMOUNT_CLAMP = (0.5, 1.5)
@@ -374,6 +376,8 @@ class FakeCareAdvisor:
         self.risks: dict[RiskId, StandingRisk] = {}
         self.protocols: dict[ProtocolId, _Protocol] = {}
         self.holds: set[tuple[PlantId, StandingRiskKind]] = set()
+        # dismissal of a diagnosis-noticed risk: held DIAGNOSIS_HOLD_DAYS from this date, any kind
+        self.diagnosis_holds: dict[tuple[PlantId, StandingRiskKind], date] = {}
         self.reports: dict[str, MonthlyReport] = {}
         self.announced: set[str] = set()
         self.seen: set[tuple[str, MemberId]] = set()
@@ -381,6 +385,15 @@ class FakeCareAdvisor:
         self.arranged_patterns: list[RoomPattern] = []  # room patterns are arranged, never computed
 
     # -- helpers -----------------------------------------------------------------------------------
+
+    async def _dark_months(self) -> tuple[int, ...]:
+        """The household's dark months (the fake has no weather): latitude fallback."""
+        loc = self.s.location
+        return fallback_dark_months(loc.latitude if loc is not None else None)
+
+    def _diagnosis_held(self, plant_id: PlantId, kind: StandingRiskKind) -> bool:
+        since = self.diagnosis_holds.get((plant_id, kind))
+        return since is not None and self.s.today() < since + timedelta(days=DIAGNOSIS_HOLD_DAYS)
 
     async def _profile(self, plant: Plant) -> Any:
         key = plant.species_key
@@ -548,7 +561,7 @@ class FakeCareAdvisor:
             fix_id = watch.rounds.get(1)
         else:
             due = (
-                growing_start(today, fallback_dark_months(None))
+                growing_start(today, await self._dark_months())
                 if kind is StandingRiskKind.outgrown_pot
                 else today
             )
@@ -646,10 +659,14 @@ class FakeCareAdvisor:
                 await self._close(current, RiskCloseReason.resolved)
                 continue
             if holds is True:
-                if current is None and (plant_id, kind) not in self.holds:
+                if (
+                    current is None
+                    and (plant_id, kind) not in self.holds
+                    and not self._diagnosis_held(plant_id, kind)
+                ):
                     await self._open(plant, kind, trigger)
             elif holds is False:
-                self.holds.discard((plant_id, kind))
+                self.holds.discard((plant_id, kind))  # a diagnosis hold is dated, not discarded
                 if current is not None:
                     await self._close(current, None)
         return tuple(self._open_of(plant_id))
@@ -665,7 +682,10 @@ class FakeCareAdvisor:
             raise ValidationFailed("reason", "length")
         if risk.closed_at is not None:
             return risk
-        self.holds.add((risk.plant_id, risk.kind))
+        if risk.source_diagnosis_id is not None:
+            self.diagnosis_holds[(risk.plant_id, risk.kind)] = self.s.today()
+        else:
+            self.holds.add((risk.plant_id, risk.kind))
         return await self._close(risk, RiskCloseReason.dismissed, by=actor.member_id, note=text)
 
     # -- room patterns (section 2.3): the fake returns what a test arranged -------------------------
@@ -1278,7 +1298,11 @@ class FakeCareAdvisor:
     async def _diagnosed(self, event: ev.DiagnosisRecordedEvent) -> None:
         plant = self.s.placed(event.plant_id)
         for kind in event.risks_noticed:
-            if kind is StandingRiskKind.outgrown_pot or (plant.id, kind) in self.holds:
+            if (
+                kind is StandingRiskKind.outgrown_pot
+                or (plant.id, kind) in self.holds
+                or self._diagnosis_held(plant.id, kind)
+            ):
                 continue  # measured only; a hold keeps it closed (QA round 2026-12-13)
             if not any(r.kind is kind for r in self._open_of(plant.id)):
                 await self._open(
@@ -1507,7 +1531,12 @@ class FakeCareAdvisorArrange:
         )
 
     async def diagnose(
-        self, plant_id: PlantId, *, issue_key: IssueKey, pest_type: PestType | None = None
+        self,
+        plant_id: PlantId,
+        *,
+        issue_key: IssueKey,
+        pest_type: PestType | None = None,
+        risks_noticed: tuple[StandingRiskKind, ...] = (),
     ) -> DiagnosisId:
         content = DiagnosisContent(
             summary="Arranged diagnosis.",
@@ -1516,7 +1545,7 @@ class FakeCareAdvisorArrange:
             do_not=(),
             issue_key=issue_key,
             pest_type=pest_type,
-            risks_noticed=(),
+            risks_noticed=risks_noticed,
             suggested_status=None,
             follow_up=None,
             staged_plan=None,

@@ -71,6 +71,10 @@ CONFIRM, AGAIN = "ok", "again"  # the answers to "is that right?" for an unusual
 ALREADY_LINE = "Already answered."
 NO_WINDOW_LINE = "This room has no window, so there is no spot to measure from."
 WHICH_WINDOW = "Which window is it nearest to?"
+CONFIRMED_KEYS = {
+    "pot": ("d", "h"),
+    "exact": ("exact", "exact_m"),
+}  # what a typed answer stored, by kind
 HEIGHT_MAX_CM = 1000.0  # a typed canopy height above this is mistyped; the services judge the rest
 SKIP_LABEL, NOT_NOW_LABEL, LATER_LABEL = "Skip", "Not now", "Finish later"
 ADD_ORDER = (  # the order Inventory.next_missing_fact asks in
@@ -273,12 +277,16 @@ async def stages_for(
             return (Stage(NO_WINDOW_LINE),)  # nothing to answer: "I don't know" settles it
         if len(room.windows) > 1:
             return (_window_stage(room.rotation_deg, room.windows), *stages)
-    if (
-        fact is LazyFact.height
-        and occurrence_id is not None
-        and not await deps.inventory.can_edit_facts(actor, plant.id)
-    ):
-        return stages[:1]
+    if fact is LazyFact.height:
+        if occurrence_id is not None and not await deps.inventory.can_edit_facts(actor, plant.id):
+            return stages[:1]
+        known = plant.plant_height_cm is not None
+        # a height that was left out while the plant's own height is known: only the stand is missing
+        if known and (await deps.inventory.fact_states(plant.id)).get(fact) not in (
+            FactState.answered,
+            FactState.unknown,
+        ):
+            return stages[:1]
     return stages
 
 
@@ -306,6 +314,10 @@ class IntakeQuestionScreen(Screen[IntakeQuestionParams]):
     def __init__(self, container: Container) -> None:
         self._flows = FlowStore(container)
 
+    async def on_open(self, ctx: ScreenContext, params: IntakeQuestionParams) -> None:
+        """A question opened fresh (Edit, the card, a task) starts its own flow, not one left behind."""
+        await self._flows.arrive_at_question(ctx.chat_id)
+
     async def render(self, ctx: ScreenContext, params: IntakeQuestionParams) -> View:
         deps = ctx.deps
         plant = await deps.inventory.plant(params.plant_id)
@@ -329,8 +341,8 @@ class IntakeQuestionScreen(Screen[IntakeQuestionParams]):
 
         rows: list[tuple[Button, ...]] = []
         if (kind := flow.vals.get("confirm")) and flow.typed:  # a very small size: is it meant?
-            value = flow.vals["ph"] if kind == "ph" else flow.vals["d"]
-            wide = " wide" if kind == "pot" else ""
+            value = flow.vals["d" if kind == "pot" else kind]
+            wide = " wide" if kind in ("pot", "pw") else ""
             rows.append(
                 (
                     Button(label="Yes", callback_data=cb(CONFIRM)),
@@ -344,9 +356,14 @@ class IntakeQuestionScreen(Screen[IntakeQuestionParams]):
         if flow.typed is None:
             options = [Button(label=label, callback_data=cb(code)) for code, label in stage.options]
             rows = [tuple(options[i : i + 2]) for i in range(0, len(options), 2)]
+        # "I don't know" cannot undo an answer: Edit does not offer it on the first screen of an answered fact
+        answered = (await deps.inventory.fact_states(plant.id)).get(
+            params.fact
+        ) is FactState.answered
+        idk = not (answered and not adding and params.occurrence_id is None and at == 0)
         rows.append(
             (
-                Button(label="I don't know", callback_data=cb(UNKNOWN)),
+                *((Button(label="I don't know", callback_data=cb(UNKNOWN)),) if idk else ()),
                 Button(label=SKIP_LABEL if adding else NOT_NOW_LABEL, callback_data=cb(SKIP)),
             )
         )
@@ -473,8 +490,11 @@ async def continue_add(
     if nxt is None:
         await end_add(container, deps, nav, state, plant_id, add)
         return
+    here = await nav.current()
+    arriving = here is None or here.name != "intake_question"
     await state.set_state(IntakeStates.asking)
-    await state.update_data(iq=_iq(plant_id, nxt, Flow(add=add)))
+    # "opening": Add plant's own question, which on_open keeps; any other arrival starts its own flow
+    await state.update_data(iq={**_iq(plant_id, nxt, Flow(add=add)), "opening": arriving})
     await nav.open(  # in place of Add plant, so Done and Back from the result leave it
         "intake_question",
         IntakeQuestionParams(plant_id=plant_id, fact=nxt),
@@ -600,7 +620,12 @@ async def _step_on(run: Run, stage_no: int, vals: dict[str, Any]) -> None:
     """Stage answered: ask the next stage, or apply everything and move on."""
     stages = await stages_for(run.deps, run.actor, run.plant, run.fact, run.occ)
     nxt = stage_no + 1
-    if run.fact is LazyFact.height and nxt == 2 and vals.get("0") in (UNKNOWN, SKIP):
+    if (
+        run.fact is LazyFact.height
+        and nxt < len(stages)
+        and stages[nxt].typed == "pw"
+        and vals.get("0") in (UNKNOWN, SKIP)
+    ):
         nxt = len(stages)  # a width needs a stand: set_height records both
     if nxt < len(stages):
         await _store(run, nxt, vals, stages[nxt].typed)
@@ -639,6 +664,9 @@ async def answer(run: Run, code: str, stage_at: str = "0") -> None:
     if stage_at != str(stage_no) or not await _is_live(run):
         await run.nav.refresh(notice=ALREADY_LINE)
         return
+    if flow.vals.get("confirm") and code not in (CONFIRM, AGAIN):  # a stale button: only these two
+        await run.nav.refresh()
+        return
     if code in (CANCEL, LATER):  # leaves; in Add plant the plant is kept and the rest asked later
         if flow.add is not None:
             await end_add(run.container, run.deps, run.nav, run.state, run.plant.id, flow.add)
@@ -652,7 +680,7 @@ async def answer(run: Run, code: str, stage_at: str = "0") -> None:
         if kind is None:
             await run.nav.refresh(notice=ALREADY_LINE)
         elif code == AGAIN:
-            for key in ("ph", "d", "h"):
+            for key in CONFIRMED_KEYS.get(kind, (kind,)):
                 vals.pop(key, None)
             await _store(run, stage_no, vals, kind)
             await run.nav.refresh()
@@ -665,7 +693,14 @@ async def answer(run: Run, code: str, stage_at: str = "0") -> None:
             await _finish(run.nav, run.state)
         elif stage_no > lead:  # a later screen: only this one is left out, the rest is kept
             await _step_on(run, stage_no, vals)
-        elif run.fact is LazyFact.height and stage_no == 0 and len(stages) > 1:
+        elif (
+            run.fact is LazyFact.height
+            and stage_no == 0
+            and len(stages) > 1
+            and not (
+                code == SKIP and run.occ is not None
+            )  # a task's Not now puts the whole question off
+        ):
             vals["0"] = code  # no stand to record, but the plant's own height can still be asked
             await _step_on(run, 0, vals)
         else:
@@ -707,7 +742,7 @@ async def typed_answer(run: Run, text: str) -> None:
     if value is None:
         await run.nav.refresh(notice=TYPED_HINT[kind])
         return
-    small = (kind == "ph" and value < PLANT_HEIGHT_CONFIRM_BELOW_CM) or (
+    small = (kind in ("ph", "exact", "pw") and value < PLANT_HEIGHT_CONFIRM_BELOW_CM) or (
         kind == "pot" and value[0] < POT_WIDTH_CONFIRM_BELOW_CM
     )
     if small:  # unusually small: ask before keeping it

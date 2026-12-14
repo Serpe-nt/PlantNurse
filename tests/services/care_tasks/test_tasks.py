@@ -371,7 +371,7 @@ async def test_photo_and_intake_and_advice_completions(care_world: CareWorld) ->
 
     assert (await w.bundle.inventory.fact_states(plant(w, "monstera")))[
         LazyFact.pot
-    ] is FactState.skipped
+    ] is FactState.answered  # "not now" never downgrades an answer (Inventory rule 8)
 
 
 async def test_a_completion_that_names_a_missing_occurrence_is_not_found(
@@ -590,8 +590,14 @@ async def test_snoozing_releases_the_claim_and_a_second_snooze_moves_the_same_oc
     day = await today(w)
     snoozed = await tasks.snooze(w.helper, occ, day + 2 * DAY)
     assert snoozed.claim is not None and snoozed.claim.state is ClaimState.released
-    again = await tasks.snooze(w.admin, occ, day + 3 * DAY)
-    assert again.id == occ and again.snoozed_until == day + 3 * DAY
+    with pytest.raises(
+        Refused
+    ) as early:  # its window opens on day + 2: no earlier day, no same day
+        await tasks.snooze(w.admin, occ, day + DAY)
+    assert early.value.code == "not_open_yet"
+    w.clock.advance(2 * DAY)  # the snoozed date arrives: the same occurrence snoozes again
+    again = await tasks.snooze(w.admin, occ, day + 4 * DAY)
+    assert again.id == occ and again.snoozed_until == day + 4 * DAY
     assert len(await tasks.open_for_plant(plant(w, "aloe"))) == 1
     assert len(await w.events("occurrence_snoozed")) == 2
 

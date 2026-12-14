@@ -354,20 +354,20 @@ backup is lost** (care entries, notes, photos added since). The newer data stays
    14 days, so an old one from an earlier upgrade may still be there: do not take the newest by
    name without checking it. List them with their dates and notes:
    ```
-   sudo sh -c 'for d in data/backups/*-pre-migrate; do echo "$d"; grep -E "created_at|note" "$d/manifest.json"; done'
+   sudo sh -c 'n=0; for d in data/backups/*-pre-migrate; do [ -d "$d" ] || continue; n=1; echo "$d"; grep -E "created_at|reason|note" "$d/manifest.json"; done; [ "$n" = 1 ] || echo "no pre-migrate folders"'
    ```
-   Each folder is named `YYYYMMDDTHHMMSSZ-pre-migrate`. Its `manifest.json` has `"created_at"` (UTC)
-   and `"note"`, which is `OLD-to-NEW` for the database revision before and after that migration.
+   Each folder is named `YYYYMMDDTHHMMSSZ-pre-migrate`. Its `manifest.json` has `"created_at"` (UTC),
+   `"reason"` and `"note"`, which is `OLD-to-NEW` for the database revision before and after that migration.
    For the 0002 to 0003 upgrade the note is `0002_schema-to-0003_plant_sizes`. The right folder is
-   the one whose `created_at` is the time of the `docker compose up -d` in section 7, step 5
-   (minutes or hours ago, not days), and whose note ends in the revision the new version
-   migrated to.
+   the one whose `created_at` is the time of the `docker compose up -d` in section 7, step 5,
+   even if you only notice the problem days later (compare with `date -u` and your shell history, not with
+   "how long ago"), and whose note ends in the revision the new version migrated to.
    Copy its folder name into `NAME` in step 3.
 
    **Success:** you have one folder whose manifest says `"reason": "pre-migrate"`, a `created_at` from
    this upgrade and the expected note.
 
-   **If no folder is from this upgrade**, the upgrade did not change the schema (every older one
+   **If the command prints `no pre-migrate folders`**, or no folder is from this upgrade, the upgrade did not change the schema (any folder listed
    has an older `created_at`): use the "Lighter rollback" below instead.
 
    **Going back to an image older than the database's revision always needs the full restore of

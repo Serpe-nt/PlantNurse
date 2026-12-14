@@ -5,11 +5,14 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
+import pytest
+
 from plantnurse.domain.actor import SYSTEM
 from plantnurse.domain.enums import PlantStatus, StatusSource, TaskKind, TaskOrigin, TaskState
 from plantnurse.domain.ids import OccurrenceId, PlantId
-from plantnurse.domain.services import NewOccurrence, Occurrence
+from plantnurse.domain.services import NewOccurrence, Occurrence, Plant
 from plantnurse.engine.care_windows import constants as k
+from plantnurse.engine.care_windows import planner as pl
 from plantnurse.engine.care_windows import reconcile_occurrences
 from tests.engine.care_windows.conftest import occurrences_of
 from tests.engine.conftest import EngineWorld
@@ -60,6 +63,39 @@ async def marker(w: EngineWorld, year: int) -> object:
     state = w.container.state_for(k.PACKAGE)
     async with w.db.session() as session:
         return await state.get(session, f"{k.SPRING_MARKER_PREFIX}{year}")
+
+
+async def test_a_retry_skips_the_plants_already_woken(
+    engine_world: EngineWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Final QA round E6: a member skipped plant a's feed after the first run; the retry for plant b
+    must not pull it again."""
+    w = engine_world
+    w.clock.set(APRIL_1)
+    a, b = [await w.new_plant() for _ in range(2)]
+    await w.drain()
+    feed_a = await put(w, a, TaskKind.feed, date(2027, 4, 20))
+    await put(w, b, TaskKind.repot_check, date(2027, 8, 1))
+    wake = pl.Planner._wake_plant
+    broken = {"on": True}
+
+    async def flaky(self: pl.Planner, plant: Plant, day: date, dark_from: datetime) -> None:
+        if plant.id == b and broken["on"]:
+            raise RuntimeError("boom")
+        await wake(self, plant, day, dark_from)
+
+    monkeypatch.setattr(pl.Planner, "_wake_plant", flaky)
+    await reconcile_occurrences(w.container, date(2027, 4, 1))
+    assert (await get(w, feed_a)).due_on == date(2027, 4, 1)
+    assert await marker(w, 2027) is None
+    await w.tasks.cancel(w.admin, feed_a, reason="skip")
+    await w.drain()
+    broken["on"] = False
+    w.clock.set(APRIL_3)
+    await reconcile_occurrences(w.container, date(2027, 4, 3))
+    assert await marker(w, 2027) is not None
+    feeds = await occurrences_of(w, a, TaskKind.feed)
+    assert all(o.due_on != date(2027, 4, 3) for o in feeds if o.state is TaskState.open)
 
 
 async def test_the_wake_up_moves_repot_checks_due_within_180_days_and_leaves_the_rest(

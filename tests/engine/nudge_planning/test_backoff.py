@@ -92,8 +92,9 @@ async def test_a_household_with_only_a_risk_photo_or_fix_gets_no_message_and_the
     )
     fix = await nw.occurrence(plant, TaskKind.risk_fix, origin=TaskOrigin.risk_fix)
     await only(nw, photo.id, fix)
-    messages, _ = await walk(nw, first, 2)
+    messages, reminders = await walk(nw, first, 2)
     assert messages == []  # its latest day and the day after: nothing goes out
+    assert reminders == []  # and no evening reminder for an item that rides along (E2)
     # a real item turns up on day 2: the risk items ride along in that day's message
     third = first + timedelta(days=2)
     water = await nw.occurrence(plant, TaskKind.water, due=third, latest=third)

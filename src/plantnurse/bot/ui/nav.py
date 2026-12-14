@@ -263,7 +263,11 @@ class Navigator:
         elif current is not None and current.name != ref.name and not replace:
             stack = [*stack, current][-BACK_STACK_MAX:]
         # Rule 13: a different screen than the current one is an arrival; the same name is paging or refresh.
-        arrival = on_open and (current is None or current.name != ref.name)
+        screen = self._rt.registry.screen(ref.name)
+        reopens = getattr(
+            screen, "reopen_arrives", False
+        )  # opt-in: a tap on the open screen is an arrival
+        arrival = on_open and (current is None or current.name != ref.name or reopens)
         await self._present(ref, stack, notice, rec, on_open=arrival)
 
     # -- rendering -----------------------------------------------------------------------------
@@ -308,6 +312,7 @@ class Navigator:
         on_open: bool = False,
     ) -> None:
         ctx = await self._rt.context(self._actor, self._chat_id)
+        arrived = on_open
         for _ in range(3):  # a redirect may chain once or twice, not forever
             screen, params = self._screen_of(ref)
             try:
@@ -319,6 +324,7 @@ class Navigator:
             except Redirect as redirect:
                 stack = [*stack, ref][-BACK_STACK_MAX:]
                 ref, notice = self._resolve(redirect.name, redirect.params, notice)
+                on_open = arrived  # an arrival that is redirected arrives at the target
                 continue
             break
         else:

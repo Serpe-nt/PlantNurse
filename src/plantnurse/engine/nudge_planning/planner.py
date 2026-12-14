@@ -47,7 +47,7 @@ from plantnurse.domain.nudges import (
 from plantnurse.domain.services import Inventory, Occurrence, Plant, Tasks, Users
 from plantnurse.engine import constants as engine_k
 from plantnurse.engine.care_windows import care_days, reconcile_occurrences
-from plantnurse.engine.care_windows.care_days import effective_latest
+from plantnurse.engine.care_windows.care_days import rides_along, start_day
 from plantnurse.engine.care_windows.part import CareWindowsImpl
 from plantnurse.engine.guards.facts import Deps
 from plantnurse.engine.nudge_planning import constants as k
@@ -68,6 +68,16 @@ _UTC_FORMAT = "%Y%m%dT%H%M%SZ"  # an instant inside a key (nudges.md section 1)
 
 def _healthy(plants: dict[PlantId, Plant]) -> frozenset[PlantId]:
     return frozenset(p.id for p in plants.values() if p.status is PlantStatus.healthy)
+
+
+def _cap_intake(due: dict[OccurrenceId, Occurrence]) -> dict[OccurrenceId, Occurrence]:
+    """At most INTAKE_PER_MESSAGE intake questions in one care message: earliest due, then plant ID."""
+    intake = sorted(
+        (o for o in due.values() if o.kind is TaskKind.intake_question),
+        key=lambda o: (o.due_on, o.plant_id, o.id),
+    )
+    drop = {o.id for o in intake[k.INTAKE_PER_MESSAGE :]}
+    return {i: o for i, o in due.items() if i not in drop}
 
 
 def utc_text(instant: datetime) -> str:
@@ -250,10 +260,12 @@ class Planner:
                 1,
                 drought_waterings=drought,
                 healthy_plants=_healthy(plants),
+                zone=rules.zone,
             )
         )
         due = {o.id: o for o in await self.deps.get(Tasks).due_on(day) if o.plant_id in plants}
         due.update({o.id: o for o in carried})
+        due = _cap_intake(due)
         recipients = await self._recipients()
         if not is_day or not due:
             if existing is not None:
@@ -309,12 +321,15 @@ class Planner:
         if release_at >= rules.cutoff(day):
             return
         plants = await self._plants()
-        # a healthy plant's overdue item is reminded on its latest day only (care-rules.md 7.5, Q16)
+        # a healthy plant's overdue item is reminded on its start day only, and an item that rides
+        # along never (care-rules.md 7.5, Q16, final QA round)
         healthy = _healthy(plants)
         must = [
             o
             for o in await self._open_items(plants)
-            if o.is_must_do(day) and (o.plant_id not in healthy or day == effective_latest(o))
+            if o.is_must_do(day)
+            and not rides_along(o)
+            and (o.plant_id not in healthy or day == start_day(o, rules.zone))
         ]
         if not must:
             return

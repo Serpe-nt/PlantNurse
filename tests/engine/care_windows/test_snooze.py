@@ -49,6 +49,21 @@ async def test_a_cactus_watering_snoozes_up_to_three_days_past_its_latest_day(
     assert snoozed.original_latest_on == w.today  # escalation still counts from the original day
 
 
+async def test_a_snoozed_item_is_not_offered_a_snooze_before_its_day(
+    engine_world: EngineWorld,
+) -> None:
+    """Final QA round E5: nothing to put off again until the snoozed day arrives."""
+    w = engine_world
+    cactus = await w.new_plant(sensitivity=DRY)
+    occ = await WindowsArrange(w).occurrence(cactus, TaskKind.water, w.today)
+    assert await w.engine.snooze_limit(occ) is not None
+    snoozed = await w.tasks.snooze(w.admin, occ, w.today + 2 * DAY)
+    assert snoozed.earliest_on == w.today + 2 * DAY
+    assert await w.engine.snooze_limit(occ) is None
+    w.clock.advance(2 * DAY)
+    assert await w.engine.snooze_limit(occ) is not None
+
+
 async def test_a_reevaluation_after_a_snooze_keeps_the_snooze_and_its_limit(
     engine_world: EngineWorld,
 ) -> None:
@@ -63,8 +78,10 @@ async def test_a_reevaluation_after_a_snooze_keeps_the_snooze_and_its_limit(
     await evaluate()
     (occ,) = await occurrences_of(w, cactus, TaskKind.water)
     snoozed = await w.tasks.snooze(w.admin, occ.id, w.today + DAY)
-    limit = await w.engine.snooze_limit(occ.id)
+    assert await w.engine.snooze_limit(occ.id) is None  # before its day nothing to put off again
     w.clock.advance(DAY)  # the snoozed day: a new evaluation still says "water now"
+    limit = await w.engine.snooze_limit(occ.id)
+    assert limit is not None
     await evaluate()
     after = await w.tasks.get(occ.id)
     assert after.state is TaskState.snoozed and after.snoozed_until == snoozed.snoozed_until
@@ -82,17 +99,17 @@ async def test_a_second_snooze_cannot_pass_the_first_limit(engine_world: EngineW
     first_limit = await w.engine.snooze_limit(occ)
     assert first_limit is not None
     await w.tasks.snooze(w.admin, occ, w.today + DAY)  # a short snooze first
+    w.clock.set(w.clock.now() + DAY)  # the snoozed day arrives: only now is a snooze offered again
     again = await w.engine.snooze_limit(occ)
     assert (
         again == first_limit
     )  # the allowance counts from the original latest day, not the new one
-    w.clock.set(w.clock.now() + DAY)
     await w.tasks.snooze(w.admin, occ, first_limit)
     assert (
         await w.tasks.get(occ)
     ).latest_on == first_limit  # the snooze moved the effective window
-    w.clock.set(w.clock.now() + DAY)  # the day before the limit
-    assert await w.engine.snooze_limit(occ) == first_limit
+    w.clock.set(w.clock.now() + DAY)  # the day before the limit: snoozed until the limit day
+    assert await w.engine.snooze_limit(occ) is None
     w.clock.set(w.clock.now() + DAY)  # on the limit: tomorrow is past it
     assert await w.engine.snooze_limit(occ) is None
     with pytest.raises(Refused) as refused:

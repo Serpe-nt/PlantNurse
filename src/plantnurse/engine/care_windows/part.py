@@ -82,9 +82,7 @@ class CareWindowsImpl:
             days=windows.snooze_allowance(await self.sensitivity_of(plant))
         )
         today = await self.deps.today()
-        if (
-            occ.state is TaskState.open and today < occ.earliest_on
-        ):  # window not open: nothing to put off
+        if today < occ.earliest_on:  # window not open (a snoozed item's opens at snoozed_until)
             return None
         return limit if today + timedelta(days=1) <= limit else None
 
@@ -113,6 +111,7 @@ class CareWindowsImpl:
                 days,
                 drought_waterings=frozenset(drought),
                 healthy_plants=healthy,
+                zone=await self.deps.zone(),
             )
         )
         out: list[UpcomingDay] = []

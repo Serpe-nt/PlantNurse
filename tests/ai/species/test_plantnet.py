@@ -168,6 +168,22 @@ async def test_a_call_that_never_finishes_ends_at_the_bound_and_is_not_consulted
     assert [getattr(r, "error_type", None) for r in caplog.records] == ["TimeoutError"]
 
 
+async def test_the_bound_covers_the_wait_for_a_slot_too() -> None:
+    server = Server()
+    server.gate = asyncio.Event()  # never set: two calls hold both slots
+    plantnet = client(server, Switch(), timeout_s=0.5)
+    hung = [asyncio.create_task(plantnet.identify(IMAGES)) for _ in range(2)]
+    await asyncio.sleep(0.05)  # both are in flight
+    loop = asyncio.get_running_loop()
+    started = loop.time()
+    assert await asyncio.wait_for(plantnet.identify(IMAGES), 5) is None  # queued behind them
+    elapsed = loop.time() - started
+    # one bound from its own start (0.5); slot wait then own bound gave at least 0.95. Timers only
+    # run late under load, so the old code stays above the limit and the new code has 0.4 s to spare.
+    assert elapsed < 0.9
+    assert [await t for t in hung] == [None, None]
+
+
 def cand(name: str, confidence: float, source: str = "claude") -> IdentificationCandidate:
     return IdentificationCandidate(
         species_key=SpeciesKey(name.lower()),

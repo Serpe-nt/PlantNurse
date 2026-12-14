@@ -22,6 +22,9 @@ DRIES_FAST_CYCLES = 3  # starting value: cycles looked at
 DRIES_FAST_NEEDED = 2  # starting value: qualifying cycles among them
 CHRONICALLY_WET_CYCLES = 2  # starting value: consecutive cycles with a wet reading at the due day
 NEW_TO_HOME_DAYS = 14  # owner default: how long a plant counts as new
+DIAGNOSIS_DISMISSAL_HOLD_DAYS = (
+    90  # owner decision 2026-12-13: a dismissed diagnosis-noticed risk stays closed this long
+)
 DISMISSAL_REASON_MAX = 200  # domain.md section 6: risk dismissal reason limit
 OUTGROWN_POT_RATIO = (
     3.0  # owner choice 2026-12-13: plant height above this multiple of the pot diameter

@@ -370,3 +370,28 @@ Contracts amended (marked "QA round"): care-rules §7 rules 1, 4, 5 and the recu
 Chief-only edits: fake care advisor (diagnosis skips outgrown_pot and held kinds; drainage note min(a, 1.0)); fake engine (care-day back-off and ride-along; snooze_limit None before the window opens) with two conformance expectations updated and one case added; domain/ai.py comment.
 
 Left open: the intake spread relies on callers going in plant-ID order (event-driven creation for one plant takes the first day with room); TriReadCb/TriSymCb have no archived check (stale buttons only, no AI call); a room with no window shows the spot question in Edit with only "I don't know" and "Not now".
+
+### Final QA round (2026-12-13 to 14)
+
+The owner asked for one more QA round with every finding fixed, then a shutdown of the PC. Six read-only hunters (care, engine, services, bot, ai/web/ops, noise over 45–60 simulated days) checked 333011f. Findings went to briefs G1–G7, and each passed review (G5, G6 and G7 are small and the Chief checked their diffs). The Chief re-ran the hunters' care and engine probes after the fixes and read their output.
+
+Fixed:
+- **Engine (G1).** E1/N1, medium: the reminder back-off was per item, so 3 or more ignored items made every day a care day. Stale items of healthy plants now share one phase, and one item still gives L, L+1, L+2, L+5, L+8. E2: ride-along items are never in an evening reminder. E3: intake questions ride along, at most 2 per care message. E4: an item created already overdue starts on its creation day. E5: no snooze before the window opens, in any state. E6: a spring retry skips plants already woken.
+- **Care (G2).** C1, medium: a dismissed diagnosis-noticed risk reopened after any evaluation; it now holds 90 days. C2: a risk photo is cancelled when its risk closes during an episode. C3: conformance cases for Q4, Q10, Q21 and C1, `risks_noticed` in the arrange protocol, and fake parity.
+- **Services (G3).** S1: fake intake-question resolution now matches the real service. S2: the fact-state downgrade guard moved into `set_fact`, so `Tasks.complete(not_now)` is covered. S3: a snoozed item cannot be re-snoozed earlier. S5: a conformance case for the intake exception. Also `next_missing_fact` fake parity: an asked row counts as missing.
+- **Bot (G4).** B1, medium: a leftover Add plant flow no longer takes over a later Edit or card question. B2: confirm a typed stand height and plant width under 5 cm. B3: a pending confirm accepts only Yes and Type again. B4: a returning height question asks only the stand when the plant height is known. B5: Edit hides "I don't know" for an answered fact. The 🌱 Add plant button on the result screen now works. One "Not now" puts off a task height question. Archived guards were added on the remaining triage callbacks. A test now covers the snooze not_open_yet refusal. W1: a Pl@ntNet-only pick stores no confidence. A photo sent for a superseded request now answers the plant's open request. The flaky card test was hardened.
+- **Mini App (G5).** `not_open_yet` has a message.
+- **AI (G6).** The 20 s Pl@ntNet bound covers the slot wait too.
+- **Runbook (G7).** §8 step 2's listing shows the reason, the timing wording was fixed, and it prints a clear line when no folder exists.
+
+Not defects:
+- C4: a backdated repot closes `outgrown_pot` when it was recorded after the risk opened, as the contract says.
+- N3: first feeds share the growing-start day. That fits owner choice 4, which clusters care to make fewer care days.
+- Edit "Not now" on a later screen saves nothing, as brief F5 says.
+
+Deferred (needs the noise batch, not a bug fix):
+- N2: ignored chores and intake questions never lapse, so they ride in every care message that goes out, and the 2-question cap keeps showing the same unanswered questions. Owner choice 1 already specifies the remedy: after 3 ignored rounds, ask keep, halve or stop. Choice 25 covers long-healthy plants. Build them with the noise batch.
+
+Contracts amended (marked "final QA round"): care-rules §7 rules 1, 4 and 5; engine windows rule 5, Spring wake-up retry and the care_days signature; services Inventory rule 8 (`asked` rows and the guard on every write) and Tasks rule 6; care-advisor §2.2 rule 6; ai-routes Identification rule 3; bot-framework §8 rule 13 (`reopen_arrives`, on_open for redirect targets).
+
+**Next for the owner.** Update the VPS: no migration since 0003. In `/opt/plantnurse`, follow RUNBOOK §7 steps 1–6: backup, tag previous, `git pull`, `docker compose build`, `docker compose up -d`, then healthz and doctor. Then walk ACCEPTANCE 7.18. Still open from before: LICENSE, off-site backup (RUNBOOK §9), the noise batch (#24 needs the Actors decision first).

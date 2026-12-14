@@ -73,7 +73,12 @@ class CareAdvisorArrange(Protocol):
     async def update_facts(self, plant_id: PlantId, **facts: object) -> None: ...
     async def set_status(self, plant_id: PlantId, status: PlantStatus) -> None: ...
     async def diagnose(
-        self, plant_id: PlantId, *, issue_key: IssueKey, pest_type: PestType | None = None
+        self,
+        plant_id: PlantId,
+        *,
+        issue_key: IssueKey,
+        pest_type: PestType | None = None,
+        risks_noticed: tuple[StandingRiskKind, ...] = (),
     ) -> DiagnosisId: ...
     async def member(self, role: Role) -> Actor: ...
     async def archive(self, plant_id: PlantId) -> None: ...
@@ -567,6 +572,64 @@ class CareAdvisorConformance:
             if r.kind is StandingRiskKind.no_drainage
         )
         assert reopened.risk_id != risk.risk_id
+
+    async def test_a_diagnosis_never_opens_outgrown_pot(
+        self, subject: Subject[CareAdvisor]
+    ) -> None:
+        """Rule 4 (owner decision 2026-12-13): outgrown_pot is measured only."""
+        arr = arr_of(subject)
+        pid = await arr.plant()  # no plant height: the trigger is unknown
+        await arr.diagnose(
+            pid, issue_key=IssueKey.other, risks_noticed=(StandingRiskKind.outgrown_pot,)
+        )
+        await arr.settle()
+        assert StandingRiskKind.outgrown_pot not in self._kinds(
+            await subject.impl.standing_risks(pid)
+        )
+
+    async def test_a_diagnosis_does_not_reopen_a_dismissed_risk_after_an_evaluation(
+        self, subject: Subject[CareAdvisor]
+    ) -> None:
+        """Rule 6 (owner decision 2026-12-13, final QA round): 90 days, whatever an evaluation finds."""
+        arr = arr_of(subject)
+        arr.set_today(date(2027, 6, 7))
+        pid = await arr.plant()
+        kind = StandingRiskKind.dries_too_fast
+        await arr.diagnose(pid, issue_key=IssueKey.other, risks_noticed=(kind,))
+        await arr.settle()
+        [risk] = [r for r in await subject.impl.standing_risks(pid) if r.kind is kind]
+        await subject.impl.dismiss_risk(await arr.member(Role.admin), risk.risk_id, "no")
+        await subject.impl.evaluate_risks(pid)
+        arr.set_today(date(2027, 6, 8))
+        await arr.diagnose(pid, issue_key=IssueKey.other, risks_noticed=(kind,))
+        await arr.settle()
+        assert kind not in self._kinds(await subject.impl.standing_risks(pid))
+        technique = await subject.impl.technique_for(pid)
+        assert technique.amount_factor == 1.0 and technique.amount_note is None
+        arr.set_today(date(2027, 9, 6))  # 91 days after the dismissal: the hold is over
+        await arr.diagnose(pid, issue_key=IssueKey.other, risks_noticed=(kind,))
+        await arr.settle()
+        assert kind in self._kinds(await subject.impl.standing_risks(pid))
+
+    async def test_the_drainage_unknown_note_is_never_tuned_up(
+        self, subject: Subject[CareAdvisor]
+    ) -> None:
+        """Rule 2b: a pot that may have no drainage is never advised more because of a risk."""
+        arr = arr_of(subject)
+        fast = await arr.plant(drainage=Drainage.unknown)
+        await arr.diagnose(
+            fast, issue_key=IssueKey.other, risks_noticed=(StandingRiskKind.dries_too_fast,)
+        )
+        wet = await arr.plant(drainage=Drainage.unknown)
+        await arr.diagnose(
+            wet, issue_key=IssueKey.other, risks_noticed=(StandingRiskKind.chronically_wet,)
+        )
+        await arr.settle()
+        up = await subject.impl.technique_for(fast)
+        down = await subject.impl.technique_for(wet)
+        assert up.amount_factor == 1.15 and down.amount_factor == 0.85
+        assert up.notes[0].text == "If the pot has no drainage hole, give only about 265 ml."
+        assert down.notes[0].text == "If the pot has no drainage hole, give only about 225 ml."
 
     async def test_open_risks_are_those_of_active_plants_in_plant_order(
         self, subject: Subject[CareAdvisor]

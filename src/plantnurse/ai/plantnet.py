@@ -79,31 +79,31 @@ class PlantNet:
     async def identify(self, images: Sequence[Image]) -> tuple[PlantNetHit, ...] | None:
         """The hits (best first), `()` when Pl@ntNet found no species, or None when it was not consulted
         (no key, switch off, or the request failed: logged by type and status only)."""
-        async with self._slots:
-            key = self._api_key()
-            if not key or not images or not await self._enabled():  # checked at dispatch
-                return None
-            try:
-                # httpx's timeout is per phase; this bounds connect to last byte as a whole
-                async with (
-                    asyncio.timeout(self._timeout_s),
-                    httpx.AsyncClient(transport=self._transport, timeout=self._timeout_s) as http,
-                ):
-                    response = await http.post(
-                        PLANTNET_URL,
-                        params={"api-key": key, "nb-results": NB_RESULTS, "lang": LANGUAGE},
-                        files=[
-                            ("images", (f"photo{i}", image.data, image.media_type))
-                            for i, image in enumerate(images)
-                        ],
-                        data={"organs": ["auto"] * len(images)},
-                    )
-            except (
-                httpx.HTTPError,
-                TimeoutError,
-            ) as exc:  # transport faults carry no key; log the type only
-                logger.warning("plantnet request failed", extra={"error_type": type(exc).__name__})
-                return None
+        try:
+            # one bound for the whole call, the wait for a free slot included (ai-routes.md Identification 3)
+            async with asyncio.timeout(self._timeout_s):
+                async with self._slots:
+                    key = self._api_key()
+                    if not key or not images or not await self._enabled():  # checked at dispatch
+                        return None
+                    async with httpx.AsyncClient(
+                        transport=self._transport, timeout=self._timeout_s
+                    ) as http:
+                        response = await http.post(
+                            PLANTNET_URL,
+                            params={"api-key": key, "nb-results": NB_RESULTS, "lang": LANGUAGE},
+                            files=[
+                                ("images", (f"photo{i}", image.data, image.media_type))
+                                for i, image in enumerate(images)
+                            ],
+                            data={"organs": ["auto"] * len(images)},
+                        )
+        except (
+            httpx.HTTPError,
+            TimeoutError,
+        ) as exc:  # transport faults carry no key; log the type only
+            logger.warning("plantnet request failed", extra={"error_type": type(exc).__name__})
+            return None
         if response.status_code == 404:  # "Species not found": consulted, nothing to offer
             return ()
         if response.status_code != 200:

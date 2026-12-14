@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date, timedelta
+from datetime import date, timedelta, tzinfo
 
 from plantnurse.domain.enums import TaskKind, TaskState
 from plantnurse.domain.ids import OccurrenceId, PlantId
@@ -24,9 +24,11 @@ RISK_PHOTO_PREFIX = (
     "risk_photo:"  # source_ref care sets on a healthy plant's standing-risk photo request
 )
 BACKOFF_DAYS = (
-    2  # a healthy plant's open item makes a care day on its latest day and this many days after
+    2  # a healthy plant's open item makes a care day on its start day and this many days after
 )
-BACKOFF_EVERY = 3  # then on every third day (care-rules.md 7.1, owner decision 2026-12-13, Q16)
+BACKOFF_EVERY = (
+    3  # then all stale items together on every third day from the earliest start (7.1, Q16)
+)
 
 
 def reached_latest(item: Occurrence, day: date) -> bool:
@@ -38,23 +40,20 @@ def effective_latest(item: Occurrence) -> date:
     return max(item.latest_on, item.snoozed_until or item.latest_on)
 
 
+def start_day(item: Occurrence, zone: tzinfo | None = None) -> date:
+    """The later of the item's effective latest day and its household-local creation day, so an item
+    created already overdue is announced from the day it exists (care-rules.md 7.1). No zone: latest day."""
+    latest = effective_latest(item)
+    return latest if zone is None else max(latest, item.created_at.astimezone(zone).date())
+
+
 def rides_along(item: Occurrence) -> bool:
-    """A risk photo or a risk fix: it joins a care message that goes out, never makes a care day (Q17)."""
-    return item.kind is TaskKind.risk_fix or (
+    """A risk photo, a risk fix or an intake question: it joins a care message that goes out and never
+    makes a care day (Q17, final QA round)."""
+    return item.kind in (TaskKind.risk_fix, TaskKind.intake_question) or (
         item.kind is TaskKind.photo_request
         and (item.source_ref or "").startswith(RISK_PHOTO_PREFIX)
     )
-
-
-def makes_care_day(item: Occurrence, day: date, healthy_plants: frozenset[PlantId] | None) -> bool:
-    """The item has reached its latest day and counts today. A healthy plant's item backs off:
-    its latest day, the two days after, then every third day. `healthy_plants` None means no back-off."""
-    if rides_along(item) or not reached_latest(item, day):
-        return False
-    if healthy_plants is None or item.plant_id not in healthy_plants:
-        return True
-    gap = (day - effective_latest(item)).days
-    return gap <= BACKOFF_DAYS or (gap - BACKOFF_DAYS) % BACKOFF_EVERY == 0
 
 
 def is_care_day(
@@ -63,13 +62,20 @@ def is_care_day(
     day: date,
     drought_waterings: frozenset[OccurrenceId] = frozenset(),
     healthy_plants: frozenset[PlantId] | None = None,
+    zone: tzinfo | None = None,
 ) -> bool:
     preferred = day.isoweekday() in preferred_days
+    stale: list[date] = []  # start days of the healthy plants' items past their three own days
     for item in items:
         if item.state not in OPEN_STATES:
             continue
-        if makes_care_day(item, day, healthy_plants):
-            return True
+        if not rides_along(item) and reached_latest(item, day):
+            if healthy_plants is None or item.plant_id not in healthy_plants:
+                return True
+            start = start_day(item, zone)
+            if (day - start).days <= BACKOFF_DAYS:
+                return True
+            stale.append(start)
         if (
             preferred
             and item.kind in PREFERRED_KINDS
@@ -77,7 +83,8 @@ def is_care_day(
             and not (item.id in drought_waterings and day < item.due_on)
         ):
             return True
-    return False
+    # one shared phase: every third day counted from the earliest start among the stale items
+    return bool(stale) and ((day - min(stale)).days - BACKOFF_DAYS) % BACKOFF_EVERY == 0
 
 
 def care_days(
@@ -88,6 +95,7 @@ def care_days(
     *,
     drought_waterings: frozenset[OccurrenceId] = frozenset(),
     healthy_plants: frozenset[PlantId] | None = None,
+    zone: tzinfo | None = None,
 ) -> tuple[date, ...]:
     """The care days in from_date .. from_date + days - 1.
 
@@ -95,8 +103,10 @@ def care_days(
     preferred weekday (ISO 1-7) and a watering, check or reservoir item is inside its window. A chore
     alone never makes a care day before its latest day. `drought_waterings` names the drought-tolerant
     waterings, which a preferred day never pulls before their due day. Risk photos and risk fixes never
-    make a care day. Items of `healthy_plants` back off once overdue (latest day, +1, +2, then every
-    third day); None leaves every item daily once overdue.
+    make a care day; nor do intake questions. Items of `healthy_plants` back off: each has its start day (the
+    later of its latest day and, given `zone`, its local creation day) and the two days after it, then
+    all the stale ones together make a care day every third day from the earliest start (+5, +8, ...);
+    None leaves every item daily once overdue.
     """
     return tuple(
         day
@@ -107,5 +117,6 @@ def care_days(
             day := from_date + timedelta(days=offset),
             drought_waterings,
             healthy_plants,
+            zone,
         )
     )

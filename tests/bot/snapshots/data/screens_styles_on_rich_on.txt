@@ -932,7 +932,7 @@ How big is the pot?
 Small | callback | style=None | disabled=no ; Medium | callback | style=None | disabled=no
 Large | callback | style=None | disabled=no ; Extra large | callback | style=None | disabled=no
 📏 Type the size | callback | style=None | disabled=no
-I don't know | callback | style=None | disabled=no ; Not now | callback | style=None | disabled=no
+Not now | callback | style=None | disabled=no
 ← Back | callback | style=None | disabled=no
 🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
 
@@ -942,7 +942,7 @@ What does it grow in?
 --- keyboard
 Potting soil | callback | style=None | disabled=no ; Bark | callback | style=None | disabled=no
 Clay pebbles with a reservoir | callback | style=None | disabled=no ; Water culture | callback | style=None | disabled=no
-I don't know | callback | style=None | disabled=no ; Not now | callback | style=None | disabled=no
+Not now | callback | style=None | disabled=no
 ← Back | callback | style=None | disabled=no
 🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
 
@@ -1119,7 +1119,7 @@ How big is the pot?
 Small | callback | style=None | disabled=no ; Medium | callback | style=None | disabled=no
 Large | callback | style=None | disabled=no ; Extra large | callback | style=None | disabled=no
 📏 Type the size | callback | style=None | disabled=no
-I don't know | callback | style=None | disabled=no ; Not now | callback | style=None | disabled=no
+Not now | callback | style=None | disabled=no
 ← Back | callback | style=None | disabled=no
 🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
 

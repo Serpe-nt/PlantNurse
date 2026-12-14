@@ -72,6 +72,7 @@ class AddPlantScreen(Screen[NoParams]):
     name = "add_plant"
     code = "pa"
     params_model = NoParams
+    reopen_arrives = True  # the bottom row's Add plant on a result screen starts a new one
 
     def __init__(self, container: Container) -> None:
         self._flows = FlowStore(container)
@@ -383,7 +384,8 @@ def build_router(container: Container) -> Any:
                 species={
                     "key": cand["key"],
                     "name": cand["common"] or cand["sci"],
-                    "conf": cand["conf"],
+                    # Pl@ntNet's score is on its own scale: it is not shown as "% sure"
+                    "conf": None if cand.get("src") == "plantnet" else cand["conf"],
                 }
             )
             await state.set_state(AddStates.room)

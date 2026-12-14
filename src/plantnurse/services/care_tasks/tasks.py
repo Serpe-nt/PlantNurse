@@ -663,8 +663,8 @@ class TasksService:
             raise Conflict("occurrence_not_open", current=current)
         if until <= await self._d.today():
             raise ValidationFailed("until", "not_after_today")
-        # a snooze never moves earliest_on earlier; a snoozed one reads open from its own date
-        if current.state is TaskState.open and await self._d.today() < current.earliest_on:
+        # a snooze never moves earliest_on earlier; a snoozed one's earliest_on is its snoozed_until
+        if await self._d.today() < current.earliest_on:
             raise Refused("not_open_yet")
         limit = await self._d.engine().snooze_limit(occurrence_id)
         if limit is None:

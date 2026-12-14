@@ -543,7 +543,7 @@ Rules:
 10. **Unknown screen names** in `open`: `NotFound(entity="screen", id=name)` in `ENV` `dev` and `test`; in production, logged and `home` opens.
 11. **Notices.** A notice is one line of plain text shown above the screen text, escaped by the navigator, gone on the next render.
 12. **Pushed messages** (care messages, alerts, diagnosis cards, chat answers) are not screens: no chrome, no screen record. A `cgo` button on one opens the screen as the live screen by rules 2 and 3.
-13. **On open.** `open` awaits the target screen's `on_open(ctx, params)` once, before its render, when the target's name differs from the current screen's; `home` does the same unless Home is current. Paging, filters and `refresh` (same name), `back`, and a re-send after a failed edit never call it. Use it for "seen" markers such as a report badge; an exception from it follows the same path as one from `render`.
+13. **On open.** `open` awaits the target screen's `on_open(ctx, params)` once, before its render, when the target's name differs from the current screen's; `home` does the same unless Home is current. Paging, filters and `refresh` (same name), `back`, and a re-send after a failed edit never call it. Use it for "seen" markers such as a report badge; an exception from it follows the same path as one from `render`. A screen class with `reopen_arrives = True` also gets `on_open` when it is opened while already current (Add plant: its 🌱 button starts a new one), and a `Redirect` returned from an arrival's `on_open` or render gives the redirect target its own `on_open` (final QA round 2026-12-13).
 
 ## 9. Framework helpers
 

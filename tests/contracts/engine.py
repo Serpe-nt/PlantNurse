@@ -925,6 +925,46 @@ class EngineWindowsConformance:
         assert [d.is_care_day for d in result.days] == [i in {7, 8, 9, 12} for i in range(14)]
         assert result.next_care_day == day + timedelta(days=7)
 
+    async def test_staggered_stale_items_share_one_phase(self, subject: Subject[Engine]) -> None:
+        """Final QA round E1: three healthy plants' waterings with latest days 1, 2, 3 are three
+        independent phases under a per-item back-off and make every day a care day."""
+        arrange = cast(CompletionArrange, subject.arrange)
+        day = today_of(subject)
+        for n in range(3):
+            pid = await self._plant(subject, AVG)
+            await arrange.occurrence(pid, TaskKind.water, day + timedelta(days=n))
+        result = await subject.impl.upcoming(day, 14)
+        # each item's own three days (1-5), then one phase from the earliest start: 1 + 5, 8, 11
+        assert [d.is_care_day for d in result.days] == [
+            i in {1, 2, 3, 4, 5, 6, 9, 12} for i in range(14)
+        ]
+
+    async def test_an_item_created_overdue_starts_on_its_creation_day(
+        self, subject: Subject[Engine]
+    ) -> None:
+        """Final QA round E4: created today, four days past its latest day: today, +1, +2, +5, ..."""
+        arrange = cast(CompletionArrange, subject.arrange)
+        day = today_of(subject)
+        pid = await self._plant(subject, AVG)
+        await arrange.occurrence(pid, TaskKind.water, day - timedelta(days=5))
+        result = await subject.impl.upcoming(day, 10)
+        assert [d.is_care_day for d in result.days] == [i in {0, 1, 2, 5, 8} for i in range(10)]
+
+    async def test_an_intake_question_never_makes_a_care_day(
+        self, subject: Subject[Engine]
+    ) -> None:
+        arrange = cast(CompletionArrange, subject.arrange)
+        day = today_of(subject)
+        pid = await self._plant(subject, AVG)
+        await arrange.occurrence(
+            pid,
+            TaskKind.intake_question,
+            day - timedelta(days=3),
+            origin=TaskOrigin.intake_question,
+        )
+        result = await subject.impl.upcoming(day, 10)
+        assert not any(d.is_care_day for d in result.days)
+
     async def test_upcoming_lists_every_active_plant_with_estimates_marked(
         self, subject: Subject[Engine]
     ) -> None:

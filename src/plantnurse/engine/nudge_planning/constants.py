@@ -43,6 +43,9 @@ TROUBLE_KINDS = frozenset(
     }
 )
 TROUBLE_STATUSES = frozenset({PlantStatus.stressed, PlantStatus.critical})
+INTAKE_PER_MESSAGE = (
+    2  # intake questions one care message carries at most; starting value (care-rules.md 7.4)
+)
 
 
 def care_message_key(day: object) -> str:

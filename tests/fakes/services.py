@@ -673,8 +673,8 @@ class FakeStore:
                     target = occ
                     break
         self.facts.setdefault(plant_id, {})[fact] = state
-        if target is None:
-            return ()
+        if target is None or state not in (FactState.answered, FactState.unknown):
+            return ()  # "skipped" and "asked" leave the question open
         self.resolve(
             target.id,
             TaskState.done,
@@ -1897,8 +1897,8 @@ class FakeInventory:
         self.s.plant(plant_id)
         states = self.s.facts.get(plant_id, {})
         for fact in LAZY_FACT_ORDER:
-            if states.get(fact) in (None, FactState.skipped):
-                return fact
+            if states.get(fact) in (None, FactState.skipped, FactState.asked):
+                return fact  # an asked row still counts as missing, like the real service
         return None
 
     async def set_fact_state(
@@ -3615,7 +3615,8 @@ class FakeTasks:
             record = f"attachment:{resp.attachment_id}"
         elif kind is TaskKind.intake_question:
             fact = LazyFact((occ.payload or {})["fact"])
-            s.facts.setdefault(plant_id, {})[fact] = FactState.skipped
+            if s.facts.get(plant_id, {}).get(fact) is not FactState.answered:  # rule 8
+                s.facts.setdefault(plant_id, {})[fact] = FactState.skipped
         # not_now, acknowledged, risk_fix and seasonal_advice: the response only
         assert actor.member_id is not None
         new = s.resolve(
@@ -3735,7 +3736,7 @@ class FakeTasks:
             raise Conflict("occurrence_not_open", current=occ)
         if until <= s.today():
             raise ValidationFailed("until", "not_after_today")
-        if occ.state is TaskState.open and s.today() < occ.earliest_on:
+        if s.today() < occ.earliest_on:  # a snoozed one's earliest_on is its snoozed_until
             raise Refused("not_open_yet")
         limit = await s.engine.snooze_limit(occurrence_id) if s.engine is not None else None
         if limit is None:

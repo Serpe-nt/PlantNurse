@@ -18,6 +18,7 @@ from plantnurse.domain.enums import (
     PlantStatus,
     PotSize,
     Role,
+    StandingRiskKind,
     SymptomKind,
     TaskKind,
     TaskOrigin,
@@ -78,9 +79,16 @@ class Arrange:
         await self.w.set_status(plant_id, status)
 
     async def diagnose(
-        self, plant_id: PlantId, *, issue_key: IssueKey, pest_type: PestType | None = None
+        self,
+        plant_id: PlantId,
+        *,
+        issue_key: IssueKey,
+        pest_type: PestType | None = None,
+        risks_noticed: tuple[StandingRiskKind, ...] = (),
     ) -> DiagnosisId:
-        return await self.w.diagnose(plant_id, issue_key=issue_key, pest_type=pest_type)
+        return await self.w.diagnose(
+            plant_id, issue_key=issue_key, pest_type=pest_type, risks_noticed=risks_noticed
+        )
 
     async def member(self, role: Role) -> Actor:
         if role is Role.admin:

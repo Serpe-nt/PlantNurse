@@ -15,7 +15,7 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.methods import GetFile
 from aiogram.types import Message
 
-from plantnurse.bot.nudges.constants import PHOTO_WAIT
+from plantnurse.bot.nudges.constants import PHOTO_KEPT_LINE, PHOTO_WAIT
 from plantnurse.bot.nudges.pages import show_sheet
 from plantnurse.bot.nudges.render import make_ctx
 from plantnurse.bot.nudges.runtime import Nudges, PhotoResult
@@ -25,7 +25,7 @@ from plantnurse.bot.ui.out import TelegramOut
 from plantnurse.bot.ui.working import working
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.bot_framework import BotDeps, PhotoBatch, ScreenContext
-from plantnurse.domain.enums import PhotoSource, TaskResponse
+from plantnurse.domain.enums import PhotoSource, TaskResponse, TaskState
 from plantnurse.domain.errors import NotFound, ValidationFailed
 from plantnurse.domain.ids import OccurrenceId
 from plantnurse.domain.nudges import NudgePage
@@ -74,6 +74,16 @@ def photo_fallback(rt: Nudges) -> Callable[..., Awaitable[bool]]:
             plant = await deps.inventory.plant(occ.plant_id)
         except NotFound:
             return False
+        notice = None
+        if occ.state not in (
+            TaskState.open,
+            TaskState.snoozed,
+        ):  # replaced since "Send photo" was tapped
+            newer = [o for o in await deps.tasks.open_for_plant(plant.id) if o.kind is occ.kind]
+            if newer:
+                occ = newer[0]  # the photo answers the open request
+            else:
+                notice = PHOTO_KEPT_LINE
         later = None
         try:
             for message in batch.messages:
@@ -101,7 +111,7 @@ def photo_fallback(rt: Nudges) -> Callable[..., Awaitable[bool]]:
         )
         if later is None:
             rt.mem.waits[batch.chat_id] = wait  # still waiting: say so
-            await redraw(rt, nav, actor, page, occ.id)
+            await redraw(rt, nav, actor, page, occ.id, notice)
             return True
         if wait.complete:
             await deps.tasks.complete(
@@ -121,7 +131,7 @@ def photo_fallback(rt: Nudges) -> Callable[..., Awaitable[bool]]:
         except Exception as exc:  # the photo is saved; the comparison is the part that may fail
             logger.error("photo comparison failed", extra={"error_type": type(exc).__name__})
         rt.mem.photos[(batch.chat_id, occ.id)] = outcome
-        await redraw(rt, nav, actor, page, occ.id)
+        await redraw(rt, nav, actor, page, occ.id, notice)
         return True
 
     return handle
@@ -144,9 +154,14 @@ async def hold(
 
 
 async def redraw(
-    rt: Nudges, nav: Navigator, actor: Actor, page: NudgePage | None, occ_id: OccurrenceId
+    rt: Nudges,
+    nav: Navigator,
+    actor: Actor,
+    page: NudgePage | None,
+    occ_id: OccurrenceId,
+    notice: str | None = None,
 ) -> None:
     if page is None:
-        await nav.refresh()
+        await nav.refresh(notice=notice)
     else:
-        await show_sheet(rt, page, actor, occ_id)
+        await show_sheet(rt, page, actor, occ_id, notice=notice)

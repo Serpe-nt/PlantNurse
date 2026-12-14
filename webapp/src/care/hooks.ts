@@ -17,6 +17,7 @@ const REFUSED: Record<string, string> = {
   undo_expired: 'Too late to undo: the ten minutes have passed.',
   not_allowed: 'This task cannot be snoozed.',
   past_limit: 'This task cannot be snoozed any further.',
+  not_open_yet: 'This task is not due yet.',
   already_claimed: 'Someone else is already on it.',
   not_claimable: 'This task cannot be claimed.',
   not_an_alert: 'This is not an alert.',

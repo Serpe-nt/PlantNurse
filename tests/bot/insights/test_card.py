@@ -9,7 +9,7 @@ from aiogram.methods import EditMessageMedia, SendChatAction, SendPhoto
 
 from plantnurse.bot.insights.callbacks import UpgradeCb, WrongAct, WrongCb
 from plantnurse.bot.insights.constants import UPGRADE_CHANGED, UPGRADE_LABEL, WRONG_LABEL
-from plantnurse.bot.ui.constants import WORKING_LINE
+from plantnurse.bot.ui.constants import WORKING_ACTION_INTERVAL_S, WORKING_LINE
 from plantnurse.domain.bot_framework import PlantParams
 from plantnurse.domain.care_advisor import UpgradeSuggestion
 from plantnurse.domain.enums import PlantStatus, PositiveSign, StatusSource
@@ -221,12 +221,12 @@ async def test_the_note_goes_to_the_species_method_once_and_the_screen_shows_it_
             break
         await asyncio.sleep(0.005)
     assert len(seen) == 1
-    ih.clock.advance(timedelta(seconds=9))
     for _ in range(
         400
-    ):  # bounded poll: under load the render and action tasks may not have run yet
+    ):  # bounded poll: under load the repeat task may sleep only after a first advance
         if WORKING_LINE in ih.screen(ADMIN).text and len(ih.calls_of(SendChatAction)) >= 2:
             break
+        ih.clock.advance(timedelta(seconds=WORKING_ACTION_INTERVAL_S))
         await asyncio.sleep(0.005)
     assert WORKING_LINE in ih.screen(ADMIN).text
     assert len(ih.calls_of(SendChatAction)) >= 2

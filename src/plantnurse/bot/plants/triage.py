@@ -493,6 +493,10 @@ def _plain_rows(
     return tuple(rows)
 
 
+async def _archived(deps: BotDeps, plant_id: PlantId) -> bool:
+    return (await deps.inventory.plant(plant_id)).archived_at is not None
+
+
 def build_router() -> Any:
     router = make_router("plants_triage")
 
@@ -511,7 +515,7 @@ def build_router() -> Any:
         if (
             act in ("start", "plant", "go", "skip", "diag")
             and plant_id is not None
-            and (await deps.inventory.plant(plant_id)).archived_at is not None
+            and await _archived(deps, plant_id)
         ):
             await nav.refresh(notice=ARCHIVED_LINE)
             return
@@ -554,8 +558,15 @@ def build_router() -> Any:
 
     @router.callback_query(TriSymCb.filter())
     async def on_symptom(
-        query: CallbackQuery, callback_data: TriSymCb, nav: Navigator, state: FSMContext
+        query: CallbackQuery,
+        callback_data: TriSymCb,
+        deps: BotDeps,
+        nav: Navigator,
+        state: FSMContext,
     ) -> None:
+        if await _archived(deps, callback_data.plant_id):
+            await nav.refresh(notice=ARCHIVED_LINE)
+            return
         tri = await _tri(state, nav, callback_data.plant_id)
         chosen: list[str] = list(tri.get("symptoms", []))
         value = callback_data.symptom.value
@@ -572,6 +583,9 @@ def build_router() -> Any:
         nav: Navigator,
         state: FSMContext,
     ) -> None:
+        if await _archived(deps, callback_data.plant_id):
+            await nav.refresh(notice=ARCHIVED_LINE)
+            return
         wording = await deps.care_advisor.check_wording(callback_data.plant_id)
         if wording is None:
             await nav.refresh(notice=NOT_CHECKED_LINE)
@@ -607,6 +621,9 @@ def build_router() -> Any:
             return
         data = await state.get_data()
         tri: dict[str, Any] = data.get("tri") or {}
+        if await _archived(deps, PlantId(tri["plant_id"])):
+            await nav.refresh(notice=ARCHIVED_LINE)
+            return
         ids: list[int] = list(tri.get("photo_ids", []))
         try:
             async with nav.working("upload_photo"):
@@ -637,9 +654,13 @@ def build_router() -> Any:
         callback_data: CancelFollowCb,
         actor: Actor,
         deps: BotDeps,
+        nav: Navigator,
         out: TelegramOut,
     ) -> None:
         assert query.message is not None
+        if await _archived(deps, callback_data.plant_id):
+            await nav.refresh(notice=ARCHIVED_LINE)
+            return
         for occ in await deps.tasks.open_for_plant(callback_data.plant_id):
             if occ.kind is TaskKind.follow_up and occ.source_ref == (
                 f"diagnosis:{callback_data.diagnosis_id}"
@@ -662,9 +683,13 @@ def build_router() -> Any:
         query: CallbackQuery,
         callback_data: RescueCb,
         deps: BotDeps,
+        nav: Navigator,
         out: TelegramOut,
     ) -> None:
         assert query.message is not None
+        if await _archived(deps, callback_data.plant_id):
+            await nav.refresh(notice=ARCHIVED_LINE)
+            return
         chat_id = query.message.chat.id
         plant = await deps.inventory.plant(callback_data.plant_id)
         view = await deps.care_advisor.current_plan(plant.id)

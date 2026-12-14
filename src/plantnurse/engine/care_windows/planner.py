@@ -706,21 +706,31 @@ class Planner:
         marker = f"{k.SPRING_MARKER_PREFIX}{start.year}"
         if await self._get(marker) is not None:
             return
+        woken_key = f"{marker}:woken"  # plants a failed round already woke: a retry skips them
+        stored = await self._get(woken_key)
+        woken = {i for i in stored if isinstance(i, int)} if isinstance(stored, list) else set()
         dark_from = datetime.combine(
             self._dark_run_start(start, dark), time.min, tzinfo=await self.deps.zone()
         )
         failed = False
         for plant in await self._active():
+            if int(plant.id) in woken:
+                continue
             try:  # one plant's error never blocks the others (QA Q26)
                 await self._wake_plant(plant, local_day, dark_from)
+                woken.add(int(plant.id))
             except Exception as exc:
                 failed = True
                 logger.error(
                     "spring wake-up failed",
                     extra={"plant_id": int(plant.id), "error_type": type(exc).__name__},
                 )
-        if not failed:  # otherwise the next evaluation in the window runs it again (idempotent)
+        if not failed:
             await self._set(marker, {"on": local_day.isoformat()})
+            await self._del(woken_key)
+        else:  # the next evaluation in the window retries the failed plants only
+            ids: list[JsonValue] = [*sorted(woken)]
+            await self._set(woken_key, ids)
 
     @staticmethod
     def _dark_run_start(start: date, dark: tuple[int, ...]) -> date:

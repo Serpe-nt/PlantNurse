@@ -320,10 +320,8 @@ async def test_a_stand_the_services_refuse_is_asked_again_with_the_sizes_kept(
     text = h.screen(ADMIN).text
     assert "does not work" in text and "Where does it stand" in text
     await h.tap_and_pump(ADMIN, "On a shelf")
-    await h.tap_and_pump(
-        ADMIN, "Not now"
-    )  # the sizes are asked again; Not now keeps what was typed
-    await h.tap_and_pump(ADMIN, "Not now")
+    # the plant's height was kept when the stand was refused, so only the stand is asked again
+    assert "without the pot" not in h.screen(ADMIN).text and "❓" not in h.screen(ADMIN).text
     assert (await h.world.services.inventory.plant(plant)).plant_height_cm == 60.0
 
 

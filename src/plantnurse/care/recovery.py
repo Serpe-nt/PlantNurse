@@ -348,17 +348,17 @@ class Recovery:
         """A healthy plant with a leaf-visible open risk gets a photo request every 30 days (rule 5a)."""
         today = await self.d.today()
         for plant in await self.d.inventory.plants():
-            if plant.status is not PlantStatus.healthy or await self.active(plant.id) is not None:
-                continue  # rule 5 applies while stressed or critical
             ref = f"risk_photo:{plant.id}"
             opened = [
                 r.opened_at for r in await self.s.risks_of(plant.id) if r.kind in k.RISK_PHOTO_KINDS
             ]
-            if not opened:
+            if not opened:  # also during an episode: a photo for a closed risk must not linger
                 for occ in await self.d.tasks.open_for_plant(plant.id):
                     if occ.kind is TaskKind.photo_request and occ.source_ref == ref:
                         await self.d.tasks.cancel(SYSTEM, occ.id, reason="risk_closed")
                 continue
+            if plant.status is not PlantStatus.healthy or await self.active(plant.id) is not None:
+                continue  # rule 5 applies while stressed or critical
             anchor = await self.d.local(min(opened))
             n = (today - anchor).days // k.RISK_PHOTO_EVERY_DAYS
             if n < 1:

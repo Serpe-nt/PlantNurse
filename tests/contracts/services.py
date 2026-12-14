@@ -2153,12 +2153,13 @@ class TasksConformance:
         )
         assert len(await subject.impl.open_all()) == open_before  # no second occurrence
         assert len(await arr.events("occurrence_snoozed")) == 1
+        other = await occurrence(arr, subject, "aloe", key="w2")
         with pytest.raises(Refused) as far:
-            await subject.impl.snooze(arr.helper, occ, before.latest_on + 4 * DAYS)
+            await subject.impl.snooze(arr.helper, other, before.latest_on + 4 * DAYS)
         assert far.value.code == "past_limit"
         assert (
-            await subject.impl.snooze(arr.admin, occ, before.latest_on + 3 * DAYS)
-        ).id == occ  # exactly the limit
+            await subject.impl.snooze(arr.admin, other, before.latest_on + 3 * DAYS)
+        ).id == other  # exactly the limit
 
     async def test_snooze_before_the_window_opens_is_refused_and_moves_nothing(
         self, subject: Subject[Tasks]
@@ -2173,6 +2174,97 @@ class TasksConformance:
         after = await subject.impl.get(occ)
         assert (after.state, after.earliest_on) == (TaskState.open, before.earliest_on)
         assert len(await arr.events("occurrence_snoozed")) == 0
+
+    async def test_skipped_and_asked_leave_an_open_question_open(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        arr = arr_of(subject)
+        inv = arr.bundle.inventory
+        plant = pid(arr, "monstera")
+        q = await occurrence(
+            arr, subject, "monstera", TaskKind.intake_question, key="s1",
+            origin=TaskOrigin.intake_question, payload={"fact": "spot"},
+        )  # fmt: skip
+        for state in (FactState.skipped, FactState.asked):
+            await inv.set_fact_state(arr.admin, plant, LazyFact.spot, state)
+            assert (await arr.bundle.tasks.get(q)).state is TaskState.open
+        assert all(e.resolved_occurrence_ids == () for e in await arr.events("fact_state_changed"))
+        await inv.set_fact_state(arr.admin, plant, LazyFact.spot, FactState.unknown)
+        assert (await arr.bundle.tasks.get(q)).state is TaskState.done
+
+    async def test_a_downgrade_that_resolves_an_open_question_still_resolves_it(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        arr = arr_of(subject)
+        inv = arr.bundle.inventory
+        plant = pid(arr, "pelargonium")
+        await inv.set_height(arr.admin, plant, HeightPreset.table)
+        q = await occurrence(
+            arr, subject, "pelargonium", TaskKind.intake_question, key="s5",
+            origin=TaskOrigin.intake_question, payload={"fact": "height"},
+        )  # fmt: skip
+        before = len(await arr.events("fact_state_changed"))
+        await inv.set_fact_state(
+            arr.admin, plant, LazyFact.height, FactState.skipped, occurrence_id=q
+        )
+        assert (await inv.fact_states(plant))[LazyFact.height] is FactState.answered
+        resolved = await arr.bundle.tasks.get(q)
+        assert (resolved.state, resolved.response) == (TaskState.done, TaskResponse.answered)
+        events = (await arr.events("fact_state_changed"))[before:]
+        assert [(e.state, e.resolved_occurrence_ids) for e in events] == [
+            (FactState.answered, (q,))
+        ]
+        with pytest.raises(Conflict) as again:
+            await inv.set_fact_state(
+                arr.admin, plant, LazyFact.height, FactState.skipped, occurrence_id=q
+            )
+        assert again.value.reason == "occurrence_not_open"
+        assert len(await arr.events("fact_state_changed")) == before + 1
+
+    async def test_a_snoozed_one_is_not_snoozed_to_an_earlier_day(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        arr = arr_of(subject)
+        day = today(subject)
+        occ = await occurrence(arr, subject, "aloe", key="resnooze")
+        await subject.impl.snooze(arr.helper, occ, day + 3 * DAYS)
+        with pytest.raises(Refused) as err:
+            await subject.impl.snooze(arr.helper, occ, day + DAYS)
+        assert err.value.code == "not_open_yet"
+        after = await subject.impl.get(occ)
+        assert (after.state, after.snoozed_until, after.earliest_on) == (
+            TaskState.snoozed, day + 3 * DAYS, day + 3 * DAYS,
+        )  # fmt: skip
+        assert len(await arr.events("occurrence_snoozed")) == 1
+
+    async def test_not_now_on_a_question_never_downgrades_an_answered_fact(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        arr = arr_of(subject)
+        plant = pid(arr, "monstera")
+        await arr.bundle.inventory.update_facts(
+            arr.admin, plant, PlantFactsUpdate(pot_diameter_cm=21)
+        )
+        q = await occurrence(
+            arr, subject, "monstera", TaskKind.intake_question, key="nn",
+            origin=TaskOrigin.intake_question, payload={"fact": "pot"},
+        )  # fmt: skip
+        states = await arr.bundle.inventory.fact_states(plant)
+        assert states[LazyFact.pot] is FactState.answered
+        done = await subject.impl.complete(
+            arr.admin, q, 0, CompletionInput(response=TaskResponse.not_now), operation_id=op(7)
+        )
+        assert isinstance(done, Completed) and done.occurrence.state is TaskState.done
+        assert (await arr.bundle.inventory.fact_states(plant))[LazyFact.pot] is FactState.answered
+        # an unanswered fact still goes to skipped
+        q2 = await occurrence(
+            arr, subject, "monstera", TaskKind.intake_question, key="nn2",
+            origin=TaskOrigin.intake_question, payload={"fact": "spot"},
+        )  # fmt: skip
+        await subject.impl.complete(
+            arr.admin, q2, 0, CompletionInput(response=TaskResponse.not_now), operation_id=op(8)
+        )
+        assert (await arr.bundle.inventory.fact_states(plant))[LazyFact.spot] is FactState.skipped
 
     async def test_snooze_until_must_be_after_today(self, subject: Subject[Tasks]) -> None:
         arr = arr_of(subject)

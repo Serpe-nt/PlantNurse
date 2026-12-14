@@ -204,7 +204,9 @@ async def set_fact(tx: Tx, plant_id: PlantId, fact: LazyFact, state: FactState) 
     row = await tx.session.get(PlantFactRow, (plant_id, fact))
     if row is None:
         tx.session.add(PlantFactRow(plant_id=plant_id, fact=fact, state=state, updated_at=tx.now))
-    elif row.state is not state:
+    elif (
+        row.state is not state and row.state is not FactState.answered
+    ):  # never downgraded (rule 8)
         row.state = state
         row.updated_at = tx.now
     await tx.session.flush()

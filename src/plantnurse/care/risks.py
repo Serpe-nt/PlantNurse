@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import math
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from plantnurse.care import constants as k
@@ -176,8 +176,19 @@ class Risks:
             for e in await self.d.care.entries(plant_id)
         )
 
+    async def _diagnosis_hold_active(self, hold: object) -> bool:
+        """The dated hold of a dismissed diagnosis-noticed risk (rule 6): 90 days from the dismissal."""
+        if not isinstance(hold, dict) or "dismissed_on" not in hold:
+            return False
+        until = date.fromisoformat(str(hold["dismissed_on"])) + timedelta(
+            days=k.DIAGNOSIS_DISMISSAL_HOLD_DAYS
+        )
+        return await self.d.today() < until
+
     async def _hold_valid(self, plant_id: PlantId, hold: object) -> bool:
         """A repot hold stands while its repot entry is not voided; an undone repot lets the risk reopen."""
+        if isinstance(hold, dict) and "dismissed_on" in hold:
+            return await self._diagnosis_hold_active(hold)
         if not isinstance(hold, dict) or "repot_after" not in hold:
             return True  # a dismissal hold
         return await self._repotted_since(
@@ -284,8 +295,9 @@ class Risks:
                     elif risk is not None:
                         await self._ensure_fix(plant, risk)
                 elif judgement.holds is False:
-                    if await self.d.sget(hold_key) is not None:
-                        await self.d.sdel(hold_key)
+                    hold = await self.d.sget(hold_key)
+                    if hold is not None and not await self._diagnosis_hold_active(hold):
+                        await self.d.sdel(hold_key)  # a diagnosis dismissal outlasts the trigger
                     if risk is not None and not (
                         risk.source_diagnosis_id is not None and kind in DIAGNOSIS_ONLY_CLOSE
                     ):
@@ -393,9 +405,10 @@ class Risks:
             return risk
         async with self._lock:
             await self._cancel_fix(risk)
-            await self.d.sset(
-                f"dismissed:{risk.plant_id}:{risk.kind.value}", {"risk_id": int(risk_id)}
-            )
+            hold: dict[str, Any] = {"risk_id": int(risk_id)}
+            if risk.source_diagnosis_id is not None:
+                hold["dismissed_on"] = (await self.d.today()).isoformat()
+            await self.d.sset(f"dismissed:{risk.plant_id}:{risk.kind.value}", hold)
             return await self.s.close_risk(
                 risk_id, RiskCloseReason.dismissed, closed_by=actor.member_id, note=text
             )

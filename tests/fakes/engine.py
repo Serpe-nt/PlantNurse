@@ -89,7 +89,6 @@ from plantnurse.domain.enums import (
     SunTolerance,
     TaskKind,
     TaskOrigin,
-    TaskState,
     ToxicityLevel,
     UnavailableReason,
     Urgency,
@@ -268,39 +267,50 @@ def care_days(
     *,
     drought_waterings: frozenset[OccurrenceId] = frozenset(),
     healthy_plants: frozenset[PlantId] | None = None,
+    zone: tzinfo | None = None,
 ) -> tuple[date, ...]:
     """care-rules.md section 7.1: the care days in from_date .. from_date + days - 1.
 
     A day is a care day when an open item has reached its latest day (or is overdue; a snoozed item
     counts from its snoozed_until), or it is a preferred weekday and a watering, check or reservoir
     item is inside its window; a preferred day never pulls a drought-tolerant watering before its
-    due day (drought_waterings names them). Risk photos and risk fixes never make a care day; an
-    item of healthy_plants backs off once overdue: latest day, +1, +2, then every third day."""
+    due day (drought_waterings names them). Risk photos, risk fixes and intake questions never make a
+    care day. An item of healthy_plants has a start day (the later of its latest day and its local
+    creation day) and the two days after it; past those, all such stale items together make a care
+    day every third day from the earliest start among them (+5, +8, ...)."""
     out = []
     for offset in range(days):
         day = from_date + timedelta(days=offset)
+        stale: list[date] = []
+        hit = False
         for o in items:
             if o.state not in OPEN_STATES:
                 continue
-            reached = day >= o.latest_on and (o.snoozed_until is None or day >= o.snoozed_until)
-            rides_along = o.kind is TaskKind.risk_fix or (
+            rides_along = o.kind in (TaskKind.risk_fix, TaskKind.intake_question) or (
                 o.kind is TaskKind.photo_request and (o.source_ref or "").startswith("risk_photo:")
             )
-            gap = (day - max(o.latest_on, o.snoozed_until or o.latest_on)).days
-            if rides_along:
-                reached = False
-            elif reached and healthy_plants is not None and o.plant_id in healthy_plants:
-                reached = gap <= 2 or (gap - 2) % 3 == 0
-            preferred = (
+            reached = day >= o.latest_on and (o.snoozed_until is None or day >= o.snoozed_until)
+            if reached and not rides_along:
+                if healthy_plants is None or o.plant_id not in healthy_plants:
+                    hit = True
+                else:
+                    start = max(o.latest_on, o.snoozed_until or o.latest_on)
+                    if zone is not None:
+                        start = max(start, local_date(o.created_at, zone))
+                    if (day - start).days <= 2:
+                        hit = True
+                    else:
+                        stale.append(start)
+            if (
                 day.isoweekday() in preferred_days
                 and o.kind
                 in (TaskKind.water, TaskKind.refill, TaskKind.check, TaskKind.reservoir_check)
                 and o.includes(day)
                 and not (o.id in drought_waterings and day < o.due_on)
-            )
-            if reached or preferred:
-                out.append(day)
-                break
+            ):
+                hit = True
+        if hit or (stale and ((day - min(stale)).days - 2) % 3 == 0):
+            out.append(day)
     return tuple(out)
 
 
@@ -777,8 +787,8 @@ class FakeEngine:
         plant = self.s.plant(occ.plant_id)
         if occ.kind in NO_SNOOZE_KINDS or plant.status is not PlantStatus.healthy:
             return None
-        if occ.state is TaskState.open and self.s.today() < occ.earliest_on:
-            return None  # the window has not opened (QA round 2026-12-13)
+        if self.s.today() < occ.earliest_on:
+            return None  # the window has not opened; a snoozed item's opens at snoozed_until
         sens = await self.class_of(occ.plant_id) or WateringSensitivity.average
         limit = occ.original_latest_on + timedelta(days=DEFAULTS.snooze_allowance_days[sens.value])
         return limit if self.s.today() + timedelta(days=1) <= limit else None
@@ -1080,6 +1090,7 @@ class FakeEngine:
                 healthy_plants=frozenset(
                     p.id for p in s.active_plants() if p.status is PlantStatus.healthy
                 ),
+                zone=s.zone(),
             )
         )
         out = []
