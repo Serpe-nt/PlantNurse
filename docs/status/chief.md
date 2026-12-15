@@ -464,8 +464,17 @@ Open product choices, not built (ask the owner):
 - The first care message after setup lists every chore of every plant (53 items for 11 plants).
 - A holiday uses up the one-time cadence questions (no vacation mode).
 
-Results of the fix round (2026-12-15): N1 bot, N2 care and services, N3 engine all PASS on review, with follow-ups done; a new end-to-end test (`tests/e2e/test_qa3_lapse_flow.py`) runs the real engine, services and bot sink through an upgrade with 30 days of stored history: the first planning lapses nothing, every care message is delivered to both members, no message carries more than 2 cadence questions, and every page stays within 4,096 units and 100 buttons. Full check green: 5306 passed, 3 skipped; web 266.
+Results of the fix round (2026-12-15): N1 bot, N2 care and services, N3 engine all PASS on review, with follow-ups done; a new end-to-end test (`tests/e2e/test_qa3_lapse_flow.py`, not separately reviewed) runs the real engine, services and bot sink for 8 days after an upgrade: every care message is delivered to both members, no message carries more than 2 cadence questions, every page stays within 4,096 units and 100 buttons, and answers given through the bot reach the engine and the card. Its 30-day stored history does not by itself prove the cut-over (moving the cut-over into the past still passes it); the unit test `test_the_first_planning_after_the_upgrade_lapses_nothing` and the N3 review cover that. Full check green: 5306 passed, 3 skipped; web 266.
 
 Noise after the fixes (same probe and scenario as before): care messages on 49 of 60 days, 11.6 items per message on average (19.2 before round 3; the 9.7 measured on 369d378 was partly chores lapsing before they were due), 21 at most; 9 days caused only by the ignored plants' waterings, which never lapse. Known: a household that ignores many chores at once drains its cadence questions at 2 per message, so they can take one or two weeks to all be asked.
 
 **VPS update (owner runs it):** the usual update in `docs/RUNBOOK.md` §7 (pull, rebuild, restart). No migration: the new state lives in `package_state`. The first morning planning after the update writes the lapse cut-over day; lapses can start only after 3 delivered care messages after that.
+
+Recorded, not fixed (QA round 3):
+- The cadence question text says "3 times" literally (`bot/nudges/constants.py`); changing `LAPSE_AFTER_ROUNDS` would need the text changed too.
+- `GENERIC_PROFILE` in `tests/fakes/engine.py` has `source=generic`; copies of it that carry a class must set `source=seed` (`tests/fakes/care_advisor.py:1500`, `tests/care/conftest.py`), or the fake engine reads them as unknown class. A class override in the fake care advisor masks this today.
+- The fake care advisor creates both pest-watch inspections up front; the real one makes the second only after the first is answered.
+- A cadence question can be asked twice: when its first message is still retrying at the next planning, or when it was carried just before an upgrade (does not apply: 369d378 never ran on the VPS, as far as the Chief knows).
+- A message planned before the bot's page record existed shows fewer questions on its last page after a redraw; the answers still count.
+- An ignored setup question comes back about every 17 days (3 messages, then the 14-day gap), for as long as it is ignored.
+- A household that ignores many chores at once drains its cadence questions at 2 per message, over one or two weeks.
