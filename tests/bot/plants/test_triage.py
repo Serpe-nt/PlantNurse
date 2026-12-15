@@ -486,6 +486,10 @@ async def test_second_opinion_is_admin_only_and_its_own_recorded_message(
     assert "Second opinion" not in [b.text for b in h.buttons(HELPER)]
     h.session.text(ADMIN, "/start")
     await h.pump()
+    await press(
+        h, ADMIN, f"cgo:cc:{int(plant)}"
+    )  # the helper's open asked nothing: the admin is asked
+    await h.tap_and_pump(ADMIN, "Not now")
     await press(h, ADMIN, f"cgo:cc:{int(plant)}")
     h.ai.arrange.script("rescue_plan", ok(second_opinion_output(holds=False)))
     await h.tap_and_pump(ADMIN, "Second opinion")

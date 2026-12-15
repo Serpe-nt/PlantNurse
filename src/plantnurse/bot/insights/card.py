@@ -27,7 +27,12 @@ from plantnurse.bot.insights.constants import (
 from plantnurse.bot.insights.images import render_photo
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
-from plantnurse.bot.ui.theme import ESTIMATE_WORD, STATUS_WORD, SUGGESTION_MARK
+from plantnurse.bot.ui.theme import (
+    ESTIMATE_WORD,
+    STATUS_WORD,
+    SUGGESTION_MARK,
+    labelled_estimate,
+)
 from plantnurse.container import Container
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.bot_framework import (
@@ -65,8 +70,8 @@ async def risk_lines(ctx: ScreenContext, plant: Plant) -> tuple[str, ...]:
     for risk in await ctx.deps.care_advisor.standing_risks(plant.id):
         if risk.closed_at is not None:
             continue
-        tag = f" ({ESTIMATE_WORD})" if risk.is_estimate else ""
-        lines.append(f"{RISK_MARK} {esc(risk.explanation)}{tag}")
+        why = labelled_estimate(risk.explanation) if risk.is_estimate else risk.explanation
+        lines.append(f"{RISK_MARK} {esc(why)}")
         lines.append(f"    Fix: {esc(risk.fix)}")
     return tuple(lines)
 

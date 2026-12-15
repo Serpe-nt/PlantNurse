@@ -19,6 +19,7 @@ from plantnurse.domain.care_advisor import CareAdvisor
 from plantnurse.domain.engine import Engine
 from plantnurse.domain.enums import (
     AdminNoticeKind,
+    ChoreCadence,
     ClaimState,
     DecisionAction,
     DeliveryReason,
@@ -28,6 +29,7 @@ from plantnurse.domain.enums import (
     NudgeSwitch,
     PlantStatus,
     TaskKind,
+    TaskOrigin,
     UrgentAlertKind,
     WateringSensitivity,
 )
@@ -42,6 +44,7 @@ from plantnurse.domain.nudges import (
     ClaimQuestionContent,
     NewNudge,
     NoRecipientPayload,
+    Nudge,
     OverdueTroublePayload,
     QuietWeekContent,
     UrgentAlertContent,
@@ -54,15 +57,15 @@ from plantnurse.engine.care_windows import constants as cw_k
 from plantnurse.engine.care_windows.cadence import Cadences, interval_days
 from plantnurse.engine.care_windows.care_days import cap_intake, rides_along, start_day
 from plantnurse.engine.care_windows.part import CareWindowsImpl
+from plantnurse.engine.care_windows.planner import Planner as CwPlanner
 from plantnurse.engine.guards.facts import Deps
 from plantnurse.engine.nudge_planning import constants as k
 from plantnurse.engine.nudge_planning.content import (
     Entry,
     care_message_content,
     evening_reminder_content,
-    occurrence_plants,
 )
-from plantnurse.engine.nudge_planning.lapse import lapsing_items
+from plantnurse.engine.nudge_planning.lapse import carried_ids, lapsing_items, sent_care_messages
 from plantnurse.engine.nudge_planning.store import NudgeStoreImpl
 from plantnurse.engine.nudge_planning.times import load_rules
 from plantnurse.state import JsonValue
@@ -74,6 +77,12 @@ _UTC_FORMAT = "%Y%m%dT%H%M%SZ"  # an instant inside a key (nudges.md section 1)
 
 def _healthy(plants: dict[PlantId, Plant]) -> frozenset[PlantId]:
     return frozenset(p.id for p in plants.values() if p.status is PlantStatus.healthy)
+
+
+def _carries_a_question(message: Nudge) -> bool:
+    return isinstance(message.content, CareMessageContent) and bool(
+        message.content.cadence_questions
+    )
 
 
 def utc_text(instant: datetime) -> str:
@@ -302,52 +311,53 @@ class Planner:
     async def _lapse(
         self, day: date, plants: dict[PlantId, Plant], open_items: list[Occurrence]
     ) -> list[Occurrence]:
-        """Lapse the items left in 3 released care messages; the open items that remain."""
-        await self._mark_asked()
-        lapsing = await lapsing_items(self.store, open_items, day)
+        """Lapse the items left in 3 delivered care messages; the open items that remain."""
+        cadences = Cadences(self._c)
+        cut_over = await cadences.ensure_lapse_since(day)
+        await self._mark_asked(cut_over)
+        lapsing = await lapsing_items(
+            self.store, self.deps.opt(CareAdvisor), open_items, day, cut_over
+        )
         for occ in lapsing:
             try:
-                await self._lapse_one(occ, day)
+                await self._lapse_one(occ, day, plants)
             except Conflict:  # resolved meanwhile: nothing to lapse
                 continue
         return await self._open_items(plants) if lapsing else open_items
 
-    async def _lapse_one(self, occ: Occurrence, day: date) -> None:
+    async def _lapse_one(self, occ: Occurrence, day: date, plants: dict[PlantId, Plant]) -> None:
         tasks = self.deps.get(Tasks)
-        if occ.kind in (TaskKind.intake_question, TaskKind.photo_request):
+        if occ.kind in (TaskKind.intake_question, TaskKind.photo_request, TaskKind.seasonal_advice):
             # the fact is asked again after the usual gap (ensure_intake); a risk photo comes monthly
             await tasks.supersede(SYSTEM, occ.id)
             return
         cadences = Cadences(self._c)
+        recurrence = occ.origin is TaskOrigin.recurrence
         if occ.kind is TaskKind.risk_fix:
             due = day + timedelta(days=cw_k.RISK_FIX_LAPSE_DAYS)
-        else:
-            due = day + timedelta(
-                days=interval_days(occ.kind, await cadences.get(occ.plant_id, occ.kind))
+        else:  # the pest watch is no chore a member sets: its interval is the normal one
+            cadence = (
+                await cadences.get(occ.plant_id, occ.kind) if recurrence else ChoreCadence.normal
             )
-        if occ.kind is not TaskKind.risk_fix and not await cadences.asked(occ.plant_id, occ.kind):
+            due = day + timedelta(days=interval_days(occ.kind, cadence))
+        if recurrence and not await cadences.asked(occ.plant_id, occ.kind):
             # first, so a crash before the re-date cannot lose the question (the next planning
-            # lapses the item again)
+            # lapses the item again); the pest watch asks none
             await cadences.add_pending(occ.plant_id, occ.kind, day)
-        win = await self._windows.window_for(occ.kind, occ.origin, occ.plant_id, due)
-        await tasks.redate(
-            SYSTEM,
-            occ.id,
-            due_on=due,
-            earliest_on=win.earliest_on,
-            latest_on=win.latest_on,
-            reset_original=True,
-        )
+        # a recurrence chore is re-dated only where its kind applies on that day, else superseded
+        await CwPlanner(self._c, self._windows).move_item(occ, plants[occ.plant_id], due)
 
-    async def _mark_asked(self) -> None:
-        """A pending cadence question a released care message carried is asked: never again."""
+    async def _mark_asked(self, cut_over: date) -> None:
+        """A pending cadence question a delivered care message carried is asked: never again."""
         cadences = Cadences(self._c)
         pending = await cadences.pending()
         if not pending:
             return
         sent = [
             m.content
-            for m in await self.store.released_care_messages(min(pending.values()))
+            for m in await sent_care_messages(
+                self.store, max(cut_over, min(pending.values())), _carries_a_question
+            )
             if isinstance(m.content, CareMessageContent)
         ]
         for (plant_id, kind), since in pending.items():
@@ -361,23 +371,20 @@ class Planner:
                 await cadences.mark_asked(plant_id, kind)
 
     async def _cadence_questions(self, plants: dict[PlantId, Plant]) -> list[CadenceQuestion]:
-        """Every pending question of a plant that is still active, by plant and kind."""
-        return [
-            CadenceQuestion(plant_id=plant_id, kind=kind)
-            for (plant_id, kind) in sorted(await Cadences(self._c).pending())
+        """The waiting questions of active plants, oldest first, at most CADENCE_QUESTIONS_PER_MESSAGE."""
+        waiting = sorted(
+            (since, plant_id, kind)
+            for (plant_id, kind), since in (await Cadences(self._c).pending()).items()
             if plant_id in plants
+        )
+        return [
+            CadenceQuestion(plant_id=p, kind=kind)
+            for _, p, kind in waiting[: cw_k.CADENCE_QUESTIONS_PER_MESSAGE]
         ]
 
     async def _carried(self, day: date, open_items: list[Occurrence]) -> list[Occurrence]:
         """Items of yesterday's care message that the cut-off cancelled and that are still open."""
-        yesterday = await self.store.by_key(k.care_message_key(day - timedelta(days=1)))
-        if (
-            yesterday is None
-            or yesterday.state is not NudgeState.cancelled
-            or yesterday.cancel_reason is not DeliveryReason.cut_off
-        ):
-            return []
-        ids = {o for o, _ in occurrence_plants(yesterday.content)}
+        ids = await carried_ids(self.store, day)
         return [o for o in open_items if o.id in ids]
 
     # -- evening reminder ----------------------------------------------------------------------

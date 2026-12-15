@@ -1053,7 +1053,85 @@ class EngineWindowsConformance:
         await subject.impl.set_chore_cadence(admin, pid, TaskKind.rotate, ChoreCadence.normal)
         await arrange.resolve(after.id)
         (normal,) = await arrange.open_of(pid, TaskKind.rotate)
-        assert normal.due_on == after.due_on + timedelta(days=14)
+        # back to normal moved the open one back by the extra interval (rule 13), so its successor
+        # lands where the doubled one was
+        assert normal.due_on == after.due_on
+
+    async def test_a_chore_that_does_not_apply_makes_no_next_one(
+        self, subject: Subject[Engine]
+    ) -> None:
+        """Recurrence asks where the kind applies: mist only when it helps, feeding in the feeding
+        months, nothing for the unknown class (engine.md rule 1.13, care-rules.md 7.11)."""
+        arrange = cast(CompletionArrange, subject.arrange)
+        for kind in (
+            TaskKind.mist,
+            TaskKind.feed,
+        ):  # the generic profile: misting does not help; December
+            pid, chore = await self._chore(subject, kind)
+            await arrange.resolve(chore.id)
+            assert await arrange.open_of(pid, kind) == (), kind
+        unknown = await self._plant(subject, None)
+        due = today_of(subject) + timedelta(days=3)
+        await arrange.occurrence(unknown, TaskKind.rotate, due, origin=TaskOrigin.recurrence)
+        (rotate,) = await arrange.open_of(unknown, TaskKind.rotate)
+        await arrange.resolve(rotate.id)
+        assert await arrange.open_of(unknown, TaskKind.rotate) == ()
+        pid, chore = await self._chore(subject, TaskKind.rotate)  # the control: it applies
+        await arrange.resolve(chore.id)
+        assert len(await arrange.open_of(pid, TaskKind.rotate)) == 1
+
+    async def test_half_as_often_supersedes_a_chore_whose_kind_does_not_apply_on_the_new_day(
+        self, subject: Subject[Engine]
+    ) -> None:
+        arrange = cast(CompletionArrange, subject.arrange)
+        admin = await arrange.admin()
+        pid, _ = await self._chore(subject, TaskKind.feed)  # December: no feeding month
+        await subject.impl.set_chore_cadence(admin, pid, TaskKind.feed, ChoreCadence.half)
+        assert await arrange.open_of(pid, TaskKind.feed) == ()
+
+    async def test_back_to_normal_from_half_moves_the_open_chore_back_by_the_extra_interval(
+        self, subject: Subject[Engine]
+    ) -> None:
+        arrange = cast(CompletionArrange, subject.arrange)
+        admin = await arrange.admin()
+        pid, before = await self._chore(subject, TaskKind.rotate)
+        await subject.impl.set_chore_cadence(admin, pid, TaskKind.rotate, ChoreCadence.half)
+        (halved,) = await arrange.open_of(pid, TaskKind.rotate)
+        assert halved.due_on == before.due_on + timedelta(days=14)
+        await subject.impl.set_chore_cadence(admin, pid, TaskKind.rotate, ChoreCadence.normal)
+        (back,) = await arrange.open_of(pid, TaskKind.rotate)
+        assert back.id == before.id and back.due_on == before.due_on  # never before today
+        assert back.earliest_on <= back.due_on <= back.latest_on
+
+    async def test_stopping_and_resuming_twice_on_one_day_makes_a_chore_each_time(
+        self, subject: Subject[Engine]
+    ) -> None:
+        arrange = cast(CompletionArrange, subject.arrange)
+        admin = await arrange.admin()
+        pid, _ = await self._chore(subject, TaskKind.rotate)
+        for _ in range(2):
+            await subject.impl.set_chore_cadence(admin, pid, TaskKind.rotate, ChoreCadence.stopped)
+            assert await arrange.open_of(pid, TaskKind.rotate) == ()
+            await subject.impl.set_chore_cadence(admin, pid, TaskKind.rotate, ChoreCadence.normal)
+            assert len(await arrange.open_of(pid, TaskKind.rotate)) == 1
+
+    async def test_upcoming_lists_two_intake_questions_at_most_on_a_care_day(
+        self, subject: Subject[Engine]
+    ) -> None:
+        arrange = cast(CompletionArrange, subject.arrange)
+        day = today_of(subject)
+        plants = [await self._plant(subject, AVG) for _ in range(4)]
+        stressed = await self._plant(subject, AVG, PlantStatus.stressed)  # a care day every day
+        water = await arrange.occurrence(stressed, TaskKind.water, day)
+        questions = [
+            await arrange.occurrence(
+                p, TaskKind.intake_question, day, origin=TaskOrigin.intake_question
+            )
+            for p in plants
+        ]
+        today_row = (await subject.impl.upcoming(day)).days[0]
+        assert today_row.is_care_day and water in today_row.occurrence_ids
+        assert sum(1 for q in questions if q in today_row.occurrence_ids) == 2
 
     async def test_upcoming_lists_every_active_plant_with_estimates_marked(
         self, subject: Subject[Engine]

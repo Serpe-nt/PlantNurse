@@ -129,6 +129,38 @@ async def test_a_check_completed_through_its_task_with_a_reading_queues_a_re_eva
     assert pid in asked  # the reading_recorded event is not emitted on this path
 
 
+async def test_a_resolution_with_a_care_entry_queues_a_re_evaluation(
+    engine_world: EngineWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """QA round 3 item 7: a watering done through a task makes the morning decision stale."""
+    w = engine_world
+    pid = await past_calibration(w)
+    occ = await w.occurrence(pid, TaskKind.water, w.today)
+    await w.drain()
+    asked = spy_requests(monkeypatch)
+    async with w.db.transaction() as session:
+        await emit(
+            session,
+            ev.OccurrenceResolvedEvent(
+                occurred_at=w.clock.now(),
+                occurrence_id=occ,
+                plant_id=pid,
+                kind=TaskKind.water,
+                origin=TaskOrigin.ready_reading,
+                state=TaskState.done,
+                via=ResolvedVia.task,
+                by=None,
+                response=TaskResponse.watered,
+                record_ref="care:1",
+                closed_diagnosis_id=None,
+                closed_symptom_ids=(),
+                care_state_revision=0,
+            ),
+        )
+    await w.drain()
+    assert pid in asked
+
+
 async def test_a_resolution_without_a_reading_queues_nothing_here(
     engine_world: EngineWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -137,7 +169,7 @@ async def test_a_resolution_without_a_reading_queues_nothing_here(
     occ = await w.occurrence(pid, TaskKind.rotate, w.today)
     await w.drain()  # the events of the set-up first
     asked = spy_requests(monkeypatch)
-    for ref in ("care:1", None, "growth:1"):
+    for ref in (None, "growth:1"):
         async with w.db.transaction() as session:
             await emit(
                 session,

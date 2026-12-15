@@ -8,7 +8,7 @@ from functools import partial
 from plantnurse.bot.registry import registry_of
 from plantnurse.bot.screens import grid, soft_call, soft_visible
 from plantnurse.bot.ui.callbacks import screen_button
-from plantnurse.bot.ui.chores import card_chores_line
+from plantnurse.bot.ui.chores import changed_chores, chores_line
 from plantnurse.bot.ui.links import plant_app_url
 from plantnurse.bot.ui.nav import Redirect
 from plantnurse.bot.ui.text import esc
@@ -25,6 +25,7 @@ from plantnurse.bot.ui.theme import (
     TASK_MARK,
     TASK_WORD,
     fmt_date,
+    labelled_estimate,
 )
 from plantnurse.container import Container
 from plantnurse.domain.bot_framework import (
@@ -39,6 +40,8 @@ from plantnurse.domain.bot_framework import (
 )
 from plantnurse.domain.care_advisor import RoomPattern
 from plantnurse.domain.enums import (
+    ActorKind,
+    ChoreCadence,
     PhotoSize,
     PotMaterial,
     PotSize,
@@ -96,7 +99,11 @@ class PlantCardScreen(Screen[PlantParams]):
         lines.append(await self._light(ctx, plant))
         lines.extend(await self._advice(ctx, plant))
         lines.extend(await self._shared_cause(ctx, plant))
-        lines.extend(await self._chores(ctx, plant))
+        changed: dict[TaskKind, ChoreCadence] = await soft_call(
+            "plant_card", "chores", partial(changed_chores, deps.engine, plant.id), {}
+        )
+        line = chores_line(changed)
+        lines.extend([line] if line is not None else [])
         lines.extend(await self._suggestions(ctx, plant))
         for entry in reg.entries("card_lines"):
             lines.extend(
@@ -127,6 +134,15 @@ class PlantCardScreen(Screen[PlantParams]):
                         callback_data=action.callback(plant),
                     )
                 )
+        if (  # a helper has no Edit: the changed chores are reachable from the card (care-rules 7.11)
+            changed
+            and ctx.actor.kind is ActorKind.helper
+            and plant.archived_at is None
+            and reg.screen("edit_chores") is not None
+        ):
+            buttons.append(
+                screen_button(reg, "🔧 Chores", "edit_chores", PlantParams(plant_id=plant.id))
+            )
         rows = list(grid(buttons))
         url = plant_app_url(deps.settings, plant.id)
         if url is not None:
@@ -136,6 +152,10 @@ class PlantCardScreen(Screen[PlantParams]):
 
     async def _first_open(self, ctx: ScreenContext, plant: Plant) -> None:
         """The first open of a card writes its key and, when asked, shows the next missing fact."""
+        if plant.archived_at is not None or not await ctx.deps.inventory.can_edit_facts(
+            ctx.actor, plant.id
+        ):
+            return  # a question only someone who can answer it may be shown; the card stays unmarked
         first = await mark_card_opened(self._c, ctx.deps, plant.id)
         reg = registry_of(self._c)
         if first and reg.screen("intake_question") is not None:
@@ -231,7 +251,7 @@ class PlantCardScreen(Screen[PlantParams]):
         lines = ["", head]
         lines += [f"• {esc(e.summary)}" for e in advice.evidence[:FACT_LINES]]
         lines += [
-            f"• {esc(e.summary)} ({ESTIMATE_WORD})" for e in advice.estimates[:ESTIMATE_LINES]
+            f"• {esc(labelled_estimate(e.summary))}" for e in advice.estimates[:ESTIMATE_LINES]
         ]
         lines += [f"⏸ {esc(h.reason)}" for h in advice.holds]
         lines += [f"⚠️ {esc(s)}" for s in dict.fromkeys(a.summary for a in advice.alerts)]
@@ -256,14 +276,6 @@ class PlantCardScreen(Screen[PlantParams]):
             (),
         )
         return [f"🏠 {esc(p.text)}" for p in patterns if plant.id in p.plant_ids]
-
-    @staticmethod
-    async def _chores(ctx: ScreenContext, plant: Plant) -> list[str]:
-        """One line when a member changed how often a chore comes (care-rules.md 7.11)."""
-        line = await soft_call(
-            "plant_card", "chores", partial(card_chores_line, ctx.deps, plant.id), None
-        )
-        return [] if line is None else [line]
 
     @staticmethod
     async def _suggestions(ctx: ScreenContext, plant: Plant) -> list[str]:

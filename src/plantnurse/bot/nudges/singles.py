@@ -11,7 +11,7 @@ from plantnurse.bot.nudges.sheets import advice_changed_lines
 from plantnurse.bot.ui.callbacks import screen_button
 from plantnurse.bot.ui.links import app_url
 from plantnurse.bot.ui.text import esc
-from plantnurse.bot.ui.theme import STATUS_WORD, TASK_WORD, fmt_date, fmt_time
+from plantnurse.bot.ui.theme import STATUS_WORD, TASK_WORD, WAITING_FOR, fmt_date, fmt_time
 from plantnurse.domain.bot_framework import (
     Button,
     ButtonIntent,
@@ -89,7 +89,7 @@ async def alert_view(c: Ctx, nudge: Nudge) -> View:
         title = "🚨 <b>Waiting too long</b>"
         body = (
             f"{subject} ({STATUS_WORD[p.status]}) has been waiting for "
-            f"{TASK_WORD[p.task_kind].lower()} since {fmt_date(p.original_latest_on)}."
+            f"{WAITING_FOR[p.task_kind]} since {fmt_date(p.original_latest_on)}."
         )
     else:
         assert isinstance(p, PestsNearbyPayload)
@@ -228,7 +228,7 @@ async def admin_view(c: Ctx, nudge: Nudge) -> View:
     elif isinstance(p, NoRecipientPayload):
         name = await plant_name(c, p.plant_id) or "A plant"
         text = (
-            f"⚠️ <b>Nobody to tell</b>\n{esc(name)} needs {esc(TASK_WORD[p.task_kind].lower())}, "
+            f"⚠️ <b>Nobody to tell</b>\n{esc(name)} needs {WAITING_FOR[p.task_kind]}, "
             f"and nobody has had care messages on since {when(c, p.since)}."
         )
         rows.append(

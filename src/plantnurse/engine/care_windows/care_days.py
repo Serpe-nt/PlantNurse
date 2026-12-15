@@ -60,7 +60,7 @@ def start_day(item: Occurrence, zone: tzinfo | None = None) -> date:
 def rides_along(item: Occurrence) -> bool:
     """A risk photo, a risk fix or an intake question: it joins a care message that goes out and never
     makes a care day (Q17, final QA round)."""
-    return item.kind in (TaskKind.risk_fix, TaskKind.intake_question) or (
+    return item.kind in (TaskKind.risk_fix, TaskKind.intake_question, TaskKind.seasonal_advice) or (
         item.kind is TaskKind.photo_request
         and (item.source_ref or "").startswith(RISK_PHOTO_PREFIX)
     )

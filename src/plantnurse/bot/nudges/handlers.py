@@ -16,6 +16,7 @@ from typing import Any
 from aiogram import Router
 from aiogram.types import CallbackQuery
 
+from plantnurse.bot.nudges.cadence import answer_key
 from plantnurse.bot.nudges.callbacks import (
     NaAck,
     NaAct,
@@ -30,7 +31,6 @@ from plantnurse.bot.nudges.constants import (
     ALREADY_UNDONE_LINE,
     CADENCE_ANSWERED,
     CADENCE_GONE_LINE,
-    CADENCE_KEY,
     CADENCE_NOT_A_CHORE_LINE,
     CADENCE_PLANT_GONE_LINE,
     CADENCE_STALE_LINE,
@@ -44,7 +44,7 @@ from plantnurse.bot.nudges.render import OPEN, WATERINGS, answered_code
 from plantnurse.bot.nudges.runtime import Nudges, PhotoWait
 from plantnurse.bot.nudges.sheets import OBSERVATIONS, stale_changed
 from plantnurse.bot.ui.chores import chore_word
-from plantnurse.bot.ui.constants import GONE_LINE
+from plantnurse.bot.ui.constants import GONE_LINE, QUESTION_DONE_LINE
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
 from plantnurse.domain.actor import Actor
@@ -193,6 +193,9 @@ def build_router(rt: Nudges) -> Router:
             await tap.list(GONE_LINE)
             return
         if occ.kind is TaskKind.intake_question:
+            if occ.state not in OPEN:  # answered or withdrawn since the message was sent
+                await tap.list(QUESTION_DONE_LINE)
+                return
             params = intake_params(occ)
             if params is not None and nav.has_screen("intake_question"):
                 await nav.open("intake_question", params)
@@ -486,27 +489,34 @@ def build_router(rt: Nudges) -> Router:
             await tap.list(CADENCE_PLANT_GONE_LINE)
             return
         who = f"{chore_word(kind).capitalize()} ({nickname})"
-        before = await answered_code(rt, callback_data.plant_id, kind)
-        if before is not None:
-            await tap.list(f"{CADENCE_STALE_LINE} {who}: {CADENCE_ANSWERED[before]}")
+        key = answer_key(callback_data.plant_id, kind)
+        async with (
+            rt.container.db.transaction() as session
+        ):  # the answer is claimed first: one wins
+            won = await deps.state.set_if_absent(session, key, callback_data.act)
+        if not won:
+            before = await answered_code(rt, callback_data.plant_id, kind)
+            said = CADENCE_ANSWERED.get(before or "", "answered.")
+            await tap.list(f"{CADENCE_STALE_LINE} {who}: {said}")
             return
+        refusal = None
         try:
             await deps.engine.set_chore_cadence(actor, callback_data.plant_id, kind, cadence)
         except PermissionDenied:
-            await tap.list(NOT_ALLOWED_LINE)
-            return
+            refusal = NOT_ALLOWED_LINE
         except NotFound:
-            await tap.list(CADENCE_PLANT_GONE_LINE)
-            return
+            refusal = CADENCE_PLANT_GONE_LINE
         except ValidationFailed:
-            await tap.list(CADENCE_NOT_A_CHORE_LINE)
+            refusal = CADENCE_NOT_A_CHORE_LINE
+        except Exception:  # nothing was set: the claim goes, so the question can be answered again
+            async with rt.container.db.transaction() as session:
+                await deps.state.delete(session, key)
+            raise
+        if refusal is not None:
+            async with rt.container.db.transaction() as session:  # the engine refused: still open
+                await deps.state.delete(session, key)
+            await tap.list(refusal)
             return
-        async with rt.container.db.transaction() as session:
-            await deps.state.set_if_absent(
-                session,
-                f"{CADENCE_KEY}{int(callback_data.plant_id)}:{kind.value}",
-                callback_data.act,
-            )
         await rerender_nudge(rt, page.nudge_id)  # every member's copy shows the answer
 
     @router.callback_query(NaCq.filter())

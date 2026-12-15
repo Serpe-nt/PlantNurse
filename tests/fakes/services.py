@@ -23,9 +23,9 @@ import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any, Literal, TypeVar
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from PIL import Image, ImageOps
 
@@ -643,6 +643,22 @@ class FakeStore:
             if o.state in OPEN_STATES and (plant_id is None or o.plant_id == plant_id)
         ]
 
+    def check_named(
+        self, plant_id: PlantId, facts: set[LazyFact], occurrence_id: OccurrenceId
+    ) -> Occurrence:
+        """The named occurrence must be an open intake question of the plant asking for one of the facts (rule 9).
+
+        Same checks, same order as the real intake hook; callers run it before they write anything.
+        """
+        occ = self.occurrence(occurrence_id)
+        if occ.plant_id != plant_id or occ.kind is not TaskKind.intake_question:
+            raise ValidationFailed("occurrence_id", "not_for_fact")
+        if occ.state is not TaskState.open:
+            raise Conflict("occurrence_not_open", current=occ)
+        if (occ.payload or {}).get("fact") not in {f.value for f in facts}:
+            raise ValidationFailed("occurrence_id", "not_for_fact")
+        return occ
+
     def answer_fact(
         self,
         actor: Actor,
@@ -655,16 +671,7 @@ class FakeStore:
         """Inventory rule 9: set the fact and resolve the intake question that asked for it."""
         target: Occurrence | None = None
         if occurrence_id is not None:
-            occ = self.occurrence(occurrence_id)
-            if (
-                occ.plant_id != plant_id
-                or occ.kind is not TaskKind.intake_question
-                or (occ.payload or {}).get("fact") != fact.value
-            ):
-                raise ValidationFailed("occurrence_id", "not_for_fact")
-            if occ.state not in OPEN_STATES:
-                raise Conflict("occurrence_not_open", current=occ)
-            target = occ
+            target = self.check_named(plant_id, {fact}, occurrence_id)
         else:
             for occ in self.open_occurrences(plant_id):
                 if (
@@ -952,6 +959,16 @@ def _on(m: Member, switch: NudgeSwitch) -> bool:
     return m.care_messages_on if switch is NudgeSwitch.care_messages else m.urgent_alerts_on
 
 
+_CLOCK_TIME_FIELDS = (
+    "care_round_time",
+    "evening_reminder_time",
+    "quiet_hours_start",
+    "quiet_hours_end",
+    "routine_cutoff_time",
+    "evaluation_time",
+)
+
+
 @logged("Household")
 class FakeHousehold:
     """Household settings and location. Controls: store.settings, store.location."""
@@ -966,6 +983,20 @@ class FakeHousehold:
         _need(actor, "update_settings", admin=True)
         old = self.s.settings
         values = {name: getattr(update, name) for name in update.model_fields_set}
+        for name, value in values.items():  # the real service's field checks, in its order
+            if value is None and name != "spend_soft_threshold_usd":
+                raise ValidationFailed(name, "required")
+            if name in _CLOCK_TIME_FIELDS and (
+                value.tzinfo is not None or value.second or value.microsecond
+            ):
+                raise ValidationFailed(name, "not_a_clock_time")
+            if name == "spend_soft_threshold_usd" and value is not None:
+                try:
+                    finite = Decimal(value).is_finite()
+                except InvalidOperation:
+                    finite = False
+                if not finite:
+                    raise ValidationFailed(name, "not_a_number")
         new = old.model_copy(update=values)
         self._validate(new)
         changed = tuple(sorted(n for n in values if getattr(old, n) != getattr(new, n)))
@@ -1005,6 +1036,16 @@ class FakeHousehold:
 
     async def set_location(self, actor: Actor, candidate: GeocodeCandidate) -> Location:
         _need(actor, "set_location", admin=True)
+        if not candidate.city.strip():
+            raise ValidationFailed("city", "empty")
+        if not -90 <= candidate.latitude <= 90:
+            raise ValidationFailed("latitude", "out_of_range")
+        if not -180 <= candidate.longitude <= 180:
+            raise ValidationFailed("longitude", "out_of_range")
+        try:
+            ZoneInfo(candidate.time_zone)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValidationFailed("time_zone", "unknown") from None
         loc = Location(
             id=LocationId(self.s.next_id("location")),
             city=candidate.city,
@@ -1374,7 +1415,7 @@ class FakeInventory:
                     occ is not None
                     and occ.plant_id == plant.id
                     and occ.kind is TaskKind.intake_question
-                    and occ.state in OPEN_STATES
+                    and occ.state is TaskState.open
                     and (occ.payload or {}).get("fact") in {f.value for f in facts}
                 ):
                     return
@@ -1408,7 +1449,9 @@ class FakeInventory:
             "new_to_home_on": LazyFact.new_to_home,
         }
         facts = {fact_of[f] for f in fields if f in fact_of}
-        self._may_edit(actor, plant, "update_facts", facts=facts, occurrence_id=occurrence_id)
+        # an intake question grants only the fields of its own fact (rule 3)
+        grant = facts if all(f in fact_of for f in fields) else set()
+        self._may_edit(actor, plant, "update_facts", facts=grant, occurrence_id=occurrence_id)
         values = {f: getattr(update, f) for f in fields}
         for key in (  # the real service's order: required, nickname, sizes
             "medium",
@@ -1426,6 +1469,8 @@ class FakeInventory:
         if nickname is not None and len(nickname.strip()) > limits.PLANT_NICKNAME:
             raise ValidationFailed("nickname", "too_long")
         _check_sizes(values)
+        if occurrence_id is not None:
+            s.check_named(plant_id, facts, occurrence_id)  # before any write: the call is atomic
         if values.get("pot_diameter_cm") is not None and "pot_size" not in values:
             values["pot_size"] = _nearest_pot_size(values["pot_diameter_cm"])
             values = dict(sorted(values.items()))
@@ -1606,6 +1651,8 @@ class FakeInventory:
             )
             if stand is not None:
                 changes["canopy_height_m"] = stand
+        if occurrence_id is not None:
+            s.check_named(plant_id, {LazyFact.spot}, occurrence_id)  # before any write
         placement = self._append_placement(plant_id, **changes)
         bumped: set[PlantId] = set()
         resolved = s.answer_fact(
@@ -1651,6 +1698,8 @@ class FakeInventory:
         }
         if canopy_width_m is not None:
             changes["canopy_width_m"] = canopy_width_m
+        if occurrence_id is not None:
+            s.check_named(plant_id, {LazyFact.height}, occurrence_id)  # before any write
         placement = self._append_placement(plant_id, **changes)
         bumped: set[PlantId] = set()
         resolved = s.answer_fact(
@@ -2708,6 +2757,19 @@ class FakeCare:
             s.bump(plant_id, bumped)
             for occ in sorted(s.occurrences.values(), key=lambda o: o.id):
                 if occ.state is TaskState.done and occ.resolved_record == ref:
+                    if (
+                        s.plant(plant_id).archived_at is not None
+                    ):  # Inventory rule 7: nothing reopens
+                        s.resolve(
+                            occ.id,
+                            TaskState.cancelled,
+                            ResolvedVia.system,
+                            None,
+                            bumped,
+                            reason="archived",
+                        )
+                        cancelled.append(occ.id)
+                        continue
                     prior = s.prior[occ.id]
                     s.occurrences[occ.id] = prior.model_copy(update={"claim": None})
                     reopened.append(occ.id)

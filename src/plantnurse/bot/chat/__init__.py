@@ -52,6 +52,7 @@ def register_bot(ext: BotExtensions) -> None:
             label=ASK_LABEL,
             order=15,
             callback=lambda plant: AskCb(plant_id=plant.id).pack(),
+            visible=lambda ctx, plant: plant.archived_at is None,  # an archived plant has no chat
         )
     )
     ext.text_fallbacks.add(

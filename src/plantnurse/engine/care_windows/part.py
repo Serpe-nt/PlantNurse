@@ -33,6 +33,7 @@ from plantnurse.domain.nudges import NudgeStore
 from plantnurse.domain.services import Household, Inventory, Occurrence, Plant, Tasks
 from plantnurse.engine.care_windows import constants as k
 from plantnurse.engine.care_windows import windows
+from plantnurse.engine.care_windows.cadence import Cadences
 from plantnurse.engine.care_windows.care_days import cap_intake, care_days
 from plantnurse.engine.guards.facts import Deps
 
@@ -109,14 +110,33 @@ class CareWindowsImpl:
         return Planner(self.deps.container, self)
 
     async def _lapsing(self, items: list[Occurrence]) -> frozenset[OccurrenceId]:
-        """Items that planning will lapse next (left in 3 released care messages): no care day of theirs."""
+        """Items that planning will lapse next (left in 3 delivered care messages): no care day of theirs."""
         # deferred: nudge_planning imports this package
         from plantnurse.engine.nudge_planning.lapse import lapsing_items
 
         store = self.deps.opt(NudgeStore)
-        if store is None:
+        cut_over = await Cadences(self.deps.container).lapse_since()
+        if store is None or cut_over is None:  # no planning has applied the rule yet
             return frozenset()
-        return frozenset(o.id for o in await lapsing_items(store, items, await self.deps.today()))
+        lapsing = await lapsing_items(
+            store, self.deps.opt(CareAdvisor), items, await self.deps.today(), cut_over
+        )
+        return frozenset(o.id for o in lapsing)
+
+    async def _carried_days(self, items: list[Occurrence], from_date: date, days: int) -> set[date]:
+        """Days that planning makes a care day because yesterday's message missed the cut-off."""
+        from plantnurse.engine.nudge_planning.lapse import carried_ids
+
+        store = self.deps.opt(NudgeStore)
+        if store is None:
+            return set()
+        today, open_ids = await self.deps.today(), {o.id for o in items}
+        out: set[date] = set()
+        for offset in range(days):
+            day = from_date + timedelta(days=offset)
+            if day - timedelta(days=1) <= today and open_ids & await carried_ids(store, day):
+                out.add(day)
+        return out
 
     async def _open_items(self) -> tuple[tuple[Plant, ...], list[Occurrence]]:
         plants = tuple(sorted(await self.deps.get(Inventory).plants(), key=lambda p: p.id))
@@ -148,6 +168,7 @@ class CareWindowsImpl:
                 zone=await self.deps.zone(),
             )
         )
+        care |= await self._carried_days(items, from_date, days)
         out: list[UpcomingDay] = []
         for offset in range(days):
             day = from_date + timedelta(days=offset)

@@ -85,6 +85,9 @@ class CareAdvisorArrange(Protocol):
     async def repot(
         self, plant_id: PlantId, *, happened_at: datetime | None = None
     ) -> None: ...  # logs a repot (happened_at None: now) and settles
+    async def undo_repot(
+        self, plant_id: PlantId
+    ) -> None: ...  # voids the latest repot, then settles
     async def settle(self) -> None: ...
     async def record_symptom(
         self, plant_id: PlantId, *, observed_at: datetime | None = None
@@ -475,6 +478,23 @@ class CareAdvisorConformance:
         assert StandingRiskKind.outgrown_pot not in self._kinds(
             await subject.impl.evaluate_risks(fresh)
         )
+
+    async def test_an_undone_repot_lets_outgrown_pot_open_again(
+        self, subject: Subject[CareAdvisor]
+    ) -> None:
+        """§2.1 (QA round 3): the hold that follows a repot stands only while the repot is not voided."""
+        arr = arr_of(subject)
+        pid = await arr.plant(pot_size=PotSize.medium)
+        await arr.update_facts(pid, plant_height_cm=50)
+        assert StandingRiskKind.outgrown_pot in self._kinds(await subject.impl.evaluate_risks(pid))
+        subject.clock.advance(timedelta(hours=1))
+        await arr.repot(pid)
+        assert StandingRiskKind.outgrown_pot not in self._kinds(
+            await subject.impl.evaluate_risks(pid)
+        )
+        subject.clock.advance(timedelta(minutes=1))
+        await arr.undo_repot(pid)
+        assert StandingRiskKind.outgrown_pot in self._kinds(await subject.impl.evaluate_risks(pid))
 
     async def test_no_risk_means_no_learned_amount_and_no_room_pattern(
         self, subject: Subject[CareAdvisor]

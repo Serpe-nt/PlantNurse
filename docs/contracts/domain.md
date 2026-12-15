@@ -336,6 +336,8 @@ The estimator's learned factor and calibration count are derived from history, n
 | `ai` | `weekly_review_batch` | the open weekly-review batch; absent with no open batch | `ai-routes.md` §12 |
 | `bot` | `active_plant:<member_id>` | `{"plant_id": int}` | `bot-framework.md` §11 |
 | `bot` | `card_opened:<plant_id>` | `{"opened_at": <UTC ISO>}` | `bot-framework.md` §11 |
+| `bot` | `cadence_answered:<plant_id>:<kind>` | the answer a member gave to that plant's cadence question; removed when the plant is purged (QA round 3 fixes, 2026-12-15) | `nudges.md` §7 rule 9 |
+| `bot` | `cadence_pages:<nudge_id>:<member_id>` | the cadence questions planned on each page of that member's copy, so a retry sends only what is missing (QA round 3 fixes, 2026-12-15) | `nudges.md` §7 rule 9 |
 | `care` | `report:<YYYY-MM>` | the `MonthlyReport` | `care-advisor.md` §11 |
 | `care` | `report_announced:<YYYY-MM>` | `{"at": <UTC ISO>}` | `care-advisor.md` §11 |
 | `care` | `report_seen:<YYYY-MM>:<member_id>` | `{"at": <UTC ISO>}` | `care-advisor.md` §11 |
@@ -343,6 +345,14 @@ The estimator's learned factor and calibration count are derived from history, n
 | `care` | `weather_alert:<key>` | `{"at": <UTC ISO>}`: the `weather_alert` event for this key was written | `care-advisor.md` §11 |
 | `engine` | `reeval:<plant_id>` | the queued re-evaluation of that plant | `engine.md` §3 rule 8 |
 | `engine` | `clamps:<YYYY-MM>` | `{"<field>": n}`: the month's clamp count per decision field | `engine.md` §3 |
+| `engine` | `cadence:<plant_id>:<kind>` | `"half"` or `"stopped"`; absent for normal | `engine.md` §1 rule 13 |
+| `engine` | `cadence_asked:<plant_id>:<kind>` | the cadence question was delivered or answered | `engine.md` §1 rule 13 |
+| `engine` | `cadence_pending:<plant_id>:<kind>` | `{"since": <date>}`: a cadence question waiting for a care message | `engine.md` §1 rule 13 |
+| `engine` | `cadence_resume:<plant_id>:<kind>` | a counter that makes each back-to-normal's chore key unique; removed when the plant is purged (QA round 3 fixes, 2026-12-15) | `engine.md` §1 rule 13 |
+| `engine` | `lapse_since` | `{"local_date": "<YYYY-MM-DD>"}`: the cut-over day of the lapse rule (QA round 3 fixes, 2026-12-15) | `care-rules.md` §7 rule 11 |
+| `engine` | `started:<YYYY-MM-DD>`, `completed:<YYYY-MM-DD>` | the morning evaluation of that local date began, and its `evaluation_completed` was written | `engine.md` §3 |
+| `engine` | `cw:chore:…`, `cw:intake:…`, `cw:calib:…` | care-windows markers for chores, intake questions and calibration (shapes in `engine/care_windows/constants.py`) | `engine.md` |
+| `engine` | `spring:<year>`, `spring:<year>:woken` | the spring wake-up marker, and the plant IDs already woken until it is written | `engine.md` Spring wake-up |
 | `engine` | `no_recipient_since` | `{"since": <UTC ISO> \| null}`: the instant the recipient list last became empty; null while it is not empty | `nudges.md` §7 rule 6 |
 | `foundation` | `subscriber_from:<name>` | `{"outbox_id": <int>}`: the highest outbox ID when the dispatcher first saw that subscriber; older rows get no delivery for it | `events.md` §1 rule 2 |
 | `foundation` | `backup_last_date` | `{"local_date": "<YYYY-MM-DD>"}`: the household-local date of the minimal runner's last `foundation.backup` run | `app.md` §5 rule 1 |

@@ -68,6 +68,8 @@ from plantnurse.domain.enums import (
     Compass8,
     DecisionAction,
     DecisionSource,
+    DeliveryReason,
+    DeliveryState,
     EstimateFlag,
     EvidenceKind,
     FeedAdvice,
@@ -78,6 +80,8 @@ from plantnurse.domain.enums import (
     HumidityNeed,
     IssueKey,
     LightClass,
+    NudgeKind,
+    NudgeState,
     ObstructionPreset,
     PlantStatus,
     PotMaterial,
@@ -288,7 +292,11 @@ def care_days(
         for o in items:
             if o.state not in OPEN_STATES:
                 continue
-            rides_along = o.kind in (TaskKind.risk_fix, TaskKind.intake_question) or (
+            rides_along = o.kind in (
+                TaskKind.risk_fix,
+                TaskKind.intake_question,
+                TaskKind.seasonal_advice,
+            ) or (
                 o.kind is TaskKind.photo_request and (o.source_ref or "").startswith("risk_photo:")
             )
             reached = day >= o.latest_on and (o.snoozed_until is None or day >= o.snoozed_until)
@@ -326,6 +334,30 @@ CHORE_DAYS: dict[TaskKind, int] = {
     TaskKind.pest_check: 30,
     TaskKind.repot_check: 365,
 }
+
+
+def can_lapse(item: Occurrence) -> bool:
+    """care-rules.md 7.11: a recurrence chore, the pest watch's inspection (a protocol pest check),
+    an intake question, a risk fix, a risk photo or a seasonal advice item."""
+    if item.kind in CHORE_DAYS:
+        watch = (
+            item.kind is TaskKind.pest_check
+            and item.origin is TaskOrigin.pest_protocol
+            and (item.source_ref or "").startswith("protocol:")
+        )
+        return item.origin is TaskOrigin.recurrence or watch
+    if item.kind is TaskKind.photo_request:
+        return (item.source_ref or "").startswith("risk_photo:")
+    return item.kind in (TaskKind.intake_question, TaskKind.risk_fix, TaskKind.seasonal_advice)
+
+
+def cap_intake(items: list[Occurrence]) -> list[Occurrence]:
+    """At most two intake questions in one care message: earliest due first, then plant ID (7.4)."""
+    keep = sorted(
+        (o for o in items if o.kind is TaskKind.intake_question),
+        key=lambda o: (o.due_on, o.plant_id, o.id),
+    )[:2]
+    return [o for o in items if o.kind is not TaskKind.intake_question or o in keep]
 
 
 def plant_input_hash(store: FakeStore, plant_id: PlantId) -> str:
@@ -452,6 +484,7 @@ class FakeEngine:
         self.sensitivity_override: dict[PlantId, WateringSensitivity | None] = {}
         self.cadences: dict[tuple[PlantId, TaskKind], ChoreCadence] = {}  # only non-normal ones
         self._chore_n = 0
+        self.lapse_since: date | None = None  # the cut-over day of the lapse rule (set by planning)
         self.tasks: Any = (
             None  # the Tasks fake, set by FakeEngineArrange: the cadence effects need it
         )
@@ -470,7 +503,9 @@ class FakeEngine:
             return self.sensitivity_override[plant_id]
         key = self.s.plant(plant_id).species_key
         profile = await self.profiles.get(key) if key is not None else None
-        return profile.watering_sensitivity if profile is not None else None
+        if profile is None or profile.source is ProfileSource.generic:
+            return None  # the generic profile is the unknown class (engine.md rule 12)
+        return profile.watering_sensitivity
 
     async def _facts(self, plant_id: PlantId, extra: Reading | None = None) -> _Facts:
         plant = self._active(plant_id)
@@ -1088,10 +1123,59 @@ class FakeEngine:
             guards=advice,
         )
 
+    @staticmethod
+    def _listed(message: Any) -> set[Any]:
+        """The occurrence IDs a care message lists (every section)."""
+        c = message.content
+        ids: set[Any] = set()
+        for group in (*c.trouble, *c.rooms):
+            ids.update(i.occurrence_id for i in group.items)
+        ids.update(i.occurrence_id for i in c.photo_requests)
+        for link in c.soil_walks:
+            ids.update(link.occurrence_ids)
+        return ids
+
+    async def _carried(self, day: date) -> set[Any]:
+        """The items of yesterday's care message that the cut-off cancelled."""
+        if self.nudges is None:
+            return set()
+        for m in await self.nudges.nudges_on(day - timedelta(days=1), NudgeKind.care_message):
+            if m.state is NudgeState.cancelled and m.cancel_reason is DeliveryReason.cut_off:
+                return self._listed(m)
+        return set()
+
+    async def _lapsing(self, items: list[Occurrence]) -> set[Any]:
+        """Items ignored in 3 care messages that were delivered, from the cut-over day on
+        (`lapse_since`, None until planning applied the rule: nothing lapses)."""
+        if self.nudges is None or self.lapse_since is None:
+            return set()
+        today = self.s.today()
+        candidates = [o for o in items if can_lapse(o) and o.earliest_on <= today]
+        rounds: dict[date, set[Any]] = {}
+        for m in await self.nudges.released_care_messages(self.lapse_since):
+            if any(d.state is DeliveryState.sent for d in await self.nudges.deliveries(m.id)):
+                rounds[m.local_date] = self._listed(m)
+        out: set[Any] = set()
+        for o in candidates:
+            if o.kind is TaskKind.pest_check and o.origin is TaskOrigin.pest_protocol:
+                view = (
+                    await self.advisor.active_pest_protocol(o.plant_id)
+                    if self.advisor is not None
+                    else None
+                )
+                if view is not None and o.source_ref == f"protocol:{view.protocol_id}":
+                    continue  # a pest protocol's own inspection never lapses; the watch's does
+            start = max(o.due_on, o.snoozed_until or o.due_on)
+            if sum(1 for d, ids in rounds.items() if d >= start and o.id in ids) >= 3:
+                out.add(o.id)
+        return out
+
     async def upcoming(self, from_date: date, days: int = 14) -> Upcoming:
         s = self.s
         active = {p.id for p in s.active_plants()}
-        items = [o for o in s.open_occurrences() if o.plant_id in active]
+        everything = [o for o in s.open_occurrences() if o.plant_id in active]
+        lapsing = await self._lapsing(everything)
+        items = [o for o in everything if o.id not in lapsing]
         drought = set()
         for o in items:
             if (
@@ -1112,21 +1196,29 @@ class FakeEngine:
                 zone=s.zone(),
             )
         )
+        today = s.today()
+        open_ids = {o.id for o in items}
+        for i in range(days):  # items carried from a message that missed the cut-off (rule 9)
+            day = from_date + timedelta(days=i)
+            if day - timedelta(days=1) <= today and open_ids & await self._carried(day):
+                cdays.add(day)
         out = []
         for i in range(days):
             day = from_date + timedelta(days=i)
             if day in cdays:
-                rows = sorted(
-                    (
-                        o
-                        for o in items
-                        if o.includes(day)
-                        or (
-                            o.latest_on < day
-                            and (o.snoozed_until is None or day >= o.snoozed_until)
-                        )
-                    ),
-                    key=lambda o: o.id,
+                rows = cap_intake(
+                    sorted(
+                        (
+                            o
+                            for o in items
+                            if o.includes(day)
+                            or (
+                                o.latest_on < day
+                                and (o.snoozed_until is None or day >= o.snoozed_until)
+                            )
+                        ),
+                        key=lambda o: o.id,
+                    )
                 )
             else:
                 rows = []
@@ -1252,28 +1344,64 @@ class FakeEngine:
                 await self.tasks.supersede(SYSTEM, o.id)
         elif cadence is ChoreCadence.half and old is ChoreCadence.normal:  # one more interval
             for o in open_:
-                due = o.due_on + timedelta(days=CHORE_DAYS[kind])
-                win = await self.window_for(kind, TaskOrigin.recurrence, plant_id, due)
-                await self.tasks.redate(
-                    SYSTEM,
-                    o.id,
-                    due_on=due,
-                    earliest_on=win.earliest_on,
-                    latest_on=win.latest_on,
-                    reset_original=True,
-                )
+                await self._move_chore(o, o.due_on + timedelta(days=CHORE_DAYS[kind]))
+        elif (
+            cadence is ChoreCadence.normal and old is ChoreCadence.half
+        ):  # back, never before today
+            for o in open_:
+                due = max(self.s.today(), o.due_on - timedelta(days=CHORE_DAYS[kind]))
+                await self._move_chore(o, due)
         if old is ChoreCadence.stopped:  # created like a first chore of that kind
             first = self.s.today() + timedelta(days=int(plant_id) % self.chore_days(plant_id, kind))
             await self.next_chore(plant_id, kind, first)
+
+    async def _move_chore(self, occ: Occurrence, due: date) -> None:
+        """Re-date an open chore where its kind applies on that day, else withdraw it (recurrence
+        makes the next)."""
+        if not await self.chore_applies(occ.plant_id, occ.kind, due):
+            await self.tasks.supersede(SYSTEM, occ.id)
+            return
+        win = await self.window_for(occ.kind, TaskOrigin.recurrence, occ.plant_id, due)
+        await self.tasks.redate(
+            SYSTEM,
+            occ.id,
+            due_on=due,
+            earliest_on=win.earliest_on,
+            latest_on=win.latest_on,
+            reset_original=True,
+        )
 
     def chore_days(self, plant_id: PlantId, kind: TaskKind) -> int:
         """The days between two chores of this kind for the plant (half as often doubles it)."""
         half = self.cadences.get((plant_id, kind)) is ChoreCadence.half
         return CHORE_DAYS[kind] * (2 if half else 1)
 
+    async def chore_applies(self, plant_id: PlantId, kind: TaskKind, due: date) -> bool:
+        """Where recurrence makes a chore: a class (the unknown class has none), misting only when it
+        helps, humidity care in the heating season, feeding in the feeding months and not held."""
+        if kind is TaskKind.water_change:
+            return self.s.plant(plant_id).medium is GrowingMedium.water_culture
+        if kind is TaskKind.flush:
+            return self.s.plant(plant_id).medium is GrowingMedium.clay_pebbles_reservoir
+        if self.s.plant(plant_id).species_key is None:
+            return False
+        st = await self.evaluation_state(plant_id)
+        if st.watering_sensitivity is None:
+            return False
+        if kind is TaskKind.mist:
+            return bool(st.misting_helps)
+        if kind is TaskKind.humidity_care:
+            return bool(st.heating_season)
+        if kind is TaskKind.feed:
+            return due.month in st.feeding_months and st.guards.feed is not FeedAdvice.held
+        return True
+
     async def next_chore(self, plant_id: PlantId, kind: TaskKind, due: date) -> None:
-        """Create the plant's next chore of this kind, due that day, unless it is stopped."""
+        """Create the plant's next chore of this kind, due that day, unless it is stopped or does not
+        apply on that day."""
         if self.tasks is None or self.cadences.get((plant_id, kind)) is ChoreCadence.stopped:
+            return
+        if not await self.chore_applies(plant_id, kind, due):
             return
         win = await self.window_for(kind, TaskOrigin.recurrence, plant_id, due)
         self._chore_n += 1
@@ -1591,7 +1719,11 @@ class FakeEngineArrange:
         if key is not None and sensitivity is not None:
             self.engine.profiles.put(
                 GENERIC_PROFILE.model_copy(
-                    update={"species_key": key, "watering_sensitivity": sensitivity}
+                    update={
+                        "species_key": key,
+                        "watering_sensitivity": sensitivity,
+                        "source": ProfileSource.seed,
+                    }
                 )
             )
         if status is not PlantStatus.healthy:

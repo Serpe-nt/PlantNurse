@@ -27,7 +27,7 @@ from plantnurse.domain.enums import (
     WateringSensitivity,
 )
 from plantnurse.domain.ids import DiagnosisId, PlantId
-from plantnurse.domain.services import CareInput, CompletionInput, Users
+from plantnurse.domain.services import CareInput, CompletionInput, UndoTarget, Users
 from tests.care.conftest import CareWorld
 from tests.contracts.care_advisor import CareAdvisorConformance
 from tests.contracts.subject import Subject
@@ -109,6 +109,11 @@ class Arrange:
         await self.w.care.log_care(
             self.w.admin, plant_id, CareInput(kind=CareKind.repot, happened_at=happened_at)
         )
+        await self.w.drain()
+
+    async def undo_repot(self, plant_id: PlantId) -> None:
+        latest = next(e for e in await self.w.care.entries(plant_id) if e.kind is CareKind.repot)
+        await self.w.care.void(self.w.admin, UndoTarget(kind="care", id=latest.id))
         await self.w.drain()
 
     async def settle(self) -> None:

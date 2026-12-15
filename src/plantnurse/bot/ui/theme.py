@@ -90,6 +90,33 @@ TASK_WORD: Final[Mapping[TaskKind, str]] = {
     TaskKind.risk_fix: "Fix a risk",
     TaskKind.seasonal_advice: "Seasonal tip",
 }
+WAITING_FOR: Final[
+    Mapping[TaskKind, str]
+] = {  # "has been waiting for ..." (a noun phrase per kind)
+    TaskKind.water: "watering",
+    TaskKind.check: "a soil check",
+    TaskKind.refill: "a refill",
+    TaskKind.reservoir_check: "a reservoir check",
+    TaskKind.water_change: "a water change",
+    TaskKind.flush: "a flush",
+    TaskKind.rotate: "a quarter turn",
+    TaskKind.clean_leaves: "leaf cleaning",
+    TaskKind.feed: "feeding",
+    TaskKind.mist: "misting",
+    TaskKind.humidity_care: "humidity care",
+    TaskKind.pest_check: "a pest check",
+    TaskKind.repot_check: "a root check",
+    TaskKind.follow_up: "a follow-up",
+    TaskKind.rescue_checkpoint: "a rescue check-in",
+    TaskKind.pest_treatment: "pest treatment",
+    TaskKind.pest_inspection: "a pest inspection",
+    TaskKind.isolate: "keeping it apart",
+    TaskKind.set_traps: "setting traps",
+    TaskKind.photo_request: "a photo",
+    TaskKind.intake_question: "an answer",
+    TaskKind.risk_fix: "a fix",
+    TaskKind.seasonal_advice: "a seasonal tip",
+}
 ACTION_WORD: Final[Mapping[DecisionAction, str]] = {
     DecisionAction.water: "Water",
     DecisionAction.check_first: "Check the soil first",
@@ -101,6 +128,11 @@ LOCK_MARK: Final = "🔒"
 SUGGESTION_MARK: Final = "💡"
 ESTIMATE_WORD: Final = "estimate"
 NO_ROOM_WORD: Final = "No room yet"
+
+
+def labelled_estimate(text: str) -> str:
+    """The text with "(estimate)" after it, unless it already says it is one."""
+    return text if ESTIMATE_WORD in text.lower() else f"{text} ({ESTIMATE_WORD})"
 
 
 def fmt_date(d: date) -> str:

@@ -54,12 +54,18 @@ BACK_LABEL = "← Back"
 
 
 class Redirect(Exception):
-    """Raised by a screen's render to show another screen instead, with this one beneath it on the stack."""
+    """Raised by a screen's render to show another screen instead, with this one beneath it on the stack.
 
-    def __init__(self, name: str, params: ScreenParams | None = None) -> None:
+    replace: the target takes this screen's place instead, so Back skips a screen that only redirects.
+    """
+
+    def __init__(
+        self, name: str, params: ScreenParams | None = None, *, replace: bool = False
+    ) -> None:
         super().__init__(f"redirect: {name}")
         self.name = name
         self.params = params
+        self.replace = replace
 
 
 def _ref_dict(ref: ScreenRef) -> dict[str, Any]:
@@ -118,10 +124,15 @@ class Navigator:
         async with self._rt.nav_lock(self._chat_id):
             rec = await self._read()
             stack = self._stack(rec)
-            if rec is None or not stack:
-                await self._open(HOME, None, notice, on_open=False)  # Back never calls on_open
-            else:
-                await self._present(stack[-1], stack[:-1], notice, rec)
+            while rec is not None and stack:
+                try:
+                    await self._present(stack[-1], stack[:-1], notice, rec)
+                    return
+                except (
+                    NotFound
+                ):  # that entry cannot be shown now (plant gone): drop it, pop the next
+                    stack = stack[:-1]
+            await self._open(HOME, None, notice, on_open=False)  # Back never calls on_open
 
     async def home(self, *, notice: str | None = None) -> None:
         await self.open(HOME, notice=notice)
@@ -322,7 +333,8 @@ class Navigator:
                         await screen.on_open(ctx, params)
                     raw = await screen.render(ctx, params)
             except Redirect as redirect:
-                stack = [*stack, ref][-BACK_STACK_MAX:]
+                if not redirect.replace:
+                    stack = [*stack, ref][-BACK_STACK_MAX:]
                 ref, notice = self._resolve(redirect.name, redirect.params, notice)
                 on_open = arrived  # an arrival that is redirected arrives at the target
                 continue

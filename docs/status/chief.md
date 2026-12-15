@@ -435,3 +435,37 @@ Tasks: K1 care and services leftovers (C4 by `happened_at` local date, fake purg
 Noise after L1 and L2 (same probe and scenario): care messages on 51 of 60 days, 9.7 items per message on average (was 19.2), 21 at most (was 27). Days caused only by the ignored plants went from 7 to 11: on each of them the only must-do item is an ignored plant's watering, which never lapses by owner decision; their chores, questions and risk fixes now lapse and leave the messages.
 
 Domain (Chief): `ChoreCadence` enum, `NudgeStore.released_care_messages` (and the fake), `CadenceQuestion` and `CareMessageContent.cadence_questions`, `Engine` and `CareWindowsPart` methods `chore_cadences` and `set_chore_cadence`, minimal `FakeEngine` methods. Contracts: care-rules §7 rule 11, engine §1 rule 13 and the protocol, nudges content and §7 rule 9, domain enum table, care-advisor §2.1 (C4), ACCEPTANCE 7.19.
+
+**Do not deploy 369d378 by itself** (superseded: deploy the QA round 3 fix commit that follows it). QA round 3 found that its first planning on a household with message history counts up to 90 days of stored care messages as ignored rounds. Every chore lapses at once (repot checks move a year), 36 to 44 cadence questions overflow the care-message keyboard (100 buttons), the delivery fails for both members and the questions are marked asked. The fix round after 369d378 must land before any VPS update.
+
+### QA round 3 hunt (2026-12-14 to 15)
+
+Six hunters, one per seam: fake vs real, bot flows on real services, navigation, engine, noise, documents. Probes and outputs are in the session scratchpad under `qa3/h1` to `qa3/h6` (not durable; the fix briefs ask for the decisive ones to be ported into repo tests).
+
+Clear bugs, fixed in N1 (bot), N2 (care and services) and N3 (engine):
+- **Deploy burst and lost questions** (crash, data loss; found by three hunters): the lapse counted stored history, and cadence questions had no cap, so one message could carry 36–44 questions, go over 100 buttons, fail for every member and still mark them asked. Fixed by a cut-over day (`lapse_since`), counting only messages with a `sent` delivery, at most 2 questions per message, and bot paging that never builds an unsendable page.
+- **Wrong plant purged** (data loss): an Edit step survived Back and showed on another plant's Edit screen.
+- **Watering done through a task not re-evaluated**: the stale morning decision made a new "water today" item and an evening reminder (11 of 41 evening reminders in 120 simulated days).
+- Lapsed feeds re-dated into months without feeding; chores resolved as a side effect restarting as first chores; a repeated resume key; Upcoming ignoring carried items; undo reopening an occurrence of an archived plant; Back stuck on a dead stack entry; the Today setup-question redirect; stale setup-question items; the helper's first card open; the "waiting for check the soil" grammar; the doubled "(estimate)"; "already handled" for a cancelled item; the cadence-answer race; a purged plant's answer showing on the next plant with its ID; fake parity (atomicity, not_for_fact, helper fields, Household validation, outgrown_pot after an undone repot, next_chore applicability, Upcoming cap and lapse, canonical profile source); documents (package_state keys, the delegation list, rule 13 wording, bot-framework method blocks, PLAN recurrence, ACCEPTANCE order).
+
+Defaults built on 2026-12-15 while the owner was away (asked 2026-12-14 22:00, no answer in 2 hours), each the recommended option, to confirm:
+1. A care message counts toward a lapse only on or after the item's due day (not from its window start).
+2. The new-to-home pest watch lapses like a chore and ends when the new-to-home risk closes.
+3. Seasonal advice rides along (never makes a care day by itself) and is withdrawn after 3 messages.
+4. Back to normal from half moves the open chore back by the extra interval.
+5. An archived plant's card shows no Log care and no Ask.
+6. A helper gets a Chores button on the card to undo a chore they stopped.
+
+Open product choices, not built (ask the owner):
+- A stressed plant's ride-along items and episode photos become urgent alerts after two days (nudges §7 rule 3 escalates any open item).
+- Humidity care comes weekly in the heating season even for drought-tolerant plants (snake plant, aloe).
+- Every page of a care message is its own notifying Telegram message; later pages could be sent silently.
+- A household that does everything on time still gets care messages on 40 of 60 days: an estimator watering exists only from its due day, so neighbouring due dates are never combined.
+- The first care message after setup lists every chore of every plant (53 items for 11 plants).
+- A holiday uses up the one-time cadence questions (no vacation mode).
+
+Results of the fix round (2026-12-15): N1 bot, N2 care and services, N3 engine all PASS on review, with follow-ups done; a new end-to-end test (`tests/e2e/test_qa3_lapse_flow.py`) runs the real engine, services and bot sink through an upgrade with 30 days of stored history: the first planning lapses nothing, every care message is delivered to both members, no message carries more than 2 cadence questions, and every page stays within 4,096 units and 100 buttons. Full check green: 5306 passed, 3 skipped; web 266.
+
+Noise after the fixes (same probe and scenario as before): care messages on 49 of 60 days, 11.6 items per message on average (19.2 before round 3; the 9.7 measured on 369d378 was partly chores lapsing before they were due), 21 at most; 9 days caused only by the ignored plants' waterings, which never lapse. Known: a household that ignores many chores at once drains its cadence questions at 2 per message, so they can take one or two weeks to all be asked.
+
+**VPS update (owner runs it):** the usual update in `docs/RUNBOOK.md` §7 (pull, rebuild, restart). No migration: the new state lives in `package_state`. The first morning planning after the update writes the lapse cut-over day; lapses can start only after 3 delivered care messages after that.

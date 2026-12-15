@@ -9,7 +9,14 @@ import pytest
 
 from plantnurse.container import JobRunner
 from plantnurse.domain.actor import SYSTEM
-from plantnurse.domain.enums import ChoreCadence, NudgeState, PlantStatus, TaskKind, TaskOrigin
+from plantnurse.domain.enums import (
+    CHORE_KINDS,
+    ChoreCadence,
+    NudgeState,
+    PlantStatus,
+    TaskKind,
+    TaskOrigin,
+)
 from plantnurse.domain.ids import OccurrenceId, PlantId
 from plantnurse.domain.nudges import CareMessageContent
 from plantnurse.domain.services import NewOccurrence, Occurrence
@@ -17,11 +24,24 @@ from plantnurse.engine.care_windows.cadence import Cadences
 from plantnurse.engine.care_windows.lapse import can_lapse
 from tests.engine.nudge_planning.conftest import NudgeWorld, occurrences_of_content
 from tests.engine.nudge_planning.test_backoff import only
-from tests.engine.support import past_calibration
+from tests.engine.support import AVG, past_calibration
 from tests.fakes import factories
 
 DAYS = 40
 DAY = timedelta(days=1)
+
+
+async def only_holding(nw: NudgeWorld, gardener: PlantId, *keep: OccurrenceId) -> None:
+    """`only`, and the gardener's other chore kinds held far off, so recurrence makes none of its own."""
+    await only(nw, *keep)
+    kept = {(o.plant_id, o.kind) for o in [await nw.w.tasks.get(i) for i in keep]}
+    far = nw.w.today + 300 * DAY
+    for kind in sorted(CHORE_KINDS):
+        if (gardener, kind) not in kept:
+            await nw.occurrence(
+                gardener, kind, due=far, earliest=far, latest=far, origin=TaskOrigin.recurrence
+            )
+    await nw.w.drain()
 
 
 async def test_a_40_day_walk_each_ignored_item_lapses_after_3_messages(
@@ -29,7 +49,7 @@ async def test_a_40_day_walk_each_ignored_item_lapses_after_3_messages(
 ) -> None:
     nw = nudge_world
     driver = await past_calibration(nw.w, sensitivity=None, status=PlantStatus.stressed)
-    gardener = await past_calibration(nw.w, sensitivity=None)
+    gardener = await past_calibration(nw.w, sensitivity=AVG)  # a class: its chores apply
     askers = [await past_calibration(nw.w, sensitivity=None) for _ in range(4)]
     nw.quiet_decisions()
     await nw.settle()
@@ -82,7 +102,7 @@ async def test_a_40_day_walk_each_ignored_item_lapses_after_3_messages(
         )
     ).id
     tracked: list[OccurrenceId] = [water, *chores.values(), *questions, fix, photo]
-    await only(nw, *tracked)
+    await only_holding(nw, gardener, *tracked)
 
     listed: dict[OccurrenceId, list[int]] = {i: [] for i in tracked}
     asked: list[tuple[int, TaskKind, int]] = []
@@ -110,9 +130,18 @@ async def test_a_40_day_walk_each_ignored_item_lapses_after_3_messages(
         assert listed[occ][:3] == [0, 1, 2] and 3 not in listed[occ], (
             kind
         )  # lapsed at the 4th planning
-    assert 8 <= listed[chores[TaskKind.rotate]][3] <= 17  # its window, an interval (14 days) on
+    rotate_days = listed[chores[TaskKind.rotate]]
+    assert 8 <= rotate_days[3] <= 17  # its window, an interval (14 days) on
+    # the second lapse counts from the due day (17), not the window's start: listed 10 to 19, gone on 20
+    assert {17, 18, 19} <= set(rotate_days) and 20 not in rotate_days
     # one cadence question per plant and kind, on the day of the first lapse
-    assert sorted(asked) == sorted((int(gardener), kind, 3) for kind in chores)
+    asked_of_chores = [a for a in asked if a[0] == int(gardener) and a[1] in chores]
+    # at most two questions in a message, oldest first: the third kind waits for the next one
+    assert sorted(asked_of_chores) == [
+        (int(gardener), TaskKind.clean_leaves, 3),
+        (int(gardener), TaskKind.pest_check, 3),
+        (int(gardener), TaskKind.rotate, 4),
+    ]
     # intake questions rotate: the first two lapse after 3 messages, the next two get their turn
     assert [listed[q][:3] for q in questions] == [[0, 1, 2], [0, 1, 2], [3, 4, 5], [3, 4, 5]]
     assert all(listed[q] for q in questions)
@@ -127,7 +156,7 @@ async def test_a_pending_cadence_question_waits_for_the_next_care_message(
 ) -> None:
     nw = nudge_world
     carer = await past_calibration(nw.w, sensitivity=None)
-    gardener = await past_calibration(nw.w, sensitivity=None)
+    gardener = await past_calibration(nw.w, sensitivity=AVG)  # a class: its chores apply
     nw.quiet_decisions()
     await nw.settle()
     first = nw.w.today
@@ -141,7 +170,7 @@ async def test_a_pending_cadence_question_waits_for_the_next_care_message(
         latest=first,
         origin=TaskOrigin.recurrence,
     )
-    await only(nw, water, rotate)
+    await only_holding(nw, gardener, water, rotate)
     carried: dict[int, tuple[tuple[int, TaskKind], ...]] = {}
     for n in range(9):
         d = first + n * day
@@ -165,7 +194,7 @@ async def test_upcoming_agrees_with_the_lapse_and_caps_intake_questions(
     nudge_world: NudgeWorld,
 ) -> None:
     nw = nudge_world
-    gardener = await past_calibration(nw.w, sensitivity=None)
+    gardener = await past_calibration(nw.w, sensitivity=AVG)  # a class: its chores apply
     askers = [await past_calibration(nw.w, sensitivity=None) for _ in range(5)]
     nw.quiet_decisions()
     await nw.settle()
@@ -190,7 +219,7 @@ async def test_upcoming_agrees_with_the_lapse_and_caps_intake_questions(
         )
         for p in askers
     ]
-    await only(nw, rotate, *questions)
+    await only_holding(nw, gardener, rotate, *questions)
     for n in range(3):  # the chore is listed in three released care messages
         await nw.set_clock_time(8, day=first + n * day)
         await nw.set_clock_time(19, day=first + n * day)
@@ -238,7 +267,7 @@ def test_only_chores_questions_risk_fixes_and_risk_photos_can_lapse(
 async def _gardener_world(nw: NudgeWorld) -> tuple[PlantId, PlantId, OccurrenceId, date]:
     """A healthy plant's watering (care days 0, 1, 2, 5, 8) and another plant to hold chores."""
     carer = await past_calibration(nw.w, sensitivity=None)
-    gardener = await past_calibration(nw.w, sensitivity=None)
+    gardener = await past_calibration(nw.w, sensitivity=AVG)  # a class: its chores apply
     nw.quiet_decisions()
     await nw.settle()
     first = nw.w.today
@@ -265,7 +294,7 @@ async def test_a_half_as_often_chore_lapses_by_the_doubled_interval(
     _, gardener, water, first = await _gardener_world(nw)
     await nw.w.engine.set_chore_cadence(nw.w.admin, gardener, TaskKind.rotate, ChoreCadence.half)
     rotate = await _chore(nw, gardener, TaskKind.rotate, first)
-    await only(nw, water, rotate)
+    await only_holding(nw, gardener, water, rotate)
     await _three_rounds(nw, first)
     await nw.set_clock_time(8, day=first + 3 * DAY)
     assert (await nw.w.tasks.get(rotate)).due_on == first + (3 + 28) * DAY  # 14 days doubled
@@ -277,7 +306,7 @@ async def test_planning_twice_on_the_day_lapses_once_and_asks_one_question(
     nw = nudge_world
     _, gardener, water, first = await _gardener_world(nw)
     rotate = await _chore(nw, gardener, TaskKind.rotate, first)
-    await only(nw, water, rotate)
+    await only_holding(nw, gardener, water, rotate)
     await _three_rounds(nw, first)
     d3 = first + 3 * DAY
     await nw.set_clock_time(8, day=d3)  # lapses it; no care day, so no message
@@ -298,7 +327,7 @@ async def test_an_answer_to_the_cadence_question_clears_it(
     nw = nudge_world
     _, gardener, water, first = await _gardener_world(nw)
     rotate = await _chore(nw, gardener, TaskKind.rotate, first)
-    await only(nw, water, rotate)
+    await only_holding(nw, gardener, water, rotate)
     await _three_rounds(nw, first)
     await nw.set_clock_time(8, day=first + 3 * DAY)  # lapsed: the question is pending
     assert await Cadences(nw.w.container).pending()

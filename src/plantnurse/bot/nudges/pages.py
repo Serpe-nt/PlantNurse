@@ -5,11 +5,13 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable, Iterable
 
-from plantnurse.bot.nudges.constants import LIST_CHANGED_LINE
-from plantnurse.bot.nudges.render import care_page, make_ctx
+from plantnurse.bot.nudges.cadence import page_questions
+from plantnurse.bot.nudges.constants import LIST_CHANGED_LINE, NOTICE_RESERVE, QUESTIONS_PER_PAGE
+from plantnurse.bot.nudges.render import Ctx, care_page, make_ctx, question_sizes
 from plantnurse.bot.nudges.runtime import Nudges
 from plantnurse.bot.nudges.sheets import render_sheet
 from plantnurse.bot.nudges.singles import admin_view, alert_view, claim_view, quiet_view
+from plantnurse.bot.ui.constants import MAX_KEYBOARD_BUTTONS
 from plantnurse.bot.ui.out import EditOutcome
 from plantnurse.bot.ui.text import MESSAGE_LIMIT, rendered_length
 from plantnurse.domain.actor import Actor
@@ -17,13 +19,45 @@ from plantnurse.domain.bot_framework import View
 from plantnurse.domain.enums import NudgeKind, TaskState
 from plantnurse.domain.errors import NotFound, ValidationFailed
 from plantnurse.domain.ids import NudgeId, OccurrenceId
-from plantnurse.domain.nudges import NudgePage
+from plantnurse.domain.nudges import CadenceQuestion, CareMessageContent, Nudge, NudgePage
 
 logger = logging.getLogger(__name__)
 GONE = (
     EditOutcome.not_found,
     EditOutcome.forbidden,
 )  # the copy is gone or the member blocked the bot
+
+
+async def fit_questions(
+    c: Ctx, nudge: Nudge, page: NudgePage, *, compact: bool, notice: str | None
+) -> tuple[CadenceQuestion, ...]:
+    """A page without a record carries as many of the message's questions as fit its text and buttons.
+
+    Sized like the planner does it (each question at its longest); the rest are not shown.
+    """
+    content = nudge.content
+    assert isinstance(content, CareMessageContent)
+    base = await care_page(
+        c,
+        nudge,
+        page.chat_id,
+        page.page_no,
+        frozenset(page.occurrence_ids),
+        compact=compact,
+        notice=notice,
+    )
+    used = (
+        rendered_length(base.text) + NOTICE_RESERVE
+    )  # room kept for a notice, as the planner does
+    buttons = sum(len(row) for row in base.rows)
+    fit: list[CadenceQuestion] = []
+    for q, size in await question_sizes(c, nudge, content.cadence_questions):
+        used += size
+        buttons += 3  # Keep, Half as often and Stop for this plant
+        if len(fit) == QUESTIONS_PER_PAGE or used > MESSAGE_LIMIT or buttons > MAX_KEYBOARD_BUTTONS:
+            break
+        fit.append(q)
+    return tuple(fit)
 
 
 async def page_view(
@@ -34,12 +68,9 @@ async def page_view(
     kind = nudge.kind
     c = await make_ctx(rt, viewer, reminder=kind is NudgeKind.evening_reminder)
     if kind in (NudgeKind.care_message, NudgeKind.evening_reminder):
-        pages = await rt.deps.nudge_store.pages(
-            nudge.id
-        )  # the questions sit on the member's last page
-        last = page.page_no >= max(
-            (p.page_no for p in pages if p.member_id == page.member_id), default=0
-        )
+        questions = await page_questions(rt, nudge, page)
+        if questions is None:
+            questions = await fit_questions(c, nudge, page, compact=compact, notice=notice)
         view = await care_page(
             c,
             nudge,
@@ -48,7 +79,7 @@ async def page_view(
             frozenset(page.occurrence_ids),
             compact=compact,
             notice=notice,
-            questions=last,
+            questions=questions,
         )
         if rendered_length(view.text) > MESSAGE_LIMIT and not compact:
             return await page_view(rt, page, viewer, notice=notice, compact=True)
@@ -140,8 +171,14 @@ async def rerender_page(rt: Nudges, page: NudgePage, touched: frozenset[Occurren
     if occ.state in (TaskState.open, TaskState.snoozed) or own:
         await show_sheet(rt, page, viewer, sheet)
         return
-    who = await rt.deps.users.member(occ.resolved_by) if occ.resolved_by is not None else None
     plant = await rt.deps.inventory.plant(occ.plant_id)
+    if occ.state in (
+        TaskState.cancelled,
+        TaskState.superseded,
+    ):  # nobody handled it: it was withdrawn
+        await show_list(rt, page, viewer, notice=f"That was withdrawn: {plant.nickname}.")
+        return
+    who = await rt.deps.users.member(occ.resolved_by) if occ.resolved_by is not None else None
     by = f"{who.display_name} already handled" if who is not None else "That was already handled:"
     await show_list(rt, page, viewer, notice=f"{by} {plant.nickname}.")
 

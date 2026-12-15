@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Final
 
-from plantnurse.domain.bot_framework import BotDeps
 from plantnurse.domain.engine import Engine
 from plantnurse.domain.enums import ChoreCadence, TaskKind
 from plantnurse.domain.errors import NotFound
@@ -43,7 +42,3 @@ def chores_line(cadences: Mapping[TaskKind, ChoreCadence]) -> str | None:
         return None
     parts = ", ".join(f"{chore_word(k)} {CADENCE_WORD[c]}" for k, c in cadences.items())
     return f"🔧 Chores changed: {parts}"
-
-
-async def card_chores_line(deps: BotDeps, plant_id: PlantId) -> str | None:
-    return chores_line(await changed_chores(deps.engine, plant_id))

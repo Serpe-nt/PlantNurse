@@ -11,6 +11,7 @@ NAME_UNITS: Final = (
 WORST_NAME: Final = (
     "🌿" * NAME_UNITS
 )  # astral characters count 2 units each: the longest a name can render
+QUESTIONS_PER_PAGE: Final = 6  # most cadence questions on one page: 3 buttons each, far below 100
 NOTICE_RESERVE: Final = 240  # UTF-16 units kept free on every page for a notice or the working line
 ITEMS_PER_PAGE: Final = 24  # most items on one page, so the keyboard stays far below 100 buttons
 ITEM_BUTTONS_PER_ROW: Final = 4  # item-number buttons per keyboard row
@@ -46,3 +47,4 @@ CADENCE_GONE_LINE: Final = "That question is no longer open."
 CADENCE_PLANT_GONE_LINE: Final = "That plant is no longer here."
 CADENCE_NOT_A_CHORE_LINE: Final = "That chore cannot be changed."
 CADENCE_KEY: Final = "cadence_answered:"  # package_state key prefix, one per plant and chore kind
+CADENCE_PAGES: Final = "cadence_pages:"  # package_state key prefix, one per nudge and member

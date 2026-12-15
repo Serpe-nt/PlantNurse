@@ -13,8 +13,8 @@ from tests.bot.conftest import STRANGER_ID
 async def test_ask_is_a_card_action_for_every_member(kit: ChatKit) -> None:
     entries = registry_of(kit.h.app.container).entries("card_actions")
     ask = next(e for e in entries if e.key == "ask")
-    assert ask.visible is None
     assert ask.callback is not None
+    assert ask.visible is not None  # only an archived plant has no Ask
 
 
 async def test_ask_sets_the_active_plant_for_that_member_only(kit: ChatKit) -> None:

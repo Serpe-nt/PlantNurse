@@ -82,7 +82,34 @@ class Cadences:
                 out[(PlantId(int(plant)), TaskKind(kind))] = date.fromisoformat(str(value["since"]))
         return out
 
+    async def lapse_since(self) -> date | None:
+        """The cut-over day of the lapse rule, None before the first planning applied it."""
+        raw = await self._get(k.LAPSE_SINCE_KEY)
+        if isinstance(raw, dict) and isinstance(raw.get("local_date"), str):
+            return date.fromisoformat(str(raw["local_date"]))
+        return None
+
+    async def ensure_lapse_since(self, today: date) -> date:
+        """Write the cut-over day at the first planning that applies the rule; every later call reads it."""
+        found = await self.lapse_since()
+        if found is not None:
+            return found
+        await self._set(k.LAPSE_SINCE_KEY, {"local_date": today.isoformat()})
+        return today
+
+    async def next_resume(self, plant_id: PlantId, kind: TaskKind) -> int:
+        """1, 2, 3 ... for each time a stopped chore is resumed: part of its idempotency key."""
+        async with self._c.db.transaction() as session:
+            return await self._state.increment(
+                session, f"{k.CADENCE_RESUME_PREFIX}{self._tail(plant_id, kind)}"
+            )
+
     async def purge(self, plant_id: PlantId) -> None:
-        for prefix in (k.CADENCE_PREFIX, k.CADENCE_ASKED_PREFIX, k.CADENCE_PENDING_PREFIX):
+        for prefix in (
+            k.CADENCE_PREFIX,
+            k.CADENCE_ASKED_PREFIX,
+            k.CADENCE_PENDING_PREFIX,
+            k.CADENCE_RESUME_PREFIX,
+        ):
             for key in await self._state.list(f"{prefix}{plant_id}:"):
                 await self._del(key)

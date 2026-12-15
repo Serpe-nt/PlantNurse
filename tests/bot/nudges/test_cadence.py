@@ -162,24 +162,6 @@ async def test_a_question_about_an_archived_plant_is_left_out(runner: Runner) ->
     assert "Keep" not in runner.labels(HELPER)
 
 
-async def test_questions_that_do_not_fit_get_a_page_of_their_own(
-    runner: Runner, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    async def huge(*_a: Any, **_k: Any) -> int:
-        return MESSAGE_LIMIT - 400  # as if the questions were long: no item page has room for them
-
-    monkeypatch.setattr("plantnurse.bot.nudges.sink.questions_size", huge)
-    items = await long_items(runner, 6)
-    content = await runner.care_content(items, cadence_questions=(question(runner, "fern"),))
-    nudge = await runner.create(content, ["anna"])
-    await runner.release()
-    stored = await runner.world.nudges.pages(nudge.id)
-    assert stored[-1].occurrence_ids == () and ASK in pages_of(runner, HELPER)[-1].text
-    assert sorted(o for p in stored for o in p.occurrence_ids) == sorted(
-        i.occurrence_id for i in items
-    )
-
-
 async def test_a_nickname_with_markup_is_escaped_on_every_chores_surface(runner: Runner) -> None:
     raw, safe = "A<b>&Co", "A&lt;b&gt;&amp;Co"
     admin = runner.actor("alex", Role.admin)

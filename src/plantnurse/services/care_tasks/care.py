@@ -57,6 +57,7 @@ from plantnurse.domain.services import (
     UndoTarget,
 )
 from plantnurse.services.care_tasks.constants import (
+    CANCEL_ARCHIVED,
     CANCEL_UNDONE,
     CYCLE_ORIGINS,
     INTAKE_BAND_DAYS,
@@ -465,7 +466,19 @@ class CareService:
             )
             .order_by(TaskOccurrenceRow.id)
         )
+        archived = (await lock_plant(tx, rec.plant_id)).archived_at is not None
         for occ in (await tx.session.execute(stmt)).scalars():
+            if archived:  # Inventory rule 7: an archived plant has no open occurrence
+                await resolve_row(
+                    tx,
+                    occ,
+                    state=TaskState.cancelled,
+                    via=ResolvedVia.system,
+                    by=None,
+                    reason=CANCEL_ARCHIVED,
+                )
+                cancelled.append(OccurrenceId(occ.id))
+                continue
             occ.state = TaskState.open  # the window is untouched: it comes back as it was
             occ.snoozed_until = None
             occ.resolved_at = occ.resolved_by = occ.resolved_via = None

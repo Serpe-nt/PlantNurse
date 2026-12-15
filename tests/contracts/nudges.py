@@ -757,6 +757,15 @@ class NudgeStoreConformance:
         ]
         assert [n.id for n in await subject.impl.released_care_messages(d(1))] == [late.id]
         assert await subject.impl.released_care_messages(d(3)) == ()
+        # one local date: by ID (rule 12), and the later date after both whatever its ID
+        later = await made("later", d(6), release=True)
+        tie_a = await made("tie-a", d(5), release=True)
+        tie_b = await made("tie-b", d(5), release=True)
+        assert [n.id for n in await subject.impl.released_care_messages(d(5))] == [
+            tie_a.id,
+            tie_b.id,
+            later.id,
+        ]
 
     # 14
     async def test_last_message_at(self, subject: Subject[NudgeStore]) -> None:

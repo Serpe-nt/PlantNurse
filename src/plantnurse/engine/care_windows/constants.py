@@ -96,6 +96,16 @@ CADENCE_PENDING_PREFIX = (
     "cadence_pending:"  # "<plant>:<kind>": {"since": date}, waits for a care message
 )
 
+CADENCE_QUESTIONS_PER_MESSAGE = (
+    2  # waiting cadence questions one care message carries, oldest first
+)
+LAPSE_SINCE_KEY = (
+    "lapse_since"  # package_state {"local_date": ...}: care messages before it never count
+)
+CADENCE_RESUME_PREFIX = (
+    "cadence_resume:"  # "<plant>:<kind>": counter that makes each resume's key unique
+)
+
 # -- jobs ---------------------------------------------------------------------------------------------------
 
 JOB_FIRST_CHORES = "engine.first_chores"  # engine.md section 5

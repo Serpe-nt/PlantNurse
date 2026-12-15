@@ -102,6 +102,7 @@ from plantnurse.domain.services import (
     NewPlant,
     Plant,
     PlantFactsUpdate,
+    UndoTarget,
 )
 from tests.fakes.engine import GENERIC_PROFILE, FakeEngine, FakeEngineArrange, ProfileBook
 from tests.fakes.services import FakeServices, logged, round_half_up
@@ -377,6 +378,9 @@ class FakeCareAdvisor:
         self.risks: dict[RiskId, StandingRisk] = {}
         self.protocols: dict[ProtocolId, _Protocol] = {}
         self.holds: set[tuple[PlantId, StandingRiskKind]] = set()
+        self.repot_holds: dict[
+            PlantId, datetime
+        ] = {}  # outgrown_pot closed by a repot: when it opened
         # dismissal of a diagnosis-noticed risk: held DIAGNOSIS_HOLD_DAYS from this date, any kind
         self.diagnosis_holds: dict[tuple[PlantId, StandingRiskKind], date] = {}
         self.reports: dict[str, MonthlyReport] = {}
@@ -614,6 +618,14 @@ class FakeCareAdvisor:
             )
         if fix is not None and fix.state in (TaskState.open, TaskState.snoozed):
             await self.sv.tasks.cancel(SYSTEM, fix.id, reason="risk_closed")
+        if risk.kind is StandingRiskKind.new_to_home:  # the pest watch ends with the risk
+            watch = self._active_protocol(risk.plant_id, ProtocolKind.pest_watch)
+            if watch is not None:
+                for oid in watch.rounds.values():
+                    occ = s.occurrences.get(oid)
+                    if occ is not None and occ.state in (TaskState.open, TaskState.snoozed):
+                        await self.sv.tasks.cancel(SYSTEM, oid, reason="protocol_ended")
+                self._end_protocol(watch, ProtocolState.cancelled)
         closed = risk.model_copy(
             update={
                 "closed_at": s.now(),
@@ -655,11 +667,20 @@ class FakeCareAdvisor:
                 and kind is StandingRiskKind.outgrown_pot
                 and self._repotted_since(plant_id, current.opened_at)
             ):
-                # a repot resolves it and holds it closed while the trigger holds (undo not modelled)
+                # a repot resolves it and holds it closed while the trigger holds and the repot stands
                 self.holds.add((plant_id, kind))
+                self.repot_holds[plant_id] = current.opened_at
                 await self._close(current, RiskCloseReason.resolved)
                 continue
             if holds is True:
+                since = self.repot_holds.get(plant_id)
+                if (
+                    kind is StandingRiskKind.outgrown_pot
+                    and since is not None
+                    and not self._repotted_since(plant_id, since)
+                ):  # the repot was voided: the hold ends and the risk may open again
+                    self.holds.discard((plant_id, kind))
+                    del self.repot_holds[plant_id]
                 if (
                     current is None
                     and (plant_id, kind) not in self.holds
@@ -668,6 +689,8 @@ class FakeCareAdvisor:
                     await self._open(plant, kind, trigger)
             elif holds is False:
                 self.holds.discard((plant_id, kind))  # a diagnosis hold is dated, not discarded
+                if kind is StandingRiskKind.outgrown_pot:
+                    self.repot_holds.pop(plant_id, None)
                 if current is not None:
                     await self._close(current, None)
         return tuple(self._open_of(plant_id))
@@ -687,6 +710,7 @@ class FakeCareAdvisor:
             self.diagnosis_holds[(risk.plant_id, risk.kind)] = self.s.today()
         else:
             self.holds.add((risk.plant_id, risk.kind))
+            self.repot_holds.pop(risk.plant_id, None)  # a dismissal hold has no repot behind it
         return await self._close(risk, RiskCloseReason.dismissed, by=actor.member_id, note=text)
 
     # -- room patterns (section 2.3): the fake returns what a test arranged -------------------------
@@ -1297,6 +1321,7 @@ class FakeCareAdvisor:
     def _purged(self, plant_id: PlantId) -> None:
         """Like the real on_purged: the plant's dismissal holds go with it."""
         self.holds = {h for h in self.holds if h[0] != plant_id}
+        self.repot_holds.pop(plant_id, None)
         self.diagnosis_holds = {h: d for h, d in self.diagnosis_holds.items() if h[0] != plant_id}
 
     async def _archived(self, plant_id: PlantId) -> None:
@@ -1578,6 +1603,12 @@ class FakeCareAdvisorArrange:
 
     async def archive(self, plant_id: PlantId) -> None:
         await self.sv.inventory.archive(await self._base.admin(), plant_id)
+
+    async def undo_repot(self, plant_id: PlantId) -> None:
+        admin = await self._base.admin()
+        latest = next(e for e in await self.sv.care.entries(plant_id) if e.kind is CareKind.repot)
+        await self.sv.care.void(admin, UndoTarget(kind="care", id=latest.id))
+        await self.advisor.settle()
 
     async def repot(self, plant_id: PlantId, *, happened_at: datetime | None = None) -> None:
         await self.sv.care.log_care(

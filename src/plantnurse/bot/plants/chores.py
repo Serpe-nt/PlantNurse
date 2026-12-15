@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 from typing import Any
 
 from aiogram.types import CallbackQuery
@@ -12,7 +13,7 @@ from plantnurse.bot.plants.constants import NOT_ALLOWED_LINE
 from plantnurse.bot.ui.chores import CADENCE_WORD, changed_chores, chore_word
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
-from plantnurse.bot.ui.theme import TASK_MARK
+from plantnurse.bot.ui.theme import ARCHIVED_MARK, TASK_MARK
 from plantnurse.container import Container
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.bot_framework import (
@@ -29,6 +30,7 @@ from plantnurse.domain.errors import NotFound, PermissionDenied, ValidationFaile
 GONE_PLANT_LINE = "That plant is no longer here."
 NOT_A_CHORE_LINE = "That chore cannot be changed."
 NONE_LINE = "No chore has been changed."
+ARCHIVED_LINE = "This plant is archived. Restore it to change its chores."
 
 
 class EditChoresScreen(Screen[PlantParams]):
@@ -41,12 +43,17 @@ class EditChoresScreen(Screen[PlantParams]):
 
     async def render(self, ctx: ScreenContext, params: PlantParams) -> View:
         deps = ctx.deps
-        plant = await deps.inventory.plant(params.plant_id)
+        try:
+            plant = await deps.inventory.plant(params.plant_id)
+        except NotFound:  # purged while the screen was open: expected, said plainly
+            return View(text=f"🔧 <b>Chores</b>\n{GONE_PLANT_LINE}")
         head = f"🔧 <b>{esc(plant.nickname)}</b> · Chores"
-        if not await deps.inventory.can_edit_facts(ctx.actor, plant.id):
-            return View(
-                text=f"{head}\nOnly the admin, or the person who just added this plant, can change it."
-            )
+        if not ctx.actor.can_log_care:  # the Engine lets the admin and any helper set a cadence
+            return View(text=f"{head}\nOnly the household's members can change it.")
+        if (
+            plant.archived_at is not None
+        ):  # the engine refuses an archived plant: say so, not "none"
+            return View(text=f"{head}\n{ARCHIVED_MARK} {ARCHIVED_LINE}")
         chores = await changed_chores(deps.engine, plant.id)
         if not chores:
             return View(text=f"{head}\n{NONE_LINE}")
@@ -88,6 +95,9 @@ def build_router() -> Any:
             notice = NOT_ALLOWED_LINE
         except NotFound:
             notice = GONE_PLANT_LINE
+            with suppress(NotFound):  # an archived plant is still there
+                if (await deps.inventory.plant(callback_data.plant_id)).archived_at is not None:
+                    notice = ARCHIVED_LINE
         except (ValidationFailed, ValueError):
             notice = NOT_A_CHORE_LINE
         await nav.refresh(notice=notice)

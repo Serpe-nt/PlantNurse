@@ -185,7 +185,13 @@ def register_bot(ext: BotExtensions) -> None:
         )
     )
     ext.card_actions.add(
-        CardAction(key="log_care", label="📝 Log care", order=30, screen="log_care")
+        CardAction(
+            key="log_care",
+            label="📝 Log care",
+            order=30,
+            screen="log_care",
+            visible=lambda ctx, plant: plant.archived_at is None,
+        )
     )
     ext.card_actions.add(
         CardAction(

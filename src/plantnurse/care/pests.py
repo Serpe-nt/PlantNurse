@@ -610,6 +610,14 @@ class Pests:
             if occ.state in OPEN:
                 await self.d.tasks.cancel(SYSTEM, occ.id, reason="protocol_ended")
 
+    async def end_watch(self, plant_id: PlantId) -> None:
+        """The new_to_home risk closed: the watch ends cancelled and its open inspection with it."""
+        for watch in await self.s.protocols(
+            plant_id=plant_id, kind=ProtocolKind.pest_watch, state=ProtocolState.active
+        ):
+            await self._cancel_open(watch)
+            await self.s.end(watch, ProtocolState.cancelled)
+
     async def on_archived(self, plant_id: PlantId) -> None:
         """Active protocols of an archived plant end as cancelled; archive already cancelled their occurrences."""
         for proto in await self.s.protocols(plant_id=plant_id, state=ProtocolState.active):

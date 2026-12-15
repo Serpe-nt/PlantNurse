@@ -378,6 +378,8 @@ class Risks:
 
     async def _cancel_fix(self, risk: StandingRisk) -> RiskCloseReason:
         """Cancel a still-open fix occurrence; the reason tells whether it was completed first."""
+        if risk.kind is K.new_to_home:  # its fix is the pest watch: it ends with the risk
+            await self.pests.end_watch(risk.plant_id)
         if risk.fix_occurrence_id is None:
             return RiskCloseReason.condition_gone
         occ = await self.d.tasks.get(risk.fix_occurrence_id)

@@ -573,35 +573,65 @@ class Planner:
             for o in await self.deps.get(Tasks).open_for_plant(plant_id)
             if o.kind is kind and o.origin is TaskOrigin.recurrence
         ]
+        today = await self.deps.today()
         if cadence is ChoreCadence.stopped:
             for occ in open_:
                 await self._supersede(occ)
         elif cadence is ChoreCadence.half and old is ChoreCadence.normal:
             for occ in open_:  # one more interval after its due day
-                due = occ.due_on + timedelta(days=interval_days(kind))
-                win = await self.part.window_for(kind, TaskOrigin.recurrence, plant_id, due)
-                try:
-                    await self.deps.get(Tasks).redate(
-                        SYSTEM,
-                        occ.id,
-                        due_on=due,
-                        earliest_on=win.earliest_on,
-                        latest_on=win.latest_on,
-                        reset_original=True,
-                    )
-                except Conflict:  # resolved meanwhile
-                    continue
-        if old is ChoreCadence.stopped:  # like a first chore of that kind, under a new key
-            today = await self.deps.today()
-            first = today + timedelta(days=int(plant_id) % interval_days(kind, cadence))
+                await self._move_quietly(
+                    occ, plant, occ.due_on + timedelta(days=interval_days(kind))
+                )
+        elif cadence is ChoreCadence.normal and old is ChoreCadence.half:
+            for occ in open_:  # back by the extra interval half gave it, never before today
+                due = max(today, occ.due_on - timedelta(days=interval_days(kind)))
+                await self._move_quietly(occ, plant, due)
+        if old is ChoreCadence.stopped:  # like a first chore of that kind, under a key of its own
+            step = interval_days(kind, cadence)
+            first = today + timedelta(days=int(plant_id) % step)
+            n = await self.cadences.next_resume(plant_id, kind)
             await self._set(
                 self._chore_key(plant_id, kind),
                 {
-                    "anchor": (first - timedelta(days=interval_days(kind, cadence))).isoformat(),
-                    "rec": f"resume:{today.isoformat()}",
+                    "anchor": (first - timedelta(days=step)).isoformat(),
+                    "rec": f"resume:{today.isoformat()}:{n}",
                 },
             )
             await self.ensure_chores(plant, today)
+
+    async def _move_quietly(self, occ: Occurrence, plant: Plant, due: date) -> None:
+        try:
+            await self.move_item(occ, plant, due)
+        except Conflict:  # resolved meanwhile
+            return
+
+    async def applies_on(self, plant: Plant, kind: TaskKind, due: date) -> bool:
+        """The check recurrence makes before it creates a chore (the same one, `_chore_applies`)."""
+        st = (
+            await self.deps.get(Engine).evaluation_state(plant.id)
+            if plant.species_key is not None
+            else None
+        )
+        if st is None and kind not in MEDIUM_CHORES:
+            return False
+        return self._chore_applies(kind, plant, st, due)
+
+    async def move_item(self, occ: Occurrence, plant: Plant, due: date) -> None:
+        """Re-date an item to `due` with the window of its kind (`reset_original`); a recurrence chore
+        whose kind does not apply on that day is superseded instead, and recurrence makes the next
+        (care-rules.md 7.11, re-dates through applicability)."""
+        if occ.origin is TaskOrigin.recurrence and not await self.applies_on(plant, occ.kind, due):
+            await self._supersede(occ)
+            return
+        win = await self.part.window_for(occ.kind, occ.origin, plant.id, due)
+        await self.deps.get(Tasks).redate(
+            SYSTEM,
+            occ.id,
+            due_on=due,
+            earliest_on=win.earliest_on,
+            latest_on=win.latest_on,
+            reset_original=True,
+        )
 
     async def ensure_chores(self, plant: Plant, today: date) -> None:
         """Create every chore the plant has none open for (first ones, or ones a season held back)."""
@@ -652,6 +682,8 @@ class Planner:
                     )
                     break
         await self._after_resolved(event.plant_id, event.occurrence_id)
+        for other in event.resolved_occurrence_ids:  # chores the same care entry resolved
+            await self._after_resolved(event.plant_id, other)
 
     async def _after_resolved(self, plant_id: PlantId, occurrence_id: OccurrenceId) -> None:
         """A chore resolved starts the next one; a resolved check or watering lets the decision's item
@@ -674,7 +706,8 @@ class Planner:
                 self._chore_key(plant.id, occ.kind),
                 {
                     "anchor": anchor.isoformat(),
-                    "rec": occ.resolved_record or occ.resolved_at.isoformat(),
+                    # the predecessor's ID keeps two chores resolved at one instant apart
+                    "rec": f"{occ.resolved_record or occ.resolved_at.isoformat()}:{occ.id}",
                     "prev": int(occ.id),
                 },
             )

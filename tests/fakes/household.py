@@ -25,6 +25,7 @@ from plantnurse.domain.enums import (
     HeightPreset,
     PlantStatus,
     PotSize,
+    ProfileSource,
     Railing,
     ReadingLevel,
     RoomKind,
@@ -391,11 +392,14 @@ CANONICAL_HOUSEHOLD = HouseholdData(
 
 def _profile(p: PlantData) -> SpeciesProfile:
     assert p.species_key is not None
+    # a plant with no class keeps the generic source: both engines read it as the unknown class
+    source = ProfileSource.seed if p.sensitivity is not None else ProfileSource.generic
     return GENERIC_PROFILE.model_copy(
         update={
             "species_key": SpeciesKey(p.species_key),
             "scientific_name": p.species_name,
             "watering_sensitivity": p.sensitivity or WateringSensitivity.average,
+            "source": source,
         }
     )
 

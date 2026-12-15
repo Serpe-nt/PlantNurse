@@ -19,10 +19,10 @@ from plantnurse.bot.nudges.callbacks import (
     NaItem,
     NaUndo,
 )
-from plantnurse.bot.nudges.constants import PHOTO_PRIORITY
+from plantnurse.bot.nudges.constants import CADENCE_KEY, PHOTO_PRIORITY
 from plantnurse.bot.nudges.handlers import build_router, intake_params
 from plantnurse.bot.nudges.photo import photo_fallback
-from plantnurse.bot.nudges.render import make_ctx
+from plantnurse.bot.nudges.render import OPEN, make_ctx
 from plantnurse.bot.nudges.runtime import Nudges
 from plantnurse.bot.nudges.sheets import render_sheet
 from plantnurse.bot.nudges.sink import BotNudgeSink
@@ -37,6 +37,7 @@ from plantnurse.domain.bot_framework import (
     View,
 )
 from plantnurse.domain.enums import ClaimState, TaskKind, TaskState
+from plantnurse.domain.events import PlantPurgedEvent
 from plantnurse.domain.ids import OccurrenceId
 from plantnurse.domain.nudges import NudgeSink
 from plantnurse.domain.services import Occurrence
@@ -56,10 +57,10 @@ class ActionSheetScreen(Screen[OccurrenceParams]):
 
     async def render(self, ctx: ScreenContext, params: OccurrenceParams) -> View:
         occ = await ctx.deps.tasks.get(params.occurrence_id)
-        if occ.kind is TaskKind.intake_question:
+        if occ.kind is TaskKind.intake_question and occ.state in OPEN:  # not one already closed
             intake = intake_params(occ)
             if intake is not None and self._rt.registry.screen("intake_question") is not None:
-                raise Redirect("intake_question", intake)
+                raise Redirect("intake_question", intake, replace=True)
         c = await make_ctx(self._rt, ctx.actor)
         return await render_sheet(c, ctx.chat_id, params.occurrence_id, surface="screen")
 
@@ -110,3 +111,13 @@ def register_bot(ext: BotExtensions) -> None:
     )
     ext.container.provide(NudgeSink, BotNudgeSink(rt))
     events.subscribe(rt)
+
+    async def forget_answers(event: PlantPurgedEvent) -> None:
+        """A purged plant's cadence answers go with it: its ID is reused by the next plant."""
+        prefix = f"{CADENCE_KEY}{int(event.plant_id)}:"
+        state = ext.container.state_for("bot")
+        for key in await state.list(prefix):
+            async with ext.container.db.transaction() as session:
+                await state.delete(session, key)
+
+    ext.container.events.subscribe(PlantPurgedEvent, "bot.nudges.plant_purged", forget_answers)

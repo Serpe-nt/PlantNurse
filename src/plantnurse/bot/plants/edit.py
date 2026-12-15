@@ -67,7 +67,9 @@ class EditPlantScreen(Screen[PlantParams]):
             return View(
                 text=f"{head}\nOnly the admin, or the person who just added this plant, can change it."
             )
-        step, _data = await self._flows.step(ctx.chat_id, GROUP)
+        step, data = await self._flows.step(ctx.chat_id, GROUP)
+        if data.get("edit_plant") != int(plant.id):
+            step = None  # a step left on another plant's Edit screen is not this plant's
         cancel = ((Button(label=CANCEL_LABEL, callback_data=_cb(plant, "cancel")),),)
         if step == "rename":
             return View(text=f"{head}\nType the new name.", rows=cancel)
@@ -203,12 +205,16 @@ def build_router() -> Any:
             return
         raw = await state.get_state() or ""
         step = raw.split(":", 1)[1] if raw.startswith(f"{GROUP}:") else None
+        if step is not None and (await state.get_data()).get("edit_plant") != int(plant.id):
+            await state.set_state(None)  # another plant's step: never carried over
+            step = None
         inv = deps.inventory
         notice: str | None = None
         if act == "cancel":
             await state.clear()
         elif act in ("rename", "species", "move"):
             await state.set_state(getattr(EditStates, act))
+            await state.update_data(edit_plant=int(plant.id))
         elif act == "room" and step == "move":
             placement = plant.placement
             if placement is not None:
@@ -243,6 +249,7 @@ def build_router() -> Any:
             notice = "Restored."
         elif act == "purge":
             await state.set_state(EditStates.purge_one)
+            await state.update_data(edit_plant=int(plant.id))
         elif act == "purge1" and step == "purge_one":
             await state.set_state(EditStates.purge_two)
         elif act == "purge2" and step == "purge_two":
@@ -260,7 +267,7 @@ def build_router() -> Any:
         nav: Navigator,
         state: FSMContext,
     ) -> None:
-        plant_id = await _plant_of(nav)
+        plant_id = await _plant_of(nav, state)
         name = (message.text or "").strip()
         if plant_id is None or not name:
             await nav.refresh(notice=UNKNOWN_NAME_LINE)
@@ -281,7 +288,7 @@ def build_router() -> Any:
         nav: Navigator,
         state: FSMContext,
     ) -> None:
-        plant_id = await _plant_of(nav)
+        plant_id = await _plant_of(nav, state)
         name = (message.text or "").strip()
         if plant_id is None or not name:
             await nav.refresh(notice=UNKNOWN_NAME_LINE)
@@ -298,6 +305,11 @@ def build_router() -> Any:
     return router
 
 
-async def _plant_of(nav: Navigator) -> Any:
+async def _plant_of(nav: Navigator, state: FSMContext) -> Any:
+    """The plant of the Edit screen showing, when the typing step was started for that plant."""
     current = await nav.current()
-    return getattr(current.params, "plant_id", None) if current and current.params else None
+    plant_id = getattr(current.params, "plant_id", None) if current and current.params else None
+    if plant_id is not None and (await state.get_data()).get("edit_plant") != int(plant_id):
+        await state.set_state(None)  # a step of another plant's Edit screen: dropped
+        return None
+    return plant_id

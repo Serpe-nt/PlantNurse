@@ -13,7 +13,8 @@ from __future__ import annotations
 import io
 import math
 from collections.abc import Mapping
-from datetime import date, time, timedelta
+from datetime import UTC, date, time, timedelta
+from decimal import Decimal
 from typing import Any, Protocol, cast
 
 import pytest
@@ -47,6 +48,8 @@ from plantnurse.domain.enums import (
     ReadingLevel,
     ReadingMeaning,
     Role,
+    SpotDistance,
+    SpotSide,
     StatusSource,
     SymptomKind,
     TaskKind,
@@ -345,6 +348,52 @@ class HouseholdConformance:
                 await subject.impl.update_settings(arr.admin, update)
             assert err.value.code == code, code
         assert (await subject.impl.settings()).revision == changed.revision
+
+    async def test_update_settings_and_set_location_refuse_bad_values_with_the_same_codes(
+        self, subject: Subject[Household]
+    ) -> None:
+        """Household rules 2 and 3 (QA round 3): a typed code, never a raw TypeError, and nothing written."""
+        arr = arr_of(subject)
+        before = await subject.impl.settings()
+        events = len(await arr.events("settings_changed"))
+        settings_cases: list[tuple[SettingsUpdate, str, str]] = [
+            (SettingsUpdate(care_round_time=None), "care_round_time", "required"),
+            (SettingsUpdate(preferred_care_days=None), "preferred_care_days", "required"),
+            (SettingsUpdate(art_on=None), "art_on", "required"),
+            (SettingsUpdate(care_round_time=time(8, 0, 30)), "care_round_time", "not_a_clock_time"),
+            (
+                SettingsUpdate(evaluation_time=time(7, 0, tzinfo=UTC)),
+                "evaluation_time",
+                "not_a_clock_time",
+            ),
+            (
+                SettingsUpdate.model_construct(spend_soft_threshold_usd=Decimal("NaN")),
+                "spend_soft_threshold_usd",
+                "not_a_number",
+            ),
+        ]
+        for update, field, reason in settings_cases:
+            with pytest.raises(ValidationFailed) as err:
+                await subject.impl.update_settings(arr.admin, update)
+            assert (err.value.field, err.value.reason) == (field, reason), (field, reason)
+        assert await subject.impl.settings() == before
+        assert len(await arr.events("settings_changed")) == events
+        cleared = await subject.impl.update_settings(
+            arr.admin, SettingsUpdate(spend_soft_threshold_usd=None)
+        )  # None clears the threshold: the one field that accepts it
+        assert cleared.spend_soft_threshold_usd is None
+        kept = await subject.impl.location()
+        location_cases = [
+            (LOCATION.model_copy(update={"city": "  "}), "city", "empty"),
+            (LOCATION.model_copy(update={"latitude": 91.0}), "latitude", "out_of_range"),
+            (LOCATION.model_copy(update={"longitude": -180.5}), "longitude", "out_of_range"),
+            (LOCATION.model_copy(update={"time_zone": "Mars/Base"}), "time_zone", "unknown"),
+        ]
+        for candidate, field, reason in location_cases:
+            with pytest.raises(ValidationFailed) as err:
+                await subject.impl.set_location(arr.admin, candidate)
+            assert (err.value.field, err.value.reason) == (field, reason), field
+        assert await subject.impl.location() == kept
 
     async def test_location_is_rounded_replaced_and_cleared(
         self, subject: Subject[Household]
@@ -2028,6 +2077,26 @@ class TasksConformance:
             len(await subject.impl.open_for_plant(pid(arr, "monstera"))) == 1
         )  # the same one, no second
 
+    async def test_undoing_a_completion_on_an_archived_plant_reopens_nothing(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        """Inventory rule 7 (QA round 3): the entry is voided, but no occurrence of an archived plant is open."""
+        arr = arr_of(subject)
+        plant = pid(arr, "monstera")
+        occ, seen = await self._ready_watering(subject)
+        done = await subject.impl.complete(
+            arr.helper, occ, seen, self._watered(), operation_id=op(1)
+        )
+        assert isinstance(done, Completed) and done.record_ref is not None
+        entry_id = int(done.record_ref.split(":")[1])
+        await arr.bundle.inventory.archive(arr.admin, plant)
+        result = await arr.bundle.care.undo(arr.helper, UndoTarget(kind="care", id=entry_id))
+        assert result.undone and result.reopened_occurrence_ids == ()
+        assert [e.id for e in await arr.bundle.care.entries(plant)] == []  # the entry is voided
+        assert await subject.impl.open_for_plant(plant) == ()
+        assert (await subject.impl.get(occ)).state is TaskState.cancelled
+        assert occ in result.cancelled_occurrence_ids
+
     async def _follow_up(self, subject: Subject[Tasks]) -> OccurrenceId:
         return await occurrence(
             arr_of(subject),
@@ -2353,6 +2422,130 @@ class TasksConformance:
             arr.admin, q2, 0, CompletionInput(response=TaskResponse.not_now), operation_id=op(8)
         )
         assert (await arr.bundle.inventory.fact_states(plant))[LazyFact.spot] is FactState.skipped
+
+    async def test_a_refused_fact_write_changes_nothing(self, subject: Subject[Tasks]) -> None:
+        """Inventory rules 3 and 9 (QA round 3): one transaction, so a refused call leaves the plant, the placements, the fact states and the events as they were."""
+        arr = arr_of(subject)
+        inv = arr.bundle.inventory
+        plant = pid(arr, "monstera")
+
+        async def question(fact: str, key: str, of: str = "monstera") -> OccurrenceId:
+            return await occurrence(
+                arr, subject, of, TaskKind.intake_question, key=key,
+                origin=TaskOrigin.intake_question, payload={"fact": fact},
+            )  # fmt: skip
+
+        async def snapshot() -> tuple[Any, ...]:
+            return (
+                await inv.plant(plant),
+                await inv.placements(plant),
+                dict(await inv.fact_states(plant)),
+                len(await arr.events("plant_facts_changed")),
+                len(await arr.events("placement_changed")),
+                len(await arr.events("fact_state_changed")),
+                sorted(o.id for o in await subject.impl.open_for_plant(plant)),
+            )
+
+        async def refuses(error: type[Exception], call: Any, **expect: Any) -> None:
+            subject.clock.advance(MIN)
+            before = await snapshot()
+            with pytest.raises(error) as caught:
+                await call
+            for name, value in expect.items():
+                assert getattr(caught.value, name) == value, name
+            assert await snapshot() == before
+
+        spot = await question("spot", "k-spot")
+        pot = await question("pot", "k-pot")
+        height = await question("height", "k-height")
+        small = PlantFactsUpdate(pot_size=PotSize.small)
+        # a question that asks for another fact (rule 9), whatever else the call writes
+        for update, named in (
+            (small, spot),
+            (PlantFactsUpdate(nickname="Monty"), pot),
+            (PlantFactsUpdate(plant_height_cm=60.0), height),
+        ):
+            await refuses(
+                ValidationFailed,
+                inv.update_facts(arr.admin, plant, update, occurrence_id=named),
+                field="occurrence_id",
+                reason="not_for_fact",
+            )
+        await refuses(
+            ValidationFailed,
+            inv.set_height(arr.admin, plant, HeightPreset.shelf, occurrence_id=spot),
+            field="occurrence_id",
+            reason="not_for_fact",
+        )
+        other = await question("height", "k-other", of="aloe")  # another plant's question
+        await refuses(
+            ValidationFailed,
+            inv.set_height(arr.admin, plant, HeightPreset.shelf, occurrence_id=other),
+            field="occurrence_id",
+            reason="not_for_fact",
+        )
+        # a question that is no longer open
+        for q in (pot, height, spot):
+            await subject.impl.complete(
+                arr.admin,
+                q,
+                0,
+                CompletionInput(response=TaskResponse.not_now),
+                operation_id=op(int(q)),
+            )
+        await refuses(
+            Conflict,
+            inv.update_facts(
+                arr.admin,
+                plant,
+                PlantFactsUpdate(saucer=True, pot_size=PotSize.small),
+                occurrence_id=pot,
+            ),
+            reason="occurrence_not_open",
+        )
+        await refuses(
+            Conflict,
+            inv.set_height(
+                arr.admin, plant, HeightPreset.shelf, canopy_width_m=0.5, occurrence_id=height
+            ),
+            reason="occurrence_not_open",
+        )
+        await refuses(
+            Conflict,
+            inv.set_spot(
+                arr.admin, plant, None, SpotDistance.under_1m, SpotSide.left, occurrence_id=spot
+            ),
+            reason="occurrence_not_open",
+        )
+        await refuses(
+            NotFound,
+            inv.update_facts(
+                arr.admin, plant, PlantFactsUpdate(saucer=True), occurrence_id=OccurrenceId(99999)
+            ),
+        )
+
+    async def test_an_intake_grant_covers_only_the_questions_own_fields(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        """Inventory rule 3: a helper answering a question may not write another field in the same call."""
+        arr = arr_of(subject)
+        inv = arr.bundle.inventory
+        plant = pid(arr, "monstera")
+        q = await occurrence(
+            arr, subject, "monstera", TaskKind.intake_question, key="g-pot",
+            origin=TaskOrigin.intake_question, payload={"fact": "pot"},
+        )  # fmt: skip
+        before = await inv.plant(plant)
+        for update in (
+            PlantFactsUpdate(saucer=True, plant_height_cm=60.0),
+            PlantFactsUpdate(saucer=True, nickname="Mine"),
+        ):
+            with pytest.raises(PermissionDenied):
+                await inv.update_facts(arr.helper, plant, update, occurrence_id=q)
+        assert await inv.plant(plant) == before
+        assert (await subject.impl.get(q)).state is TaskState.open
+        await inv.update_facts(arr.helper, plant, PlantFactsUpdate(saucer=True), occurrence_id=q)
+        assert (await subject.impl.get(q)).state is TaskState.done
 
     async def test_snooze_until_must_be_after_today(self, subject: Subject[Tasks]) -> None:
         arr = arr_of(subject)

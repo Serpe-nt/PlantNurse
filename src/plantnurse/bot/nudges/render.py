@@ -7,19 +7,20 @@ decides care: the advice, the technique and the evidence lines are the Engine's 
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import partial
 from typing import Literal
 
+from plantnurse.bot.nudges.cadence import answer_key
 from plantnurse.bot.nudges.callbacks import NaAck, NaBulk, NaCad, NaItem, NaUndo
 from plantnurse.bot.nudges.constants import (
     CADENCE_ANSWERED,
     CADENCE_ASK,
-    CADENCE_KEY,
     ITEM_BUTTONS_PER_ROW,
     ITEMS_PER_PAGE,
     MIN_BULK,
     NOTICE_RESERVE,
+    QUESTIONS_PER_PAGE,
     UNDO_BUTTONS_MAX,
     WORST_NAME,
 )
@@ -38,6 +39,7 @@ from plantnurse.bot.ui.theme import (
     TASK_WORD,
     fmt_date,
     fmt_time,
+    labelled_estimate,
 )
 from plantnurse.config import DEFAULTS
 from plantnurse.domain.actor import Actor
@@ -55,6 +57,7 @@ from plantnurse.domain.errors import NotFound
 from plantnurse.domain.ids import MemberId, NudgeId, OccurrenceId, PlantId, RoomId
 from plantnurse.domain.light_weather import WeatherSummary
 from plantnurse.domain.nudges import (
+    CadenceQuestion,
     CareItem,
     CareMessageContent,
     EveningReminderContent,
@@ -172,7 +175,7 @@ async def make_ctx(rt: Nudges, viewer: Actor, *, reminder: bool = False) -> Ctx:
 def estimate_sentence(text: str) -> str:
     text = text.rstrip(". ")
     text = text[:1].upper() + text[1:]  # it follows the fact's own sentence
-    return text if ESTIMATE_WORD in text else f"{text} ({ESTIMATE_WORD})"
+    return labelled_estimate(text)
 
 
 def evidence_line(advice: GuardedAdvice) -> str | None:
@@ -214,7 +217,7 @@ async def head_phrase(c: Ctx, occ: Occurrence, plant: Plant) -> tuple[str, list[
     deps = c.deps
     kind = occ.kind
     extras: list[str] = []
-    if kind not in ADVISED:
+    if kind not in ADVISED or plant.archived_at is not None:  # an archived plant has no advice
         return PHRASE.get(kind, f"{TASK_WORD[kind].lower()}."), extras
     advice = await deps.engine.guarded_advice(plant.id)
     if kind is TaskKind.water:
@@ -327,23 +330,25 @@ class QuestionShown:
 async def answered_code(rt: Nudges, plant_id: PlantId, kind: TaskKind) -> str | None:
     """The answer given to a plant's cadence question of this kind; one answer shows in every copy."""
     async with rt.container.db.session() as session:
-        found = await rt.deps.state.get(session, f"{CADENCE_KEY}{int(plant_id)}:{kind.value}")
+        found = await rt.deps.state.get(session, answer_key(plant_id, kind))
     return found if isinstance(found, str) else None
 
 
 async def question_items(
-    c: Ctx, content: CareMessageContent | EveningReminderContent
+    c: Ctx, nudge: Nudge, questions: tuple[CadenceQuestion, ...]
 ) -> list[QuestionShown]:
-    """The cadence questions of a care message that are still worth showing (the plant is there)."""
-    if not isinstance(content, CareMessageContent):
-        return []
+    """These cadence questions as they stand now; one whose plant is gone or archived is left out.
+
+    A plant added after the message was made is a different plant that reuses a purged one's ID: its
+    question is not shown either.
+    """
     found: list[tuple[PlantId, TaskKind, str, str | None]] = []
-    for q in content.cadence_questions:
+    for q in questions:
         try:
             plant = await c.deps.inventory.plant(q.plant_id)
         except NotFound:
             continue
-        if plant.archived_at is None:
+        if plant.archived_at is None and plant.added_at <= nudge.created_at:
             found.append(
                 (q.plant_id, q.kind, plant.nickname, await answered_code(c.rt, q.plant_id, q.kind))
             )
@@ -354,16 +359,19 @@ async def question_items(
     ]
 
 
-async def questions_size(c: Ctx, content: CareMessageContent) -> int:
-    """The longest the questions can get: the asked line or an answered one, at a 64-unit name."""
-    size = 0
-    for q in await question_items(c, content):
+async def question_sizes(
+    c: Ctx, nudge: Nudge, questions: tuple[CadenceQuestion, ...]
+) -> list[tuple[CadenceQuestion, int]]:
+    """Each question that will be shown, with the longest it can get: asked or answered, a 64-unit name."""
+    shown = await question_items(c, nudge, questions)
+    wanted = {(q.plant_id, q.kind) for q in shown}
+    sizes: list[tuple[CadenceQuestion, int]] = []
+    for q in (q for q in questions if (q.plant_id, q.kind) in wanted):
         worst = [
-            replace(q, name=WORST_NAME, answer=a, label="Q99" if q.label else "")
-            for a in (None, "stop")
+            QuestionShown(q.plant_id, q.kind, WORST_NAME, a, "Q99").line for a in (None, "stop")
         ]
-        size += max(rendered_length(w.line) for w in worst) + 1
-    return size + 2 if size else 0
+        sizes.append((q, max(rendered_length(line) for line in worst) + 1))
+    return sizes
 
 
 def question_rows(shown: list[QuestionShown]) -> list[tuple[Button, ...]]:
@@ -439,10 +447,25 @@ async def header_lines(c: Ctx, nudge: Nudge, chat_id: int) -> list[str]:
     return lines
 
 
+Planned = tuple[
+    list[Unit], tuple[CadenceQuestion, ...]
+]  # one page: its units, its cadence questions
+
+
 async def plan_pages(
-    c: Ctx, nudge: Nudge, chat_id: int, units: list[Unit], *, first_page: bool, reserve: int = 0
-) -> list[list[Unit]]:
-    """Split units into pages by rendered length, each unit at its longest state; nothing is truncated."""
+    c: Ctx,
+    nudge: Nudge,
+    chat_id: int,
+    units: list[Unit],
+    *,
+    first_page: bool,
+    questions: tuple[CadenceQuestion, ...] = (),
+) -> list[Planned]:
+    """Split units into pages by rendered length, each unit at its longest state; nothing is truncated.
+
+    The cadence questions follow the walk: as many as fit go on the last page, the rest on pages of
+    their own, each within the text budget and QUESTIONS_PER_PAGE (so a page stays within 100 buttons).
+    """
     used = (
         rendered_length("\n".join(await header_lines(c, nudge, chat_id))) + 2 if first_page else 0
     )
@@ -457,10 +480,27 @@ async def plan_pages(
             used = 0
         pages[-1].append(unit)
         used += size
-    result = [p for p in pages if p]
-    if reserve and (not result or used + reserve > budget):
-        result.append([])  # the questions get a page of their own: it holds no item
-    return result
+    result = [p for p in pages if p] or [[]]  # an empty last page still holds the questions
+    sizes = await question_sizes(c, nudge, questions)
+    asked: list[list[CadenceQuestion]] = [[] for _ in result]
+    index = 0
+    while index < len(sizes):
+        total = 2  # the blank line before the questions
+        page = asked[-1]
+        while (
+            index < len(sizes)
+            and len(page) < QUESTIONS_PER_PAGE
+            and (used + total + sizes[index][1] <= budget or (used == 0 and not page))
+        ):
+            page.append(sizes[index][0])
+            total += sizes[index][1]
+            index += 1
+        if index < len(sizes):  # the rest go on a page of their own
+            result.append([])
+            asked.append([])
+            used = 0
+    planned = [(page, tuple(on)) for page, on in zip(result, asked, strict=True)]
+    return [p for p in planned if p[0] or p[1]]
 
 
 async def undo_rows(c: Ctx, shown: list[Shown]) -> list[tuple[Button, ...]]:
@@ -509,11 +549,11 @@ async def care_page(
     *,
     compact: bool = False,
     notice: str | None = None,
-    questions: bool = False,
+    questions: tuple[CadenceQuestion, ...] = (),
 ) -> View:
     """One page of a care message or reminder, from the occurrences pinned to it. Never re-splits.
 
-    questions: this is the member's last page, so it carries the cadence questions after the room walk.
+    questions: the cadence questions this page carries, after the room walk.
     """
     content = nudge.content
     assert isinstance(content, CareMessageContent | EveningReminderContent)
@@ -532,7 +572,7 @@ async def care_page(
             lines.append(head)
         last = head if head is not None else last
         lines += s.lines
-    asked = await question_items(c, content) if questions else []
+    asked = await question_items(c, nudge, questions)
     if asked:
         lines += ["", *[q.line for q in asked]]
     buttons = [

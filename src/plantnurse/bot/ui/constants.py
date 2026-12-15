@@ -23,6 +23,7 @@ STRANGER_REFUSAL: Final = (
 ERROR_LINE: Final = "Something went wrong. Nothing was recorded twice; please try again."
 PERMISSION_LINE: Final = "Only the household admin can do that."
 GONE_LINE: Final = "That item no longer exists."
+QUESTION_DONE_LINE: Final = "That question was already answered."
 STALE_BUTTON_LINE: Final = "That button is out of date."
 UNAVAILABLE_LINE: Final = "That is not available yet."
 FLOW_HINT_LINE: Final = "Use the buttons, or tap Cancel."

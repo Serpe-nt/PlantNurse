@@ -102,9 +102,9 @@ def register(container: Container) -> None:
     bus.subscribe(ev.VoidedEvent, "engine.reevaluate.voided", queue_handler(_plants_of))
 
     async def resolved_with_reading(event: ev.OccurrenceResolvedEvent) -> None:
-        if event.record_ref and event.record_ref.startswith(
-            "reading:"
-        ):  # a check done with a reading
+        # a check done with a reading, a watering or other care done through a task: neither emits its
+        # own event (events.md section 2), and the morning decision is stale (engine.md section 3 rule 8)
+        if event.record_ref and event.record_ref.startswith(("reading:", "care:")):
             await jobs.request(event.plant_id)
 
     bus.subscribe(

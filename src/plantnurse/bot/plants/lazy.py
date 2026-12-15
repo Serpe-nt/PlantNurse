@@ -28,6 +28,7 @@ from plantnurse.bot.plants.sizes import (
 from plantnurse.bot.plants.states import AddStates, IntakeStates
 from plantnurse.bot.screens.rooms import facing
 from plantnurse.bot.ui.callbacks import screen_button
+from plantnurse.bot.ui.constants import QUESTION_DONE_LINE
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
 from plantnurse.container import Container
@@ -53,7 +54,7 @@ from plantnurse.domain.enums import (
     SpotSide,
     TaskResponse,
 )
-from plantnurse.domain.errors import ValidationFailed
+from plantnurse.domain.errors import Conflict, ValidationFailed
 from plantnurse.domain.ids import OccurrenceId, PlantId
 from plantnurse.domain.services import (
     CareEntry,
@@ -658,6 +659,17 @@ async def _is_live(run: Run) -> bool:
 
 async def answer(run: Run, code: str, stage_at: str = "0") -> None:
     """One tap on a question's button; a late tap on an earlier question or screen changes nothing."""
+    try:
+        await _answer(run, code, stage_at)
+    except Conflict as exc:
+        if run.occ is None or exc.reason != "occurrence_not_open":
+            raise
+        await _finish(
+            run.nav, run.state, notice=QUESTION_DONE_LINE
+        )  # answered or withdrawn meanwhile
+
+
+async def _answer(run: Run, code: str, stage_at: str) -> None:
     flow = run.flow
     stages = await stages_for(run.deps, run.actor, run.plant, run.fact, run.occ)
     stage_no = min(flow.stage, len(stages) - 1)
@@ -721,6 +733,15 @@ async def answer(run: Run, code: str, stage_at: str = "0") -> None:
 
 async def typed_answer(run: Run, text: str) -> None:
     """A typed number or size; one that does not parse keeps the question and says what is expected."""
+    try:
+        await _typed_answer(run, text)
+    except Conflict as exc:
+        if run.occ is None or exc.reason != "occurrence_not_open":
+            raise
+        await _finish(run.nav, run.state, notice=QUESTION_DONE_LINE)
+
+
+async def _typed_answer(run: Run, text: str) -> None:
     kind = run.flow.typed
     assert kind is not None
     vals = {k: v for k, v in run.flow.vals.items() if k != "confirm"}

@@ -465,7 +465,7 @@ class NudgeStoreImpl:
                 NudgeRow.state == NudgeState.released,
                 NudgeRow.local_date >= since,
             )
-            .order_by(NudgeRow.local_date)
+            .order_by(NudgeRow.local_date, NudgeRow.id)
         )
         async with self._c.db.session() as session:
             return tuple(_nudge_of(r) for r in (await session.execute(stmt)).scalars())

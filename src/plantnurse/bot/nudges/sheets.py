@@ -38,6 +38,7 @@ from plantnurse.domain.enums import (
     TaskOrigin,
     TaskState,
 )
+from plantnurse.domain.errors import NotFound
 from plantnurse.domain.ids import OccurrenceId, PlantId
 from plantnurse.domain.services import AdviceChanged, Occurrence, Plant, Reading, UndoTarget
 
@@ -100,7 +101,10 @@ def stale_changed(check: AdviceChanged) -> Stale:
 
 async def advice_changed_lines(deps: BotDeps, plant_id: PlantId) -> list[str]:
     """The current position of a plant whose watering was superseded: the engine's own words."""
-    advice = await deps.engine.guarded_advice(plant_id)
+    try:
+        advice = await deps.engine.guarded_advice(plant_id)
+    except NotFound:  # an archived plant has no advice
+        return []
     changed = AdviceChanged(
         current_action=advice.action, evidence=(*advice.evidence, *advice.estimates)
     )
@@ -277,9 +281,10 @@ async def render_sheet(
     rt, deps = c.rt, c.deps
     occ = await deps.tasks.get(occurrence_id)
     plant = await deps.inventory.plant(occ.plant_id)
+    active = plant.archived_at is None  # an archived plant has no advice, wording or snooze limit
     wording = (
         await deps.care_advisor.check_wording(plant.id)
-        if occ.kind in ADVISED or occ.kind is TaskKind.reservoir_check
+        if active and (occ.kind in ADVISED or occ.kind is TaskKind.reservoir_check)
         else None
     )
     rev = plant.care_state_revision
@@ -311,7 +316,7 @@ async def render_sheet(
                 )
     else:
         stale = rt.mem.stale.get((chat_id, occ.id))
-        if occ.kind in ADVISED:
+        if occ.kind in ADVISED and active:
             advice = await deps.engine.guarded_advice(plant.id)
             if occ.kind in WATERINGS:
                 if advice.technique:
@@ -342,12 +347,13 @@ async def render_sheet(
             lines.append(line)
             if undo is not None:
                 rows.append((undo,))
-        snooze = await snooze_row(c, occ, rev)
+        snooze = await snooze_row(c, occ, rev) if active else ()
         if snooze:
             rows.append(snooze)
     if surface == "page":
         rows.append((Button(label=BACK_TO_LIST, callback_data=NaBack().pack()),))
-    return View(text="\n".join(lines), rows=tuple(rows), back=False)
+    # on a screen the navigator's Back leads out of the sheet; on a page the list button does
+    return View(text="\n".join(lines), rows=tuple(rows), back=surface == "screen")
 
 
 async def recorded_reading(
