@@ -1,4 +1,5 @@
 import type { MonthLightOut, Thresholds } from '../care/types';
+import { fmtNum, t } from '../i18n';
 
 export interface Layout {
   width: number;
@@ -13,7 +14,7 @@ export interface Layout {
 export const LAYOUT: Layout = { width: 320, height: 200, left: 30, right: 6, top: 8, bottom: 32 };
 
 /** Shortest text of a number with at most one decimal: 6, 2.5, 12.3. */
-export const num = (value: number): string => String(Number(value.toFixed(1)));
+export const num = (value: number): string => fmtNum(Number(value.toFixed(1)));
 
 /** The top of the scale: the smallest 1, 2, 2.5, 5 or 10 times a power of ten that holds the value. */
 export function niceMax(value: number): number {
@@ -70,8 +71,8 @@ export interface ThresholdLine {
 
 export function thresholdLines(thresholds: Thresholds, max: number, l: Layout = LAYOUT): ThresholdLine[] {
   return [
-    { key: 'good_growth', value: thresholds.good_growth, y: yOf(thresholds.good_growth, max, l), label: `Good-growth minimum ${num(thresholds.good_growth)}` },
-    { key: 'survival', value: thresholds.survival, y: yOf(thresholds.survival, max, l), label: `Survival minimum ${num(thresholds.survival)}` },
+    { key: 'good_growth', value: thresholds.good_growth, y: yOf(thresholds.good_growth, max, l), label: t('chart.goodGrowth', { n: num(thresholds.good_growth) }) },
+    { key: 'survival', value: thresholds.survival, y: yOf(thresholds.survival, max, l), label: t('chart.survival', { n: num(thresholds.survival) }) },
   ];
 }
 

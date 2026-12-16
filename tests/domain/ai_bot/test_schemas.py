@@ -53,7 +53,7 @@ def _limits(schema: Any, path: str = "") -> list[str]:
 
 def test_the_section_9_models_are_all_found() -> None:
     names = _output_model_names()
-    assert len(names) == 14
+    assert len(names) == 16  # 14, plus TranslateItem and TranslateOutput (i18n.md, 2026-12-16)
     assert {"IdentifyOutput", "DecisionOutput", "WeeklyReviewOutput", "ExtraTaskOut"} <= set(names)
 
 

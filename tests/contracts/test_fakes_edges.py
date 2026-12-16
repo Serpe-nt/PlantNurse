@@ -18,6 +18,7 @@ from plantnurse.domain.ai import (
     PlantIntelligence,
     Router,
     SpeciesKnowledge,
+    Translations,
 )
 from plantnurse.domain.art import ArtLibrary
 from plantnurse.domain.bot_framework import BotDrain, BotExtensions, BotRegistry
@@ -31,6 +32,7 @@ from tests.contracts.ai_routes import (
     PlantIntelligenceConformance,
     RouterConformance,
     SpeciesKnowledgeConformance,
+    TranslationsConformance,
 )
 from tests.contracts.art import ArtLibraryConformance
 from tests.contracts.bot_framework import (
@@ -114,6 +116,12 @@ class TestFakeLedgerQueries(LedgerQueriesConformance):
     @pytest.fixture
     def subject(self) -> Subject[LedgerQueries]:
         return _ai_subject("ledger")
+
+
+class TestFakeTranslations(TranslationsConformance):
+    @pytest.fixture
+    def subject(self) -> Subject[Translations]:
+        return _ai_subject("translations")
 
 
 class TestFakeRender(RenderConformance):

@@ -13,26 +13,18 @@ from aiogram.types import CallbackQuery, Message, TelegramObject
 
 from plantnurse.bot.insights.callbacks import UpgradeCb, WrongAct, WrongCb
 from plantnurse.bot.insights.constants import (
-    NO_SPECIES_LINE,
-    NOT_ALLOWED_LINE,
-    UPGRADE_CHANGED,
     UPGRADE_LABEL,
-    WRONG_ASK,
-    WRONG_DONE,
     WRONG_LABEL,
     WRONG_NOTE_MAX,
-    WRONG_TOO_LONG,
-    WRONG_UNAVAILABLE,
 )
+from plantnurse.bot.insights.copy import COPY
 from plantnurse.bot.insights.images import render_photo
+from plantnurse.bot.ui.copy import COPY as UI
+from plantnurse.bot.ui.copy import estimate_word, status_word
+from plantnurse.bot.ui.labels import slot_label
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
-from plantnurse.bot.ui.theme import (
-    ESTIMATE_WORD,
-    STATUS_WORD,
-    SUGGESTION_MARK,
-    labelled_estimate,
-)
+from plantnurse.bot.ui.theme import SUGGESTION_MARK
 from plantnurse.container import Container
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.bot_framework import (
@@ -67,12 +59,12 @@ class WrongStates(StatesGroup):
 async def risk_lines(ctx: ScreenContext, plant: Plant) -> tuple[str, ...]:
     """Each open standing risk, why it matters and its one-time fix, until it is resolved."""
     lines: list[str] = []
-    for risk in await ctx.deps.care_advisor.standing_risks(plant.id):
+    for risk in await ctx.deps.care_advisor.standing_risks(plant.id, lang=ctx.lang):
         if risk.closed_at is not None:
             continue
-        why = labelled_estimate(risk.explanation) if risk.is_estimate else risk.explanation
-        lines.append(f"{RISK_MARK} {esc(why)}")
-        lines.append(f"    Fix: {esc(risk.fix)}")
+        # the advisor's text already says "estimate" when it is one (care-advisor.md rule 3)
+        lines.append(f"{RISK_MARK} {esc(risk.explanation)}")
+        lines.append(COPY.t(ctx.lang, "mark.risk_fix", fix=esc(risk.fix)))
     return tuple(lines)
 
 
@@ -83,7 +75,7 @@ async def profile_line(ctx: ScreenContext, plant: Plant) -> tuple[str, ...]:
     profile = await ctx.deps.species.get(plant.species_key)
     if profile is None or profile.reviewed:
         return ()
-    return (f"{PROFILE_MARK} Care profile: {ESTIMATE_WORD}, not reviewed yet",)
+    return (COPY.t(ctx.lang, "card.profile", mark=PROFILE_MARK, estimate=estimate_word(ctx.lang)),)
 
 
 def upgrade_lines(
@@ -94,7 +86,7 @@ def upgrade_lines(
     async def lines(ctx: ScreenContext, plant: Plant) -> tuple[str, ...]:
         if not ctx.actor.is_admin:
             return ()
-        suggestion = await ctx.deps.care_advisor.upgrade_suggestion(plant.id)
+        suggestion = await ctx.deps.care_advisor.upgrade_suggestion(plant.id, lang=ctx.lang)
         if suggestion is None:
             shown.pop(int(plant.id), None)
             return ()
@@ -105,7 +97,7 @@ def upgrade_lines(
 
 
 async def card_image(ctx: ScreenContext, plant: Plant) -> PhotoRef | None:
-    return render_photo(ctx.deps, await ctx.deps.render.plant_card(plant.id))
+    return render_photo(ctx.deps, await ctx.deps.render.plant_card(plant.id, lang=ctx.lang))
 
 
 class WrongProfileScreen(Screen[PlantParams]):
@@ -119,9 +111,13 @@ class WrongProfileScreen(Screen[PlantParams]):
 
     async def render(self, ctx: ScreenContext, params: PlantParams) -> View:
         plant = await ctx.deps.inventory.plant(params.plant_id)
-        text = f"{WRONG_LABEL}\n<b>{esc(plant.nickname)}</b>\n{esc(WRONG_ASK)}"
+        lang = ctx.lang
+        text = (
+            f"{slot_label(lang, 'card_actions', 'wrong_profile', WRONG_LABEL)}\n"
+            f"<b>{esc(plant.nickname)}</b>\n{esc(COPY.t(lang, 'wrong.ask'))}"
+        )
         cancel = Button(
-            label="✖ Cancel",
+            label=UI.t(lang, "nav.cancel"),
             callback_data=WrongCb(act=WrongAct.cancel, plant_id=int(plant.id)).pack(),
         )
         return View(text=text, rows=((cancel,),))
@@ -164,17 +160,19 @@ def build_router() -> Router:
         deps: BotDeps,
         nav: Navigator,
         state: FSMContext,
+        ctx: ScreenContext,
     ) -> None:
+        lang = ctx.lang
         if callback_data.act is WrongAct.cancel:
             await state.clear()
             await nav.back()
             return
         if not actor.is_admin:  # a button this member never saw
-            await nav.refresh(notice=NOT_ALLOWED_LINE)
+            await nav.refresh(notice=COPY.t(lang, "line.not_allowed"))
             return
         plant = await deps.inventory.plant(PlantId(callback_data.plant_id))
         if not (plant.species_name or plant.species_key):
-            await nav.refresh(notice=NO_SPECIES_LINE)
+            await nav.refresh(notice=COPY.t(lang, "wrong.no_species"))
             return
         await state.set_state(WrongStates.note)
         await state.update_data(wrong_plant_id=int(plant.id))
@@ -182,15 +180,23 @@ def build_router() -> Router:
 
     @router.callback_query(UpgradeCb.filter())
     async def on_upgrade(
-        query: CallbackQuery, callback_data: UpgradeCb, actor: Actor, deps: BotDeps, nav: Navigator
+        query: CallbackQuery,
+        callback_data: UpgradeCb,
+        actor: Actor,
+        deps: BotDeps,
+        nav: Navigator,
+        ctx: ScreenContext,
     ) -> None:
+        lang = ctx.lang
         if not actor.is_admin:  # a button this member never saw
-            await nav.refresh(notice=NOT_ALLOWED_LINE)
+            await nav.refresh(notice=COPY.t(lang, "line.not_allowed"))
             return
         plant_id = PlantId(callback_data.plant_id)
-        suggestion = await deps.care_advisor.upgrade_suggestion(plant_id)
+        suggestion = await deps.care_advisor.upgrade_suggestion(plant_id, lang=lang)
         if suggestion is None or suggestion.to_status is not callback_data.to:
-            await nav.refresh(notice=UPGRADE_CHANGED)  # an old button: record nothing
+            await nav.refresh(
+                notice=COPY.t(lang, "upgrade.changed")
+            )  # an old button: record nothing
             return
         try:
             await deps.health.set_status(
@@ -201,20 +207,28 @@ def build_router() -> Router:
                 source=StatusSource.admin,
             )
         except Refused:  # the status moved under us
-            await nav.refresh(notice=UPGRADE_CHANGED)
+            await nav.refresh(notice=COPY.t(lang, "upgrade.changed"))
             return
-        await nav.refresh(notice=f"Marked {STATUS_WORD[suggestion.to_status]}.")
+        await nav.refresh(
+            notice=COPY.t(lang, "card.marked", word=status_word(lang, suggestion.to_status))
+        )
 
     @router.message(WrongStates.note, F.text)
     async def on_note(
-        message: Message, actor: Actor, deps: BotDeps, nav: Navigator, state: FSMContext
+        message: Message,
+        actor: Actor,
+        deps: BotDeps,
+        nav: Navigator,
+        state: FSMContext,
+        ctx: ScreenContext,
     ) -> None:
+        lang = ctx.lang
         note = (message.text or "").strip()
         if not actor.is_admin or not note:
-            await nav.refresh(notice=WRONG_ASK)
+            await nav.refresh(notice=COPY.t(lang, "wrong.ask"))
             return
         if len(note) > WRONG_NOTE_MAX:
-            await nav.refresh(notice=WRONG_TOO_LONG)
+            await nav.refresh(notice=COPY.t(lang, "wrong.too_long"))
             return
         plant_id = (await state.get_data()).get("wrong_plant_id")
         try:
@@ -224,7 +238,7 @@ def build_router() -> Router:
             await nav.home()
             return
         name = plant.species_name or plant.species_key or ""
-        notice = WRONG_DONE
+        notice = COPY.t(lang, "wrong.done")
         await (
             nav.refresh()
         )  # your note is now the newest message: redraw the screen below it, then work on it
@@ -233,7 +247,7 @@ def build_router() -> Router:
                 await deps.species.regenerate_with_note(name, note, actor)
         except (AIError, NotAvailable, Refused, ValidationFailed) as exc:
             logger.info("profile rebuild failed", extra={"error_type": type(exc).__name__})
-            notice = WRONG_UNAVAILABLE
+            notice = COPY.t(lang, "wrong.unavailable")
         await state.clear()
         await nav.back(notice=notice)
 

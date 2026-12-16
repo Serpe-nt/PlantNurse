@@ -16,6 +16,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from pydantic import Field
 
+from plantnurse.bot.flows.copy import COPY
 from plantnurse.bot.flows.setup_common import (
     SetupFlow,
     StaleSetupGuard,
@@ -23,7 +24,7 @@ from plantnurse.bot.flows.setup_common import (
     read_flow,
     require_admin,
 )
-from plantnurse.bot.ui.constants import STALE_BUTTON_LINE
+from plantnurse.bot.ui.copy import line as copy_line
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
 from plantnurse.container import Container
@@ -37,40 +38,32 @@ from plantnurse.domain.bot_framework import (
     ScreenContext,
     View,
 )
-from plantnurse.domain.enums import Compass8, ObstructionPreset, Railing, WindowSizePreset
+from plantnurse.domain.enums import Compass8, Language, ObstructionPreset, Railing, WindowSizePreset
 from plantnurse.domain.errors import ValidationFailed
 from plantnurse.domain.presets import COMPASS8_AZIMUTH
 
 logger = logging.getLogger(__name__)
 
-GEOMETRY_LINE: Final = "Exact sizes and positions are edited in the Mini App."
-COMPASS_HELP: Final = "Stand facing out of the window.\nRead the direction on your phone's compass."
-NAME_PRESETS: Final = {
-    "living": "Living room",
-    "bedroom": "Bedroom",
-    "kitchen": "Kitchen",
-    "bath": "Bathroom",
-    "office": "Office",
-    "balcony": "Balcony",
-}
+GEOMETRY_LINE: Final = COPY.t(
+    Language.en, "room.geometry"
+)  # English; the screen draws it per reader
+COMPASS_HELP: Final = COPY.t(Language.en, "room.compass_help")
+NAME_CODES: Final = ("living", "bedroom", "kitchen", "bath", "office", "balcony")
+NAME_PRESETS: Final = {c: COPY.t(Language.en, f"room.preset.{c}") for c in NAME_CODES}  # English
 # Rows of the compass keyboard: the view from above, north at the top.
 COMPASS_ROWS: Final = (
     (Compass8.nw, Compass8.n, Compass8.ne),
     (Compass8.w, Compass8.e),
     (Compass8.sw, Compass8.s, Compass8.se),
 )
-WINDOW_WORD: Final = {
-    WindowSizePreset.small: "Small",
-    WindowSizePreset.medium: "Medium",
-    WindowSizePreset.large: "Large",
-    WindowSizePreset.balcony_door: "Balcony door",
-}
+WINDOW_WORD: Final = {w: COPY.t(Language.en, f"room.window.{w.value}") for w in WindowSizePreset}
 OBSTRUCTION_WORD: Final = {
-    ObstructionPreset.open_sky: "Open sky",
-    ObstructionPreset.partly_blocked: "Partly blocked",
-    ObstructionPreset.heavily_blocked: "Heavily blocked",
+    o: COPY.t(Language.en, f"room.obstruction.{o.value}") for o in ObstructionPreset
 }
-RAILING_WORD: Final = {Railing.solid: "Solid", Railing.glass: "Glass", Railing.open: "Open"}
+RAILING_WORD: Final = {
+    r: COPY.t(Language.en, f"room.railing.{r.value}")
+    for r in (Railing.solid, Railing.glass, Railing.open)
+}  # English
 
 
 class Question(StrEnum):
@@ -94,8 +87,8 @@ class RoomNameType(CallbackData, prefix="frt"):
     """Wait for the room's name as text."""
 
 
-def compass_label(c: Compass8) -> str:
-    return f"{c.value.upper()} · {int(COMPASS8_AZIMUTH[c])}°"
+def compass_label(c: Compass8, lang: Language = Language.en) -> str:
+    return f"{COPY.t(lang, f'compass.{c.value}')} · {int(COMPASS8_AZIMUTH[c])}°"
 
 
 def next_question(draft: dict[str, Any]) -> Question | None:
@@ -115,68 +108,88 @@ def _pick(field: Question, value: str, label: str) -> Button:
     return Button(label=label, callback_data=RoomPick(question=field, value=value).pack())
 
 
-def question_view(draft: dict[str, Any], typing: bool) -> View:
-    head = "🏠 <b>New room</b>"
+def question_view(draft: dict[str, Any], typing: bool, lang: Language = Language.en) -> View:
     summary = []
     if "name" in draft:
         summary.append(f"<b>{esc(draft['name'])}</b>")
     if "kind" in draft:
-        summary.append("balcony or outdoor spot" if draft["kind"] == "outdoor" else "indoor")
+        summary.append(
+            COPY.t(lang, "room.outdoor" if draft["kind"] == "outdoor" else "room.indoor")
+        )
     if "facing" in draft:
-        summary.append(f"facing {Compass8(draft['facing']).value.upper()}")
-    top = head + ("\n" + " · ".join(summary) if summary else "")
-    foot = f"\n\n{GEOMETRY_LINE}"
-    cancel = (cancel_button(),)
+        summary.append(
+            COPY.t(lang, "room.facing_summary", dir=COPY.t(lang, f"compass.{draft['facing']}"))
+        )
+    top = COPY.t(lang, "room.head") + ("\n" + " · ".join(summary) if summary else "")
+    foot = f"\n\n{COPY.t(lang, 'room.geometry')}"
+    cancel = (cancel_button(lang),)
     question = next_question(draft)
     if typing or question is Question.name:
         if typing:
-            text = f"{top}\nType the room's name and send it.{foot}"
+            text = COPY.t(lang, "room.type", top=top, foot=foot)
             return View(text=text, rows=(cancel,), back=False)
-        presets = [_pick(Question.name, code, name) for code, name in NAME_PRESETS.items()]
+        presets = [
+            _pick(Question.name, code, COPY.t(lang, f"room.preset.{code}")) for code in NAME_CODES
+        ]
         pairs = [tuple(presets[i : i + 2]) for i in range(0, len(presets), 2)]
-        typed = Button(label="✏️ Type another name", callback_data=RoomNameType().pack())
+        typed = Button(label=COPY.t(lang, "room.type_other"), callback_data=RoomNameType().pack())
         return View(
-            text=f"{top}\nWhat is the room called?{foot}",
+            text=COPY.t(lang, "room.ask_name", top=top, foot=foot),
             rows=(*pairs, (typed,), cancel),
             back=False,
         )
     if question is Question.kind:
         where = (
-            (_pick(Question.kind, "indoor", "🛋 Indoor room"),),
-            (_pick(Question.kind, "outdoor", "🌤 Balcony or outdoor spot"),),
+            (_pick(Question.kind, "indoor", COPY.t(lang, "room.kind.indoor")),),
+            (_pick(Question.kind, "outdoor", COPY.t(lang, "room.kind.outdoor")),),
             cancel,
         )
-        return View(text=f"{top}\nWhere is it?{foot}", rows=where, back=False)
+        return View(text=COPY.t(lang, "room.ask_kind", top=top, foot=foot), rows=where, back=False)
     if question is Question.facing:
         compass = tuple(
-            tuple(_pick(Question.facing, c.value, compass_label(c)) for c in row)
+            tuple(_pick(Question.facing, c.value, compass_label(c, lang)) for c in row)
             for row in COMPASS_ROWS
         )
-        text = f"{top}\nWhich way does it face?\n{COMPASS_HELP}{foot}"
+        text = COPY.t(
+            lang, "room.ask_facing", top=top, foot=foot, help=COPY.t(lang, "room.compass_help")
+        )
         return View(text=text, rows=(*compass, cancel), back=False)
     if question is Question.window:
-        buttons = tuple(_pick(Question.window, w.value, WINDOW_WORD[w]) for w in WindowSizePreset)
+        buttons = tuple(
+            _pick(Question.window, w.value, COPY.t(lang, f"room.window.{w.value}"))
+            for w in WindowSizePreset
+        )
         return View(
-            text=f"{top}\nHow big is the window?{foot}",
+            text=COPY.t(lang, "room.ask_window", top=top, foot=foot),
             rows=(buttons[:2], buttons[2:], cancel),
             back=False,
         )
     if question is Question.obstruction:
         outside = tuple(
-            (_pick(Question.obstruction, o.value, OBSTRUCTION_WORD[o]),) for o in ObstructionPreset
+            (_pick(Question.obstruction, o.value, COPY.t(lang, f"room.obstruction.{o.value}")),)
+            for o in ObstructionPreset
         )
         return View(
-            text=f"{top}\nWhat is outside the window?{foot}", rows=(*outside, cancel), back=False
+            text=COPY.t(lang, "room.ask_outside", top=top, foot=foot),
+            rows=(*outside, cancel),
+            back=False,
         )
     if question is Question.slab:
         above = (
-            (_pick(Question.slab, "yes", "Yes, something is above"),),
-            (_pick(Question.slab, "no", "No, open above"),),
+            (_pick(Question.slab, "yes", COPY.t(lang, "room.slab.yes")),),
+            (_pick(Question.slab, "no", COPY.t(lang, "room.slab.no")),),
             cancel,
         )
-        return View(text=f"{top}\nIs there a slab or balcony above?{foot}", rows=above, back=False)
-    buttons = tuple(_pick(Question.railing, r.value, RAILING_WORD[r]) for r in RAILING_WORD)
-    return View(text=f"{top}\nWhat is the railing like?{foot}", rows=(buttons, cancel), back=False)
+        return View(text=COPY.t(lang, "room.ask_slab", top=top, foot=foot), rows=above, back=False)
+    buttons = tuple(
+        _pick(Question.railing, r.value, COPY.t(lang, f"room.railing.{r.value}"))
+        for r in RAILING_WORD
+    )
+    return View(
+        text=COPY.t(lang, "room.ask_railing", top=top, foot=foot),
+        rows=(buttons, cancel),
+        back=False,
+    )
 
 
 class RoomSetupScreen(Screen[NoParams]):
@@ -190,13 +203,21 @@ class RoomSetupScreen(Screen[NoParams]):
 
     async def render(self, ctx: ScreenContext, params: NoParams) -> View:
         state, data = await read_flow(self._c, ctx.chat_id)
-        return question_view(dict(data.get("room", {})), state == SetupFlow.room_name.state)
+        return question_view(
+            dict(data.get("room", {})), state == SetupFlow.room_name.state, ctx.lang
+        )
 
 
-def apply_answer(draft: dict[str, Any], field: Question, value: str) -> None:
+def apply_answer(
+    draft: dict[str, Any], field: Question, value: str, lang: Language = Language.en
+) -> None:
     """Check a button's value and put it in the draft; ValueError when it is not one of the choices."""
     if field is Question.name:
-        draft["name"] = NAME_PRESETS[value]
+        if value not in NAME_PRESETS:
+            raise KeyError(value)
+        draft["name"] = COPY.t(
+            lang, f"room.preset.{value}"
+        )  # a preset name, in the asker's language
     elif field is Question.kind:
         if value not in ("indoor", "outdoor"):
             raise ValueError(value)
@@ -216,9 +237,9 @@ def apply_answer(draft: dict[str, Any], field: Question, value: str) -> None:
 
 
 NAME_PROBLEM: Final = {
-    "empty": "A room needs a name.",
-    "too_long": "That name is too long. Use up to 40 characters.",
-}
+    "empty": COPY.t(Language.en, "room.name_empty"),
+    "too_long": COPY.t(Language.en, "room.name_too_long"),
+}  # English; finish() words them per reader
 
 
 def register(ext: BotExtensions) -> None:
@@ -227,7 +248,12 @@ def register(ext: BotExtensions) -> None:
     container = ext.container
 
     async def finish(
-        state: FSMContext, nav: Navigator, actor: Actor, deps: BotDeps, draft: dict[str, Any]
+        state: FSMContext,
+        nav: Navigator,
+        actor: Actor,
+        deps: BotDeps,
+        draft: dict[str, Any],
+        lang: Language,
     ) -> None:
         """Save the complete draft through Inventory and go back to where the flow started."""
         name = str(draft["name"])
@@ -250,18 +276,24 @@ def register(ext: BotExtensions) -> None:
                 draft.pop("name", None)
                 await state.update_data(room=draft)
                 await state.set_state(SetupFlow.room_name)  # the next text is the new name
-                await nav.refresh(notice=NAME_PROBLEM.get(exc.reason, "I can't use that name."))
+                problem = {"empty": "room.name_empty", "too_long": "room.name_too_long"}
+                await nav.refresh(notice=COPY.t(lang, problem.get(exc.reason, "room.name_bad")))
                 return
             raise
         await state.clear()
-        await nav.back(notice=f"{room.name} is ready. Fine-tune it in the Mini App.")
+        await nav.back(notice=COPY.t(lang, "room.ready", room=room.name))
         logger.info("room created", extra={"room_id": int(room.id)})
 
     async def answered(
-        state: FSMContext, nav: Navigator, actor: Actor, deps: BotDeps, draft: dict[str, Any]
+        state: FSMContext,
+        nav: Navigator,
+        actor: Actor,
+        deps: BotDeps,
+        draft: dict[str, Any],
+        lang: Language,
     ) -> None:
         if next_question(draft) is None:
-            await finish(state, nav, actor, deps, draft)
+            await finish(state, nav, actor, deps, draft, lang)
             return
         await state.update_data(room=draft)
         await nav.refresh()
@@ -274,14 +306,15 @@ def register(ext: BotExtensions) -> None:
         nav: Navigator,
         actor: Actor,
         deps: BotDeps,
+        ctx: ScreenContext,
     ) -> None:
         draft = dict((await state.get_data()).get("room", {}))
         try:
-            apply_answer(draft, callback_data.question, callback_data.value)
+            apply_answer(draft, callback_data.question, callback_data.value, ctx.lang)
         except (ValueError, KeyError):
-            await nav.refresh(notice=STALE_BUTTON_LINE)
+            await nav.refresh(notice=copy_line(ctx.lang, "stale_button"))
             return
-        await answered(state, nav, actor, deps, draft)
+        await answered(state, nav, actor, deps, draft, ctx.lang)
 
     @router.callback_query(RoomNameType.filter())
     async def on_type(
@@ -293,13 +326,18 @@ def register(ext: BotExtensions) -> None:
 
     @router.message(SetupFlow.room_name, F.text)
     async def on_name(
-        message: Message, state: FSMContext, nav: Navigator, actor: Actor, deps: BotDeps
+        message: Message,
+        state: FSMContext,
+        nav: Navigator,
+        actor: Actor,
+        deps: BotDeps,
+        ctx: ScreenContext,
     ) -> None:
         name = (message.text or "").strip()
         draft = dict((await state.get_data()).get("room", {}))
         draft["name"] = name
         await state.set_state(None)
-        await answered(state, nav, actor, deps, draft)
+        await answered(state, nav, actor, deps, draft, ctx.lang)
 
     ext.routers.add(router)
     for factory in (RoomPick, RoomNameType):

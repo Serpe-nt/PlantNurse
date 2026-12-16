@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict
 
 from plantnurse.domain.ai import SpeciesKnowledge
-from plantnurse.domain.enums import HeatmapSpotKind, LightClass, UnavailableReason
+from plantnurse.domain.enums import HeatmapSpotKind, Language, LightClass, UnavailableReason
 from plantnurse.domain.errors import NotAvailable
 from plantnurse.domain.ids import PlantId, RoomId, WindowId
 from plantnurse.domain.light_weather import (
@@ -24,21 +24,13 @@ from plantnurse.domain.light_weather import (
     Light,
 )
 from plantnurse.web.api.plant_detail import profile_of
+from plantnurse.web.copy import legend_label
 from plantnurse.web.deps import provide
 from plantnurse.web.models import BoundedId
 from plantnurse.web.screen_models import Composer, composer
 
 router = APIRouter()
 
-# What a legend bin names: the brightest class whose good-growth minimum the bin reaches.
-CLASS_PHRASES = {
-    LightClass.low_light: "low-light plants",
-    LightClass.medium: "medium-light plants",
-    LightClass.bright_indirect: "bright indirect light",
-    LightClass.some_direct_sun: "some direct sun",
-    LightClass.full_sun: "full sun",
-}
-EN_DASH = chr(0x2013)  # the range separator of the legend labels
 # A result the job has not produced yet: Light.heatmap says so with these reasons.
 PREPARING_REASONS = (UnavailableReason.not_computed, UnavailableReason.computing)
 
@@ -99,7 +91,7 @@ class HeatmapPendingOut(BaseModel):
     reason: UnavailableReason | None  # set for not_available
 
 
-def legend_of(light: Light) -> tuple[LegendBin, ...]:
+def legend_of(light: Light, lang: Language = Language.en) -> tuple[LegendBin, ...]:
     """Six bins from 0; the five classes' good-growth minimums, sorted, are the edges."""
     classes = sorted(LightClass, key=lambda c: light.thresholds(c).good_growth_min)
     edges = [light.thresholds(c).good_growth_min for c in classes]
@@ -108,18 +100,14 @@ def legend_of(light: Light) -> tuple[LegendBin, ...]:
             index=0,
             min_dli=0.0,
             max_dli=edges[0],
-            label=f"Under {edges[0]:g} mol/m²/day · too dark for most plants",
+            label=legend_label(lang, 0.0, edges[0], None),
             reaches=None,
         )
     ]
     for i, light_class in enumerate(classes, start=1):
         top = i == len(classes)
         upper = None if top else edges[i]
-        label = (
-            f"{edges[i - 1]:g}+ · {CLASS_PHRASES[light_class]}"
-            if upper is None
-            else f"{edges[i - 1]:g}{EN_DASH}{upper:g} · {CLASS_PHRASES[light_class]}"
-        )
+        label = legend_label(lang, edges[i - 1], upper, light_class)
         bins.append(
             LegendBin(
                 index=i, min_dli=edges[i - 1], max_dli=upper, label=label, reaches=light_class
@@ -218,7 +206,7 @@ async def room_heatmap(
     return heatmap_out(
         result,
         stale=stale,
-        legend=legend_of(light),
+        legend=legend_of(light, c.lang),
         suits=suits,
         plant_id=pid,
         selection=selection,

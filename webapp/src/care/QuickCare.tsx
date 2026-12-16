@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { t } from '../i18n';
 import type { CareActions } from './actions';
 import { CARE_LABEL } from './labels';
 import type { CareKind, CheckWording } from './types';
@@ -14,7 +15,7 @@ export function QuickCare({ plantId, kinds, check, actions }: { plantId: number;
           </button>
         ))}
         <button type="button" class="button secondary" disabled={actions.busy} onClick={() => void actions.growth(plantId)}>
-          New growth
+          {t('care.newGrowth')}
         </button>
       </div>
       {check ? (
@@ -41,7 +42,7 @@ export function QuickCare({ plantId, kinds, check, actions }: { plantId: number;
           </div>
         </>
       ) : (
-        <p class="hint">This plant is not checked with a reading.</p>
+        <p class="hint">{t('care.noReading')}</p>
       )}
     </div>
   );

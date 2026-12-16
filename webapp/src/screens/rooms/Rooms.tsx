@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { getRooms } from '../../editor/api';
 import { compassText } from '../../geometry/frame';
-import { plural } from '../../shell/format';
+import { t, tn } from '../../i18n';
 import { Link } from '../../shell/router';
 import { useResource } from '../../api';
 import { ListRow } from '../../ui/ListRow';
@@ -15,11 +15,11 @@ export function Rooms(): JSX.Element {
   const outdoor = list.filter((r) => r.kind === 'outdoor' && r.plants.length > 0);
   return (
     <main>
-      <h1>Rooms</h1>
+      <h1>{t('rooms.title')}</h1>
       {rooms.status === 'loading' && !rooms.data && <Loading />}
       {rooms.status === 'error' && <ErrorState error={rooms.error} onRetry={rooms.reload} />}
       {rooms.data && list.length === 0 && (
-        <EmptyState title="No rooms yet" hint="Add a room from the chat; then set its size and windows here." />
+        <EmptyState title={t('rooms.none')} hint={t('rooms.noneHint')} />
       )}
       {indoor.length > 0 && (
         <div class="list">
@@ -27,7 +27,7 @@ export function Rooms(): JSX.Element {
             <ListRow
               key={room.room_id}
               title={room.name}
-              subtitle={`${plural(room.plant_count, 'plant')} · wall A faces ${compassText(room.rotation_deg)}`}
+              subtitle={t('rooms.sub', { plants: tn('plant.count', room.plant_count), compass: compassText(room.rotation_deg) })}
               href={`/rooms/${room.room_id}`}
               trailing="›"
             />
@@ -36,14 +36,14 @@ export function Rooms(): JSX.Element {
       )}
       {outdoor.length > 0 && (
         <>
-          <h2 class="section">Outdoor plants</h2>
+          <h2 class="section">{t('rooms.outdoor')}</h2>
           <div class="list">
             {outdoor.flatMap((room) =>
               room.plants.map((plant) => (
                 <ListRow
                   key={plant.plant_id}
                   title={plant.nickname}
-                  subtitle={`${room.name} · faces ${compassText(room.rotation_deg)}`}
+                  subtitle={t('rooms.outdoorSub', { room: room.name, compass: compassText(room.rotation_deg) })}
                   href={`/plants/${plant.plant_id}/outdoor`}
                   trailing="›"
                 />
@@ -53,7 +53,7 @@ export function Rooms(): JSX.Element {
         </>
       )}
       <p>
-        <Link href="/" class="back-link">Home</Link>
+        <Link href="/" class="back-link">{t('ui.home')}</Link>
       </p>
     </main>
   );

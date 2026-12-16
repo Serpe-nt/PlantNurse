@@ -9,30 +9,36 @@ import { OccurrenceCard } from '../../care/OccurrenceCard';
 import { weekdayName } from '../../care/time';
 import type { DashboardOut, UpcomingOut, WeatherLineOut } from '../../care/types';
 import { getRooms } from '../../editor/api';
-import { formatDay, plural } from '../../shell/format';
+import { fmtNum, lookup, t, tn } from '../../i18n';
+import { formatDay } from '../../shell/format';
 import { Link } from '../../shell/router';
 import { ListRow } from '../../ui/ListRow';
 import { ErrorState, Loading } from '../../ui/States';
 import '../../care/care.css';
 import './dashboard.css';
 
-const CONDITION = { clear: 'Clear', partly_cloudy: 'Partly cloudy', overcast: 'Overcast' } as const;
-
 /** "Nothing to do today. Next care day: Thursday (6 plants)." (web-api.md 10.11 rule 4) */
 export function emptyDueText(upcoming: UpcomingOut): string {
   return upcoming.next_care_day
-    ? `Nothing to do today. Next care day: ${weekdayName(upcoming.next_care_day)} (${plural(upcoming.next_care_day_plant_count, 'plant')}).`
-    : 'Nothing to do today.';
+    ? t('dash.nothingTodayNext', {
+        weekday: weekdayName(upcoming.next_care_day),
+        plants: tn('plant.count', upcoming.next_care_day_plant_count),
+      })
+    : t('dash.nothingToday');
 }
 
 function Weather({ line }: { line: WeatherLineOut }): JSX.Element {
   const w = line.summary;
-  if (line.state !== 'ready' || !w) return <p class="hint">Weather is not available right now.</p>;
+  if (line.state !== 'ready' || !w) return <p class="hint">{t('dash.weatherNA')}</p>;
   return (
     <p class="weather">
-      {CONDITION[w.condition]}, {Math.round(w.min_temperature_c)} to {Math.round(w.max_temperature_c)} °C
-      {w.precipitation_mm > 0 ? `, ${w.precipitation_mm.toFixed(1)} mm rain` : ''}{' '}
-      <span class="tag">{w.is_forecast ? 'Forecast' : 'Measured'}</span>
+      {t('dash.weatherLine', {
+        condition: lookup(`dash.cond.${w.condition}`) ?? w.condition,
+        min: Math.round(w.min_temperature_c),
+        max: Math.round(w.max_temperature_c),
+      })}
+      {w.precipitation_mm > 0 ? t('dash.rain', { mm: fmtNum(w.precipitation_mm, 1) }) : ''}{' '}
+      <span class="tag">{t(w.is_forecast ? 'dash.forecast' : 'dash.measured')}</span>
     </p>
   );
 }
@@ -40,27 +46,27 @@ function Weather({ line }: { line: WeatherLineOut }): JSX.Element {
 function UpcomingStrip({ upcoming }: { upcoming: UpcomingOut }): JSX.Element {
   return (
     <>
-      <ol class="strip" aria-label="Next two weeks">
+      <ol class="strip" aria-label={t('dash.nextTwoWeeks')}>
         {upcoming.days.map((day) => (
           <li key={day.day} class={'strip-day' + (day.is_care_day ? ' strip-care' : '')}>
             <span class="strip-date">{formatDay(day.day)}</span>
-            <span class="strip-count">{day.is_care_day ? plural(day.plant_ids.length, 'plant') : 'no care'}</span>
+            <span class="strip-count">{day.is_care_day ? tn('plant.count', day.plant_ids.length) : t('dash.noCare')}</span>
           </li>
         ))}
       </ol>
       {upcoming.per_plant.length > 0 && (
         <details class="per-plant">
-          <summary>Next care for each plant</summary>
+          <summary>{t('dash.nextForEach')}</summary>
           <ul>
             {upcoming.per_plant.map((p) => (
               <li key={p.plant.plant_id}>
                 <Link href={`/plants/${p.plant.plant_id}`}>{p.plant.nickname}</Link>:{' '}
                 {p.next_on && p.next_kind ? (
                   <>
-                    {KIND_LABEL[p.next_kind]}, {formatDay(p.next_on)} {p.is_estimate && <span class="tag tag-estimate">Estimate</span>}
+                    {KIND_LABEL[p.next_kind]}, {formatDay(p.next_on)} {p.is_estimate && <span class="tag tag-estimate">{t('ui.estimate')}</span>}
                   </>
                 ) : (
-                  'nothing planned'
+                  t('dash.nothingPlanned')
                 )}
               </li>
             ))}
@@ -82,17 +88,17 @@ function Body({ data, timeZone, reload }: { data: DashboardOut; timeZone: string
         <AlertCard key={alert.nudge_id} alert={alert} actions={actions} timeZone={timeZone} />
       ))}
       <Weather line={data.weather} />
-      <h2 class="section">Due now</h2>
+      <h2 class="section">{t('dash.dueNow')}</h2>
       {data.due.length === 0 ? (
         <p class="card">{emptyDueText(data.upcoming)}</p>
       ) : (
         data.due.map((item) => <OccurrenceCard key={item.occurrence_id} item={item} actions={actions} />)
       )}
-      <h2 class="section">Coming up</h2>
+      <h2 class="section">{t('dash.comingUp')}</h2>
       <UpcomingStrip upcoming={data.upcoming} />
       {data.attention.length > 0 && (
         <>
-          <h2 class="section">Needs attention</h2>
+          <h2 class="section">{t('dash.needsAttention')}</h2>
           <div class="list">
             {data.attention.map((a) => (
               <ListRow
@@ -108,10 +114,10 @@ function Body({ data, timeZone, reload }: { data: DashboardOut; timeZone: string
       )}
       {indoor.length > 0 && (
         <>
-          <h2 class="section">Light maps</h2>
+          <h2 class="section">{t('dash.lightMaps')}</h2>
           <div class="list">
             {indoor.map((r) => (
-              <ListRow key={r.room_id} title={r.name} subtitle="Where is the light good?" href={`/rooms/${r.room_id}/heatmap`} trailing="›" />
+              <ListRow key={r.room_id} title={r.name} subtitle={t('dash.whereLight')} href={`/rooms/${r.room_id}/heatmap`} trailing="›" />
             ))}
           </div>
         </>
@@ -125,13 +131,13 @@ export function Dashboard(): JSX.Element {
   const dash = useResource(getDashboard);
   return (
     <main>
-      <h1>Today</h1>
+      <h1>{t('dash.today')}</h1>
       {dash.data && <p class="hint">{formatDay(dash.data.today)}</p>}
       {dash.status === 'loading' && !dash.data && <Loading />}
       {dash.status === 'error' && <ErrorState error={dash.error} onRetry={dash.reload} />}
       {dash.data && <Body data={dash.data} timeZone={me.data?.time_zone} reload={dash.reload} />}
       <p>
-        <Link href="/" class="link-row">Home</Link>
+        <Link href="/" class="link-row">{t('ui.home')}</Link>
       </p>
     </main>
   );

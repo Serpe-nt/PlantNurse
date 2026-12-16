@@ -29,6 +29,7 @@ All are `StrEnum` with snake_case values (the value is the member name unless sh
 |---|---|
 | `ActorKind` | `admin`, `helper`, `none` (stranger), `system` |
 | `Role` | `admin`, `helper` (stored on `users`) |
+| `Language` | `en`, `uk` (stored on `users` and `translations`; `i18n.md`) |
 | `PlantStatus` | `healthy`, `stressed`, `critical` (ordered: healthy < stressed < critical in severity) |
 | `LightBand` | `too_dark`, `low`, `good`, `very_bright` (T02's "light verdict" enum; scorch is a separate boolean) |
 | `ScorchTrigger` | `move`, `spring_rise` (why a scorch risk is flagged: `light-weather.md` §3.6) |
@@ -114,7 +115,7 @@ All are `StrEnum` with snake_case values (the value is the member name unless sh
 | `RoomSizePreset` | `small`, `medium`, `large` |
 | `WindowSizePreset` | `small`, `medium`, `large`, `balcony_door` |
 | `ObstructionPreset` | `open_sky`, `partly_blocked`, `heavily_blocked` |
-| `Route` | `identify`, `species_profile`, `diagnose`, `rescue_plan`, `daily_decision`, `chat`, `general_chat`, `guard_check`, `router`, `summarise`, `photo_compare`, `weekly_review` |
+| `Route` | `identify`, `species_profile`, `diagnose`, `rescue_plan`, `daily_decision`, `chat`, `general_chat`, `guard_check`, `router`, `summarise`, `photo_compare`, `weekly_review`, `translate` (`i18n.md` §5) |
 | `Effort` | `low`, `medium`, `high` |
 | `CachePolicy` | `none`, `system_5m`, `system_1h_tail_1h` |
 | `ChatRole` | `user`, `assistant`, `system` |
@@ -221,7 +222,7 @@ Column types: `int`, `text`, `real`, `bool` (INTEGER 0/1), `utc` (the UTC column
 
 ### services
 
-- `users`: telegram_user_id int unique; display_name text; role enum(Role); care_messages_on bool default 1; urgent_alerts_on bool default 1; joined_at utc; removed_at utc?; removed_by → users?.
+- `users`: telegram_user_id int unique; display_name text; role enum(Role); language enum(Language) default 'en' (migration 0004, `i18n.md`); care_messages_on bool default 1; urgent_alerts_on bool default 1; joined_at utc; removed_at utc?; removed_by → users?.
 - `invites`: code_hash text unique (SHA-256 hex of the code); created_by → users; created_at utc; expires_at utc; used_at utc?; used_by → users?; revoked_at utc?; revoked_by → users?.
 - `household`: exactly one row, id = 1. care_round_time time; evening_reminder_time time; quiet_hours_start time; quiet_hours_end time; routine_cutoff_time time; evaluation_time time; preferred_care_days json (ISO weekdays 1–7, ascending); quiet_week_note_on bool; plantnet_on bool; art_on bool; spend_soft_threshold_usd text? (decimal string); location_id → locations set null ?; revision int; updated_at utc.
 - `locations`: city text; region text?; country text?; latitude real; longitude real (both rounded to 0.01°); elevation_m real; time_zone text (IANA); created_at utc.
@@ -280,6 +281,7 @@ Column types: `int`, `text`, `real`, `bool` (INTEGER 0/1), `utc` (the UTC column
 - `chat_messages`: conversation_id → conversations cascade; session_id text; role enum(ChatRole); text text; image_refs json?; served_model text?; refused bool; replay bool default 1; ai_call_id → ai_calls set null ?; created_at utc. (PLAN 4.4's `messages`.)
 - `chat_suggestions`: conversation_id → conversations cascade; member_id → users; plant_id → plants cascade ?; kind enum(SuggestionKind); payload json; fingerprint text; state enum(SuggestionState); created_at utc; resolved_at utc?.
 - `ai_calls`: route enum(Route); requested_model text; served_model text?; fallback_served bool; effort enum(Effort); is_batch bool; batch_custom_id text?; prompt_version_shared text; prompt_version_route text; schema_hash text?; input_tokens int; output_tokens int; cache_write_5m_tokens int; cache_write_1h_tokens int; cache_read_tokens int; cost_micros int; cost_unknown bool; latency_ms int?; ttft_ms int?; stop_reason text?; refusal_category text?; error_kind text?; response_id text?; clamped_fields json; diagnostics json?; plant_id → plants set null ?; member_id → users set null ?; conversation_id → conversations set null ?; session_id text?; started_at utc. Indexes on started_at and (route, started_at).
+- `translations` (`i18n.md` §5; migration 0004): language enum(Language); source_hash text; glossary_version int; source text; text text?; model text?; attempts int default 0; created_at utc; translated_at utc?. Unique (language, source_hash, glossary_version).
 
 ### render, art, bot
 

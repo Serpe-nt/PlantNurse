@@ -11,6 +11,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from pydantic import Field
 
+from plantnurse.bot.flows.copy import COPY
 from plantnurse.bot.flows.setup_common import (
     SetupFlow,
     StaleSetupGuard,
@@ -34,15 +35,18 @@ from plantnurse.domain.bot_framework import (
     ScreenParams,
     View,
 )
+from plantnurse.domain.enums import Language
 from plantnurse.domain.errors import NotAvailable, ValidationFailed
 from plantnurse.domain.light_weather import GeocodeCandidate
 
 logger = logging.getLogger(__name__)
 
-NOT_FOUND_NOTICE: Final = "I could not find that place. Try the city name on its own."
-BAD_TEXT_NOTICE: Final = "Send a city name, up to 100 characters."
-DOWN_NOTICE: Final = "City search is not available right now. Try again in a minute, or cancel."
-CITY_LINE: Final = "I use your city for the weather and the sun. Nothing else is sent."
+NOT_FOUND_NOTICE: Final = COPY.t(
+    Language.en, "city.not_found"
+)  # English; the flow draws them per reader
+BAD_TEXT_NOTICE: Final = COPY.t(Language.en, "city.bad_text")
+DOWN_NOTICE: Final = COPY.t(Language.en, "city.down")
+CITY_LINE: Final = COPY.t(Language.en, "city.line")
 
 
 class CityPickParams(ScreenParams):
@@ -88,23 +92,26 @@ class CityPickScreen(Screen[CityPickParams]):
         reg = registry_of(self._c)
         state, data = await read_flow(self._c, ctx.chat_id)
         cands = _candidates(data)
-        head = "📍 <b>Your city</b>"
+        lang = ctx.lang
+        head = COPY.t(lang, "city.head")
+        line = COPY.t(lang, "city.line")
+        cancel = (cancel_button(lang),)
         if state == SetupFlow.city_text.state:
-            text = f"{head}\nType the name of your city and send it.\n{CITY_LINE}"
-            return View(text=text, rows=((cancel_button(),),), back=False)
+            text = COPY.t(lang, "city.type", head=head, line=line)
+            return View(text=text, rows=(cancel,), back=False)
         chosen = next((c for c in cands if candidate_key(c) == params.key), None)
         if chosen is not None:
-            text = f"{head}\nUse <b>{esc(place_name(chosen))}</b>?\n{CITY_LINE}"
+            text = COPY.t(lang, "city.confirm", head=head, place=esc(place_name(chosen)), line=line)
             rows = (
                 (
                     Button(
-                        label="✅ Yes, use it",
+                        label=COPY.t(lang, "city.yes"),
                         intent=ButtonIntent.main,
                         callback_data=CityConfirm(key=params.key).pack(),
                     ),
                 ),
-                (screen_button(reg, "↩ Pick another", "city_pick"),),
-                (cancel_button(),),
+                (screen_button(reg, COPY.t(lang, "city.other"), "city_pick"),),
+                cancel,
             )
             return View(text=text, rows=rows, back=False)
         if cands:
@@ -116,25 +123,31 @@ class CityPickScreen(Screen[CityPickParams]):
                 )
                 for c in cands
             )
-            text = f"{head}\nWhich one is yours?"
-            again = Button(label="🔎 Search again", callback_data=CityEnter().pack())
-            return View(text=text, rows=(*choices, (again,), (cancel_button(),)), back=False)
-        text = f"{head}\nTap Search and type your city's name.\n{CITY_LINE}"
+            text = COPY.t(lang, "city.which", head=head)
+            again = Button(
+                label=COPY.t(lang, "city.search_again"), callback_data=CityEnter().pack()
+            )
+            return View(text=text, rows=(*choices, (again,), cancel), back=False)
+        text = COPY.t(lang, "city.tap_search", head=head, line=line)
         search = Button(
-            label="🔎 Search", intent=ButtonIntent.main, callback_data=CityEnter().pack()
+            label=COPY.t(lang, "city.search"),
+            intent=ButtonIntent.main,
+            callback_data=CityEnter().pack(),
         )
-        return View(text=text, rows=((search,), (cancel_button(),)), back=False)
+        return View(text=text, rows=((search,), cancel), back=False)
 
 
-async def search(deps: BotDeps, text: str) -> tuple[list[GeocodeCandidate], str | None]:
+async def search(
+    deps: BotDeps, text: str, lang: Language = Language.en
+) -> tuple[list[GeocodeCandidate], str | None]:
     """Up to five candidates for the typed text, or a notice saying why there are none."""
     try:
         found = await deps.weather.search(text)
     except ValidationFailed:
-        return [], BAD_TEXT_NOTICE
+        return [], COPY.t(lang, "city.bad_text")
     except NotAvailable:
-        return [], DOWN_NOTICE
-    return list(found), None if found else NOT_FOUND_NOTICE
+        return [], COPY.t(lang, "city.down")
+    return list(found), None if found else COPY.t(lang, "city.not_found")
 
 
 def register(ext: BotExtensions) -> None:
@@ -152,8 +165,10 @@ def register(ext: BotExtensions) -> None:
         await nav.open("city_pick")
 
     @router.message(SetupFlow.city_text, F.text)
-    async def on_text(message: Message, state: FSMContext, nav: Navigator, deps: BotDeps) -> None:
-        found, notice = await search(deps, message.text or "")
+    async def on_text(
+        message: Message, state: FSMContext, nav: Navigator, deps: BotDeps, ctx: ScreenContext
+    ) -> None:
+        found, notice = await search(deps, message.text or "", ctx.lang)
         if notice is not None:
             await nav.refresh(notice=notice)  # still waiting for a city name
             return
@@ -169,22 +184,25 @@ def register(ext: BotExtensions) -> None:
         nav: Navigator,
         actor: Actor,
         deps: BotDeps,
+        ctx: ScreenContext,
     ) -> None:
         require_admin(actor, "city_confirm")
         data = await state.get_data()
         chosen = next((c for c in _candidates(data) if candidate_key(c) == callback_data.key), None)
         if chosen is None:
-            await nav.refresh(notice="That choice is out of date. Search again.")
+            await nav.refresh(notice=COPY.t(ctx.lang, "city.stale"))
             return
         location = await deps.household.set_location(actor, chosen)
         await state.clear()
-        await nav.back(notice=f"City set to {place_name(chosen)}.")
+        await nav.back(notice=COPY.t(ctx.lang, "city.set", place=place_name(chosen)))
         logger.info("city set", extra={"location_id": int(location.id)})
 
     @router.callback_query(CityClear.filter())
-    async def on_clear(query: CallbackQuery, nav: Navigator, actor: Actor, deps: BotDeps) -> None:
+    async def on_clear(
+        query: CallbackQuery, nav: Navigator, actor: Actor, deps: BotDeps, ctx: ScreenContext
+    ) -> None:
         await deps.household.clear_location(actor)
-        await nav.refresh(notice="No city set. Light and weather will say they are not available.")
+        await nav.refresh(notice=COPY.t(ctx.lang, "city.cleared"))
 
     ext.routers.add(router)
     for factory in (CityEnter, CityConfirm, CityClear):

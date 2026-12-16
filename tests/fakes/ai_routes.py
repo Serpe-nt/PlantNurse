@@ -22,7 +22,7 @@ import html
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -102,6 +102,7 @@ from plantnurse.domain.ai import (
     SymptomPayload,
     TextDelta,
     TokenTotals,
+    Translations,
     TurnFinal,
     TurnRefused,
     TurnUnavailable,
@@ -114,6 +115,7 @@ from plantnurse.domain.enums import (
     ActorKind,
     ComparisonOutcome,
     GrowthSeason,
+    Language,
     PlantStatus,
     ProfileLevel,
     ProfileSource,
@@ -1443,6 +1445,28 @@ class FakeLedgerQueries:
 # =================================================================================================
 # Arrange and assembly
 # =================================================================================================
+class FakeTranslations:
+    """Translations (i18n.md section 5). Controls: `stored` (lang, English) -> text; `queued` in order."""
+
+    def __init__(self, world: FakeAIWorld) -> None:
+        self._w = world
+        self.stored: dict[tuple[Language, str], str] = {}
+        self.queued: list[tuple[Language, str]] = []
+
+    async def show(self, lang: Language, texts: Sequence[str]) -> tuple[str, ...]:
+        if lang is Language.en:
+            return tuple(texts)
+        await self.request(lang, texts)
+        return tuple(self.stored.get((lang, t), t) for t in texts)
+
+    async def request(self, lang: Language, texts: Sequence[str]) -> None:
+        if lang is Language.en:
+            return
+        for t in texts:
+            if (lang, t) not in self.stored and (lang, t) not in self.queued:
+                self.queued.append((lang, t))
+
+
 class FakeAIArrange:
     """The arrange hooks of ai-routes.md 13 rule 4, plus `helper2` and `ledger()`."""
 
@@ -1553,6 +1577,15 @@ class FakeAIArrange:
         ledger: LedgerQueries = self._ai.ledger
         return ledger
 
+    async def store_translation(self, lang: Language, english: str, text: str) -> None:
+        self._ai.translations.stored[(lang, english)] = text
+        self._ai.translations.queued = [
+            q for q in self._ai.translations.queued if q != (lang, english)
+        ]
+
+    async def queued_translations(self, lang: Language) -> tuple[str, ...]:
+        return tuple(t for q_lang, t in self._ai.translations.queued if q_lang is lang)
+
 
 @dataclass
 class FakeAI:
@@ -1564,6 +1597,7 @@ class FakeAI:
     chat: FakeChat
     router: FakeRouter
     ledger: FakeLedgerQueries
+    translations: FakeTranslations
     arrange: FakeAIArrange = field(init=False)
 
     def __post_init__(self) -> None:
@@ -1581,6 +1615,7 @@ def build_fake_ai(clock: Clock) -> FakeAI:
         chat=FakeChat(world),
         router=FakeRouter(world),
         ledger=FakeLedgerQueries(world),
+        translations=FakeTranslations(world),
     )
 
 
@@ -1593,4 +1628,5 @@ def _protocol_checks(ai: FakeAI) -> None:
     _e: Chat = ai.chat
     _f: Router = ai.router
     _g: LedgerQueries = ai.ledger
-    _ = (_a, _b, _c, _d, _e, _f, _g)
+    _h: Translations = ai.translations
+    _ = (_a, _b, _c, _d, _e, _f, _g, _h)

@@ -1,6 +1,7 @@
 import {
   roomToScreen, wallLabel, windowSpan, type RoomFrame, type Wall, type WindowFrame,
 } from '../geometry/frame';
+import { t } from '../i18n';
 import { binFill, textOn, type Marker } from './heatmap';
 
 export interface DrawRoom extends RoomFrame {
@@ -126,6 +127,6 @@ export function drawScene(ctx: Ctx, scene: Scene, width: number, height: number)
     ctx.font = 'bold 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText('now', cx, cy + 11);
+    ctx.fillText(t('heat.now'), cx, cy + 11);
   }
 }

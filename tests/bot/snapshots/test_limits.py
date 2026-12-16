@@ -17,6 +17,7 @@ from aiogram.methods import (
     SendRichMessage,
 )
 
+from plantnurse.bot.insights.callbacks import RichCb
 from plantnurse.bot.insights.health_report import ReportParams
 from plantnurse.bot.ui.text import rendered_length
 from plantnurse.domain.actor import SYSTEM
@@ -115,7 +116,9 @@ async def run_everything(h: Harness) -> None:
         await open_screen(h, user, code(h, "rooms"), NoParams())
     if h.settings.tg_rich_messages:
         await open_screen(h, ADMIN, "ir", ReportParams())
-        await h.tap_and_pump(ADMIN, "Send as a rich message")
+        h.session.callback(ADMIN, h.screen(ADMIN).message_id, RichCb().pack())
+        h.clock.advance(timedelta(seconds=2))
+        await h.pump()
     run = Runner(h)
     items: list[CareItem] = []
     for plant_id in ids:
@@ -149,6 +152,23 @@ async def test_thirty_long_named_plants_never_overflow_a_message_or_a_caption(
     found = lengths(h)
     assert len(found) >= 20 and max(n for _, n, _ in found) > 1500  # long pages were really sent
     assert any(LINE in (c.text or "") for c in h.calls_of(SendMessage)) or rich
+    too_long = [(m, n, limit) for m, n, limit in found if n > limit]
+    assert not too_long, too_long
+    if rich:
+        assert any(m == "SendRichMessage" for m, _, _ in found)
+
+
+@pytest.mark.parametrize("rich", [False, True], ids=["plain", "rich"])
+async def test_the_same_thirty_plants_in_ukrainian_stay_within_the_limits_too(
+    make_harness: Callable[..., Any], rich: bool
+) -> None:
+    from tests.bot.snapshots.test_ukrainian import members_in_ukrainian
+
+    h: Harness = await make_harness(subpackages=ALL, tg_rich_messages=rich)
+    await members_in_ukrainian(h, ADMIN, HELPER)
+    await run_everything(h)
+    found = lengths(h)
+    assert len(found) >= 20 and max(n for _, n, _ in found) > 1500  # long pages were really sent
     too_long = [(m, n, limit) for m, n, limit in found if n > limit]
     assert not too_long, too_long
     if rich:

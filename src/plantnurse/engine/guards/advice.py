@@ -20,12 +20,14 @@ from plantnurse.domain.enums import (
     FeedAdvice,
     GrowingMedium,
     HeightSource,
+    Language,
     ProfileSource,
     UnavailableReason,
 )
 from plantnurse.domain.nudges import NudgeStore, UrgentAlertContent
 from plantnurse.domain.services import Evidence
 from plantnurse.engine.guards import wording
+from plantnurse.engine.guards.copy import COPY
 from plantnurse.engine.guards.facts import Deps, Facts
 from plantnurse.engine.guards.rules import (
     WaterInputs,
@@ -34,6 +36,7 @@ from plantnurse.engine.guards.rules import (
     feed_verdict,
     water_verdict,
 )
+from plantnurse.i18n import fmt_number
 
 
 def _flags(facts: Facts, est: EstimatorOutput, light: LightSummary) -> tuple[EstimateFlag, ...]:
@@ -56,19 +59,23 @@ def _flags(facts: Facts, est: EstimatorOutput, light: LightSummary) -> tuple[Est
     return tuple(flags)
 
 
-def _alert_summary(content: UrgentAlertContent) -> str:
+def _alert_summary(content: UrgentAlertContent, lang: Language) -> str:
     payload = content.payload
+
+    def num(name: str) -> str:
+        return fmt_number(lang, getattr(payload, name, 0), None)
+
     match payload.kind.value:
         case "frost":
-            return f"Frost alert: forecast low {getattr(payload, 'forecast_min_c', 0):g} C."
+            return COPY.t(lang, "alert.frost", value=num("forecast_min_c"))
         case "heat":
-            return f"Heat alert: up to {getattr(payload, 'max_temp_c', 0):g} C."
+            return COPY.t(lang, "alert.heat", value=num("max_temp_c"))
         case "gust":
-            return f"Wind alert: gusts up to {getattr(payload, 'max_gust_ms', 0):g} m/s."
+            return COPY.t(lang, "alert.gust", value=num("max_gust_ms"))
         case "overdue_trouble":
-            return "A plant in trouble has a care task two days overdue."
+            return COPY.t(lang, "alert.overdue_trouble")
         case _:
-            return "Pests were found on a plant nearby: inspect this one."
+            return COPY.t(lang, "alert.pests_nearby")
 
 
 def _next_on(
@@ -96,6 +103,7 @@ async def build_advice(
     est: EstimatorOutput,
     light: LightSummary,
     decision: Decision | None,
+    lang: Language = Language.en,
 ) -> tuple[GuardedAdvice, WaterVerdict]:
     plant = facts.plant
     verdict = water_verdict(
@@ -118,40 +126,48 @@ async def build_advice(
     current = facts.readings[-1] if facts.readings else None
     facts_ev: list[Evidence] = []
     if current is not None:
-        facts_ev.append(wording.reading_evidence(current, plant.medium, facts))
+        facts_ev.append(wording.reading_evidence(current, plant.medium, facts, lang))
     if facts.start is not None:
-        facts_ev.append(wording.watering_evidence(facts.start, facts))
+        facts_ev.append(wording.watering_evidence(facts.start, facts, lang))
     holds: list[Hold] = []
-    if verdict.guard is not None and verdict.reason is not None:
+    reason_text = verdict.text(lang)
+    if verdict.guard is not None and reason_text is not None:
         why: list[Evidence] = []
         if verdict.blocker is not None:
-            why.append(wording.reading_evidence(verdict.blocker, plant.medium, facts))
+            why.append(wording.reading_evidence(verdict.blocker, plant.medium, facts, lang))
         elif verdict.watering_blocks is not None:
-            why.append(wording.watering_evidence(verdict.watering_blocks, facts))
+            why.append(wording.watering_evidence(verdict.watering_blocks, facts, lang))
         elif facts.rain:
-            why.append(wording.rain_evidence(facts.rain[-1], facts))
-        reason = f"{verdict.reason} ({why[0].summary})" if why else verdict.reason
+            why.append(wording.rain_evidence(facts.rain[-1], facts, lang))
+        reason = (
+            COPY.t(lang, "hold.with_evidence", reason=reason_text, evidence=why[0].summary)
+            if why
+            else reason_text
+        )
         holds.append(Hold(kind="water", reason=reason, evidence=tuple(why)))
     feed = feed_verdict(
         medium=plant.medium, status=plant.status, dormant=facts.dormant, diagnosis=facts.diagnosis
     )
-    if feed.advice is FeedAdvice.held and feed.reason is not None:
-        holds.append(Hold(kind="feed", reason=feed.reason, evidence=()))
-    estimates = [e for e in (wording.estimate_evidence(est),) if e is not None]
+    feed_reason = feed.text(lang)
+    if feed.advice is FeedAdvice.held and feed_reason is not None:
+        holds.append(Hold(kind="feed", reason=feed_reason, evidence=()))
+    estimates = [e for e in (wording.estimate_evidence(est, lang),) if e is not None]
     alerts: list[AdviceAlert] = []
     nudges = deps.opt(NudgeStore)
     if nudges is not None:
         for nudge in await nudges.open_alerts(facts.today, plant.id):
             if isinstance(nudge.content, UrgentAlertContent):
-                alerts.append(AdviceAlert(kind="urgent", summary=_alert_summary(nudge.content)))
+                alerts.append(
+                    AdviceAlert(kind="urgent", summary=_alert_summary(nudge.content, lang))
+                )
     technique: str | None = None
     amount_range: tuple[int, int] | None = None
     advisor = deps.opt(CareAdvisor)
     if advisor is not None:
-        pest = await advisor.active_pest_protocol(plant.id)
+        pest = await advisor.active_pest_protocol(plant.id, lang=lang)
         if pest is not None:
             alerts.append(AdviceAlert(kind="pest", summary=pest.text))
-        tech = await advisor.technique_for(plant.id)
+        tech = await advisor.technique_for(plant.id, lang=lang)
         technique = tech.text
         if tech.amount_min_ml is not None and tech.amount_max_ml is not None:
             amount_range = (tech.amount_min_ml, tech.amount_max_ml)

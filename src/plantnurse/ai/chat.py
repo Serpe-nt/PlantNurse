@@ -31,6 +31,8 @@ from plantnurse.ai.sessions import (
     build_parts,
     cap_text,
     general_guard,
+    language_note,
+    opening_language_line,
     user_text,
 )
 from plantnurse.ai.summarise import Summariser
@@ -48,7 +50,7 @@ from plantnurse.domain.ai import (
     TurnRefused,
     TurnUnavailable,
 )
-from plantnurse.domain.enums import ActorKind, ChatRole, PhotoSize, Route
+from plantnurse.domain.enums import ActorKind, ChatRole, Language, PhotoSize, Route
 from plantnurse.domain.errors import (
     AIError,
     NotAvailable,
@@ -80,6 +82,7 @@ class _Turn:
     request: ChatTurnRequest
     plant: Plant | None
     attachment: Attachment | None
+    lang: Language
 
 
 class SqlChat:
@@ -117,7 +120,9 @@ class SqlChat:
         async with self.lock(conv.id):
             fresh = await self._conversations.get(conv.id)
             assert fresh is not None
-            turn = _Turn(fresh, member_id, request, plant, attachment)
+            turn = _Turn(
+                fresh, member_id, request, plant, attachment, await self._language(member_id)
+            )
             async for event in self._run(turn):
                 yield event
 
@@ -128,6 +133,11 @@ class SqlChat:
         if users is not None and (await users.member(actor.member_id)).removed_at is not None:
             raise PermissionDenied(operation, actor.kind)
         return actor.member_id
+
+    async def _language(self, member_id: MemberId) -> Language:
+        """The asker's language (English when no Users is wired)."""
+        users = self._users()
+        return Language.en if users is None else (await users.member(member_id)).language
 
     async def _validate(self, request: ChatTurnRequest) -> tuple[Plant | None, Attachment | None]:
         plant = (
@@ -153,7 +163,7 @@ class SqlChat:
         started = snapshot is None
         try:
             if snapshot is None:
-                snapshot = await self._start(conv, t.plant)
+                snapshot = await self._start(conv, t.plant, t.lang)
             items = [
                 await self._item(m)
                 for m in await self._conversations.messages(conv.id, [snapshot.id])
@@ -173,6 +183,9 @@ class SqlChat:
                 if started
                 else await self._change_note(snapshot, t.plant)
             )
+            # one system message after the new user message: the language line joins any change note
+            if (line := language_note(t.lang, snapshot.lang)) is not None:
+                note = line if note is None else f"{note}\n{line}"
             items.append(new)
             if note is not None:
                 items.append(Item(ChatRole.system, note))
@@ -246,7 +259,7 @@ class SqlChat:
                 plant_id=t.plant.id, member_id=t.member_id, conversation_id=conv.id,
                 session_id=snapshot.id,
             )  # fmt: skip
-            lines = await self._corrections(t.plant, text, gctx)
+            lines = await self._corrections(t.plant, text, gctx, t.lang)
         else:
             lines = ()
         if lines:
@@ -266,6 +279,7 @@ class SqlChat:
         )
         ids = await self._conversations.add_messages(conv.id, rows)
         snapshot.known_dossier_hash, snapshot.known_care_revision = seen_hash, seen_care
+        snapshot.lang = t.lang.value
         snapshot.last_response_id = result.response_id
         snapshot.ended = result.fallback_served
         state = dict(conv.state)
@@ -354,7 +368,7 @@ class SqlChat:
             if latest is not None:
                 await self._summariser.park(latest)
 
-    async def _start(self, conv: Conv, plant: Plant | None) -> Snapshot:
+    async def _start(self, conv: Conv, plant: Plant | None, lang: Language) -> Snapshot:
         route = Route.chat if plant is not None else Route.general_chat
         a = load_prompt(PROMPT_SHARED)
         r = latest_prompt(ROUTES[route].prompt_name)
@@ -375,13 +389,15 @@ class SqlChat:
             b = dossier.text
             g = (await build_guard(self._ports, self._clock, plant)).text
             dossier_hash, care = dossier.text_hash, plant.care_state_revision
+        if (line := opening_language_line(lang)) is not None:
+            g = f"{g}\n{line}"
         return Snapshot(
             id=Snapshot.new_id(),
             a={"version": a.version, "text": a.text},
             r={"version": r.version, "text": r.text},
             b=b, s=summary, g=g,
             dossier_hash=dossier_hash, care_revision=care,
-            known_dossier_hash=dossier_hash, known_care_revision=care,
+            known_dossier_hash=dossier_hash, known_care_revision=care, lang=lang.value,
         )  # fmt: skip
 
     async def _change_note(
@@ -435,13 +451,15 @@ class SqlChat:
             out.append(Image(stored.media_type, stored.data))
         return tuple(out)
 
-    async def _corrections(self, plant: Plant, answer: str, ctx: CallContext) -> tuple[str, ...]:
+    async def _corrections(
+        self, plant: Plant, answer: str, ctx: CallContext, lang: Language
+    ) -> tuple[str, ...]:
         try:
             advice = await self._ports.engine.guarded_advice(plant.id)
         except NotAvailable:  # no hold is known; the prompt already forbids watering advice then
             logger.warning("guard check skipped: guarded advice not available")
             return ()
-        return await self._guard_checker.correction(advice.holds, answer, ctx)
+        return await self._guard_checker.correction(advice.holds, answer, ctx, lang)
 
     # -- ending sessions ----------------------------------------------------------------------
     async def end_member_sessions(self, member_id: MemberId, purge: bool) -> EndSessionsResult:

@@ -7,7 +7,9 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from plantnurse.bot.ui.constants import PER_PAGE as _PER_PAGE
+from plantnurse.bot.ui.copy import COPY
 from plantnurse.domain.bot_framework import Button
+from plantnurse.domain.enums import Language
 
 PER_PAGE: Final = _PER_PAGE
 
@@ -27,14 +29,18 @@ def paginate[T](items: Sequence[T], page: int, per_page: int = PER_PAGE) -> Page
     return Page(tuple(items[page * per_page : (page + 1) * per_page]), page, pages, total)
 
 
-def page_row(page: Page[Any], to_page: Callable[[int], str]) -> tuple[Button, ...]:
+def page_row(
+    page: Page[Any], to_page: Callable[[int], str], lang: Language = Language.en
+) -> tuple[Button, ...]:
     """Previous, the indicator ('2/5', a no-op) and Next; nothing when there is one page."""
     if page.pages == 1:
         return ()
     buttons: list[Button] = []
     if page.page > 0:
-        buttons.append(Button(label="← Previous", callback_data=to_page(page.page - 1)))
+        buttons.append(
+            Button(label=COPY.t(lang, "nav.previous"), callback_data=to_page(page.page - 1))
+        )
     buttons.append(Button(label=f"{page.page + 1}/{page.pages}", callback_data="cnp"))
     if page.page < page.pages - 1:
-        buttons.append(Button(label="Next →", callback_data=to_page(page.page + 1)))
+        buttons.append(Button(label=COPY.t(lang, "nav.next"), callback_data=to_page(page.page + 1)))
     return tuple(buttons)

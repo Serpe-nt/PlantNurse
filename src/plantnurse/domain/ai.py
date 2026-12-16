@@ -7,7 +7,7 @@ limits (clamping is done in code, section 10).
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Mapping, Sequence
 from datetime import date
 from decimal import Decimal
 from types import MappingProxyType
@@ -28,6 +28,7 @@ from plantnurse.domain.enums import (
     GrowthSeason,
     HumidityNeed,
     IssueKey,
+    Language,
     LightClass,
     PestType,
     PhotoSize,
@@ -151,6 +152,8 @@ PRICES: Mapping[str, ModelPrice] = MappingProxyType(
         "claude-sonnet-5": _price("2.00", "10.00", "2.50", "4.00", "0.20"),
         "claude-opus-5": _price("5.00", "25.00", "6.25", "10.00", "0.50"),
         "claude-opus-4-8": _price("5.00", "25.00", "6.25", "10.00", "0.50"),
+        # translate (i18n.md); cache figures are the usual multipliers, not published for this model
+        "claude-haiku-5-5": _price("0.10", "0.50", "0.125", "0.20", "0.01"),
     }
 )
 
@@ -656,6 +659,13 @@ class CacheWarning(_Frozen):
     flagged: bool
 
 
+class Translations(Protocol):
+    """Stored English texts shown in a member's language (i18n.md section 5). Never calls a model."""
+
+    async def show(self, lang: Language, texts: Sequence[str]) -> tuple[str, ...]: ...
+    async def request(self, lang: Language, texts: Sequence[str]) -> None: ...
+
+
 class LedgerQueries(Protocol):
     async def spend_by_route_model(self, month: MonthRef) -> tuple[RouteModelSpend, ...]: ...
     async def monthly_totals(self, first: MonthRef, last: MonthRef) -> tuple[MonthTotal, ...]: ...
@@ -819,6 +829,15 @@ class SuggestedUpdate(_Frozen):  # exactly the field matching kind is set
 class SummariseOutput(_Frozen):
     summary: str
     suggestions: tuple[SuggestedUpdate, ...]
+
+
+class TranslateItem(_Frozen):
+    id: int  # echoes the input item's id
+    text: str
+
+
+class TranslateOutput(_Frozen):  # route translate (i18n.md section 5)
+    items: tuple[TranslateItem, ...]
 
 
 class CompareOutput(_Frozen):

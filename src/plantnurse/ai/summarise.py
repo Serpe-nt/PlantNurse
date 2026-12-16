@@ -10,6 +10,7 @@ of `ai.close_idle_sessions`. This module never applies a suggestion.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Final, Literal
 from zoneinfo import ZoneInfo
@@ -23,8 +24,9 @@ from plantnurse.ai.routes import FENCE_CAPS
 from plantnurse.ai.schemas import chat as schema
 from plantnurse.clock import Clock
 from plantnurse.domain.ai import SummariseOutput
-from plantnurse.domain.enums import ChatRole, Route
+from plantnurse.domain.enums import ChatRole, Language, Route
 from plantnurse.domain.errors import AIError
+from plantnurse.domain.services import Users
 
 logger = logging.getLogger(__name__)
 
@@ -46,12 +48,26 @@ class Folded:
 
 class Summariser:
     def __init__(
-        self, *, conversations: Conversations, gateway: Gateway, ports: Ports, clock: Clock
+        self,
+        *,
+        conversations: Conversations,
+        gateway: Gateway,
+        ports: Ports,
+        clock: Clock,
+        users: Callable[[], Users | None] = lambda: None,
     ) -> None:
         self._conversations = conversations
         self._gateway = gateway
         self._ports = ports
         self._clock = clock
+        self._users = users
+
+    async def _ukrainian(self, conv: Conv) -> bool:
+        """Whether the member reads Ukrainian now, or the live session was told to reply in it."""
+        users = self._users()
+        if users is not None and (await users.member(conv.member_id)).language is Language.uk:
+            return True
+        return conv.live is not None and conv.live.get("lang") == Language.uk.value
 
     async def fold(self, conv: Conv, session_ids: list[str]) -> Folded:
         """One summarise call over the replayed turns of those sessions."""
@@ -68,6 +84,8 @@ class Summariser:
                 lines.append(f"assistant: {fence('assistant_turn', 'model', m.text, cap)}")
         zone = ZoneInfo(await self._ports.household.time_zone())
         on = (conv.last_activity_at or self._clock.now()).astimezone(zone).date()
+        # rolling summaries stay English (i18n.md 5 rule 1); the prompt says "the language the member used"
+        english = ["WRITE THE SUMMARY IN ENGLISH."] if await self._ukrainian(conv) else []
         parts = Parts(
             summary=None
             if not conv.rolling_summary
@@ -76,6 +94,7 @@ class Summariser:
                 [
                     f"CONVERSATION KIND: {'general' if conv.plant_id is None else 'plant'}",
                     f"SESSION DATE: {on.isoformat()}",
+                    *english,
                     "TURNS, oldest first:",
                     *lines,
                 ]

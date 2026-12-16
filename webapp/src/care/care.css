@@ -8,6 +8,7 @@
   color: var(--hint);
   white-space: nowrap;
 }
+:lang(uk) .tag { white-space: normal; } /* long Ukrainian tags wrap; English keeps one line */
 .tag-fact { border-style: solid; color: var(--text); }
 .tag-estimate { border-style: dashed; }
 .tag-must { border-color: var(--danger); color: var(--danger); font-weight: 600; }

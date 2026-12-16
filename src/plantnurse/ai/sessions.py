@@ -20,10 +20,24 @@ from plantnurse.ai.guard_context import WEEKDAYS, Ports
 from plantnurse.ai.layout import Image, Parts, PromptText, Turn
 from plantnurse.ai.routes import FENCE_CAPS
 from plantnurse.clock import Clock
-from plantnurse.domain.enums import ChatRole
+from plantnurse.domain.enums import ChatRole, Language
 from plantnurse.domain.errors import NotAvailable
 
 NO_CAPTION: Final = "No caption."
+# What the model is told about the reply language (English: it goes to the model, i18n.md 3 rule 8).
+REPLY_IN: Final = {Language.en: "Reply in English.", Language.uk: "Reply in Ukrainian."}
+
+
+def opening_language_line(lang: Language) -> str | None:
+    """The line the opening G gets: only for a Ukrainian asker, so an English asker's request is unchanged."""
+    return REPLY_IN[lang] if lang is Language.uk else None
+
+
+def language_note(lang: Language, snapshot_lang: str) -> str | None:
+    """The system note for a member whose language differs from the session's snapshot (else None)."""
+    if lang.value == snapshot_lang:
+        return None
+    return f"Update: the member's language changed. {REPLY_IN[lang]}"
 
 
 @dataclass
@@ -44,6 +58,7 @@ class Snapshot:
     known_care_revision: int | None
     last_response_id: str | None = None  # the previous response, for the cache diagnostics
     ended: bool = False  # a fallback-served turn or a deleted photo: summarise at the next chance
+    lang: str = "en"  # the asker's language the model was last told about (a Language value)
 
     @staticmethod
     def new_id() -> str:
@@ -62,7 +77,10 @@ class Snapshot:
         )  # fmt: skip
 
     def to_json(self) -> dict[str, Any]:
-        return asdict(self)
+        data = asdict(self)
+        if self.lang == "en":  # an English session's stored state is what it always was
+            del data["lang"]
+        return data
 
     @staticmethod
     def from_json(data: dict[str, Any]) -> Snapshot:

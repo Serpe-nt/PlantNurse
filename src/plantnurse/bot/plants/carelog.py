@@ -16,8 +16,9 @@ from plantnurse.bot.plants.common import (
     set_marker,
     when_to_time,
 )
-from plantnurse.bot.plants.constants import CANCEL_LABEL
+from plantnurse.bot.plants.copy import COPY
 from plantnurse.bot.plants.states import CareStates
+from plantnurse.bot.ui.copy import COPY as UI
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
 from plantnurse.bot.ui.theme import NEW_MARK, TASK_MARK
@@ -33,25 +34,32 @@ from plantnurse.domain.bot_framework import (
     ScreenContext,
     View,
 )
-from plantnurse.domain.enums import CareKind, CheckResult, TaskKind, WateringMethod
+from plantnurse.domain.enums import CareKind, CheckResult, Language, TaskKind, WateringMethod
 from plantnurse.domain.ids import SymptomId
 from plantnurse.domain.services import CareInput, Plant, UndoTarget
 
 GROUP = "CareStates"
 GROWTH, GONE = "growth", "gone"
-KIND_LABEL: dict[str, str] = {
-    "water": f"{TASK_MARK[TaskKind.water]} Water",
-    "refill": f"{TASK_MARK[TaskKind.refill]} Refill",
-    "water_change": f"{TASK_MARK[TaskKind.water_change]} Change the water",
-    "feed": f"{TASK_MARK[TaskKind.feed]} Feed",
-    "mist": f"{TASK_MARK[TaskKind.mist]} Mist",
-    "rotate": f"{TASK_MARK[TaskKind.rotate]} Rotate",
-    "clean_leaves": f"{TASK_MARK[TaskKind.clean_leaves]} Clean leaves",
-    "repot": f"{TASK_MARK[TaskKind.repot_check]} Repot",
-    "pest_check": f"{TASK_MARK[TaskKind.pest_check]} Pest check",
-    GROWTH: f"{NEW_MARK} New growth",
+KIND_MARK: dict[str, str] = {  # the kinds a member can log here, and each one's mark
+    "water": TASK_MARK[TaskKind.water],
+    "refill": TASK_MARK[TaskKind.refill],
+    "water_change": TASK_MARK[TaskKind.water_change],
+    "feed": TASK_MARK[TaskKind.feed],
+    "mist": TASK_MARK[TaskKind.mist],
+    "rotate": TASK_MARK[TaskKind.rotate],
+    "clean_leaves": TASK_MARK[TaskKind.clean_leaves],
+    "repot": TASK_MARK[TaskKind.repot_check],
+    "pest_check": TASK_MARK[TaskKind.pest_check],
+    GROWTH: NEW_MARK,
 }
-WHEN_LABELS = (("now", "Now"), ("earlier", "Earlier today"), ("yesterday", "Yesterday"))
+WHEN_CODES = ("now", "earlier", "yesterday")
+
+
+def kind_label(lang: Language, code: str) -> str:
+    """A button for a kind of care: its mark and its word."""
+    return f"{KIND_MARK[code]} {COPY.t(lang, f'kind.{code}')}"
+
+
 WATERING_KINDS = (CareKind.water, CareKind.refill, CareKind.water_change)
 
 
@@ -79,60 +87,72 @@ class LogCareScreen(Screen[PlantParams]):
 
     async def render(self, ctx: ScreenContext, params: PlantParams) -> View:
         deps = ctx.deps
+        lang = ctx.lang
         plant = await deps.inventory.plant(params.plant_id)
-        head = f"📝 <b>{esc(plant.nickname)}</b> · Log care"
+        head = COPY.t(lang, "log.head", name=esc(plant.nickname))
         step, data = await self._flows.step(ctx.chat_id, GROUP)
         pick: dict[str, Any] = data.get("care") or {}
         if step is not None and pick.get("plant_id") == int(plant.id):
-            return self._ask(plant, head, step, pick)
+            return self._ask(lang, plant, head, step, pick)
         done = await self._done(ctx, plant, head, markers(data, "cl").get(str(plant.id)))
         if done is not None:
             return done
         buttons = [
             Button(
-                label=KIND_LABEL[(await watering_kind(deps, plant)).value],
+                label=kind_label(lang, (await watering_kind(deps, plant)).value),
                 callback_data=_cb(plant, (await watering_kind(deps, plant)).value),
             )
         ]
         for kind in ("feed", "mist", "rotate", "clean_leaves", "repot", "pest_check", GROWTH):
-            buttons.append(Button(label=KIND_LABEL[kind], callback_data=_cb(plant, kind)))
+            buttons.append(Button(label=kind_label(lang, kind), callback_data=_cb(plant, kind)))
         rows = [tuple(buttons[i : i + 2]) for i in range(0, len(buttons), 2)]
         symptoms = await deps.health.open_symptoms(plant.id)
         for symptom in symptoms:
             rows.append(
                 (
                     Button(
-                        label=f"✔ {symptom.kind.value.replace('_', ' ').capitalize()} is gone",
+                        label=COPY.t(
+                            lang,
+                            "log.symptom_gone",
+                            symptom=COPY.t(lang, f"symptom.{symptom.kind.value}"),
+                        ),
                         callback_data=_cb(plant, GONE, int(symptom.id)),
                     ),
                 )
             )
-        advice = await deps.engine.guarded_advice(plant.id)
-        lines = [head, "What did you do? Real care is always recorded."]
+        advice = await deps.engine.guarded_advice(plant.id, lang=lang)
+        lines = [head, COPY.t(lang, "log.ask")]
         if any(h.kind == "feed" for h in advice.holds):
-            lines.append(
-                "⏸ Feeding is on hold for this plant right now, but I will record it if you did."
-            )
+            lines.append(COPY.t(lang, "log.feed_hold"))
         return View(text="\n".join(lines), rows=tuple(rows))
 
     @staticmethod
-    def _ask(plant: Plant, head: str, step: str, pick: dict[str, Any]) -> View:
+    def _ask(lang: Language, plant: Plant, head: str, step: str, pick: dict[str, Any]) -> View:
         act = pick["act"]
-        back = (Button(label=CANCEL_LABEL, callback_data=_cb(plant, "back")),)
-        label = KIND_LABEL.get(act, "Symptom is gone")
+        back = (Button(label=UI.t(lang, "nav.cancel"), callback_data=_cb(plant, "back")),)
+        label = (
+            kind_label(lang, act) if act in KIND_MARK else COPY.t(lang, "log.symptom_gone_label")
+        )
         if step == "result":
             rows = (
                 (
-                    Button(label="Nothing found", callback_data=_cb(plant, "nothing")),
-                    Button(label="Found something", callback_data=_cb(plant, "found")),
+                    Button(
+                        label=COPY.t(lang, "log.nothing_found"),
+                        callback_data=_cb(plant, "nothing"),
+                    ),
+                    Button(
+                        label=COPY.t(lang, "log.found_something"),
+                        callback_data=_cb(plant, "found"),
+                    ),
                 ),
                 back,
             )
-            return View(text=f"{head}\n{label}: what did you find?", rows=rows)
+            return View(text=f"{head}\n{COPY.t(lang, 'log.what_found', label=label)}", rows=rows)
         row = tuple(
-            Button(label=text, callback_data=_cb(plant, code)) for code, text in WHEN_LABELS
+            Button(label=COPY.t(lang, f"when.{code}"), callback_data=_cb(plant, code))
+            for code in WHEN_CODES
         )
-        return View(text=f"{head}\n{label}: when did it happen?", rows=(row, back))
+        return View(text=f"{head}\n{COPY.t(lang, 'log.when', label=label)}", rows=(row, back))
 
     async def _done(
         self, ctx: ScreenContext, plant: Plant, head: str, marker: dict[str, Any] | None
@@ -142,11 +162,21 @@ class LogCareScreen(Screen[PlantParams]):
         if not marker or ctx.now - datetime.fromisoformat(marker["at"]) >= DEFAULTS.undo_window:
             return None
         deps = ctx.deps
-        lines = [head, f"✅ Logged: {esc(marker['text'])}"]
+        lang = ctx.lang
+        if "what" in marker:  # composed here, in the reader's language, from what was recorded
+            what = COPY.t(
+                lang,
+                "log.sentence",
+                what=COPY.t(lang, f"done.{marker['what']}"),
+                when=COPY.t(lang, f"whenlc.{marker['when']}"),
+            )
+        else:  # a marker written before the line was composed on draw
+            what = marker["text"]
+        lines = [head, COPY.t(lang, "log.logged", text=esc(what))]
         rows: list[tuple[Button, ...]] = []
         if marker.get("kind") == "care" and marker.get("watering"):
-            technique = await deps.care_advisor.technique_for(plant.id)
-            lines.append(f"How: {esc(technique.text)}")
+            technique = await deps.care_advisor.technique_for(plant.id, lang=lang)
+            lines.append(COPY.t(lang, "advice.how", technique=esc(technique.text)))
             lines += [f"• {esc(note.text)}" for note in technique.notes]
         if marker.get("target_id") is not None:
             target = UndoTarget(kind=marker["kind"], id=marker["target_id"])
@@ -154,7 +184,7 @@ class LogCareScreen(Screen[PlantParams]):
                 rows.append(
                     (
                         Button(
-                            label="↩ Undo",
+                            label=COPY.t(lang, "log.undo"),
                             callback_data=UndoCb(
                                 kind=marker["kind"], target_id=marker["target_id"]
                             ).pack(),
@@ -165,13 +195,15 @@ class LogCareScreen(Screen[PlantParams]):
             rows.append(
                 (
                     Button(
-                        label="🩺 Triage",
+                        label=COPY.t(lang, "log.triage"),
                         intent=ButtonIntent.main,
                         callback_data=TriCb(act="start", plant_id=plant.id).pack(),
                     ),
                 )
             )
-        rows.append((Button(label="📝 Log something else", callback_data=_cb(plant, "back")),))
+        rows.append(
+            (Button(label=COPY.t(lang, "log.something_else"), callback_data=_cb(plant, "back")),)
+        )
         return View(text="\n".join(lines), rows=tuple(rows))
 
 
@@ -200,7 +232,7 @@ def build_router() -> Any:
             await state.update_data(care=None)
             await nav.refresh()
             return
-        if act in KIND_LABEL or act == GONE:
+        if act in KIND_MARK or act == GONE:
             first = CareStates.result if act == "pest_check" else CareStates.when
             await state.set_state(first)
             await state.update_data(
@@ -225,7 +257,7 @@ def build_router() -> Any:
             await state.set_state(CareStates.when)
             await nav.refresh()
             return
-        if act in dict(WHEN_LABELS) and step == "when" and pick.get("plant_id") == int(plant.id):
+        if act in WHEN_CODES and step == "when" and pick.get("plant_id") == int(plant.id):
             await _log(query, callback_data, pick, actor, ctx, deps, nav, state, plant)
             return
         await nav.refresh()  # a button from an older screen
@@ -246,7 +278,7 @@ async def _log(
 ) -> None:
     zone = await deps.household.time_zone()
     happened = when_to_time(callback_data.act, ctx.now, zone)
-    when_word = dict(WHEN_LABELS)[callback_data.act].lower()
+    when_code = callback_data.act
     act: str = pick["act"]
     operation = op_id("tg", query.from_user.id, plant.id, act, pick["nonce"])
     marker: dict[str, Any] = {"at": ctx.now.isoformat(), "kind": "care", "target_id": None}
@@ -254,10 +286,10 @@ async def _log(
         entry = await deps.health.record_growth(
             actor, plant.id, happened_at=happened, operation_id=operation
         )
-        marker.update(kind="growth", target_id=int(entry.id), text=f"new growth, {when_word}")
+        marker.update(kind="growth", target_id=int(entry.id), what=GROWTH, when=when_code)
     elif act == GONE:
         await deps.health.close_symptom(actor, SymptomId(pick["ref_id"]), closed_at=happened)
-        marker.update(kind="symptom", text=f"symptom gone, {when_word}")
+        marker.update(kind="symptom", what=GONE, when=when_code)
     else:
         kind = CareKind(act)
         check = (
@@ -273,7 +305,8 @@ async def _log(
         )
         marker.update(
             target_id=int(logged.entry.id),
-            text=f"{KIND_LABEL[act].split(' ', 1)[1].lower()}, {when_word}",
+            what=act,
+            when=when_code,
             watering=kind in WATERING_KINDS,
             found=check is CheckResult.found_something,
         )

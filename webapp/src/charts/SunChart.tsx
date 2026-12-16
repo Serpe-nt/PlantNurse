@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { monthName } from '../care/time';
 import type { Thresholds } from '../care/types';
+import { t } from '../i18n';
 import { bars, LAYOUT, num, thresholdLines, yOf } from './scale';
 import './charts.css';
 
@@ -25,7 +26,7 @@ export function SunChart({ title, unit, values, max, thresholds = null, currentM
       <figcaption class="chart-title">
         {title} <span class="hint">({unit})</span>
       </figcaption>
-      <svg viewBox={`0 0 ${l.width} ${l.height}`} class="chart-svg" role="img" aria-label={`${title}, ${unit}, by month`}>
+      <svg viewBox={`0 0 ${l.width} ${l.height}`} class="chart-svg" role="img" aria-label={t('chart.aria', { title, unit })}>
         <line x1={l.left} x2={l.width - l.right} y1={base} y2={base} class="axis" />
         <text x={l.left - 4} y={base} class="axis-text" text-anchor="end" dominant-baseline="middle">0</text>
         <text x={l.left - 4} y={yOf(max, max, l)} class="axis-text" text-anchor="end" dominant-baseline="middle">{num(max)}</text>
@@ -75,7 +76,7 @@ export function SunChart({ title, unit, values, max, thresholds = null, currentM
           class="now-text"
           text-anchor="middle"
         >
-          ▲ now
+          {t('chart.now')}
         </text>
       </svg>
     </figure>

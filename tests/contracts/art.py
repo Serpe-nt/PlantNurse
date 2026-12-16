@@ -22,12 +22,13 @@ from plantnurse.domain.art import (
     ART_IMAGE_COST_USD,
     ART_SIZES,
     DISCLOSURE,
+    DISCLOSURE_TEXT,
     ArtAsset,
     ArtLibrary,
     GenerationReport,
     asset_kind,
 )
-from plantnurse.domain.enums import ArtState
+from plantnurse.domain.enums import ArtState, Language
 from plantnurse.domain.errors import NotFound, PermissionDenied, Refused, ValidationFailed
 from plantnurse.domain.ids import ArtAssetId, AssetKey, PlantId
 from tests.contracts.subject import Subject
@@ -355,6 +356,7 @@ class ArtLibraryConformance:
     async def test_disclosure_and_portrait(self, subject: Subject[ArtLibrary]) -> None:
         arrange, lib = _arrange(subject), subject.impl
         assert await lib.disclosure() == DISCLOSURE
+        assert await lib.disclosure(lang=Language.uk) == DISCLOSURE_TEXT[Language.uk]
         arrange.meta_key(False)
         assert await lib.disclosure() is None
         arrange.meta_key(True)

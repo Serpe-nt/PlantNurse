@@ -28,6 +28,7 @@ from plantnurse.domain.enums import (
     GrowthSeason,
     HumidityNeed,
     IssueKey,
+    Language,
     LightBand,
     LightClass,
     PlantStatus,
@@ -308,9 +309,11 @@ class EvaluationState(BaseModel):
 
 
 class Engine(Protocol):
-    async def guarded_advice(self, plant_id: PlantId) -> GuardedAdvice: ...
+    async def guarded_advice(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> GuardedAdvice: ...
     async def can_complete(
-        self, occurrence_id: OccurrenceId, seen_care_revision: int
+        self, occurrence_id: OccurrenceId, seen_care_revision: int, *, lang: Language = Language.en
     ) -> CompletionCheck: ...
     async def window_for(
         self, kind: TaskKind, origin: TaskOrigin, plant_id: PlantId, due_on: date
@@ -333,7 +336,7 @@ class Engine(Protocol):
 
 class CareGuard(Protocol):
     async def can_complete(
-        self, occurrence_id: OccurrenceId, seen_care_revision: int
+        self, occurrence_id: OccurrenceId, seen_care_revision: int, *, lang: Language = Language.en
     ) -> CompletionCheck: ...
     async def water_allowed(
         self, plant_id: PlantId, *, with_reading: Reading | None = None

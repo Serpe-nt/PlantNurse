@@ -1,4 +1,3 @@
-# ruff: noqa: RUF001  (the normative strings of care-advisor.md use en dashes)
 """Pest protocols, the pest watch of a new plant and neighbour inspections (care-advisor.md section 7)."""
 
 from __future__ import annotations
@@ -11,9 +10,10 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from plantnurse.care import constants as k
+from plantnurse.care.copy import CARE
 from plantnurse.care.deps import Deps
 from plantnurse.care.store import Protocol, Store
-from plantnurse.care.wording import date_text
+from plantnurse.care.wording import EN, date_text
 from plantnurse.db.models.care import CareProtocolRow
 from plantnurse.domain import events as ev
 from plantnurse.domain.actor import SYSTEM
@@ -21,6 +21,7 @@ from plantnurse.domain.care_advisor import PestProtocolView
 from plantnurse.domain.enums import (
     CheckResult,
     HeightPreset,
+    Language,
     PestPhase,
     PestType,
     ProtocolKind,
@@ -83,12 +84,12 @@ class Pests:
         proto = await self.active(plant_id)
         return proto is not None and proto.pest_type is PestType.fungus_gnats
 
-    async def view(self, plant_id: PlantId) -> PestProtocolView | None:
+    async def view(self, plant_id: PlantId, lang: Language = EN) -> PestProtocolView | None:
         p = await self.active(plant_id)
         if p is None or p.pest_type is None:
             return None
         data = p.data
-        name = p.pest_type.value.replace("_", " ").capitalize()
+        name = CARE.t(lang, f"pest.{p.pest_type.value}")
         phase = PestPhase(data["phase"])
         due = date.fromisoformat(data["next_due_on"]) if data.get("next_due_on") else None
         done, total, clean = (
@@ -97,15 +98,26 @@ class Pests:
             len(data["clean_done"]),
         )
         if p.pest_type is PestType.fungus_gnats and phase is PestPhase.traps:
-            text = f"{name}: set traps and let the top 2–3 cm dry before watering."
+            text = CARE.t(lang, "pest.traps", name=name)
         elif phase is PestPhase.inspections:
-            text = f"{name}: treatment done, {clean} of 2 clean inspections. Keep it apart from other plants."
-        else:
-            text = (
-                f"{name}: treatment round {done + 1} of {total}"
-                + (f" due {date_text(due)}" if due else "")
-                + ". Keep it apart from other plants."
+            text = CARE.t(
+                lang,
+                "pest.inspections",
+                name=name,
+                clean=clean,
+                total=len(k.CLEAN_INSPECTION_DAYS),
             )
+        elif due:
+            text = CARE.t(
+                lang,
+                "pest.round_due",
+                name=name,
+                n=done + 1,
+                total=total,
+                date=date_text(lang, due),
+            )
+        else:
+            text = CARE.t(lang, "pest.round", name=name, n=done + 1, total=total)
         return PestProtocolView(
             protocol_id=p.id,
             plant_id=plant_id,

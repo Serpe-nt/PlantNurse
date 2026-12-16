@@ -52,6 +52,8 @@ asyncio_default_fixture_loop_scope = "function"
 pythonpath = [".", "src"]
 testpaths = ["tests"]
 addopts = "-m 'not live' -p no:cacheprovider"
+# /tmp is a RAM disk here; keep temp folders only for failed tests (14 GB had piled up).
+tmp_path_retention_policy = "failed"
 markers = [
     "live: spends real money or needs the network; skipped by default",
     "timing: asserts a wall-clock limit; make check runs these alone, after the parallel pass",
@@ -65,6 +67,8 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC", "RUF", "DTZ", "S110"]
 ignore = ["RUF012", "E501", "ASYNC109"]  # the formatter owns line length
+# Ukrainian catalogs (i18n.md): Cyrillic letters are text, not look-alikes.
+allowed-confusables = ["А", "Б", "В", "Г", "Ґ", "Д", "Е", "Є", "Ж", "З", "И", "І", "Ї", "Й", "К", "Л", "М", "Н", "О", "П", "Р", "С", "Т", "У", "Ф", "Х", "Ц", "Ч", "Ш", "Щ", "Ь", "Ю", "Я", "а", "б", "в", "г", "ґ", "д", "е", "є", "ж", "з", "и", "і", "ї", "й", "к", "л", "м", "н", "о", "п", "р", "с", "т", "у", "ф", "х", "ц", "ч", "ш", "щ", "ь", "ю", "я", "ʼ"]
 
 [tool.mypy]
 python_version = "3.13"

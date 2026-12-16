@@ -31,7 +31,7 @@ from plantnurse.config import Settings
 from plantnurse.container import Container, Database, Heartbeats, JobRegistry
 from plantnurse.db.migrate import upgrade_to_head
 from plantnurse.domain.actor import SYSTEM, Actor, member_actor
-from plantnurse.domain.ai import PlantIntelligence, SpeciesKnowledge
+from plantnurse.domain.ai import PlantIntelligence, SpeciesKnowledge, Translations
 from plantnurse.domain.care_advisor import CareAdvisor
 from plantnurse.domain.enums import (
     CareKind,
@@ -78,6 +78,7 @@ from plantnurse.engine import register as register_engine
 from plantnurse.events import EventBus
 from plantnurse.services import register as register_services
 from tests.care.stubs import StubAlerts, StubIntelligence, StubLight, StubWeather
+from tests.fakes.ai_routes import FakeTranslations
 from tests.fakes.engine import GENERIC_PROFILE, ProfileBook
 
 START = datetime(2026, 12, 1, 5, 0, tzinfo=UTC)  # 06:00 in Berlin
@@ -128,6 +129,7 @@ class CareWorld:
     weather: StubWeather
     ai: StubIntelligence
     alerts: StubAlerts
+    translations: FakeTranslations
     admin: Actor
     helper: Actor
     inventory: Inventory
@@ -354,6 +356,10 @@ async def world(
     container.provide(Light, cast(Any, light))
     container.provide(Weather, cast(Any, weather))
     container.provide(UrgentAlerts, cast(Any, alerts))
+    translations = FakeTranslations(
+        cast(Any, None)
+    )  # the fake keeps its world for nothing it uses here
+    container.provide(Translations, cast(Any, translations))
     with container.registering():
         register_services(container)
         register_engine(container)
@@ -370,7 +376,8 @@ async def world(
     advisor = cast(CareAdvisorImpl, container.get(CareAdvisor))
     yield CareWorld(
         clock=clock, db=db, container=container, advisor=advisor, book=book, light=light,
-        weather=weather, ai=ai, alerts=alerts, admin=admin, helper=member_actor(anna.id, Role.helper),
+        weather=weather, ai=ai, alerts=alerts, translations=translations, admin=admin,
+        helper=member_actor(anna.id, Role.helper),
         inventory=container.get(Inventory), care=container.get(Care), health=health,
         tasks=container.get(Tasks),
     )  # fmt: skip

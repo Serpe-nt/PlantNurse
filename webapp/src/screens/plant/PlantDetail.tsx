@@ -6,12 +6,13 @@ import { AlertCard } from '../../care/AlertCard';
 import { canUndo, CareNotice } from '../../care/CareNotice';
 import { getPlantDetail } from '../../care/endpoints';
 import { useNow } from '../../care/hooks';
-import { BAND_LABEL, CARE_PAST, MEANING_TEXT, STATUS_LABEL } from '../../care/labels';
+import { BAND_LABEL, CARE_PAST, MEANING_TEXT, STATUS_LABEL, unitDli, words } from '../../care/labels';
 import { OccurrenceCard } from '../../care/OccurrenceCard';
 import { QuickCare } from '../../care/QuickCare';
 import { formatWhen } from '../../care/time';
 import type { CareEntryOut, PlantDetailOut, ReadingOut, RecordRef } from '../../care/types';
 import { num } from '../../charts/scale';
+import { fmtNum, labelledEstimate, t } from '../../i18n';
 import { formatDay, formatInstantDay } from '../../shell/format';
 import { Link } from '../../shell/router';
 import { ErrorState, Loading } from '../../ui/States';
@@ -19,24 +20,22 @@ import { LightSection } from './LightSection';
 import '../../care/care.css';
 import './plant.css';
 
-const words = (text: string): string => text.replace(/_/g, ' ');
-
 function Photo({ id, name }: { id: number | null; name: string }): JSX.Element | null {
   const image = useImage(id, 'thumbnail');
   if (id === null) return null;
-  return image.url ? <img class="plant-photo" src={image.url} alt={`Latest photo of ${name}`} /> : <div class="plant-photo plant-photo-empty">{image.failed ? 'Photo unavailable' : 'Loading photo'}</div>;
+  return image.url ? <img class="plant-photo" src={image.url} alt={t('plant.latestPhoto', { name })} /> : <div class="plant-photo plant-photo-empty">{t(image.failed ? 'plant.photoUnavailable' : 'care.loadingPhoto')}</div>;
 }
 
 // Sizes as typed: at most 2 decimals, no trailing zeros (14.25 stays 14.25).
-const size = (value: number): string => String(Number(value.toFixed(2)));
+const size = (value: number): string => fmtNum(Number(value.toFixed(2)));
 
 // "18 × 16 cm" when both are known, "18 cm wide" or "16 cm deep" for one alone.
 function potSize(f: PlantDetailOut['facts']): string | null {
   const w = f.pot_diameter_cm;
   const h = f.pot_height_cm;
-  if (w && h) return `${size(w)} × ${size(h)} cm`;
-  if (w) return `${size(w)} cm wide`;
-  return h ? `${size(h)} cm deep` : null;
+  if (w && h) return t('plant.cm.both', { w: size(w), h: size(h) });
+  if (w) return t('plant.cm.wide', { n: size(w) });
+  return h ? t('plant.cm.deep', { n: size(h) }) : null;
 }
 
 function Facts({ data, timeZone }: { data: PlantDetailOut; timeZone: string | undefined }): JSX.Element {
@@ -44,20 +43,25 @@ function Facts({ data, timeZone }: { data: PlantDetailOut; timeZone: string | un
   const p = data.placement;
   const species = f.species_name
     ? f.species_confirmed
-      ? `${f.species_name} (confirmed)`
-      : `${f.species_name} (not confirmed${f.species_confidence !== null ? `, ${Math.round(f.species_confidence * 100)}% sure` : ''})`
-    : 'Unknown';
+      ? t('plant.speciesConfirmed', { name: f.species_name })
+      : f.species_confidence !== null
+        ? t('plant.speciesNotConfirmedPct', { name: f.species_name, pct: Math.round(f.species_confidence * 100) })
+        : t('plant.speciesNotConfirmed', { name: f.species_name })
+    : t('plant.unknown');
   const rows: [string, string][] = [
-    ['Status', STATUS_LABEL[f.plant.status]],
-    ['Species', species],
-    ['Room', p ? p.room_name : f.outdoor ? 'Outdoors' : 'Not placed'],
-    ['Pot', [words(f.pot_size), potSize(f), words(f.pot_material)].filter(Boolean).join(', ')],
-    ...(f.plant_height_cm ? [['Plant height', `${size(f.plant_height_cm)} cm`] as [string, string]] : []),
-    ['Growing medium', words(f.medium)],
-    ['Drainage', words(f.drainage)],
-    ['Added by', `${f.added_by.display_name}, ${formatInstantDay(f.added_at, timeZone)}`],
+    [t('plant.f.status'), STATUS_LABEL[f.plant.status]],
+    [t('plant.f.species'), species],
+    [t('plant.f.room'), p ? p.room_name : t(f.outdoor ? 'plant.f.outdoors' : 'plant.f.notPlaced')],
+    [t('plant.f.pot'), [words('potsize', f.pot_size), potSize(f), words('potmaterial', f.pot_material)].filter(Boolean).join(', ')],
+    ...(f.plant_height_cm ? [[t('plant.f.height'), t('plant.cm.one', { n: size(f.plant_height_cm) })] as [string, string]] : []),
+    [t('plant.f.medium'), words('medium', f.medium)],
+    [t('plant.f.drainage'), words('drainage', f.drainage)],
+    [t('plant.f.addedBy'), `${f.added_by.display_name}, ${formatInstantDay(f.added_at, timeZone)}`],
   ];
-  if (p) rows.splice(3, 0, ['Canopy height', `${num(p.canopy_height_m)} m${p.height_is_estimate ? ' (estimate)' : ''}`]);
+  if (p) {
+    const height = t('plant.m', { n: num(p.canopy_height_m) });
+    rows.splice(3, 0, [t('plant.f.canopy'), p.height_is_estimate ? labelledEstimate(height) : height]);
+  }
   return (
     <dl class="plant-facts">
       {rows.map(([k, v]) => (
@@ -77,12 +81,12 @@ function historyRows(care: CareEntryOut[], readings: ReadingOut[]): HistoryRow[]
     ...care.map((c) => ({
       at: c.happened_at,
       record: c.record,
-      text: `${CARE_PAST[c.kind] ?? words(c.kind)}${c.approximate ? ' (approximately)' : ''} · ${c.member.display_name}`,
+      text: t(c.approximate ? 'plant.histCareApprox' : 'plant.histCare', { what: CARE_PAST[c.kind] ?? c.kind.replace(/_/g, ' '), name: c.member.display_name }),
     })),
     ...readings.map((r) => ({
       at: r.happened_at,
       record: r.record,
-      text: `Reading: ${words(r.level)} (${MEANING_TEXT[r.meaning]}) · ${r.member.display_name}`,
+      text: t('plant.histReading', { level: words('level', r.level), meaning: MEANING_TEXT[r.meaning], name: r.member.display_name }),
     })),
   ];
   return rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
@@ -91,7 +95,7 @@ function historyRows(care: CareEntryOut[], readings: ReadingOut[]): HistoryRow[]
 function History({ data, actions, timeZone }: { data: PlantDetailOut; actions: CareActions; timeZone: string | undefined }): JSX.Element {
   const now = useNow();
   const rows = historyRows(data.recent_care, data.recent_readings);
-  if (rows.length === 0) return <p class="hint">Nothing recorded yet.</p>;
+  if (rows.length === 0) return <p class="hint">{t('ui.nothingRecorded')}</p>;
   return (
     <ul class="history">
       {rows.map((row) => (
@@ -102,7 +106,7 @@ function History({ data, actions, timeZone }: { data: PlantDetailOut; actions: C
           </span>
           {canUndo(row.record, now) && (
             <button type="button" class="button secondary" disabled={actions.busy} onClick={() => void actions.undo(row.record)}>
-              Undo
+              {t('ui.undo')}
             </button>
           )}
         </li>
@@ -127,7 +131,7 @@ function Detail({ data, timeZone, reload }: { data: PlantDetailOut; timeZone: st
             {f.species_name ? ` · ${f.species_name}` : ''}
             {data.placement ? ` · ${data.placement.room_name}` : ''}
           </p>
-          {f.archived && <span class="tag">Archived</span>}
+          {f.archived && <span class="tag">{t('plant.archived')}</span>}
         </div>
       </div>
       <CareNotice actions={actions} timeZone={timeZone} />
@@ -136,19 +140,19 @@ function Detail({ data, timeZone, reload }: { data: PlantDetailOut; timeZone: st
       ))}
       {data.items.length > 0 && (
         <>
-          <h2 class="section">Open tasks</h2>
+          <h2 class="section">{t('plant.openTasks')}</h2>
           {data.items.map((item) => (
             <OccurrenceCard key={item.occurrence_id} item={item} actions={actions} showPlant={false} />
           ))}
         </>
       )}
-      <h2 class="section">Advice now</h2>
+      <h2 class="section">{t('plant.adviceNow')}</h2>
       <section class="card">
-        {data.advice ? <AdviceView advice={data.advice.advice} /> : <p>An archived plant gets no care advice.</p>}
+        {data.advice ? <AdviceView advice={data.advice.advice} /> : <p>{t('plant.noAdvice')}</p>}
         {data.decision && (
           <div class="decision">
             <p class="hint">
-              {data.decision.is_current ? 'Latest decision' : `Decision from an earlier day (${formatDay(data.decision.decision.local_date)})`}:
+              {data.decision.is_current ? t('plant.latestDecision') : t('plant.earlierDecision', { day: formatDay(data.decision.decision.local_date) })}:
             </p>
             <p>{data.decision.decision.reason}</p>
             {data.decision.decision.question && <p>{data.decision.decision.question}</p>}
@@ -157,26 +161,26 @@ function Detail({ data, timeZone, reload }: { data: PlantDetailOut; timeZone: st
       </section>
       {!f.archived && (
         <>
-          <h2 class="section">Log care</h2>
+          <h2 class="section">{t('plant.logCare')}</h2>
           <section class="card">
             <QuickCare plantId={id} kinds={data.quick_care} check={data.check} actions={actions} />
           </section>
         </>
       )}
-      <h2 class="section">Light</h2>
+      <h2 class="section">{t('plant.light')}</h2>
       <LightSection light={data.light} plantId={id} />
       {data.standing_risks.length > 0 && (
         <>
-          <h2 class="section">Standing risks</h2>
+          <h2 class="section">{t('plant.standingRisks')}</h2>
           {data.standing_risks.map((risk) => (
             <section key={risk.risk_id} class="card risk">
               <p>{risk.explanation}</p>
               <p>
-                <strong>One-time fix:</strong> {risk.fix}
+                <strong>{t('plant.oneTimeFix')}</strong> {risk.fix}
                 {risk.is_estimate && (
                   <>
                     {' '}
-                    <span class="tag tag-estimate">Estimate</span>
+                    <span class="tag tag-estimate">{t('ui.estimate')}</span>
                   </>
                 )}
               </p>
@@ -184,37 +188,41 @@ function Detail({ data, timeZone, reload }: { data: PlantDetailOut; timeZone: st
           ))}
         </>
       )}
-      <h2 class="section">Best spot</h2>
+      <h2 class="section">{t('plant.bestSpot')}</h2>
       <section class="card">
         <p>{data.best_spot.text}</p>
         {data.best_spot.current_band && data.best_spot.current_dli !== null && (
           <p class="hint">
-            Now: {BAND_LABEL[data.best_spot.current_band]}, about {num(data.best_spot.current_dli)} mol/m²/day
-            {data.best_spot.is_estimate && <> <span class="tag tag-estimate">Estimate</span></>}
+            {t('plant.nowBand', { band: BAND_LABEL[data.best_spot.current_band], dli: num(data.best_spot.current_dli), unit: unitDli() })}
+            {data.best_spot.is_estimate && <> <span class="tag tag-estimate">{t('ui.estimate')}</span></>}
           </p>
         )}
         {data.best_spot.spots.map((option) => (
           <p key={option.place.words}>
-            {option.place.words}
-            {option.place.band ? `: ${BAND_LABEL[option.place.band]}` : ''}, about {num(option.place.growing_season_dli)} mol/m²/day{' '}
-            <span class="tag tag-estimate">Estimate</span>
-            {option.place.scorch && <span class="tag tag-must">Scorch risk</span>}
+            {t(option.place.band ? 'plant.spotLineBand' : 'plant.spotLine', {
+              words: option.place.words,
+              band: option.place.band ? BAND_LABEL[option.place.band] : '',
+              dli: num(option.place.growing_season_dli),
+              unit: unitDli(),
+            })}{' '}
+            <span class="tag tag-estimate">{t('ui.estimate')}</span>
+            {option.place.scorch && <span class="tag tag-must">{t('plant.scorch')}</span>}
             {option.step && <span class="hint"> {option.step.text}</span>}
           </p>
         ))}
         {data.best_spot.scorch_warning && <p>{data.best_spot.scorch_warning}</p>}
         {indoorRoom !== null && (
           <Link href={`/rooms/${indoorRoom}/heatmap?plant=${id}`} class="link-row">
-            Compare spots on the light map ›
+            {t('plant.compareSpots')}
           </Link>
         )}
       </section>
-      <h2 class="section">Care history</h2>
+      <h2 class="section">{t('plant.careHistory')}</h2>
       <History data={data} actions={actions} timeZone={timeZone} />
       <Link href={`/plants/${id}/timeline`} class="link-row">
-        Photos and timeline ›
+        {t('plant.photosTimeline')}
       </Link>
-      <h2 class="section">Facts</h2>
+      <h2 class="section">{t('plant.facts')}</h2>
       <section class="card">
         <Facts data={data} timeZone={timeZone} />
       </section>

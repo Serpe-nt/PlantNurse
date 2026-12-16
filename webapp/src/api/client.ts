@@ -1,13 +1,8 @@
+import { labels, t } from '../i18n';
 import { getWebApp } from '../shell/telegram';
 
-export const MESSAGES = {
-  expired: 'This session has expired. Close the app and open it again from the chat.',
-  notMember: 'You are no longer a member of this household.',
-  adminOnly: 'Only the admin can change this.',
-  rateLimited: 'Too many requests. Try again in a moment.',
-  network: 'Cannot reach the server. Check the connection and try again.',
-  server: 'Something went wrong. Try again.',
-} as const;
+/** The texts of the failures every screen can meet, in the member's language (read when used). */
+export const MESSAGES = labels<'expired' | 'notMember' | 'adminOnly' | 'rateLimited' | 'network' | 'server'>('err');
 
 export type ErrorKind =
   | 'session_expired'
@@ -40,7 +35,7 @@ export class ConflictError<T = unknown> extends ApiError {
     readonly current: T,
     body: unknown,
   ) {
-    super('conflict', 'This changed while you were looking at it.', 409, body);
+    super('conflict', t('err.conflict'), 409, body);
     this.name = 'ConflictError';
   }
 }
@@ -94,8 +89,8 @@ async function toError(response: Response): Promise<ApiError> {
       ? new ConflictError(body.reason ?? '', body.current, body)
       : new ApiError('refused', body?.error ?? 'refused', status, body);
   }
-  if (status === 422) return new ApiError('validation', 'Check the values and try again.', status, body);
-  if (status === 404) return new ApiError('not_found', 'Not found.', status, body);
+  if (status === 422) return new ApiError('validation', t('err.validation'), status, body);
+  if (status === 404) return new ApiError('not_found', t('err.notFound'), status, body);
   if (status === 429) return new ApiError('rate_limited', MESSAGES.rateLimited, status, body);
   return new ApiError('server', MESSAGES.server, status, body);
 }

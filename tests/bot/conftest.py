@@ -28,6 +28,7 @@ from plantnurse.domain.ai import (
     PlantIntelligence,
     SpeciesKnowledge,
     SpeciesProfile,
+    Translations,
 )
 from plantnurse.domain.ai import Router as PlantRouter
 from plantnurse.domain.art import ArtLibrary
@@ -224,6 +225,7 @@ async def make_harness(
             Chat: ai.chat,
             PlantRouter: ai.router,
             LedgerQueries: ai.ledger,
+            Translations: ai.translations,
             Render: FakeRender(clock, data_dir),
             ArtLibrary: FakeArtLibrary(clock, data_dir),
         }

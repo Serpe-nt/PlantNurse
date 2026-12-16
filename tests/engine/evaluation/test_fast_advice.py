@@ -20,6 +20,7 @@ from plantnurse.domain.enums import (
     DecisionAction,
     EnvironmentKind,
     GrowingMedium,
+    Language,
     PlantStatus,
     ReadingLevel,
     StatusSource,
@@ -360,7 +361,7 @@ class CountingAdvisor:
     def __init__(self) -> None:
         self.calls = 0
 
-    async def technique_for(self, plant_id: PlantId) -> str:
+    async def technique_for(self, plant_id: PlantId, *, lang: Language = Language.en) -> str:
         self.calls += 1
         return f"technique {self.calls}"
 

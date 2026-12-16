@@ -10,23 +10,24 @@ from __future__ import annotations
 import logging
 from typing import Final
 
+from plantnurse.ai.copy import AI
 from plantnurse.ai.fence import fence
 from plantnurse.ai.gateway import CallContext, Gateway
 from plantnurse.ai.layout import Parts
 from plantnurse.ai.routes import FENCE_CAPS
 from plantnurse.domain.ai import GuardCheckOutput
 from plantnurse.domain.engine import Hold
-from plantnurse.domain.enums import Route
+from plantnurse.domain.enums import Language, Route
 from plantnurse.domain.errors import AIError
 
 logger = logging.getLogger(__name__)
 
-# --- starting values (ai-routes.md Chat rule 7: starting wording) -------------------------------
-WATER_CORRECTION: Final = "Note: the soil check says not to water yet."
-FEED_CORRECTION: Final = "Note: feeding is on hold for this plant right now."
+# --- starting values (ai-routes.md Chat rule 7: starting wording; the texts live in ai/copy.py) -----
+WATER_CORRECTION: Final = AI.t(Language.en, "guard.water")  # the English wording
+FEED_CORRECTION: Final = AI.t(Language.en, "guard.feed")
 # -------------------------------------------------------------------------------------------------
 
-CORRECTIONS: Final = {"water": WATER_CORRECTION, "feed": FEED_CORRECTION}
+CORRECTION_KEYS: Final = {"water": "guard.water", "feed": "guard.feed"}
 
 
 def _holds_text(holds: tuple[Hold, ...]) -> str:
@@ -45,10 +46,10 @@ class GuardChecker:
         self._gateway = gateway
 
     async def correction(
-        self, holds: tuple[Hold, ...], answer: str, ctx: CallContext
+        self, holds: tuple[Hold, ...], answer: str, ctx: CallContext, lang: Language = Language.en
     ) -> tuple[str, ...]:
-        """The correction lines to append to `answer`, water first; empty without a hold or when the
-        answer complies. A check that did not give an answer corrects every hold."""
+        """The correction lines to append to `answer`, water first, in the asker's language; empty without
+        a hold or when the answer complies. A check that did not give an answer corrects every hold."""
         kinds = [k for k in ("water", "feed") if any(h.kind == k for h in holds)]
         if not kinds:
             return ()
@@ -72,4 +73,4 @@ class GuardChecker:
             "water": verdict is None or verdict.contradicts_water_hold,
             "feed": verdict is None or verdict.contradicts_feed_hold,
         }
-        return tuple(CORRECTIONS[k] for k in kinds if flagged[k])
+        return tuple(AI.t(lang, CORRECTION_KEYS[k]) for k in kinds if flagged[k])

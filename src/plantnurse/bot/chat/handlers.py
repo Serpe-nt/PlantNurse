@@ -20,29 +20,20 @@ from plantnurse.bot.chat.callbacks import (
     SaveCb,
     SugCb,
 )
-from plantnurse.bot.chat.constants import (
-    ADMIN_ONLY_LINE,
-    HEADER_LINE,
-    LEAVE_LABEL,
-    LEFT_LINE,
-    NOT_SAVED_LABEL,
-    NOTE_LIMIT,
-    SAVED_LABEL,
-    STALE_PICK_LINE,
-    SUGGESTION_DONE_LINE,
-    SUGGESTION_FAILED_LINE,
-)
+from plantnurse.bot.chat.constants import NOTE_LIMIT
+from plantnurse.bot.chat.copy import COPY
 from plantnurse.bot.chat.photos import on_photo_choice
 from plantnurse.bot.chat.routing import active_plant, answer_about, pick_plants, pick_view
 from plantnurse.bot.chat.store import ChatStore
 from plantnurse.bot.chat.suggestions import apply_suggestion, can_confirm, phrase, suggestion_view
-from plantnurse.bot.ui.constants import GONE_LINE
+from plantnurse.bot.ui.copy import line
 from plantnurse.bot.ui.keyboard import to_markup
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.out import TelegramOut
 from plantnurse.bot.ui.text import esc
 from plantnurse.domain.actor import Actor
-from plantnurse.domain.bot_framework import BotDeps, Button, View
+from plantnurse.domain.bot_framework import BotDeps, Button, ScreenContext, View
+from plantnurse.domain.enums import Language
 from plantnurse.domain.errors import (
     Conflict,
     NotFound,
@@ -63,10 +54,17 @@ def cut_note(text: str, limit: int = NOTE_LIMIT) -> str:
     return head.rsplit(None, 1)[0] + "…" if " " in head else head + "…"
 
 
-def header_view(plant_name: str, plant_id: PlantId) -> View:
+def header_view(plant_name: str, plant_id: PlantId, lang: Language = Language.en) -> View:
     return View(
-        text=HEADER_LINE.format(name=esc(plant_name)),
-        rows=((Button(label=LEAVE_LABEL, callback_data=LeaveCb(plant_id=plant_id).pack()),),),
+        text=COPY.t(lang, "line.header", name=esc(plant_name)),
+        rows=(
+            (
+                Button(
+                    label=COPY.t(lang, "label.leave"),
+                    callback_data=LeaveCb(plant_id=plant_id).pack(),
+                ),
+            ),
+        ),
     )
 
 
@@ -94,6 +92,7 @@ def build_router(store: ChatStore) -> Router:
         query: CallbackQuery,
         callback_data: AskCb,
         actor: Actor,
+        ctx: ScreenContext,
         deps: BotDeps,
         out: TelegramOut,
         nav: Navigator,
@@ -104,14 +103,19 @@ def build_router(store: ChatStore) -> Router:
         except NotFound:
             plant = None
         if plant is None or plant.archived_at is not None:
-            await nav.refresh(notice=GONE_LINE)
+            await nav.refresh(notice=line(ctx.lang, "gone"))
             return
         await store.set_active(actor.member_id, plant.id)
-        await out.send(query.from_user.id, header_view(plant.nickname, plant.id))
+        await out.send(query.from_user.id, header_view(plant.nickname, plant.id, ctx.lang))
 
     @router.callback_query(LeaveCb.filter())
     async def on_leave(
-        query: CallbackQuery, callback_data: LeaveCb, actor: Actor, deps: BotDeps, out: TelegramOut
+        query: CallbackQuery,
+        callback_data: LeaveCb,
+        actor: Actor,
+        ctx: ScreenContext,
+        deps: BotDeps,
+        out: TelegramOut,
     ) -> None:
         assert actor.member_id is not None and query.message is not None
         if await store.active(actor.member_id) == callback_data.plant_id:
@@ -119,29 +123,38 @@ def build_router(store: ChatStore) -> Router:
         try:
             name = (await deps.inventory.plant(callback_data.plant_id)).nickname
         except NotFound:
-            name = "plant"
+            name = COPY.t(ctx.lang, "word.plant")
         await out.edit(
             query.from_user.id,
             query.message.message_id,
-            View(text=LEFT_LINE.format(name=esc(name))),
+            View(text=COPY.t(ctx.lang, "line.left", name=esc(name))),
         )
 
     async def waiting(
-        query: CallbackQuery, actor: Actor, out: TelegramOut
+        query: CallbackQuery, actor: Actor, out: TelegramOut, lang: Language
     ) -> dict[str, Any] | None:
         """The question this pick list belongs to; an old list is retired and None returned."""
         assert actor.member_id is not None and query.message is not None
         pending = await store.pending(actor.member_id)
         if pending is None or pending.get("message_id") != query.message.message_id:
-            await out.edit(query.from_user.id, query.message.message_id, View(text=STALE_PICK_LINE))
+            await out.edit(
+                query.from_user.id,
+                query.message.message_id,
+                View(text=COPY.t(lang, "line.stale_pick")),
+            )
             return None
         return pending
 
     @router.callback_query(PickCb.filter())
     async def on_pick(
-        query: CallbackQuery, callback_data: PickCb, actor: Actor, deps: BotDeps, out: TelegramOut
+        query: CallbackQuery,
+        callback_data: PickCb,
+        actor: Actor,
+        ctx: ScreenContext,
+        deps: BotDeps,
+        out: TelegramOut,
     ) -> None:
-        pending = await waiting(query, actor, out)
+        pending = await waiting(query, actor, out, ctx.lang)
         if pending is None or query.message is None or actor.member_id is None:
             return
         chat_id = query.from_user.id
@@ -149,14 +162,14 @@ def build_router(store: ChatStore) -> Router:
         await out.delete(chat_id, query.message.message_id)
         await answer_about(
             deps=deps, out=out, store=store, actor=actor, chat_id=chat_id,
-            plant_id=callback_data.plant_id, text=str(pending["text"]),
+            plant_id=callback_data.plant_id, text=str(pending["text"]), lang=ctx.lang,
         )  # fmt: skip
 
     @router.callback_query(GeneralCb.filter())
     async def on_general(
-        query: CallbackQuery, actor: Actor, deps: BotDeps, out: TelegramOut
+        query: CallbackQuery, actor: Actor, ctx: ScreenContext, deps: BotDeps, out: TelegramOut
     ) -> None:
-        pending = await waiting(query, actor, out)
+        pending = await waiting(query, actor, out, ctx.lang)
         if pending is None or query.message is None or actor.member_id is None:
             return
         chat_id = query.from_user.id
@@ -164,84 +177,113 @@ def build_router(store: ChatStore) -> Router:
         await out.delete(chat_id, query.message.message_id)
         await answer_about(
             deps=deps, out=out, store=store, actor=actor, chat_id=chat_id,
-            plant_id=None, text=str(pending["text"]),
+            plant_id=None, text=str(pending["text"]), lang=ctx.lang,
         )  # fmt: skip
 
     @router.callback_query(PageCb.filter())
     async def on_page(
-        query: CallbackQuery, callback_data: PageCb, actor: Actor, deps: BotDeps, out: TelegramOut
+        query: CallbackQuery,
+        callback_data: PageCb,
+        actor: Actor,
+        ctx: ScreenContext,
+        deps: BotDeps,
+        out: TelegramOut,
     ) -> None:
-        pending = await waiting(query, actor, out)
+        pending = await waiting(query, actor, out, ctx.lang)
         if pending is None or query.message is None:
             return
         plants = await pick_plants(deps, pending["candidates"])
-        view = pick_view(plants, callback_data.page, general=bool(pending["general"]))
+        view = pick_view(
+            plants, callback_data.page, general=bool(pending["general"]), lang=ctx.lang
+        )
         await out.edit(query.from_user.id, query.message.message_id, view)
 
     @router.callback_query(SaveCb.filter())
     async def on_save(
-        query: CallbackQuery, callback_data: SaveCb, actor: Actor, deps: BotDeps, out: TelegramOut
+        query: CallbackQuery,
+        callback_data: SaveCb,
+        actor: Actor,
+        ctx: ScreenContext,
+        deps: BotDeps,
+        out: TelegramOut,
     ) -> None:
         assert query.message is not None
         try:
             text = await deps.chat.answer_text(ChatMessageId(callback_data.answer_id), actor)
             await deps.notes.add(actor, callback_data.plant_id, cut_note(text), source="chat")
-            label = SAVED_LABEL
+            label = COPY.t(ctx.lang, "label.saved")
         except (NotFound, PermissionDenied, ValidationFailed):
-            label = NOT_SAVED_LABEL
+            label = COPY.t(ctx.lang, "label.not_saved")
         done = Button(label=label, callback_data="cnp")
         await set_buttons(out, deps, query.from_user.id, query.message.message_id, (done,))
 
     @router.callback_query(SugCb.filter())
     async def on_suggestion(
-        query: CallbackQuery, callback_data: SugCb, actor: Actor, deps: BotDeps, out: TelegramOut
+        query: CallbackQuery,
+        callback_data: SugCb,
+        actor: Actor,
+        ctx: ScreenContext,
+        deps: BotDeps,
+        out: TelegramOut,
     ) -> None:
         assert query.message is not None and actor.member_id is not None
+        lang = ctx.lang
         chat_id, message_id = query.from_user.id, query.message.message_id
         waiting_now = {
             int(s.suggestion_id): s for s in await deps.chat.pending_suggestions(actor.member_id)
         }
         s = waiting_now.get(callback_data.suggestion_id)
         if s is None:
-            await out.edit(chat_id, message_id, View(text=SUGGESTION_DONE_LINE))
+            await out.edit(chat_id, message_id, View(text=COPY.t(lang, "line.suggestion_done")))
             return
         sid = SuggestionId(callback_data.suggestion_id)
         if callback_data.act == "d":
             await deps.chat.resolve_suggestion(sid, False, actor)
-            await out.edit(chat_id, message_id, View(text=f"Dismissed: {esc(phrase(s))}."))
+            dismissed = COPY.t(lang, "sug.dismissed", phrase=esc(phrase(s, lang)))
+            await out.edit(chat_id, message_id, View(text=dismissed))
             return
         problem: str | None = None
         if not await can_confirm(deps, actor, s):
-            problem = ADMIN_ONLY_LINE
+            problem = COPY.t(lang, "line.admin_only")
         else:
             try:
                 await apply_suggestion(deps, actor, s)
             except PermissionDenied:
-                problem = ADMIN_ONLY_LINE
+                problem = COPY.t(lang, "line.admin_only")
             except (ValidationFailed, Conflict, NotFound, Refused):
-                problem = SUGGESTION_FAILED_LINE
+                problem = COPY.t(lang, "line.suggestion_failed")
         if problem is not None:
-            view = await suggestion_view(deps, actor, s)
+            view = await suggestion_view(deps, actor, s, lang)
+            asked = COPY.t(lang, "sug.update", phrase=esc(phrase(s, lang)))
             await out.edit(
                 chat_id,
                 message_id,
-                View(text=f"Update: {esc(phrase(s))}?\n{problem}", rows=(view.rows[0][-1:],)),
+                View(text=f"{asked}\n{problem}", rows=(view.rows[0][-1:],)),
             )
             return
         await deps.chat.resolve_suggestion(sid, True, actor)
-        await out.edit(chat_id, message_id, View(text=f"✅ Updated: {esc(phrase(s))}."))
+        updated = COPY.t(lang, "sug.updated", phrase=esc(phrase(s, lang)))
+        await out.edit(chat_id, message_id, View(text=updated))
 
     @router.callback_query(PhotoCb.filter())
     async def on_photo(
         query: CallbackQuery,
         callback_data: PhotoCb,
         actor: Actor,
+        ctx: ScreenContext,
         deps: BotDeps,
         out: TelegramOut,
         nav: Navigator,
     ) -> None:
         await on_photo_choice(
-            query, callback_data, actor=actor, deps=deps, out=out, nav=nav, store=store
+            query,
+            callback_data,
+            actor=actor,
+            lang=ctx.lang,
+            deps=deps,
+            out=out,
+            nav=nav,
+            store=store,
         )
 
     return router

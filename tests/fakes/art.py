@@ -36,7 +36,7 @@ from plantnurse.domain.art import (
     ART_SIZES,
     AVATAR_CANDIDATES,
     BACKDROP_COUNT,
-    DISCLOSURE,
+    DISCLOSURE_TEXT,
     SPLASH_CANDIDATES,
     UI_ASSETS,
     ArtAsset,
@@ -49,7 +49,7 @@ from plantnurse.domain.art import (
     PendingArt,
     asset_kind,
 )
-from plantnurse.domain.enums import ActorKind, ArtKind, ArtState, Role
+from plantnurse.domain.enums import ActorKind, ArtKind, ArtState, Language, Role
 from plantnurse.domain.errors import NotFound, PermissionDenied, Refused
 from plantnurse.domain.ids import ArtAssetId, AssetKey, MemberId, PlantId
 
@@ -464,8 +464,8 @@ class FakeArtLibrary:
     async def usage(self) -> ArtUsage:
         return self._usage()
 
-    async def disclosure(self) -> str | None:
-        return DISCLOSURE if self._art_on and self._key else None
+    async def disclosure(self, *, lang: Language = Language.en) -> str | None:
+        return DISCLOSURE_TEXT[lang] if self._art_on and self._key else None
 
     async def set_file_id(self, asset_id: ArtAssetId, file_id: str | None) -> None:
         row = self._row(asset_id)

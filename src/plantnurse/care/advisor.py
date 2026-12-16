@@ -13,7 +13,7 @@ from plantnurse.care.risks import Risks, pot_diameter
 from plantnurse.care.spots import Spots
 from plantnurse.care.store import Store
 from plantnurse.care.technique import Techniques
-from plantnurse.care.wording import GNAT_NOTE, wording_for
+from plantnurse.care.wording import wording_for
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.care_advisor import (
     BestSpotAdvice,
@@ -28,7 +28,7 @@ from plantnurse.domain.care_advisor import (
     Technique,
     UpgradeSuggestion,
 )
-from plantnurse.domain.enums import GrowingMedium, WateringSensitivity
+from plantnurse.domain.enums import GrowingMedium, Language, WateringSensitivity
 from plantnurse.domain.ids import MemberId, PlantId, RiskId, RoomId
 
 if TYPE_CHECKING:
@@ -48,13 +48,15 @@ class CareAdvisorImpl:
         self.patterns = Patterns(self.d, self.store)
 
     # -- standing risks ------------------------------------------------------------------------
-    async def standing_risks(self, plant_id: PlantId) -> tuple[StandingRisk, ...]:
+    async def standing_risks(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> tuple[StandingRisk, ...]:
         await self.d.inventory.plant(plant_id)
-        return await self.store.risks_of(plant_id)
+        return await self.store.risks_of(plant_id, lang=lang)
 
-    async def open_risks(self) -> tuple[StandingRisk, ...]:
+    async def open_risks(self, *, lang: Language = Language.en) -> tuple[StandingRisk, ...]:
         active = {p.id for p in await self.d.inventory.plants()}
-        return tuple(r for r in await self.store.open_risks_all() if r.plant_id in active)
+        return tuple(r for r in await self.store.open_risks_all(lang) if r.plant_id in active)
 
     async def evaluate_risks(self, plant_id: PlantId) -> tuple[StandingRisk, ...]:
         return await self.risks.evaluate(plant_id)
@@ -62,17 +64,26 @@ class CareAdvisorImpl:
     async def dismiss_risk(self, actor: Actor, risk_id: RiskId, reason: str) -> StandingRisk:
         return await self.risks.dismiss(actor, risk_id, reason)
 
-    async def room_patterns(self, room_id: RoomId | None = None) -> tuple[RoomPattern, ...]:
-        return await self.patterns.room_patterns(room_id)
+    async def room_patterns(
+        self, room_id: RoomId | None = None, *, lang: Language = Language.en
+    ) -> tuple[RoomPattern, ...]:
+        return await self.patterns.room_patterns(room_id, lang)
 
     # -- technique and check wording -----------------------------------------------------------
-    async def technique_for(self, plant_id: PlantId) -> Technique:
-        return await self.techniques.technique_for(plant_id)
+    async def technique_for(self, plant_id: PlantId, *, lang: Language = Language.en) -> Technique:
+        return await self.techniques.technique_for(plant_id, lang)
 
-    async def check_wording(self, plant_id: PlantId) -> CheckWording | None:
+    async def check_wording(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> CheckWording | None:
         plant = await self.d.inventory.plant(plant_id)
-        note = GNAT_NOTE if await self.pests.has_gnats(plant_id) else None
-        return wording_for(plant.medium, await self.d.sensitivity(plant), pot_diameter(plant), note)
+        return wording_for(
+            plant.medium,
+            await self.d.sensitivity(plant),
+            pot_diameter(plant),
+            gnats=await self.pests.has_gnats(plant_id),
+            lang=lang,
+        )
 
     def check_wording_for(
         self,
@@ -80,37 +91,47 @@ class CareAdvisorImpl:
         sensitivity: WateringSensitivity | None,
         *,
         pot_diameter_cm: float | None = None,
+        lang: Language = Language.en,
     ) -> CheckWording | None:
-        return wording_for(medium, sensitivity, pot_diameter_cm)
+        return wording_for(medium, sensitivity, pot_diameter_cm, lang=lang)
 
     # -- light advice ----------------------------------------------------------------------------
-    async def best_spot(self, plant_id: PlantId) -> BestSpotAdvice:
-        return await self.spots.best_spot(plant_id)
+    async def best_spot(self, plant_id: PlantId, *, lang: Language = Language.en) -> BestSpotAdvice:
+        return await self.spots.best_spot(plant_id, lang)
 
     # -- protocol state --------------------------------------------------------------------------
-    async def active_pest_protocol(self, plant_id: PlantId) -> PestProtocolView | None:
+    async def active_pest_protocol(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> PestProtocolView | None:
         await self.d.inventory.plant(plant_id)
-        return await self.pests.view(plant_id)
+        return await self.pests.view(plant_id, lang)
 
-    async def recovery_episode(self, plant_id: PlantId) -> RecoveryEpisode | None:
+    async def recovery_episode(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> RecoveryEpisode | None:
+        # an episode holds no display text: lang is accepted for the protocol
         await self.d.inventory.plant(plant_id)
         return await self.recovery.episode(plant_id)
 
-    async def upgrade_suggestion(self, plant_id: PlantId) -> UpgradeSuggestion | None:
-        return await self.recovery.upgrade_suggestion(plant_id)
+    async def upgrade_suggestion(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> UpgradeSuggestion | None:
+        return await self.recovery.upgrade_suggestion(plant_id, lang)
 
-    async def current_plan(self, plant_id: PlantId) -> PlanView | None:
-        return await self.recovery.current_plan(plant_id)
+    async def current_plan(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> PlanView | None:
+        return await self.recovery.current_plan(plant_id, lang)
 
     # -- monthly report --------------------------------------------------------------------------
     async def build_report(self, month: str) -> MonthlyReport:
         return await self.reports.build(month)
 
-    async def latest_report(self) -> MonthlyReport | None:
-        return await self.reports.latest()
+    async def latest_report(self, *, lang: Language = Language.en) -> MonthlyReport | None:
+        return await self.reports.latest(lang)
 
-    async def report_ready(self) -> ReportNotice | None:
-        return await self.reports.ready()
+    async def report_ready(self, *, lang: Language = Language.en) -> ReportNotice | None:
+        return await self.reports.ready(lang)
 
     async def mark_announced(self, month: str) -> None:
         await self.reports.announce(month)

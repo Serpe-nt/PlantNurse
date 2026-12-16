@@ -96,7 +96,8 @@ a {
   cursor: pointer;
 }
 .button {
-  padding: 0 16px;
+  padding: 8px 16px; /* room for a second line: Ukrainian labels run longer (i18n.md section 6) */
+  line-height: 1.25;
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -240,4 +241,21 @@ button.row {
 }
 .sheet-title {
   font-size: 1.1rem;
+}
+
+/* Ukrainian runs longer than English: at 360 px buttons and labels wrap instead of clipping or overflowing. */
+.button,
+.choice-button,
+.month-chip,
+.segmented button,
+.seg,
+.tag {
+  overflow-wrap: anywhere;
+}
+.choice-button,
+.month-chip {
+  line-height: 1.25;
+}
+.occ-title {
+  min-width: 0;
 }

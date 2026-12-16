@@ -67,7 +67,8 @@ async def test_settings_is_laid_out_as_sections(home: Harness) -> None:
         "📆 Care days",
         "🌙 Quiet-week note",
         "👥 Members",
-    ]  # no Pl@ntNet section without a key
+        "🌐 Language",
+    ]  # no Pl@ntNet section without a key; the Language row sits below the sections
     registry = h.app.container.get(BotRegistry)
     assert isinstance(registry, BotRegistryImpl)
     keys = [e.key for e in registry.entries("settings_sections")]

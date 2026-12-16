@@ -47,6 +47,7 @@ from plantnurse.domain.ai import (
     SpeciesKnowledge,
     SpeciesProfile,
     TextDelta,
+    Translations,
     TurnFinal,
     TurnRefused,
     TurnUnavailable,
@@ -59,6 +60,7 @@ from plantnurse.domain.enums import (
     Effort,
     GrowingMedium,
     IssueKey,
+    Language,
     LightClass,
     PlantStatus,
     ReadingMeaning,
@@ -129,6 +131,8 @@ class AIArrange(Protocol):
     async def record_router_stage(self, stage: RouterStage, at: datetime) -> None: ...
     async def evaluation_state(self, plant_id: PlantId) -> EvaluationState: ...
     def ledger(self) -> LedgerQueries: ...
+    async def store_translation(self, lang: Language, english: str, text: str) -> None: ...
+    async def queued_translations(self, lang: Language) -> tuple[str, ...]: ...
 
 
 def _arrange(subject: Subject[Any]) -> AIArrange:
@@ -1049,3 +1053,40 @@ class LedgerQueriesConformance:
 
 
 _unused = (GrowingMedium, ManualClock)
+
+
+# =================================================================================================
+class TranslationsConformance:
+    """i18n.md section 5: show never calls a model, falls back to English and queues what is missing."""
+
+    async def test_english_is_returned_unchanged_and_queues_nothing(
+        self, subject: Subject[Translations]
+    ) -> None:
+        texts = ("Water it today.", "", "Keep it apart.")
+        assert await subject.impl.show(Language.en, texts) == texts
+        assert await _arrange(subject).queued_translations(Language.uk) == ()
+
+    async def test_a_missing_translation_shows_english_and_is_queued_once(
+        self, subject: Subject[Translations]
+    ) -> None:
+        arrange = _arrange(subject)
+        assert await subject.impl.show(Language.uk, ("Water it today.",)) == ("Water it today.",)
+        await subject.impl.show(Language.uk, ("Water it today.",))
+        await subject.impl.request(Language.uk, ("Water it today.",))
+        assert await arrange.queued_translations(Language.uk) == ("Water it today.",)
+        assert arrange.api_calls(Route.translate) == 0
+
+    async def test_a_stored_translation_is_shown_in_order(
+        self, subject: Subject[Translations]
+    ) -> None:
+        arrange = _arrange(subject)
+        await arrange.store_translation(Language.uk, "Keep it apart.", "Тримайте окремо.")
+        shown = await subject.impl.show(Language.uk, ("Water it today.", "Keep it apart."))
+        assert shown == ("Water it today.", "Тримайте окремо.")
+        assert await arrange.queued_translations(Language.uk) == ("Water it today.",)
+
+    async def test_request_skips_stored_texts(self, subject: Subject[Translations]) -> None:
+        arrange = _arrange(subject)
+        await arrange.store_translation(Language.uk, "Keep it apart.", "Тримайте окремо.")
+        await subject.impl.request(Language.uk, ("Keep it apart.", "Mist it."))
+        assert await arrange.queued_translations(Language.uk) == ("Mist it.",)

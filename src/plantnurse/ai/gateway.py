@@ -13,7 +13,7 @@ import asyncio
 import logging
 import re
 import time
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cache
@@ -57,9 +57,12 @@ logger = logging.getLogger(__name__)
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 DIAGNOSTICS_BETA = "cache-diagnosis-2026-04-07"
 CHAT_ROUTES = frozenset({Route.chat, Route.general_chat})
+# Routes whose model has no server-side fallback: no `fallbacks` and no beta header (i18n.md 5 rule 3).
+NO_FALLBACK_ROUTES = frozenset({Route.translate})
 _CUSTOM_ID = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 
 type Postprocess = Callable[[BaseModel], tuple[BaseModel, tuple[str, ...]]]
+type ResultObserver = Callable[["RouteResult"], Awaitable[None]]
 type Outcome = Literal["ok", "refused", "truncated", "invalid_output"]
 
 
@@ -227,6 +230,12 @@ class Gateway:
         self._routes = routes
         self._sem = asyncio.Semaphore(concurrency)
         self._retries = max_retries
+        self._observers: list[ResultObserver] = []
+
+    def add_result_observer(self, observer: ResultObserver) -> None:
+        """Called with every ok result after its ledger row is written (the translation queue); an
+        observer's failure is logged by type and never reaches the caller."""
+        self._observers.append(observer)
 
     # -- public ----------------------------------------------------------------------------------
     async def run(
@@ -426,7 +435,7 @@ class Gateway:
         if "cache_control" in req:
             body["cache_control"] = req["cache_control"]
         betas: list[str] = []
-        if not batch:
+        if not batch and spec.route not in NO_FALLBACK_ROUTES:
             body["fallbacks"] = "default"
             betas.append(FALLBACK_BETA)
             if spec.route in CHAT_ROUTES:
@@ -559,7 +568,7 @@ class Gateway:
                 ),
             )
         )
-        return RouteResult(
+        result = RouteResult(
             route=spec.route,
             outcome=outcome,
             output=output,
@@ -572,6 +581,16 @@ class Gateway:
             clamped_fields=clamped,
             discard_partial=outcome == "refused" and shown,
         )
+        if result.ok:
+            for observer in self._observers:
+                try:
+                    await observer(result)
+                except Exception as exc:  # a queue fault never turns into a failed call
+                    logger.error(
+                        "ai result observer failed",
+                        extra={"route": spec.route.value, "error_type": type(exc).__name__},
+                    )
+        return result
 
     async def _read_entry(
         self, spec: RouteSpec, item: BatchItem, entry: Any, batch_id: str
@@ -676,7 +695,9 @@ class Gateway:
             try:
                 api = self._with_options(self._client, spec.timeout_s).beta.messages
                 if spec.streamed:
-                    async with api.stream(**body, betas=betas) as live:
+                    async with (
+                        api.stream(**body, betas=betas) if betas else api.stream(**body)
+                    ) as live:
                         async for event in live:
                             if (
                                 event.type == "content_block_delta"
@@ -695,7 +716,9 @@ class Gateway:
                                 )
                         message = await live.get_final_message()
                 else:
-                    message = await api.create(**body, betas=betas)
+                    message = await (
+                        api.create(**body, betas=betas) if betas else api.create(**body)
+                    )
             except Exception as exc:  # SDK and foreign errors alike; never BaseException
                 error = await self._fail(
                     spec, bound, digest, ctx, started_at, exc,

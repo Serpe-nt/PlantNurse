@@ -6,10 +6,11 @@ from __future__ import annotations
 
 import math
 
-from plantnurse.domain.enums import HeightSource
+from plantnurse.domain.enums import HeightSource, Language
 from plantnurse.domain.render import SunChartInput
-from plantnurse.render import theme
-from plantnurse.render.layout import Box, Builder, Spec, ellipsize, line_height
+from plantnurse.i18n import fmt_number
+from plantnurse.render import copy, theme
+from plantnurse.render.layout import Box, Builder, Spec, ellipsize, fit_lines, line_height
 
 WIDTH, HEIGHT = 1080, 1080
 M = theme.MARGIN
@@ -20,10 +21,9 @@ BAR_GREEN = theme.ACCENT  # bars of the growing season
 TILT = (60, 90, 160)  # the tilted-plane diamonds
 
 
-def fmt(value: float) -> str:
-    """A threshold or axis value with at most one decimal."""
-    text = f"{value:.1f}".rstrip("0").rstrip(".")
-    return text or "0"
+def fmt(value: float, lang: Language = Language.en) -> str:
+    """A threshold or axis value with at most one decimal (a decimal comma in Ukrainian)."""
+    return copy.number(lang, value)
 
 
 def nice_step(top: float, ticks: int = 5) -> float:
@@ -35,17 +35,17 @@ def nice_step(top: float, ticks: int = 5) -> float:
     return 10 * mag
 
 
-def footer_lines(inp: SunChartInput) -> list[str]:
-    lines = [theme.ESTIMATE_FOOTER]
+def footer_lines(inp: SunChartInput, lang: Language = Language.en) -> list[str]:
+    lines = [copy.t(lang, "footer.estimate")]
     if inp.profile_reviewed is False:
-        lines.append(theme.UNREVIEWED_FOOTER)
+        lines.append(copy.estimate(lang, copy.t(lang, "footer.unreviewed")))
     if inp.height_source is HeightSource.default:
-        lines.append(theme.DEFAULT_HEIGHT_FOOTER)
+        lines.append(copy.estimate(lang, copy.t(lang, "footer.height")))
     return lines
 
 
-def _footer(b: Builder, inp: SunChartInput, y: float) -> None:
-    for line in footer_lines(inp):
+def _footer(b: Builder, inp: SunChartInput, y: float, lang: Language) -> None:
+    for line in footer_lines(inp, lang):
         b.text(M, y, line, theme.SIZE_SMALL, theme.MUTED, role="footer")
         y += line_height(theme.SIZE_SMALL) + 2
 
@@ -55,38 +55,43 @@ def _title(b: Builder, inp: SunChartInput, subtitle: str) -> None:
     b.text(M, 94, subtitle, theme.SIZE_SMALL, theme.MUTED, role="subtitle")
 
 
-def _not_available(inp: SunChartInput) -> Spec:
+def _not_available(inp: SunChartInput, lang: Language) -> Spec:
     b = Builder(WIDTH, HEIGHT)
-    _title(b, inp, "Light through the year")
+    _title(b, inp, copy.t(lang, "chart.title"))
     reason = inp.unavailable
     assert reason is not None
     b.rect(Box(M, 200, WIDTH - M, 700), theme.PANEL, radius=theme.RADIUS, role="card")
     b.circle(WIDTH / 2, 330, 50, None, outline=theme.UNKNOWN, outline_width=6, role="icon")
     b.icon("sun", WIDTH / 2, 330, 36, theme.UNKNOWN)
-    text = theme.UNAVAILABLE_TEXT[reason]
-    from plantnurse.render.layout import fit_lines
-
+    text = copy.unavailable_text(lang, reason)
     size, lines = fit_lines(text, WIDTH - 2 * M - 80, start=40, minimum=24, max_lines=1, bold=True)
     y = 430.0
     for line in lines:
         b.text(WIDTH / 2, y, line, size, theme.INK, bold=True, align="center", role="not_available")
         y += line_height(size)
-    _footer(b, inp, 940)
+    _footer(b, inp, 940, lang)
     return b.spec
 
 
-def build_sun_chart(inp: SunChartInput) -> Spec:
+def build_sun_chart(inp: SunChartInput, lang: Language = Language.en) -> Spec:
     if inp.unavailable is not None or not inp.months:
-        return _not_available(inp)
+        return _not_available(inp, lang)
     b = Builder(WIDTH, HEIGHT)
-    _title(b, inp, "Mean daily light per month, in mol/m²/day (estimate)")
+    _title(b, inp, copy.estimate(lang, copy.t(lang, "chart.subtitle")))
 
     # legend
     ly = 138.0
     rows = [
-        ("bar", f"Level plane at canopy height ({inp.canopy_height_m:.1f} m)"),
-        ("season", "Growing season: the six brightest months (the verdict is judged on these)"),
-        ("diamond", "facing the window (tilted plane, extra information)"),
+        (
+            "bar",
+            copy.t(
+                lang,
+                "chart.legend_level",
+                height=fmt_number(lang, inp.canopy_height_m, 1),
+            ),
+        ),
+        ("season", copy.t(lang, "chart.legend_season")),
+        ("diamond", copy.t(lang, "chart.legend_tilted")),
     ]
     for kind, text in rows:
         cy = ly + line_height(theme.SIZE_TINY) / 2
@@ -96,7 +101,6 @@ def build_sun_chart(inp: SunChartInput) -> Spec:
             b.rect(Box(M, cy - 4, M + 28, cy + 4), BAR_GREEN, role="legend_swatch")
         else:
             _diamond(b, M + 14, cy, 8, "legend_swatch")
-            text = f"Diamond: {text}"
         b.text(
             M + 44,
             ly,
@@ -135,7 +139,7 @@ def build_sun_chart(inp: SunChartInput) -> Spec:
         b.text(
             PLOT.x0 - 10,
             y - line_height(theme.SIZE_MIN) / 2,
-            fmt(v),
+            fmt(v, lang),
             theme.SIZE_MIN,
             theme.MUTED,
             align="right",
@@ -155,7 +159,7 @@ def build_sun_chart(inp: SunChartInput) -> Spec:
         b.text(
             cx,
             PLOT.y1 + 8,
-            theme.MONTHS[m.month - 1],
+            copy.t(lang, f"chart.month_{m.month}"),
             theme.SIZE_TINY,
             theme.INK if m.month == cur else theme.MUTED,
             bold=m.month == cur,
@@ -173,7 +177,7 @@ def build_sun_chart(inp: SunChartInput) -> Spec:
         b.text(
             cx,
             PLOT.y0 - 30,
-            "Now",
+            copy.t(lang, "chart.now"),
             theme.SIZE_TINY,
             theme.ACCENT,
             bold=True,
@@ -187,21 +191,26 @@ def build_sun_chart(inp: SunChartInput) -> Spec:
         )
 
     # thresholds, labelled in the right margin and nudged apart when close
+    # (code, value): the code picks the colour and the role; the words come from the catalog
     lines = [
-        (v, label)
-        for v, label in ((inp.good_growth, "Good growth"), (inp.survival, "Survival"))
+        (code, v)
+        for code, v in (("good_growth", inp.good_growth), ("survival", inp.survival))
         if v is not None
     ]
     last_bottom = -1e9
-    for value, label in sorted(lines, key=lambda t: -t[0]):
+    for code, value in sorted(lines, key=lambda t: -t[1]):
         y = yv(value)
-        color = theme.GOOD_LINE if label == "Good growth" else theme.SURVIVAL_LINE
-        b.dashed((PLOT.x0, y), (PLOT.x1, y), color, 3, 16, f"threshold:{label}")
+        label = copy.t(lang, f"chart.{code}")
+        color = theme.GOOD_LINE if code == "good_growth" else theme.SURVIVAL_LINE
+        role_name = copy.t(
+            Language.en, f"chart.{code}"
+        )  # roles stay English: tests and tools key on them
+        b.dashed((PLOT.x0, y), (PLOT.x1, y), color, 3, 16, f"threshold:{role_name}")
         ty = max(y - line_height(theme.SIZE_TINY) / 2, last_bottom + 2)
         b.text(
             PLOT.x1 + 10,
             ty,
-            f"{label} {fmt(value)}",
+            f"{label} {fmt(value, lang)}",
             theme.SIZE_TINY,
             color,
             bold=True,
@@ -210,12 +219,17 @@ def build_sun_chart(inp: SunChartInput) -> Spec:
         last_bottom = ty + line_height(theme.SIZE_TINY)
     if inp.light_class is None:
         b.text(
-            PLOT.x1 + 10, PLOT.y0, "No species:", theme.SIZE_TINY, theme.MUTED, role="no_thresholds"
+            PLOT.x1 + 10,
+            PLOT.y0,
+            copy.t(lang, "chart.no_species"),
+            theme.SIZE_TINY,
+            theme.MUTED,
+            role="no_thresholds",
         )
         b.text(
             PLOT.x1 + 10,
             PLOT.y0 + 24,
-            "no thresholds",
+            copy.t(lang, "chart.no_thresholds"),
             theme.SIZE_TINY,
             theme.MUTED,
             role="no_thresholds",
@@ -225,7 +239,7 @@ def build_sun_chart(inp: SunChartInput) -> Spec:
     b.text(
         M,
         SUN_PLOT.y0 - 40,
-        "Direct sun, hours per day",
+        copy.t(lang, "chart.sun_title"),
         theme.SIZE_SMALL,
         bold=True,
         role="sun_title",
@@ -240,7 +254,7 @@ def build_sun_chart(inp: SunChartInput) -> Spec:
         b.text(
             SUN_PLOT.x0 - 10,
             yh(h) - line_height(theme.SIZE_MIN) / 2,
-            f"{h} h",
+            copy.t(lang, "chart.hours", hours=h),
             theme.SIZE_MIN,
             theme.MUTED,
             align="right",
@@ -252,7 +266,7 @@ def build_sun_chart(inp: SunChartInput) -> Spec:
         b.circle(
             p[0], p[1], 6, theme.SUN, outline=theme.WHITE, outline_width=2, role="sun_hours_point"
         )
-    _footer(b, inp, 930)
+    _footer(b, inp, 930, lang)
     return b.spec
 
 

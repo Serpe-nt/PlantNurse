@@ -51,6 +51,7 @@ from plantnurse.domain.enums import (
     HealthLogKind,
     HeightPreset,
     HeightSource,
+    Language,
     LastWateringBand,
     LazyFact,
     NudgeSwitch,
@@ -806,6 +807,16 @@ class FakeUsers:
             return
         self.s.members[m.id] = m.model_copy(update={"display_name": name})
         self.s.emit(ev.MemberUpdatedEvent, member_id=m.id)
+
+    async def set_language(self, actor: Actor, language: Language) -> Member:
+        _need(actor, "set_language", member=True)
+        assert actor.member_id is not None
+        m = self.s.member(actor.member_id)
+        if m.language is not language:
+            m = m.model_copy(update={"language": language})
+            self.s.members[m.id] = m
+            self.s.emit(ev.MemberUpdatedEvent, member_id=m.id)
+        return m
 
     async def create_invite(self, actor: Actor) -> NewInvite:
         _need(actor, "create_invite", admin=True)
@@ -3565,11 +3576,13 @@ class FakeTasks:
         )
 
     async def _check(
-        self, occurrence_id: OccurrenceId, seen: int
+        self, actor: Actor, occurrence_id: OccurrenceId, seen: int
     ) -> Fine | AlreadyResolved | AdviceChanged:
         if self.s.guard is None:
             return Fine()
-        return await self.s.guard.can_complete(occurrence_id, seen)
+        # The answer goes to the acting member: its evidence is in their language (i18n.md §4).
+        lang = self.s.member(actor.member_id).language if actor.member_id else Language.en
+        return await self.s.guard.can_complete(occurrence_id, seen, lang=lang)
 
     async def complete(
         self,
@@ -3591,7 +3604,7 @@ class FakeTasks:
             result: CompletionResult = self._already(occ)
             s.ops[key] = result
             return result
-        check = await self._check(occurrence_id, seen_care_revision)
+        check = await self._check(actor, occurrence_id, seen_care_revision)
         if isinstance(check, AlreadyResolved):
             return check
         if isinstance(check, AdviceChanged) and not (
@@ -3780,7 +3793,7 @@ class FakeTasks:
             elif occ.state not in OPEN_STATES:
                 skipped.append(BulkSkip(occurrence_id=oid, reason="already_resolved"))
             else:
-                check = await self._check(oid, s.revision_of(occ.plant_id))
+                check = await self._check(actor, oid, s.revision_of(occ.plant_id))
                 if isinstance(check, AdviceChanged):
                     skipped.append(BulkSkip(occurrence_id=oid, reason="advice_changed"))
                     continue

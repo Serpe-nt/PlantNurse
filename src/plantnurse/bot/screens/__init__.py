@@ -10,10 +10,14 @@ from collections.abc import Awaitable, Callable, Iterable
 from datetime import date
 from typing import TYPE_CHECKING
 
-from plantnurse.bot.ui.theme import ESTIMATE_WORD, TASK_WORD, fmt_date
+from plantnurse.bot.screens.copy import COPY
+from plantnurse.bot.ui.copy import COPY as UI
+from plantnurse.bot.ui.copy import task_word
 from plantnurse.domain.bot_framework import BotDeps, Button, HomeMenuEntry
 from plantnurse.domain.engine import PlantUpcoming
+from plantnurse.domain.enums import Language
 from plantnurse.domain.services import Occurrence
+from plantnurse.i18n import fmt_date, labelled_estimate
 
 if TYPE_CHECKING:
     from plantnurse.container import Container
@@ -59,13 +63,17 @@ def grid(buttons: Iterable[Button], per_row: int = 2) -> tuple[tuple[Button, ...
     return tuple(tuple(items[i : i + per_row]) for i in range(0, len(items), per_row))
 
 
-def next_action_text(upcoming: PlantUpcoming | None) -> str:
+def next_action_text(upcoming: PlantUpcoming | None, lang: Language = Language.en) -> str:
     """'Water Tue 1 Dec (estimate)', from the Engine's Upcoming."""
     if upcoming is None or upcoming.next_on is None:
-        return "Nothing planned"
-    word = TASK_WORD[upcoming.next_kind] if upcoming.next_kind is not None else "Care"
-    suffix = f" ({ESTIMATE_WORD})" if upcoming.is_estimate else ""
-    return f"{word} {fmt_date(upcoming.next_on)}{suffix}"
+        return COPY.t(lang, "next.nothing")
+    word = (
+        task_word(lang, upcoming.next_kind)
+        if upcoming.next_kind is not None
+        else UI.t(lang, "word.care")
+    )
+    text = COPY.t(lang, "next.action", word=word, date=fmt_date(lang, upcoming.next_on))
+    return labelled_estimate(lang, text) if upcoming.is_estimate else text
 
 
 def register_core(ext: BotExtensions, container: Container) -> None:

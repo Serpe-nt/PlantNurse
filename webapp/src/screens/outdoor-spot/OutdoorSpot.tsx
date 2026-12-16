@@ -5,9 +5,10 @@ import { getMe, useResource, type MeOut } from '../../api';
 import { Choice } from '../../editor/Choice';
 import { getOutdoorSpot, saveOutdoorSpot } from '../../editor/api';
 import { validationMessage } from '../../editor/messages';
-import { RAILINGS, YES_NO, type Option } from '../../editor/presets';
+import { railings, yesNo, type Option } from '../../editor/presets';
 import type { OutdoorSpotIn, OutdoorSpotOut } from '../../editor/types';
 import { compassText, mod360, roundMm } from '../../geometry/frame';
+import { fmtNum, t, type Key } from '../../i18n';
 import type { RouteProps } from '../../routes';
 import { useMainButton } from '../../shell/buttons';
 import { haptic } from '../../shell/haptics';
@@ -17,27 +18,19 @@ import { EmptyState, ErrorState, Loading } from '../../ui/States';
 import '../../editor/editor.css';
 
 // Eight buttons: the azimuth of the building wall's outward normal.
-const FACINGS: Option<string>[] = [
-  ['N', 0],
-  ['NE', 45],
-  ['E', 90],
-  ['SE', 135],
-  ['S', 180],
-  ['SW', 225],
-  ['W', 270],
-  ['NW', 315],
-].map(([label, azimuth]) => ({ value: String(azimuth), label: String(label) }));
+const facings = (): Option<string>[] =>
+  (['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const).map((point, i) => ({ value: String(i * 45), label: t(`compass.${point}` as Key) }));
 
 export function OutdoorSpot({ params }: RouteProps): JSX.Element {
   const plantId = Number(params.id);
   const valid = Number.isInteger(plantId) && plantId > 0;
   const me = useResource(getMe);
-  const spot = useResource(() => (valid ? getOutdoorSpot(plantId) : Promise.reject(new ApiError('not_found', 'Not found.', 404))), [plantId]);
-  if (!valid) return <EmptyState title="No such plant" />;
+  const spot = useResource(() => (valid ? getOutdoorSpot(plantId) : Promise.reject(new ApiError('not_found', t('err.notFound'), 404))), [plantId]);
+  if (!valid) return <EmptyState title={t('out.noPlant')} />;
   const failed = spot.status === 'error' && !spot.data ? spot : me.status === 'error' && !me.data ? me : null;
   return (
     <main>
-      <h1>Outdoor spot</h1>
+      <h1>{t('out.title')}</h1>
       {failed && <ErrorState error={failed.error} onRetry={failed.reload} />}
       {!failed && !(me.data && spot.data) && <Loading />}
       {me.data && spot.data && <SpotScreen me={me.data} first={spot.data} />}
@@ -54,7 +47,7 @@ function SpotScreen({ me, first }: { me: MeOut; first: OutdoorSpotOut }): JSX.El
       <h2>{current.room_name}</h2>
       {current.shared_with.length > 0 && (
         <p class="hint">
-          Facing, slab and railing apply to the other plants here too: {current.shared_with.map((p) => p.nickname).join(', ')}.
+          {t('out.shared', { names: current.shared_with.map((p) => p.nickname).join(', ') })}
         </p>
       )}
       {notice && (
@@ -68,12 +61,12 @@ function SpotScreen({ me, first }: { me: MeOut; first: OutdoorSpotOut }): JSX.El
           spot={current}
           onSaved={(saved) => {
             setCurrent(saved);
-            setNotice({ error: false, text: 'Saved.' });
+            setNotice({ error: false, text: t('out.saved') });
           }}
           onConflict={(latest) => {
             setCurrent(latest);
             setResets((n) => n + 1);
-            setNotice({ error: true, text: 'Someone else changed this spot. The current values are shown.' });
+            setNotice({ error: true, text: t('out.conflict') });
           }}
           onError={(text) => setNotice({ error: true, text })}
         />
@@ -81,29 +74,29 @@ function SpotScreen({ me, first }: { me: MeOut; first: OutdoorSpotOut }): JSX.El
         <SpotFacts spot={current} />
       )}
       <p>
-        <Link href="/rooms" class="back-link">All rooms</Link>
+        <Link href="/rooms" class="back-link">{t('ui.allRooms')}</Link>
       </p>
     </>
   );
 }
 
-const railingLabel = (railing: string): string => RAILINGS.find((r) => r.value === railing)?.label ?? railing;
+const railingLabel = (railing: string): string => railings().find((r) => r.value === railing)?.label ?? railing;
 
 function SpotFacts({ spot }: { spot: OutdoorSpotOut }): JSX.Element {
   return (
     <dl class="facts">
-      <dt>Faces</dt>
+      <dt>{t('out.faces')}</dt>
       <dd>{compassText(spot.facing_deg)}</dd>
-      <dt>Distance from the wall</dt>
-      <dd>{spot.distance_m} m</dd>
-      <dt>Canopy height</dt>
-      <dd>{spot.height_is_estimate ? `about ${spot.canopy_height_m} m, estimated` : `${spot.canopy_height_m} m`}</dd>
-      <dt>Slab or balcony above</dt>
-      <dd>{spot.slab_above ? `Yes, ${spot.slab_depth_m} m out, ${spot.slab_height_m} m up` : 'No'}</dd>
-      <dt>Railing</dt>
+      <dt>{t('out.distance')}</dt>
+      <dd>{t('out.m', { n: fmtNum(spot.distance_m) })}</dd>
+      <dt>{t('out.canopy')}</dt>
+      <dd>{t(spot.height_is_estimate ? 'out.aboutEst' : 'out.m', { n: fmtNum(spot.canopy_height_m) })}</dd>
+      <dt>{t('out.slab')}</dt>
+      <dd>{spot.slab_above ? t('out.slabYes', { depth: fmtNum(spot.slab_depth_m), height: fmtNum(spot.slab_height_m) }) : t('ui.no')}</dd>
+      <dt>{t('out.railing')}</dt>
       <dd>
         {railingLabel(spot.railing)}
-        {spot.railing !== 'none' && `, ${spot.railing_height_m} m high, ${spot.railing_distance_m} m from the wall`}
+        {spot.railing !== 'none' && t('out.railingDetail', { height: fmtNum(spot.railing_height_m), distance: fmtNum(spot.railing_distance_m) })}
       </dd>
     </dl>
   );
@@ -153,18 +146,18 @@ function SpotForm({ spot, onSaved, onConflict, onError }: FormProps): JSX.Elemen
       setBusy(false);
     }
   };
-  useMainButton(dirty ? { text: 'Save', onClick: () => void save(), disabled: busy, loading: busy } : null);
+  useMainButton(dirty ? { text: t('ui.save'), onClick: () => void save(), disabled: busy, loading: busy } : null);
 
   return (
     <form class="sheet-body" onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <Choice
-        label="Which way it faces"
-        value={FACINGS.find((f) => Number(f.value) === form.facing_deg)?.value ?? null}
-        options={FACINGS}
+        label={t('out.facing')}
+        value={facings().find((f) => Number(f.value) === form.facing_deg)?.value ?? null}
+        options={facings()}
         onChange={(v) => edit({ facing_deg: Number(v) })}
       />
       <NumberField
-        label="Or type the azimuth (degrees from north)"
+        label={t('out.azimuth')}
         unit="°"
         step={1}
         min={0}
@@ -173,41 +166,41 @@ function SpotForm({ spot, onSaved, onConflict, onError }: FormProps): JSX.Elemen
         onChange={(v) => v !== null && edit({ facing_deg: mod360(v) })}
       />
       <p class="hint">
-        This is the direction the building wall faces, now {compassText(form.facing_deg)}. The building behind the plant blocks the opposite half of the horizon.
+        {t('out.facingHint', { compass: compassText(form.facing_deg) })}
       </p>
-      <NumberField label="Distance of the plant from the building wall" unit="m" step={0.05} min={0.05} value={form.distance_m} onChange={num('distance_m')} />
-      <NumberField label="Canopy height" unit="m" step={0.05} min={0.05} value={form.canopy_height_m} onChange={num('canopy_height_m')} />
-      {spot.height_is_estimate && form.canopy_height_m === spot.canopy_height_m && <p class="hint">about {spot.canopy_height_m} m, estimated</p>}
+      <NumberField label={t('out.plantDistance')} unit={t('unit.m')} step={0.05} min={0.05} value={form.distance_m} onChange={num('distance_m')} />
+      <NumberField label={t('out.canopy')} unit={t('unit.m')} step={0.05} min={0.05} value={form.canopy_height_m} onChange={num('canopy_height_m')} />
+      {spot.height_is_estimate && form.canopy_height_m === spot.canopy_height_m && <p class="hint">{t('out.aboutEst', { n: fmtNum(spot.canopy_height_m) })}</p>}
 
       <Choice
-        label="Slab or balcony above"
+        label={t('out.slab')}
         value={form.slab_above ? 'yes' : 'no'}
-        options={YES_NO}
+        options={yesNo()}
         onChange={(v) => edit({ slab_above: v === 'yes', slab_height_m: form.slab_height_m ?? 2.5, slab_depth_m: form.slab_depth_m ?? 1.5 })}
       />
       {form.slab_above && (
         <>
-          <NumberField label="Slab depth outward from the wall" unit="m" step={0.05} min={0.05} value={form.slab_depth_m} onChange={num('slab_depth_m')} />
-          <NumberField label="Slab height above the floor" unit="m" step={0.05} min={0.05} value={form.slab_height_m} onChange={num('slab_height_m')} />
+          <NumberField label={t('out.slabDepth')} unit={t('unit.m')} step={0.05} min={0.05} value={form.slab_depth_m} onChange={num('slab_depth_m')} />
+          <NumberField label={t('out.slabHeight')} unit={t('unit.m')} step={0.05} min={0.05} value={form.slab_height_m} onChange={num('slab_height_m')} />
         </>
       )}
 
       <Choice
-        label="Railing"
+        label={t('out.railing')}
         value={form.railing}
-        options={RAILINGS}
+        options={railings()}
         onChange={(railing) =>
           edit({ railing, railing_height_m: form.railing_height_m ?? 1, railing_distance_m: form.railing_distance_m ?? 1.5 })
         }
       />
       {form.railing !== 'none' && (
         <>
-          <NumberField label="Railing height" unit="m" step={0.05} min={0.05} value={form.railing_height_m} onChange={num('railing_height_m')} />
-          <NumberField label="Railing distance from the wall" unit="m" step={0.05} min={0.05} value={form.railing_distance_m} onChange={num('railing_distance_m')} />
+          <NumberField label={t('out.railingHeight')} unit={t('unit.m')} step={0.05} min={0.05} value={form.railing_height_m} onChange={num('railing_height_m')} />
+          <NumberField label={t('out.railingDistance')} unit={t('unit.m')} step={0.05} min={0.05} value={form.railing_distance_m} onChange={num('railing_distance_m')} />
         </>
       )}
       <button type="submit" class="button wide" disabled={!dirty || busy}>
-        {busy ? 'Saving…' : 'Save'}
+        {busy ? t('ui.saving') : t('ui.save')}
       </button>
     </form>
   );

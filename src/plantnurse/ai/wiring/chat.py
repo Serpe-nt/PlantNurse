@@ -36,7 +36,11 @@ def register(container: Container) -> None:
     chat = SqlChat(
         conversations=conversations,
         summariser=Summariser(
-            conversations=conversations, gateway=gateway, ports=ports, clock=container.clock
+            conversations=conversations,
+            gateway=gateway,
+            ports=ports,
+            clock=container.clock,
+            users=users,
         ),
         guard_checker=GuardChecker(gateway),
         gateway=gateway,

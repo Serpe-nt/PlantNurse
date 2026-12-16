@@ -26,24 +26,21 @@ from plantnurse.bot.plants.common import (
     photo_failure_line,
     photo_op_id,
     photo_part,
+    shown,
 )
-from plantnurse.bot.plants.constants import (
-    ARCHIVED_LINE,
-    CANCEL_LABEL,
-    DIAGNOSIS_MAX_PHOTOS,
-    HELD_FEED,
-    NOT_CHECKED_LINE,
-    SEVERITY_PAGE,
-)
+from plantnurse.bot.plants.constants import DIAGNOSIS_MAX_PHOTOS, SEVERITY_PAGE
+from plantnurse.bot.plants.copy import COPY
 from plantnurse.bot.plants.readings import reading_buttons
 from plantnurse.bot.plants.states import TriageStates
 from plantnurse.bot.ui.albums import AlbumCollector
 from plantnurse.bot.ui.callbacks import screen_button
+from plantnurse.bot.ui.copy import COPY as UI
+from plantnurse.bot.ui.copy import action_word, status_word
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.out import TelegramOut
 from plantnurse.bot.ui.paging import page_row, paginate
 from plantnurse.bot.ui.text import MESSAGE_LIMIT, esc, rendered_length
-from plantnurse.bot.ui.theme import ACTION_WORD, STATUS_MARK, STATUS_WORD, fmt_date
+from plantnurse.bot.ui.theme import STATUS_MARK
 from plantnurse.container import Container
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.ai import DiagnosisResult, DiagnosisUnavailable
@@ -63,8 +60,8 @@ from plantnurse.domain.enums import (
     DecisionAction,
     DiagnosisAction,
     FeedAdvice,
+    Language,
     PhotoSource,
-    PlanKind,
     PlantStatus,
     SymptomKind,
     TaskKind,
@@ -76,18 +73,19 @@ from plantnurse.domain.services import (
     Plant,
     ReadingInput,
 )
+from plantnurse.i18n import fmt_date
 
 logger = logging.getLogger(__name__)
 GROUP = "TriageStates"
 FEEDS = (DiagnosisAction.feed, DiagnosisAction.feed_half_strength)
 
 
-def _symptom_label(kind: SymptomKind) -> str:
-    return kind.value.replace("_", " ").capitalize()
+def _symptom_label(lang: Language, kind: SymptomKind) -> str:
+    return COPY.t(lang, f"symptom.{kind.value}")
 
 
-def _cancel() -> tuple[Button, ...]:
-    return (Button(label=CANCEL_LABEL, callback_data=TriCb(act="cancel").pack()),)
+def _cancel(lang: Language) -> tuple[Button, ...]:
+    return (Button(label=UI.t(lang, "nav.cancel"), callback_data=TriCb(act="cancel").pack()),)
 
 
 class TriageScreen(Screen[TriageParams]):
@@ -100,58 +98,60 @@ class TriageScreen(Screen[TriageParams]):
         self._flows = FlowStore(container)
 
     async def render(self, ctx: ScreenContext, params: TriageParams) -> View:
+        lang = ctx.lang
         step, data = await self._flows.step(ctx.chat_id, GROUP)
         tri: dict[str, Any] = data.get("tri") or {}
         plant_id = params.plant_id or (tri.get("plant_id") if step is not None else None)
         if plant_id is None:
             return await self._list(ctx, data.get("tri_page", 0))
         plant = await ctx.deps.inventory.plant(plant_id)
-        head = f"🩺 <b>{esc(plant.nickname)}</b> · Triage"
+        head = COPY.t(lang, "tri.head", name=esc(plant.nickname))
         if plant.archived_at is not None:  # nothing to look into, and no AI call for it
-            return View(text=f"{head}\n{ARCHIVED_LINE}")
+            return View(text=f"{head}\n{COPY.t(lang, 'line.archived')}")
         if step is None and tri.get("finished") and tri.get("plant_id") == int(plant.id):
             step = "done"
         elif step is None or tri.get("plant_id") != int(plant.id):
             step, tri = "symptoms", {"plant_id": int(plant.id), "symptoms": [], "photo_ids": []}
         if step == "symptoms":
-            return self._symptoms(plant, head, tri)
+            return self._symptoms(lang, plant, head, tri)
         if step == "reading":
             return await self._reading(ctx, plant, head)
         if step == "photo":
-            return self._photo(plant, head, tri)
+            return self._photo(lang, plant, head, tri)
         if step == "busy":
-            return View(text=f"{head}\nLooking closely…", rows=(_cancel(),))
-        return self._done(plant, head, tri)
+            return View(text=f"{head}\n{COPY.t(lang, 'tri.busy')}", rows=(_cancel(lang),))
+        return self._done(lang, plant, head, tri)
 
     async def _list(self, ctx: ScreenContext, page_no: int) -> View:
         plants = await ctx.deps.inventory.plants()
         ordered = sorted(
             plants, key=lambda p: (-list(PlantStatus).index(p.status), p.nickname, p.id)
         )
+        lang = ctx.lang
         page = paginate(ordered, page_no, SEVERITY_PAGE)
         rows: list[tuple[Button, ...]] = [
             (
                 Button(
-                    label=f"{STATUS_MARK[p.status]} {p.nickname} · {STATUS_WORD[p.status]}",
+                    label=f"{STATUS_MARK[p.status]} {p.nickname} · {status_word(lang, p.status)}",
                     callback_data=TriCb(act="plant", plant_id=p.id).pack(),
                 ),
             )
             for p in page.items
         ]
-        nav_row = page_row(page, lambda n: TriCb(act="page", page=n).pack())
+        nav_row = page_row(page, lambda n: TriCb(act="page", page=n).pack(), lang)
         if nav_row:
             rows.append(nav_row)
-        text = "🩺 <b>Triage</b>\nWhich plant needs a look? The most urgent come first."
+        text = COPY.t(lang, "tri.list")
         if not plants:
-            text = "🩺 <b>Triage</b>\nThere are no plants yet."
+            text = COPY.t(lang, "tri.list_empty")
         return View(text=text, rows=tuple(rows))
 
     @staticmethod
-    def _symptoms(plant: Plant, head: str, tri: dict[str, Any]) -> View:
+    def _symptoms(lang: Language, plant: Plant, head: str, tri: dict[str, Any]) -> View:
         chosen = set(tri.get("symptoms", []))
         buttons = [
             Button(
-                label=f"{'✅ ' if kind.value in chosen else ''}{_symptom_label(kind)}",
+                label=f"{'✅ ' if kind.value in chosen else ''}{_symptom_label(lang, kind)}",
                 callback_data=TriSymCb(plant_id=plant.id, symptom=kind).pack(),
             )
             for kind in SymptomKind
@@ -160,78 +160,91 @@ class TriageScreen(Screen[TriageParams]):
         rows.append(
             (
                 Button(
-                    label="Next →",
+                    label=UI.t(lang, "nav.next"),
                     intent=ButtonIntent.main,
                     callback_data=TriCb(act="go", plant_id=plant.id).pack(),
                 ),
             )
         )
-        rows.append(_cancel())
-        return View(text=f"{head}\nWhat do you see? Tap everything that applies.", rows=tuple(rows))
+        rows.append(_cancel(lang))
+        return View(text=f"{head}\n{COPY.t(lang, 'tri.symptoms')}", rows=tuple(rows))
 
     async def _reading(self, ctx: ScreenContext, plant: Plant, head: str) -> View:
-        wording = await ctx.deps.care_advisor.check_wording(plant.id)
+        lang = ctx.lang
+        wording = await ctx.deps.care_advisor.check_wording(plant.id, lang=lang)
         if wording is None:
-            return View(text=f"{head}\n{NOT_CHECKED_LINE}", rows=(_skip(plant), _cancel()))
+            return View(
+                text=f"{head}\n{COPY.t(lang, 'line.not_checked')}",
+                rows=(_skip(plant, COPY.t(lang, "tri.continue")), _cancel(lang)),
+            )
         rev = plant.care_state_revision
-        lines = [head, "A soil check helps a lot.", esc(wording.question), esc(wording.method_hint)]
+        lines = [
+            head,
+            COPY.t(lang, "tri.soil_helps"),
+            esc(wording.question),
+            esc(wording.method_hint),
+        ]
         rows = (
             reading_buttons(
                 wording,
                 lambda level: TriReadCb(plant_id=plant.id, level=level, rev=rev).pack(),
             ),
-            _skip(plant, "Cannot check now"),
-            _cancel(),
+            _skip(plant, COPY.t(lang, "tri.cannot_check")),
+            _cancel(lang),
         )
         return View(text="\n".join(lines), rows=rows)
 
     @staticmethod
-    def _photo(plant: Plant, head: str, tri: dict[str, Any]) -> View:
+    def _photo(lang: Language, plant: Plant, head: str, tri: dict[str, Any]) -> View:
         count = len(tri.get("photo_ids", []))
-        lines = [head, "Send up to three photos of the problem, or go on without."]
+        lines = [head, COPY.t(lang, "tri.photo")]
         if count:
-            lines.append(f"📷 {count} attached.")
+            lines.append(COPY.t(lang, "tri.attached", count=count))
         return View(
             text="\n".join(lines),
             rows=(
                 (
                     Button(
-                        label="🩺 Diagnose now",
+                        label=COPY.t(lang, "tri.diagnose_now"),
                         intent=ButtonIntent.main,
                         callback_data=TriCb(act="diag", plant_id=plant.id).pack(),
                     ),
                 ),
-                _cancel(),
+                _cancel(lang),
             ),
         )
 
-    def _done(self, plant: Plant, head: str, tri: dict[str, Any]) -> View:
+    def _done(self, lang: Language, plant: Plant, head: str, tri: dict[str, Any]) -> View:
         reg = _registry(self._c)
         if tri.get("unavailable"):
-            lines = [
-                head,
-                "I could not diagnose this just now. Please check the soil, then try again.",
-            ]
+            lines = [head, COPY.t(lang, "tri.unavailable")]
             rows = (
                 (
                     Button(
-                        label="🔁 Try again",
+                        label=COPY.t(lang, "tri.try_again"),
                         callback_data=TriCb(act="diag", plant_id=plant.id).pack(),
                     ),
                 ),
-                (screen_button(reg, "👆 Check soil", "check_soil", _check(plant)),),
-                _cancel(),
+                (screen_button(reg, COPY.t(lang, "tri.check_soil"), "check_soil", _check(plant)),),
+                _cancel(lang),
             )
             return View(text="\n".join(lines), rows=rows)
         return View(
-            text=f"{head}\n✅ The diagnosis is above. Replies to it are about {esc(plant.nickname)}.",
+            text=f"{head}\n{COPY.t(lang, 'tri.done', name=esc(plant.nickname))}",
             rows=(
                 (
                     screen_button(
-                        reg, "🪴 Open plant", "plant_card", PlantParams(plant_id=plant.id)
+                        reg,
+                        COPY.t(lang, "tri.open_plant"),
+                        "plant_card",
+                        PlantParams(plant_id=plant.id),
                     ),
                 ),
-                (Button(label="🩺 Triage another", callback_data=TriCb(act="list").pack()),),
+                (
+                    Button(
+                        label=COPY.t(lang, "tri.another"), callback_data=TriCb(act="list").pack()
+                    ),
+                ),
             ),
         )
 
@@ -255,12 +268,14 @@ def _skip(plant: Plant, label: str = "Continue") -> tuple[Button, ...]:
 # -- the diagnosis card -------------------------------------------------------------------------------
 
 
-def action_line(item_action: DiagnosisAction, wording: str, advice: GuardedAdvice) -> str:
+def action_line(
+    item_action: DiagnosisAction, wording: str, advice: GuardedAdvice, lang: Language = Language.en
+) -> str:
     """One thing to do now, passed through the guarded advice: a held action never reads as an instruction."""
     if item_action is DiagnosisAction.water and advice.action is not DecisionAction.water:
-        return ACTION_WORD[advice.action]
+        return action_word(lang, advice.action)
     if item_action in FEEDS and advice.feed is FeedAdvice.held:
-        return HELD_FEED
+        return COPY.t(lang, "line.held_feed")
     return esc(wording)
 
 
@@ -296,38 +311,82 @@ async def follow_up_line(
     diagnosis_id: int | None,
     content: DiagnosisContent,
     today: date,
+    lang: Language = Language.en,
 ) -> str | None:
+    """The follow-up line; content is already in the reader's language (see localized)."""
     spec = content.follow_up
     if spec is None:
         return None
     if diagnosis_id is not None:
         for occ in await deps.tasks.open_for_plant(plant_id):
             if occ.kind is TaskKind.follow_up and occ.source_ref == f"diagnosis:{diagnosis_id}":
-                return f"📌 Check again on {fmt_date(occ.due_on)}: {esc(spec.what_to_look_for)}"
+                return COPY.t(
+                    lang,
+                    "card.follow_up",
+                    date=fmt_date(lang, occ.due_on),
+                    what=esc(spec.what_to_look_for),
+                )
     due = today + timedelta(days=spec.due_in_days)
-    return f"📌 Check again on {fmt_date(due)}: {esc(spec.what_to_look_for)}"
+    return COPY.t(lang, "card.follow_up", date=fmt_date(lang, due), what=esc(spec.what_to_look_for))
+
+
+async def localized(deps: BotDeps, lang: Language, content: DiagnosisContent) -> DiagnosisContent:
+    """The model-written texts of a diagnosis in the reader's language (Translations.show, one call)."""
+    if lang is Language.en:
+        return content
+    spec = content.follow_up
+    texts = [
+        content.summary,
+        *(c.label for c in content.causes),
+        *(c.evidence for c in content.causes),
+        *(a.wording for a in content.actions),
+        *content.do_not,
+        *([spec.what_to_look_for] if spec is not None else []),
+    ]
+    got = iter(await shown(deps, lang, *texts))
+    summary = next(got)
+    labels = [next(got) for _ in content.causes]
+    evidence = [next(got) for _ in content.causes]
+    return content.model_copy(
+        update={
+            "summary": summary,
+            "causes": tuple(
+                c.model_copy(update={"label": lab, "evidence": ev})
+                for c, lab, ev in zip(content.causes, labels, evidence, strict=True)
+            ),
+            "actions": tuple(a.model_copy(update={"wording": next(got)}) for a in content.actions),
+            "do_not": tuple(next(got) for _ in content.do_not),
+            "follow_up": None
+            if spec is None
+            else spec.model_copy(update={"what_to_look_for": next(got)}),
+        }
+    )
 
 
 def card_blocks(
-    plant: Plant, result: DiagnosisResult, advice: GuardedAdvice, follow_up: str | None
+    plant: Plant,
+    result: DiagnosisResult,
+    advice: GuardedAdvice,
+    follow_up: str | None,
+    lang: Language = Language.en,
 ) -> list[str]:
     content = result.content
     status = content.suggested_status or plant.status
     blocks = [
-        f"{STATUS_MARK[status]} <b>{esc(plant.nickname)}</b> · diagnosis",
+        COPY.t(lang, "card.head", mark=STATUS_MARK[status], name=esc(plant.nickname)),
         esc(content.summary),
     ]
-    mark = "" if content.suggested_status is None else " (suggested; a person confirms)"
-    blocks.append(f"Status: {STATUS_WORD[status]}{mark}")
-    blocks.append(f"How sure: about {round(result.confidence * 100)}% (an estimate)")
+    key = "card.status" if content.suggested_status is None else "card.status_suggested"
+    blocks.append(COPY.t(lang, key, status=status_word(lang, status)))
+    blocks.append(COPY.t(lang, "card.sure", pct=round(result.confidence * 100)))
     if content.causes:
-        blocks.append("<b>Likely causes</b>")
+        blocks.append(COPY.t(lang, "card.causes"))
         blocks += [f"• {esc(c.label)}: {esc(c.evidence)}" for c in content.causes]
     if content.actions:
-        blocks.append("<b>What to do now</b>")
-        blocks += [f"• {action_line(a.action, a.wording, advice)}" for a in content.actions]
+        blocks.append(COPY.t(lang, "card.do"))
+        blocks += [f"• {action_line(a.action, a.wording, advice, lang)}" for a in content.actions]
     if content.do_not:
-        blocks.append("<b>What not to do</b>")
+        blocks.append(COPY.t(lang, "card.do_not"))
         blocks += [f"• {esc(d)}" for d in content.do_not]
     if follow_up:
         blocks.append(follow_up)
@@ -335,14 +394,14 @@ def card_blocks(
 
 
 def card_rows(
-    plant: Plant, result: DiagnosisResult, *, critical: bool
+    plant: Plant, result: DiagnosisResult, *, critical: bool, lang: Language = Language.en
 ) -> tuple[tuple[Button, ...], ...]:
     rows: list[tuple[Button, ...]] = []
     if result.content.follow_up is not None and result.diagnosis_id is not None:
         rows.append(
             (
                 Button(
-                    label="Cancel the follow-up",
+                    label=COPY.t(lang, "card.cancel_follow"),
                     callback_data=CancelFollowCb(
                         plant_id=plant.id, diagnosis_id=int(result.diagnosis_id)
                     ).pack(),
@@ -351,7 +410,12 @@ def card_rows(
         )
     if critical:
         rows.append(
-            (Button(label="🛟 Rescue plan", callback_data=RescueCb(plant_id=plant.id).pack()),)
+            (
+                Button(
+                    label=COPY.t(lang, "card.rescue"),
+                    callback_data=RescueCb(plant_id=plant.id).pack(),
+                ),
+            )
         )
     return tuple(rows)
 
@@ -363,14 +427,16 @@ async def send_card(
     plant: Plant,
     result: DiagnosisResult,
     today: date,
+    lang: Language,
 ) -> None:
     """The diagnosis card: its own message(s), never the navigation screen, recorded in MessageMap."""
-    advice = await deps.engine.guarded_advice(plant.id)
+    advice = await deps.engine.guarded_advice(plant.id, lang=lang)
+    result = result.model_copy(update={"content": await localized(deps, lang, result.content)})
     diagnosis_id = None if result.diagnosis_id is None else int(result.diagnosis_id)
-    follow = await follow_up_line(deps, plant.id, diagnosis_id, result.content, today)
+    follow = await follow_up_line(deps, plant.id, diagnosis_id, result.content, today, lang)
     status = result.content.suggested_status or plant.status
-    messages = split_text(card_blocks(plant, result, advice, follow))
-    rows = card_rows(plant, result, critical=status is PlantStatus.critical)
+    messages = split_text(card_blocks(plant, result, advice, follow, lang))
+    rows = card_rows(plant, result, critical=status is PlantStatus.critical, lang=lang)
     for index, text in enumerate(messages):
         last = index == len(messages) - 1
         sent = await out.send(chat_id, View(text=text, rows=rows if last else ()))
@@ -378,26 +444,27 @@ async def send_card(
             await deps.message_map.record(chat_id, sent.message_id, plant.id)
 
 
-def plan_view_blocks(plan: PlanView, head: str) -> list[str]:
-    """The plan as the care advisor guards it now: a held step is marked on hold, never an instruction."""
+def plan_view_blocks(plan: PlanView, head: str, lang: Language = Language.en) -> list[str]:
+    """The plan as the care advisor guards it now: a held step is marked on hold, never an instruction.
+
+    The plan came from current_plan(lang=...), so its wording is already in the reader's language.
+    """
     blocks = [head]
     for step in plan.steps:
-        day = "Today" if step.day_offset == 0 else f"Day {step.day_offset}"
+        day = (
+            COPY.t(lang, "plan.today")
+            if step.day_offset == 0
+            else COPY.t(lang, "plan.day", n=step.day_offset)
+        )
         if step.held:
-            what = step.action.value.replace("_", " ")
-            blocks.append(f"• {day}: ⏸ On hold ({what}): {esc(step.held_reason or step.wording)}")
+            what = COPY.t(lang, f"diag.{step.action.value}")
+            reason = esc(step.held_reason or step.wording)
+            blocks.append(COPY.t(lang, "plan.on_hold", day=day, what=what, reason=reason))
         else:
-            blocks.append(f"• {day}: {esc(step.wording)}")
+            blocks.append(COPY.t(lang, "plan.step", day=day, wording=esc(step.wording)))
     if plan.standing_instructions:
         blocks.append(esc(plan.standing_instructions))
     return blocks
-
-
-PLAN_HEAD: dict[PlanKind, str] = {
-    PlanKind.rescue: "rescue plan",
-    PlanKind.second_opinion: "revised plan",
-    PlanKind.staged: "recovery plan",
-}
 
 
 async def _diagnose(
@@ -410,6 +477,7 @@ async def _diagnose(
     chat_id: int,
     plant: Plant,
     today: date,
+    lang: Language,
 ) -> None:
     from plantnurse.domain.ai import DiagnosisRequest
 
@@ -438,7 +506,7 @@ async def _diagnose(
     except AIError:
         result = None
     if isinstance(result, DiagnosisResult):
-        await send_card(out, deps, chat_id, plant, result, today)
+        await send_card(out, deps, chat_id, plant, result, today, lang)
         tri["unavailable"] = False
     else:
         tri["unavailable"] = True
@@ -517,7 +585,7 @@ def build_router() -> Any:
             and plant_id is not None
             and await _archived(deps, plant_id)
         ):
-            await nav.refresh(notice=ARCHIVED_LINE)
+            await nav.refresh(notice=COPY.t(ctx.lang, "line.archived"))
             return
         if act == "cancel":
             await state.clear()
@@ -552,6 +620,7 @@ def build_router() -> Any:
                 chat_id=query.from_user.id,
                 plant=plant,
                 today=ctx.today,
+                lang=ctx.lang,
             )
         else:
             await nav.refresh()
@@ -560,12 +629,13 @@ def build_router() -> Any:
     async def on_symptom(
         query: CallbackQuery,
         callback_data: TriSymCb,
+        ctx: ScreenContext,
         deps: BotDeps,
         nav: Navigator,
         state: FSMContext,
     ) -> None:
         if await _archived(deps, callback_data.plant_id):
-            await nav.refresh(notice=ARCHIVED_LINE)
+            await nav.refresh(notice=COPY.t(ctx.lang, "line.archived"))
             return
         tri = await _tri(state, nav, callback_data.plant_id)
         chosen: list[str] = list(tri.get("symptoms", []))
@@ -579,16 +649,17 @@ def build_router() -> Any:
         query: CallbackQuery,
         callback_data: TriReadCb,
         actor: Actor,
+        ctx: ScreenContext,
         deps: BotDeps,
         nav: Navigator,
         state: FSMContext,
     ) -> None:
         if await _archived(deps, callback_data.plant_id):
-            await nav.refresh(notice=ARCHIVED_LINE)
+            await nav.refresh(notice=COPY.t(ctx.lang, "line.archived"))
             return
         wording = await deps.care_advisor.check_wording(callback_data.plant_id)
         if wording is None:
-            await nav.refresh(notice=NOT_CHECKED_LINE)
+            await nav.refresh(notice=COPY.t(ctx.lang, "line.not_checked"))
             return
         await _tri(state, nav, callback_data.plant_id)
         await deps.care.record_reading(
@@ -610,6 +681,7 @@ def build_router() -> Any:
     async def on_photo(
         message: Message,
         actor: Actor,
+        ctx: ScreenContext,
         deps: BotDeps,
         nav: Navigator,
         out: TelegramOut,
@@ -622,7 +694,7 @@ def build_router() -> Any:
         data = await state.get_data()
         tri: dict[str, Any] = data.get("tri") or {}
         if await _archived(deps, PlantId(tri["plant_id"])):
-            await nav.refresh(notice=ARCHIVED_LINE)
+            await nav.refresh(notice=COPY.t(ctx.lang, "line.archived"))
             return
         ids: list[int] = list(tri.get("photo_ids", []))
         try:
@@ -643,7 +715,7 @@ def build_router() -> Any:
                     if int(att.id) not in ids:
                         ids.append(int(att.id))
         except (ValidationFailed, PhotoFetchFailed) as exc:
-            await nav.refresh(notice=photo_failure_line(exc))
+            await nav.refresh(notice=photo_failure_line(exc, ctx.lang))
             return
         await state.update_data(tri={**tri, "photo_ids": ids})
         await nav.refresh()
@@ -653,13 +725,15 @@ def build_router() -> Any:
         query: CallbackQuery,
         callback_data: CancelFollowCb,
         actor: Actor,
+        ctx: ScreenContext,
         deps: BotDeps,
         nav: Navigator,
         out: TelegramOut,
     ) -> None:
         assert query.message is not None
+        lang = ctx.lang
         if await _archived(deps, callback_data.plant_id):
-            await nav.refresh(notice=ARCHIVED_LINE)
+            await nav.refresh(notice=COPY.t(lang, "line.archived"))
             return
         for occ in await deps.tasks.open_for_plant(callback_data.plant_id):
             if occ.kind is TaskKind.follow_up and occ.source_ref == (
@@ -668,7 +742,7 @@ def build_router() -> Any:
                 await deps.tasks.cancel(actor, occ.id, reason="cancelled_from_card")
         text = getattr(query.message, "html_text", None) or ""
         lines = [
-            "📌 Follow-up cancelled." if line.startswith("📌") else line
+            COPY.t(lang, "tri.follow_cancelled") if line.startswith("📌") else line
             for line in text.split("\n")
         ]
         markup = getattr(query.message, "reply_markup", None)
@@ -682,28 +756,33 @@ def build_router() -> Any:
     async def on_rescue(
         query: CallbackQuery,
         callback_data: RescueCb,
+        ctx: ScreenContext,
         deps: BotDeps,
         nav: Navigator,
         out: TelegramOut,
     ) -> None:
         assert query.message is not None
+        lang = ctx.lang
         if await _archived(deps, callback_data.plant_id):
-            await nav.refresh(notice=ARCHIVED_LINE)
+            await nav.refresh(notice=COPY.t(lang, "line.archived"))
             return
         chat_id = query.message.chat.id
         plant = await deps.inventory.plant(callback_data.plant_id)
-        view = await deps.care_advisor.current_plan(plant.id)
+        view = await deps.care_advisor.current_plan(plant.id, lang=lang)
         if view is None:
             await out.send(
                 chat_id,
-                View(
-                    text=f"🛟 {esc(plant.nickname)}: the rescue plan is being prepared; you will see it here."
-                ),
+                View(text=COPY.t(lang, "tri.rescue_pending", name=esc(plant.nickname))),
                 persist=False,
             )
             return
-        head = f"🛟 <b>{esc(plant.nickname)}</b> · {PLAN_HEAD[view.plan_kind]}"
-        blocks = plan_view_blocks(view, head)
+        head = COPY.t(
+            lang,
+            "plan.head",
+            name=esc(plant.nickname),
+            kind=COPY.t(lang, f"plan.kind.{view.plan_kind.value}"),
+        )
+        blocks = plan_view_blocks(view, head, lang)
         for text in split_text(blocks):
             sent = await out.send(chat_id, View(text=text))
             if sent.message_id is not None:

@@ -12,22 +12,11 @@ from aiogram.methods import GetFile
 from aiogram.types import CallbackQuery, Message
 
 from plantnurse.bot.chat.callbacks import PhotoCb
-from plantnurse.bot.chat.constants import (
-    ASK_PHOTO_LABEL,
-    ASK_PHOTO_LINE,
-    DIAGNOSE_LABEL,
-    FILE_FAILED_LINE,
-    MAX_DIAGNOSE_PHOTOS,
-    NEW_PHOTO,
-    NOT_A_PHOTO_LINE,
-    ONE_PHOTO_LINE,
-    PHOTO_OFFER_LINE,
-    STALE_PHOTO_LINE,
-    TRIAGE,
-)
+from plantnurse.bot.chat.constants import MAX_DIAGNOSE_PHOTOS, NEW_PHOTO, TRIAGE
+from plantnurse.bot.chat.copy import COPY
 from plantnurse.bot.chat.routing import active_plant, answer_about
 from plantnurse.bot.chat.store import ChatStore
-from plantnurse.bot.ui.constants import GONE_LINE
+from plantnurse.bot.ui.copy import line
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.out import TelegramOut
 from plantnurse.bot.ui.text import esc
@@ -37,10 +26,11 @@ from plantnurse.domain.bot_framework import (
     Button,
     ButtonIntent,
     PhotoBatch,
+    ScreenContext,
     TriageParams,
     View,
 )
-from plantnurse.domain.enums import PhotoSource
+from plantnurse.domain.enums import Language, PhotoSource
 from plantnurse.domain.errors import NotFound, ValidationFailed
 from plantnurse.domain.ids import AttachmentId, PlantId
 
@@ -68,8 +58,15 @@ def photo_fallback(store: ChatStore) -> Any:
     """The photo fallback entry (priority 10): takes a photo only while the member has an active plant."""
 
     async def handle(
-        batch: PhotoBatch, *, actor: Actor, deps: BotDeps, out: TelegramOut, nav: Navigator
+        batch: PhotoBatch,
+        *,
+        actor: Actor,
+        ctx: ScreenContext,
+        deps: BotDeps,
+        out: TelegramOut,
+        nav: Navigator,
     ) -> bool:
+        lang = ctx.lang
         if actor.member_id is None:
             return False
         plant = await active_plant(store, deps, actor.member_id)
@@ -98,16 +95,19 @@ def photo_fallback(store: ChatStore) -> Any:
         rows = (
             (
                 Button(
-                    label=DIAGNOSE_LABEL,
+                    label=COPY.t(lang, "label.diagnose"),
                     intent=ButtonIntent.main,
                     callback_data=PhotoCb(act="dx", ref_id=ref).pack(),
                 ),
-                Button(label=ASK_PHOTO_LABEL, callback_data=PhotoCb(act="ask", ref_id=ref).pack()),
+                Button(
+                    label=COPY.t(lang, "label.ask_photo"),
+                    callback_data=PhotoCb(act="ask", ref_id=ref).pack(),
+                ),
             ),
         )
         await out.send(
             batch.chat_id,
-            View(text=PHOTO_OFFER_LINE.format(name=esc(plant.nickname)), rows=rows),
+            View(text=COPY.t(lang, "line.photo_offer", name=esc(plant.nickname)), rows=rows),
         )
         return True
 
@@ -150,8 +150,10 @@ async def _attach(
     return ids
 
 
-def failure_line(exc: Exception) -> str:
-    return NOT_A_PHOTO_LINE if isinstance(exc, ValidationFailed) else FILE_FAILED_LINE
+def failure_line(exc: Exception, lang: Language) -> str:
+    return COPY.t(
+        lang, "line.not_a_photo" if isinstance(exc, ValidationFailed) else "line.file_failed"
+    )
 
 
 async def on_photo_choice(
@@ -159,6 +161,7 @@ async def on_photo_choice(
     cb: PhotoCb,
     *,
     actor: Actor,
+    lang: Language,
     deps: BotDeps,
     out: TelegramOut,
     nav: Navigator,
@@ -169,14 +172,14 @@ async def on_photo_choice(
     chat_id, offer_id = query.from_user.id, query.message.message_id
     stash = await store.photo(actor.member_id)
     if stash is None or stash.get("ref") != cb.ref_id:
-        await out.edit(chat_id, offer_id, View(text=STALE_PHOTO_LINE))
+        await out.edit(chat_id, offer_id, View(text=COPY.t(lang, "line.stale_photo")))
         return
     plant_id = PlantId(int(stash["plant_id"]))
     try:
         plant = await deps.inventory.plant(plant_id)
     except NotFound:
         await store.clear_photo(actor.member_id)
-        await out.edit(chat_id, offer_id, View(text=GONE_LINE))
+        await out.edit(chat_id, offer_id, View(text=line(lang, "gone")))
         return
     name = esc(plant.nickname)
     parts: list[dict[str, Any]] = stash["parts"]
@@ -192,28 +195,30 @@ async def on_photo_choice(
                 PhotoSource.diagnosis,
             )
         except (ValidationFailed, PhotoUnavailable) as exc:
-            await out.edit(chat_id, offer_id, View(text=failure_line(exc)))
+            await out.edit(chat_id, offer_id, View(text=failure_line(exc, lang)))
             return
         await store.clear_photo(actor.member_id)
-        await out.edit(chat_id, offer_id, View(text=f"🩺 Diagnosing {name} with your photo."))
+        await out.edit(chat_id, offer_id, View(text=COPY.t(lang, "photo.diagnosing", name=name)))
         if nav.has_screen(TRIAGE):
             await nav.open(TRIAGE, TriageParams(plant_id=plant_id, photo_id=ids[0]))
         return
     try:
         ids = await _attach(query, deps, out, actor, plant_id, parts[:1], PhotoSource.chat)
     except (ValidationFailed, PhotoUnavailable) as exc:
-        await out.edit(chat_id, offer_id, View(text=failure_line(exc)))
+        await out.edit(chat_id, offer_id, View(text=failure_line(exc, lang)))
         return
-    extra = f"\n{ONE_PHOTO_LINE}" if len(parts) > 1 else ""
+    extra = f"\n{COPY.t(lang, 'line.one_photo')}" if len(parts) > 1 else ""
     caption = str(stash.get("caption") or "")
     if not caption:  # the next text is the question
         await store.set_photo(
             actor.member_id, {**stash, "attachment_id": int(ids[0]), "awaiting": True}
         )
-        await out.edit(chat_id, offer_id, View(text=ASK_PHOTO_LINE + extra))
+        await out.edit(chat_id, offer_id, View(text=COPY.t(lang, "line.ask_photo") + extra))
         return
     await store.clear_photo(actor.member_id)
-    await out.edit(chat_id, offer_id, View(text=f"💬 Asking about your photo of {name}.{extra}"))
+    await out.edit(
+        chat_id, offer_id, View(text=COPY.t(lang, "photo.asking", name=name, extra=extra))
+    )
     await answer_about(
         deps=deps,
         out=out,
@@ -222,5 +227,6 @@ async def on_photo_choice(
         chat_id=chat_id,
         plant_id=plant_id,
         text=caption,
+        lang=lang,
         attachment_id=ids[0],
     )

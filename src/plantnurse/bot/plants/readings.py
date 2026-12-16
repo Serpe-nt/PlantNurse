@@ -34,7 +34,7 @@ from plantnurse.bot.plants.common import (
     op_id,
     set_marker,
 )
-from plantnurse.bot.plants.constants import NOT_CHECKED_LINE, TOO_LATE_UNDO_LINE
+from plantnurse.bot.plants.copy import COPY
 from plantnurse.bot.ui.callbacks import screen_button, screen_callback
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.paging import Page, page_row
@@ -56,6 +56,7 @@ from plantnurse.domain.bot_framework import (
 from plantnurse.domain.care_advisor import CheckWording
 from plantnurse.domain.enums import (
     CareKind,
+    Language,
     ReadingLevel,
     TaskKind,
     TaskOrigin,
@@ -144,7 +145,9 @@ def reading_buttons(wording: CheckWording, make: Any, *, prefix: str = "") -> tu
     )
 
 
-def recorded_rows(rec: Recorded, plant: Plant, *, prefix: str = "") -> list[tuple[Button, ...]]:
+def recorded_rows(
+    rec: Recorded, plant: Plant, lang: Language, *, prefix: str = ""
+) -> list[tuple[Button, ...]]:
     """Watered, I-watered-it-too and the Undo buttons of a recorded reading."""
     rows: list[tuple[Button, ...]] = []
     if rec.stale is not None:
@@ -152,7 +155,7 @@ def recorded_rows(rec: Recorded, plant: Plant, *, prefix: str = "") -> list[tupl
             rows.append(
                 (
                     Button(
-                        label=f"{prefix}💧 I watered it too",
+                        label=f"{prefix}{COPY.t(lang, 'read.btn_watered_too')}",
                         callback_data=WateredTooCb(
                             plant_id=plant.id,
                             kind=CareKind(rec.stale["care_kind"]),
@@ -165,7 +168,7 @@ def recorded_rows(rec: Recorded, plant: Plant, *, prefix: str = "") -> list[tupl
             rows.append(
                 (
                     Button(
-                        label=f"{prefix}💧 I already watered it",
+                        label=f"{prefix}{COPY.t(lang, 'read.btn_already_watered')}",
                         callback_data=WateredCb(
                             occurrence_id=rec.stale["occurrence_id"],
                             rev=plant.care_state_revision,
@@ -178,7 +181,7 @@ def recorded_rows(rec: Recorded, plant: Plant, *, prefix: str = "") -> list[tupl
         rows.append(
             (
                 Button(
-                    label=f"{prefix}💧 Watered",
+                    label=f"{prefix}{COPY.t(lang, 'read.btn_watered')}",
                     intent=ButtonIntent.done,
                     callback_data=WateredCb(
                         occurrence_id=rec.watering.id, rev=plant.care_state_revision
@@ -190,14 +193,14 @@ def recorded_rows(rec: Recorded, plant: Plant, *, prefix: str = "") -> list[tupl
     if rec.can_undo_care and rec.care_id is not None:
         undo.append(
             Button(
-                label=f"{prefix}↩ Undo watering",
+                label=f"{prefix}{COPY.t(lang, 'read.btn_undo_watering')}",
                 callback_data=UndoCb(kind="care", target_id=rec.care_id).pack(),
             )
         )
     if rec.can_undo and rec.reading is not None:
         undo.append(
             Button(
-                label=f"{prefix}↩ Undo reading",
+                label=f"{prefix}{COPY.t(lang, 'read.btn_undo_reading')}",
                 callback_data=UndoCb(kind="reading", target_id=int(rec.reading.id)).pack(),
             )
         )
@@ -206,19 +209,38 @@ def recorded_rows(rec: Recorded, plant: Plant, *, prefix: str = "") -> list[tupl
     return rows
 
 
+def stale_text(lang: Language, stale: dict[str, Any]) -> str:
+    """The line for a stale button, composed when drawn from what was recorded (codes, a name, a time)."""
+    if "text" in stale:  # a marker written before the line was composed on draw
+        return esc(stale["text"])
+    if stale["kind"] == "changed":
+        evidence = stale.get("evidence") or COPY.t(lang, "read.newer_info")
+        return COPY.t(lang, "read.stale_changed", evidence=esc(evidence))
+    if stale["state"] == TaskState.done.value:
+        return COPY.t(lang, "read.stale_done", who=esc(stale["who"]), time=stale["time"])
+    return COPY.t(lang, "read.stale_closed", state=COPY.t(lang, f"state.{stale['state']}"))
+
+
 async def recorded_lines(ctx: ScreenContext, plant: Plant, rec: Recorded, zone: str) -> list[str]:
+    lang = ctx.lang
     lines: list[str] = []
     if rec.reading is not None:
-        who = await member_name(ctx.deps, rec.reading.member_id)
+        who = await member_name(ctx.deps, rec.reading.member_id, lang)
         lines.append(
-            f"✅ Recorded: {esc(rec.label)} · {fmt_time(rec.reading.happened_at, zone)} by {esc(who)}"
+            COPY.t(
+                lang,
+                "read.recorded",
+                label=esc(rec.label),
+                time=fmt_time(rec.reading.happened_at, zone),
+                who=esc(who),
+            )
         )
     if rec.stale is not None:
-        lines.append(esc(rec.stale["text"]))
+        lines.append(stale_text(lang, rec.stale))
     elif rec.care_id is not None:
-        lines.append("💧 Watered. Thank you.")
+        lines.append(COPY.t(lang, "read.watered_thanks"))
     elif rec.watering is not None:
-        lines.append("💧 A watering is due today. Tap Watered once you have done it.")
+        lines.append(COPY.t(lang, "read.watering_due"))
     return lines
 
 
@@ -233,24 +255,25 @@ class CheckSoilScreen(Screen[CheckSoilParams]):
 
     async def render(self, ctx: ScreenContext, params: CheckSoilParams) -> View:
         deps = ctx.deps
+        lang = ctx.lang
         plant = await deps.inventory.plant(params.plant_id)
-        wording = await deps.care_advisor.check_wording(plant.id)
+        wording = await deps.care_advisor.check_wording(plant.id, lang=lang)
         head = f"👆 <b>{esc(plant.nickname)}</b>"
         if wording is None:
-            return View(text=f"{head}\n{NOT_CHECKED_LINE}")
+            return View(text=f"{head}\n{COPY.t(lang, 'line.not_checked')}")
         zone = await deps.household.time_zone()
         data = await self._flows.data(ctx.chat_id)
         rec = await recorded(ctx, plant, wording, markers(data, "rd").get(str(plant.id)))
         rows: list[tuple[Button, ...]] = []
         if rec is not None:
             lines = [head, *await recorded_lines(ctx, plant, rec, zone)]
-            advice = await deps.engine.guarded_advice(plant.id)
-            lines += ["", *advice_lines(advice)]
-            rows += recorded_rows(rec, plant)
+            advice = await deps.engine.guarded_advice(plant.id, lang=lang)
+            lines += ["", *advice_lines(advice, lang)]
+            rows += recorded_rows(rec, plant, lang)
             rows.append(
                 (
                     Button(
-                        label="👆 Another reading",
+                        label=COPY.t(lang, "read.btn_another"),
                         callback_data=AnotherCb(plant_id=plant.id).pack(),
                     ),
                 )
@@ -294,6 +317,7 @@ class SoilWalkScreen(Screen[SoilWalkParams]):
         from plantnurse.bot.registry import registry_of
 
         deps = ctx.deps
+        lang = ctx.lang
         reg = registry_of(self._c)
         if params.room_id is None:
             rooms = await deps.inventory.rooms()
@@ -301,7 +325,7 @@ class SoilWalkScreen(Screen[SoilWalkParams]):
                 (screen_button(reg, room.name, "soil_walk", SoilWalkParams(room_id=room.id)),)
                 for room in rooms
             )
-            return View(text="🧭 <b>Soil walk</b>\nWhich room are you walking through?", rows=picks)
+            return View(text=COPY.t(lang, "read.walk_title"), rows=picks)
         room = await deps.inventory.room(params.room_id)
         plants = await deps.inventory.plants_in_room(room.id)
         zone = await deps.household.time_zone()
@@ -311,11 +335,11 @@ class SoilWalkScreen(Screen[SoilWalkParams]):
         for number, plant in enumerate(plants, start=1):
             blocks.append(await self._block(ctx, plant, number, marks, zone))
         head = [
-            f"🧭 <b>Soil walk · {esc(room.name)}</b>",
-            "One tap per plant: each is its own reading.",
+            COPY.t(lang, "read.walk_head", room=esc(room.name)),
+            COPY.t(lang, "read.walk_hint"),
         ]
         if not blocks:
-            return View(text="\n".join([*head, "", "No plants in this room yet."]))
+            return View(text="\n".join([*head, "", COPY.t(lang, "read.walk_empty")]))
         chunks: list[list[_Block]] = [[]]
         used = rendered_length("\n".join(head))
         for block in blocks:
@@ -338,6 +362,7 @@ class SoilWalkScreen(Screen[SoilWalkParams]):
         nav_row = page_row(
             page,
             lambda n: screen_callback(reg, "soil_walk", SoilWalkParams(room_id=room_id, page=n)),
+            lang,
         )
         if nav_row:
             rows.append(nav_row)
@@ -347,10 +372,11 @@ class SoilWalkScreen(Screen[SoilWalkParams]):
         self, ctx: ScreenContext, plant: Plant, number: int, marks: dict[str, Any], zone: str
     ) -> _Block:
         deps = ctx.deps
-        wording = await deps.care_advisor.check_wording(plant.id)
+        lang = ctx.lang
+        wording = await deps.care_advisor.check_wording(plant.id, lang=lang)
         name = f"{number}. <b>{esc(plant.nickname)}</b>"
         if wording is None:
-            return _Block([f"{name} · not checked (water change or top-up)"], [])
+            return _Block([COPY.t(lang, "read.walk_not_checked", name=name)], [])
         rec = await recorded(ctx, plant, wording, marks.get(str(plant.id)))
         if rec is None:
             rev = plant.care_state_revision
@@ -370,10 +396,10 @@ class SoilWalkScreen(Screen[SoilWalkParams]):
         if rec.reading is not None:
             lines[0] = f"{name} · ✅ {esc(rec.label)} · {fmt_time(rec.reading.happened_at, zone)}"
         if rec.stale is not None:
-            lines.append(esc(rec.stale["text"]))
+            lines.append(stale_text(lang, rec.stale))
         elif rec.care_id is not None:
-            lines.append("💧 Watered.")
-        return _Block(lines, recorded_rows(rec, plant, prefix=f"{number} · "))
+            lines.append(COPY.t(lang, "read.watered"))
+        return _Block(lines, recorded_rows(rec, plant, lang, prefix=f"{number} · "))
 
 
 def _record_ref_id(ref: str | None) -> int | None:
@@ -381,33 +407,32 @@ def _record_ref_id(ref: str | None) -> int | None:
 
 
 async def _stale_marker(
-    deps: BotDeps, result: AlreadyResolved | AdviceChanged, occurrence: Occurrence
+    deps: BotDeps, result: AlreadyResolved | AdviceChanged, occurrence: Occurrence, lang: Language
 ) -> dict[str, Any]:
+    """What a stale button found, as codes and facts: the line is composed when it is drawn (stale_text)."""
     if (
         isinstance(result, AlreadyResolved)
         and result.state is TaskState.superseded
         and occurrence.kind in WATERINGS
-    ):  # care-rules 5.3: a superseded watering is "advice changed", not "handled"
-        advice = await deps.engine.guarded_advice(occurrence.plant_id)
+    ):
+        # care-rules 5.3: a superseded watering is "advice changed", not "handled"
+        advice = await deps.engine.guarded_advice(occurrence.plant_id, lang=lang)
         result = AdviceChanged(
             current_action=advice.action, evidence=(*advice.evidence, *advice.estimates)
         )
     if isinstance(result, AlreadyResolved):
         zone = await deps.household.time_zone()
-        who = await member_name(deps, result.by)
-        if result.state is TaskState.done:
-            text = f"{who} already did this at {fmt_time(result.at, zone)}."
-        else:
-            text = f"This was already closed ({result.state.value})."
+        who = await member_name(deps, result.by, lang)
         return {
             "kind": "already",
-            "text": text,
+            "who": who,
+            "time": fmt_time(result.at, zone),
+            "state": result.state.value,
             "care_kind": occurrence.kind.value if occurrence.kind in WATERINGS else None,
         }
-    evidence = result.evidence[0].summary if result.evidence else "newer information came in"
     return {
         "kind": "changed",
-        "text": f"The advice has changed: {evidence}",
+        "evidence": result.evidence[0].summary if result.evidence else None,
         "occurrence_id": int(occurrence.id),
     }
 
@@ -442,7 +467,7 @@ def build_router() -> Router:
         plant_id = callback_data.plant_id
         wording = await deps.care_advisor.check_wording(plant_id)
         if wording is None:
-            await nav.refresh(notice=NOT_CHECKED_LINE)
+            await nav.refresh(notice=COPY.t(ctx.lang, "line.not_checked"))
             return
         result = await deps.care.record_reading(
             actor,
@@ -478,7 +503,7 @@ def build_router() -> Router:
         occurrence = await deps.tasks.get(callback_data.occurrence_id)
         wording = await deps.care_advisor.check_wording(occurrence.plant_id)
         if wording is None:
-            await nav.refresh(notice=NOT_CHECKED_LINE)
+            await nav.refresh(notice=COPY.t(ctx.lang, "line.not_checked"))
             return
         result = await deps.tasks.complete(
             actor,
@@ -521,7 +546,7 @@ def build_router() -> Router:
             )
             await nav.refresh()
             return
-        stale = await _stale_marker(deps, result, occurrence)
+        stale = await _stale_marker(deps, result, occurrence, ctx.lang)
         await set_marker(state, "rd", key, marker_value(ctx, stale=stale))
         await nav.refresh()
 
@@ -579,7 +604,7 @@ def build_router() -> Router:
             )
             marker.update(care_id=int(logged.entry.id), stale=None)
         else:
-            marker["stale"] = await _stale_marker(deps, result, occurrence)
+            marker["stale"] = await _stale_marker(deps, result, occurrence, ctx.lang)
         await set_marker(state, "rd", key, marker)
         await nav.refresh()
 
@@ -618,6 +643,7 @@ def build_router() -> Router:
         query: CallbackQuery,
         callback_data: UndoCb,
         actor: Actor,
+        ctx: ScreenContext,
         deps: BotDeps,
         nav: Navigator,
         state: FSMContext,
@@ -628,10 +654,10 @@ def build_router() -> Router:
         except Refused as exc:
             if exc.code != "undo_expired":
                 raise
-            await nav.refresh(notice=TOO_LATE_UNDO_LINE)
+            await nav.refresh(notice=COPY.t(ctx.lang, "line.too_late_undo"))
             return
         await drop_markers(state, tuple(int(p) for p in result.plant_ids))
-        await nav.refresh(notice=None if result.undone else "That was already undone.")
+        await nav.refresh(notice=None if result.undone else COPY.t(ctx.lang, "line.undone"))
 
     return router
 

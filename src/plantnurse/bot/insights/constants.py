@@ -4,37 +4,34 @@ from __future__ import annotations
 
 from typing import Final
 
+from plantnurse.bot.insights.copy import COPY
+from plantnurse.domain.enums import Language
+
 HISTORY_PER_PAGE: Final = 6  # care entries and readings on one History page
 REPORT_PLANTS_PER_PAGE: Final = 10  # plants listed on one page of the health report
-REPORT_BADGE: Final = (
-    "📋 <b>Report ready</b>: your monthly plant report is waiting. Open it from Health report."
-)
+REPORT_BADGE: Final = COPY.t(Language.en, "help.badge_report")
 SPEND_PRESETS: Final = (5, 10, 20, 50)  # soft spend thresholds on offer, in US dollars a month
 STATS_WEEKS: Final = 8  # weeks of care days shown in Stats
 WRONG_NOTE_MAX: Final = 300  # characters of the note for "This profile looks wrong"
 TOUR_STEPS: Final = 3  # screens of the guided tour
 
 # Copy
-WRONG_LABEL: Final = "🧐 This profile looks wrong"
-WRONG_ASK: Final = "What looks wrong about the care profile for this species? Write a short note and I will rebuild it."
-WRONG_TOO_LONG: Final = "Please keep the note under 300 characters."
-WRONG_UNAVAILABLE: Final = (
-    "I could not rebuild the profile just now. Nothing changed; please try again later."
-)
-WRONG_DONE: Final = "Profile rebuilt. It is an estimate until the admin reviews it."
-NO_SPECIES_LINE: Final = "Name the species first, then I can rebuild its profile."
-NOT_ALLOWED_LINE: Final = "Only the household admin can do that."
-UPGRADE_LABEL: Final = "💡 Apply suggestion"
-UPGRADE_CHANGED: Final = "That suggestion has changed, so nothing was recorded."
-VOID_ASK: Final = "It stays in the list marked voided, and the plant's schedule is recalculated."
-VOID_DONE: Final = "Voided."
-ART_OFF_LINE: Final = "Art is off. Turn it on to use approved pictures."
-PORTRAIT_LINE: Final = "Plant portrait: waiting for Meta's data-retention terms."
+WRONG_LABEL: Final = COPY.t(Language.en, "wrong.label")
+WRONG_ASK: Final = COPY.t(Language.en, "wrong.ask")
+WRONG_TOO_LONG: Final = COPY.t(Language.en, "wrong.too_long")
+WRONG_UNAVAILABLE: Final = COPY.t(Language.en, "wrong.unavailable")
+WRONG_DONE: Final = COPY.t(Language.en, "wrong.done")
+NO_SPECIES_LINE: Final = COPY.t(Language.en, "wrong.no_species")
+NOT_ALLOWED_LINE: Final = COPY.t(Language.en, "line.not_allowed")
+UPGRADE_LABEL: Final = COPY.t(Language.en, "upgrade.label")
+UPGRADE_CHANGED: Final = COPY.t(Language.en, "upgrade.changed")
+VOID_ASK: Final = COPY.t(Language.en, "void.ask")
+VOID_DONE: Final = COPY.t(Language.en, "void.done")
+ART_OFF_LINE: Final = COPY.t(Language.en, "art.off_line")
+PORTRAIT_LINE: Final = COPY.t(Language.en, "art.portrait")
 
 # How an art key reads on the Art screen (the part after the colon fills the braces).
 ASSET_WORDS: Final = {
-    "species": "picture of {}",
-    "backdrop": "backdrop {}",
-    "avatar": "bot profile picture {}",
-    "splash": "welcome picture {}",
-}
+    kind: COPY.t(Language.en, f"asset.{kind}").replace("{name}", "{}")
+    for kind in ("species", "backdrop", "avatar", "splash")
+}  # English patterns; asset_label() words them per reader

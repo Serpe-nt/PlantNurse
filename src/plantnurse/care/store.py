@@ -13,11 +13,12 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from plantnurse.care.deps import Deps
-from plantnurse.care.wording import ESTIMATE_KINDS, RISK_TEXT
+from plantnurse.care.wording import ESTIMATE_KINDS, risk_text
 from plantnurse.db.models.care import CareProtocolRow, StandingRiskRow
 from plantnurse.domain import events as ev
 from plantnurse.domain.care_advisor import StandingRisk, TriggerFact
 from plantnurse.domain.enums import (
+    Language,
     PestType,
     ProtocolKind,
     ProtocolState,
@@ -59,8 +60,8 @@ def _protocol(row: CareProtocolRow) -> Protocol:
     )
 
 
-def _risk(row: StandingRiskRow) -> StandingRisk:
-    explanation, fix = RISK_TEXT[row.kind]
+def _risk(row: StandingRiskRow, lang: Language = Language.en) -> StandingRisk:
+    explanation, fix = risk_text(lang, row.kind)
     facts = tuple(sorted((TriggerFact(**f) for f in (row.trigger or [])), key=lambda f: f.name))
     return StandingRisk(
         risk_id=RiskId(row.id),
@@ -98,19 +99,19 @@ class Store:
             return _risk(row) if row is not None else None
 
     async def risks_of(
-        self, plant_id: PlantId, *, open_only: bool = True
+        self, plant_id: PlantId, *, open_only: bool = True, lang: Language = Language.en
     ) -> tuple[StandingRisk, ...]:
         stmt = select(StandingRiskRow).where(StandingRiskRow.plant_id == plant_id)
         if open_only:
             stmt = stmt.where(StandingRiskRow.closed_at.is_(None))
         async with self.d.c.db.session() as s:
-            return _ordered([_risk(r) for r in (await s.execute(stmt)).scalars()])
+            return _ordered([_risk(r, lang) for r in (await s.execute(stmt)).scalars()])
 
-    async def open_risks_all(self) -> tuple[StandingRisk, ...]:
+    async def open_risks_all(self, lang: Language = Language.en) -> tuple[StandingRisk, ...]:
         """Open risks of every plant, ordered by plant then kind order (the caller drops archived plants)."""
         stmt = select(StandingRiskRow).where(StandingRiskRow.closed_at.is_(None))
         async with self.d.c.db.session() as s:
-            rows = [_risk(r) for r in (await s.execute(stmt)).scalars()]
+            rows = [_risk(r, lang) for r in (await s.execute(stmt)).scalars()]
         return tuple(
             sorted(
                 rows, key=lambda r: (r.plant_id, RISK_ORDER.index(r.kind), r.opened_at, r.risk_id)

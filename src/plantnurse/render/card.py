@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import math
 
-from plantnurse.domain.enums import DecisionAction
+from plantnurse.domain.enums import DecisionAction, Language
 from plantnurse.domain.render import PlaceholderRef, PlantCardInput
-from plantnurse.render import theme
+from plantnurse.render import copy, theme
 from plantnurse.render.constants import CARD_RISKS_SHOWN
 from plantnurse.render.layout import (
     Box,
@@ -27,44 +27,47 @@ INNER_X = M + 36
 INNER_W = WIDTH - 2 * (M + 36)
 
 
-def species_text(inp: PlantCardInput) -> str:
+def species_text(inp: PlantCardInput, lang: Language = Language.en) -> str:
     s = inp.species
     if s.state == "not_identified" or not s.name:
-        return "Species not identified"
-    return s.name if s.state == "confirmed" else f"{s.name} (estimate)"
+        return copy.t(lang, "card.species_none")
+    return s.name if s.state == "confirmed" else copy.estimate(lang, s.name)
 
 
-def watering_text(inp: PlantCardInput) -> str:
+def watering_text(inp: PlantCardInput, lang: Language = Language.en) -> str:
     w = inp.last_watering
     if w is None:
-        return "Last watering not known"
-    day = theme.long_date(w.on)
+        return copy.t(lang, "card.watering_unknown")
+    day = copy.day(lang, w.on)
     if w.reported:
-        return f"Watered around {day} (reported)"
-    return f"Watered {day} by {w.member_name}" if w.member_name else f"Watered {day}"
+        return copy.t(lang, "card.watered_reported", day=day)
+    if w.member_name:
+        return copy.t(lang, "card.watered_by", day=day, name=w.member_name)
+    return copy.t(lang, "card.watered", day=day)
 
 
-def next_text(inp: PlantCardInput) -> str | None:
+def next_text(inp: PlantCardInput, lang: Language = Language.en) -> str | None:
     if inp.archived:
-        return "Archived: no care advice"
+        return copy.t(lang, "card.archived_note")
     n = inp.next_action
     if n is None:
         return None
-    text = f"Next: {theme.ACTION_WORD[n.action]}"
+    text = copy.t(lang, "card.next", action=copy.action_word(lang, n.action))
     if n.action is DecisionAction.water and n.amount_ml:
-        text += f", about {n.amount_ml} ml"
+        text += copy.t(lang, "card.next_amount", ml=n.amount_ml)
     return text
 
 
-def light_text(inp: PlantCardInput) -> str:
+def light_text(inp: PlantCardInput, lang: Language = Language.en) -> str:
     light = inp.light
     if light.no_species:
-        return theme.NEEDS_SPECIES_TEXT
+        return copy.t(lang, "needs_species")
     if light.unavailable is not None:
-        return theme.UNAVAILABLE_TEXT[light.unavailable]
+        return copy.unavailable_text(lang, light.unavailable)
     if light.band is None:
-        return "Light not available right now"
-    return f"Light: {theme.VERDICT_WORD[light.band]} (estimate)"
+        return copy.t(lang, "unavailable.service_unavailable")
+    verdict = copy.verdict_word(lang, light.band)
+    return copy.estimate(lang, copy.t(lang, "card.light", verdict=verdict))
 
 
 def _leaf(
@@ -107,7 +110,7 @@ def draw_placeholder(b: Builder, box: Box) -> None:
     b.polygon(pot, (196, 120, 82), "placeholder")
 
 
-def build_plant_card(inp: PlantCardInput) -> Spec:
+def build_plant_card(inp: PlantCardInput, lang: Language = Language.en) -> Spec:
     b = Builder(WIDTH, HEIGHT)
     backdrop = inp.backdrop is not None
     if inp.backdrop is not None:
@@ -121,7 +124,7 @@ def build_plant_card(inp: PlantCardInput) -> Spec:
     status = b.badge(
         x,
         PHOTO_BOX.y0 + 24,
-        theme.STATUS_WORD[inp.status],
+        copy.status_word(lang, inp.status),
         theme.SIZE_SMALL,
         theme.STATUS_COLOR[inp.status],
         theme.STATUS_ICON[inp.status],
@@ -131,7 +134,7 @@ def build_plant_card(inp: PlantCardInput) -> Spec:
         b.badge(
             status.x1 + 12,
             PHOTO_BOX.y0 + 24,
-            "Archived",
+            copy.t(lang, "card.archived"),
             theme.SIZE_SMALL,
             theme.UNKNOWN,
             None,
@@ -147,7 +150,7 @@ def build_plant_card(inp: PlantCardInput) -> Spec:
     b.text(
         INNER_X,
         y + 2,
-        ellipsize(species_text(inp), theme.SIZE_BODY, INNER_W),
+        ellipsize(species_text(inp, lang), theme.SIZE_BODY, INNER_W),
         theme.SIZE_BODY,
         theme.MUTED,
         role="species",
@@ -170,7 +173,7 @@ def build_plant_card(inp: PlantCardInput) -> Spec:
     fill = theme.VERDICT_COLOR[light.band] if light.band else theme.UNKNOWN
     icon = theme.VERDICT_ICON[light.band] if light.band else "unknown"
     lines = fit_lines(
-        light_text(inp),
+        light_text(inp, lang),
         INNER_W - 2 * r - 16,
         start=theme.SIZE_BODY,
         minimum=24,
@@ -202,7 +205,7 @@ def build_plant_card(inp: PlantCardInput) -> Spec:
         chip = b.badge(
             INNER_X,
             y + 8,
-            "Scorch risk",
+            copy.t(lang, "card.scorch"),
             theme.SIZE_SMALL,
             theme.SCORCH_COLOR,
             "warn",
@@ -210,27 +213,34 @@ def build_plant_card(inp: PlantCardInput) -> Spec:
         )
         y = chip.y1 + 8
     y += 14
-    nxt = next_text(inp)
+    nxt = next_text(inp, lang)
     if nxt:
         b.text(INNER_X, y, ellipsize(nxt, theme.SIZE_BODY, INNER_W), theme.SIZE_BODY, role="next")
         y += line_height(theme.SIZE_BODY) + 12
     b.text(
         INNER_X,
         y,
-        ellipsize(watering_text(inp), theme.SIZE_BODY, INNER_W),
+        ellipsize(watering_text(inp, lang), theme.SIZE_BODY, INNER_W),
         theme.SIZE_BODY,
         role="watering",
     )
     y += line_height(theme.SIZE_BODY) + 22
 
     if inp.risks:
-        b.text(INNER_X, y, "Open risks", theme.SIZE_SMALL, theme.MUTED, role="risks_heading")
+        b.text(
+            INNER_X,
+            y,
+            copy.t(lang, "card.risks"),
+            theme.SIZE_SMALL,
+            theme.MUTED,
+            role="risks_heading",
+        )
         y += line_height(theme.SIZE_SMALL) + 4
-        labels = [theme.RISK_LABEL[k] for k in inp.risks[:CARD_RISKS_SHOWN]]
+        labels = [copy.risk_label(lang, k) for k in inp.risks[:CARD_RISKS_SHOWN]]
         more = len(inp.risks) - CARD_RISKS_SHOWN
         chips = [(label, theme.ACCENT) for label in labels]
         if more > 0:
-            chips.append((f"+{more} more", theme.UNKNOWN))
+            chips.append((copy.t(lang, "card.more", count=more), theme.UNKNOWN))
         x = INNER_X
         for label, color in chips:
             width = text_width(label, theme.SIZE_TINY, True) + 28

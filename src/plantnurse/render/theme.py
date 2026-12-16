@@ -1,6 +1,7 @@
 """The visual theme: palette, type scale, spacing, words, icons (render.md rule 13).
 
 Colour is never the only signal: every status and verdict colour is paired with an icon and a word.
+The words themselves live in render/copy.py; the English constants here are for callers without a language.
 Bump constants.THEME_VERSION when anything here changes.
 """
 
@@ -12,11 +13,14 @@ from typing import Final
 from plantnurse.domain.enums import (
     CareKind,
     DecisionAction,
+    Language,
     LightBand,
     PlantStatus,
     StandingRiskKind,
     UnavailableReason,
 )
+from plantnurse.i18n import fmt_date
+from plantnurse.render import copy
 
 type Color = tuple[int, int, int] | tuple[int, int, int, int]
 
@@ -51,12 +55,10 @@ MARGIN: Final[int] = 48  # outer margin of every image
 GAP: Final[int] = 16  # default gap between blocks
 RADIUS: Final[int] = 28  # corner radius of panels and photos
 
-VERDICT_WORD: Final = {  # exactly the four light verdicts (LightBand), nothing else
-    LightBand.too_dark: "too dark",
-    LightBand.low: "low",
-    LightBand.good: "good",
-    LightBand.very_bright: "very bright",
-}
+# The English words, for callers and tests that hold no language; images are drawn through render.copy.
+VERDICT_WORD: Final = {
+    band: copy.verdict_word(Language.en, band) for band in LightBand
+}  # exactly the four verdicts
 VERDICT_COLOR: Final[dict[LightBand, Color]] = {
     LightBand.too_dark: (84, 99, 140),
     LightBand.low: (232, 176, 56),
@@ -71,11 +73,7 @@ VERDICT_ICON: Final = {
 }
 SCORCH_COLOR: Final[Color] = (190, 40, 40)  # scorch warning, always with a warning icon
 
-STATUS_WORD: Final = {
-    PlantStatus.healthy: "Healthy",
-    PlantStatus.stressed: "Stressed",
-    PlantStatus.critical: "Critical",
-}
+STATUS_WORD: Final = {s: copy.status_word(Language.en, s) for s in PlantStatus}
 STATUS_COLOR: Final[dict[PlantStatus, Color]] = {
     PlantStatus.healthy: (46, 125, 84),
     PlantStatus.stressed: (201, 138, 27),
@@ -87,60 +85,20 @@ STATUS_ICON: Final = {
     PlantStatus.critical: "cross",
 }
 
-RISK_LABEL: Final = {  # one fixed short label per standing risk
-    StandingRiskKind.no_drainage: "No drainage",
-    StandingRiskKind.pot_too_large: "Pot too large",
-    StandingRiskKind.too_dark: "Too dark here",
-    StandingRiskKind.scorch_risk: "Scorch risk",
-    StandingRiskKind.radiator: "Near a radiator",
-    StandingRiskKind.cold_draught: "Cold draught",
-    StandingRiskKind.species_unknown: "Species unknown",
-    StandingRiskKind.chronically_wet: "Stays too wet",
-    StandingRiskKind.dries_too_fast: "Dries out fast",
-    StandingRiskKind.new_to_home: "New to the home",
-    StandingRiskKind.outgrown_pot: "Outgrown pot",
-}
+RISK_LABEL: Final = {
+    k: copy.risk_label(Language.en, k) for k in StandingRiskKind
+}  # one fixed short label each
 
-ACTION_WORD: Final = {
-    DecisionAction.water: "water",
-    DecisionAction.check_first: "check the soil first",
-    DecisionAction.skip: "nothing to do now",
-    DecisionAction.alert: "needs attention",
-}
+ACTION_WORD: Final = {a: copy.action_word(Language.en, a) for a in DecisionAction}
 
-CARE_WORD: Final = {
-    CareKind.water: "Watered",
-    CareKind.feed: "Fed",
-    CareKind.mist: "Misted",
-    CareKind.rotate: "Rotated",
-    CareKind.clean_leaves: "Leaves cleaned",
-    CareKind.repot: "Repotted",
-    CareKind.pest_check: "Pest check",
-    CareKind.pest_treatment: "Pest treatment",
-    CareKind.refill: "Reservoir refilled",
-    CareKind.water_change: "Water changed",
-    CareKind.flush: "Flushed",
-    CareKind.humidity_care: "Humidity care",
-    CareKind.isolate: "Isolated",
-    CareKind.set_traps: "Traps set",
-}
+CARE_WORD: Final = {k: copy.care_word(Language.en, k) for k in CareKind}
 
-# Light not available, by reason (render.md rule 10).
-UNAVAILABLE_TEXT: Final = {
-    UnavailableReason.no_location: "Light not available: set your city in Settings",
-    UnavailableReason.no_placement: "Light not available: set where this plant stands",
-    UnavailableReason.not_computed: "Light not computed yet",
-    UnavailableReason.computing: "Light not computed yet",
-    UnavailableReason.service_unavailable: "Light not available right now",
-    UnavailableReason.outdoor: "Light not available right now",
-}
-NEEDS_SPECIES_TEXT: Final = "Light: needs the species"
-ESTIMATE_FOOTER: Final = "Light values are estimates"
-UNREVIEWED_FOOTER: Final = "Thresholds from an unreviewed species profile (estimate)"
-DEFAULT_HEIGHT_FOOTER: Final = "Height not entered (estimate)"
-
-MONTHS: Final = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-WEEKDAYS: Final = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+# Light not available, by reason (render.md rule 10), and the footers, in English.
+UNAVAILABLE_TEXT: Final = {r: copy.unavailable_text(Language.en, r) for r in UnavailableReason}
+NEEDS_SPECIES_TEXT: Final = copy.t(Language.en, "needs_species")
+ESTIMATE_FOOTER: Final = copy.t(Language.en, "footer.estimate")
+UNREVIEWED_FOOTER: Final = copy.estimate(Language.en, copy.t(Language.en, "footer.unreviewed"))
+DEFAULT_HEIGHT_FOOTER: Final = copy.estimate(Language.en, copy.t(Language.en, "footer.height"))
 
 
 def on_color(fill: Color) -> Color:
@@ -149,11 +107,11 @@ def on_color(fill: Color) -> Color:
     return BLACK if luma > 150 else WHITE
 
 
-def short_date(day: date) -> str:
+def short_date(day: date, lang: Language = Language.en) -> str:
     """ "1 Dec": an absolute date without weekday, independent of any locale."""
-    return f"{day.day} {MONTHS[day.month - 1]}"
+    return fmt_date(lang, day, "day_short")
 
 
-def long_date(day: date) -> str:
+def long_date(day: date, lang: Language = Language.en) -> str:
     """ "Tue 1 Dec": an absolute date with weekday, independent of any locale."""
-    return f"{WEEKDAYS[day.weekday()]} {day.day} {MONTHS[day.month - 1]}"
+    return fmt_date(lang, day, "day")

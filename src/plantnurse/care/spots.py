@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 from plantnurse.care import constants as k
+from plantnurse.care.copy import CARE
 from plantnurse.care.deps import Deps
 from plantnurse.care.store import Store
-from plantnurse.care.wording import OUTDOOR_TEXT, UNAVAILABLE_TEXT, month_name
+from plantnurse.care.wording import EN, month_of
 from plantnurse.domain.care_advisor import BestSpotAdvice, SpotOption, SpotPlace, SteppedMove
 from plantnurse.domain.enums import (
     BestSpotOutcome,
     HeatmapSpotKind,
     IssueKey,
+    Language,
     LightBand,
     ProtocolKind,
     TaskKind,
@@ -33,6 +36,7 @@ from plantnurse.domain.light_weather import (
     window_span,
 )
 from plantnurse.domain.services import Plant, Room, Window
+from plantnurse.i18n import fmt_number
 
 LOW = (LightBand.too_dark, LightBand.low)
 
@@ -69,13 +73,27 @@ def _lateral(room: Room, w: Window, x: float, y: float) -> float:
     return (x - cx) * rx + (y - cy) * ry
 
 
-def spot_words(room: Room, spot: RatedSpot) -> str:
-    """ "{Room}: {position}" relative to the nearest window of the room (care-advisor.md 5 rule 7)."""
+@dataclass(frozen=True)
+class Where:
+    """What the words of a spot say, as codes: two spots with an equal Where read the same."""
+
+    room_id: int
+    position: str  # from_wall, sill, right_by, metre_back or metres_back
+    metres: float  # half-metre distance of from_wall and metres_back, else 0
+    wall: str | None = None  # the nearest wall of a room without windows
+    facing: str | None = None  # compass8 of the window the words refer to
+    number: int | None = None  # its number among windows of that direction, when several
+    side: str | None = None  # right or left of the window
+    height: str | None = None  # a key of constants.HEIGHT_WORDS
+
+
+def where_of(room: Room, spot: RatedSpot) -> Where:
+    """Where a spot lies relative to the nearest window of the room (care-advisor.md 5 rule 7)."""
     x, y = spot.spot.x_m, spot.spot.y_m
     if not room.windows:
         walls = {w: _wall_distance(room, w, x, y) for w in Wall}
         wall = min(walls, key=lambda w: (walls[w], w.value))
-        return f"{room.name}: about {_half(walls[wall]):g} metres from wall {wall.value}"
+        return Where(room.id, "from_wall", _half(walls[wall]), wall=wall.value)
     win = next((w for w in room.windows if w.id == spot.spot.window_id), None)
     if win is None:
         win = min(
@@ -86,16 +104,6 @@ def spot_words(room: Room, spot: RatedSpot) -> str:
             ),
         )
     facing = compass8(wall_azimuth(room.rotation_deg, win.wall)).value
-    name = {
-        "n": "north",
-        "ne": "north-east",
-        "e": "east",
-        "se": "south-east",
-        "s": "south",
-        "sw": "south-west",
-        "w": "west",
-        "nw": "north-west",
-    }[facing]
     same = sorted(
         (
             w
@@ -104,26 +112,54 @@ def spot_words(room: Room, spot: RatedSpot) -> str:
         ),
         key=lambda w: (_lateral(room, w, *_centre(room, w)), w.id),
     )
-    label = f"{name} window" + (f" {same.index(win) + 1}" if len(same) > 1 else "")
+    number = same.index(win) + 1 if len(same) > 1 else None
+    metres = 0.0
     if spot.spot.kind is HeatmapSpotKind.sill:
-        text = f"on the sill of the {label}"
+        position = "sill"
     else:
         d = _wall_distance(room, win.wall, x, y)
         if d < k.SPOT_BANDS_M[0]:
-            text = f"right by the {label}"
+            position = "right_by"
         elif d < k.SPOT_BANDS_M[1]:
-            text = f"about a metre back from the {label}"
+            position = "metre_back"
         else:
-            text = f"about {_half(d):g} metres back from the {label}"
-    side = _lateral(room, win, x, y)
-    if side > win.width_m / 2 + k.SPOT_SIDE_M:
-        text += ", to its right"
-    elif side < -(win.width_m / 2 + k.SPOT_SIDE_M):
-        text += ", to its left"
+            position, metres = "metres_back", _half(d)
+    side_of = _lateral(room, win, x, y)
+    side = None
+    if side_of > win.width_m / 2 + k.SPOT_SIDE_M:
+        side = "right"
+    elif side_of < -(win.width_m / 2 + k.SPOT_SIDE_M):
+        side = "left"
+    height = None
     if spot.spot.kind is not HeatmapSpotKind.sill:
         height = min(k.HEIGHT_WORDS, key=lambda hw: abs(hw[0] - spot.spot.height_m))[1]
-        text += f" {height}"
-    return f"{room.name}: {text}"
+    return Where(room.id, position, metres, None, facing, number, side, height)
+
+
+def spot_words(room: Room, spot: RatedSpot, lang: Language = EN) -> str:
+    """ "{Room}: {position}" in the reader's language."""
+    return words_of(room, where_of(room, spot), lang)
+
+
+def words_of(room: Room, where: Where, lang: Language = EN) -> str:
+    t = CARE.t
+    metres = fmt_number(lang, where.metres, None)
+    if where.wall is not None:
+        text = t(lang, "spot.from_wall", metres=metres, wall=where.wall)
+        return t(lang, "spot.words", room=room.name, text=text)
+    assert where.facing is not None
+    direction = t(lang, f"dir.{where.facing}")
+    label = (
+        t(lang, "window.label", direction=direction)
+        if where.number is None
+        else t(lang, "window.numbered", direction=direction, n=where.number)
+    )
+    text = t(lang, f"spot.{where.position}", metres=metres, window=label)
+    if where.side is not None:
+        text += t(lang, f"spot.side_{where.side}")
+    if where.height is not None:
+        text += t(lang, f"spot.height_{where.height}")
+    return t(lang, "spot.words", room=room.name, text=text)
 
 
 def _centre(room: Room, w: Window) -> tuple[float, float]:
@@ -136,13 +172,15 @@ class Spots:
         self.d = deps
         self.s = store
 
-    def _not_available(self, plant_id: PlantId, reason: UnavailableReason) -> BestSpotAdvice:
+    def _not_available(
+        self, plant_id: PlantId, reason: UnavailableReason, lang: Language
+    ) -> BestSpotAdvice:
         outdoor = reason is UnavailableReason.outdoor
         return BestSpotAdvice(
             plant_id=plant_id,
             outcome=BestSpotOutcome.not_available,
             key="spot.not_available",
-            text=OUTDOOR_TEXT if outdoor else UNAVAILABLE_TEXT,
+            text=CARE.t(lang, "spot.outdoor" if outdoor else "spot.unavailable"),
             current_band=None,
             current_dli=None,
             spots=(),
@@ -164,13 +202,13 @@ class Spots:
             IssueKey.scorch,
         )
 
-    async def best_spot(self, plant_id: PlantId) -> BestSpotAdvice:
+    async def best_spot(self, plant_id: PlantId, lang: Language = EN) -> BestSpotAdvice:
         plant = await self.d.inventory.plant(plant_id)
         if plant.outdoor:
-            return self._not_available(plant_id, UnavailableReason.outdoor)
+            return self._not_available(plant_id, UnavailableReason.outdoor, lang)
         light = self.d.light
         if light is None:
-            return self._not_available(plant_id, UnavailableReason.service_unavailable)
+            return self._not_available(plant_id, UnavailableReason.service_unavailable, lang)
         profile = await self.d.profile(plant)
         try:
             verdict = await light.light_verdict(
@@ -181,10 +219,10 @@ class Spots:
             )
             outlook = await light.outlook(plant_id, profile.light_class, profile.sun_tolerance)
         except NotAvailable as err:
-            return self._not_available(plant_id, err.reason)
+            return self._not_available(plant_id, err.reason, lang)
         warning = next(
             (
-                f"From {month_name(m.month)} this spot gets strong direct sun; move it back from the window before then."
+                CARE.t(lang, "spot.scorch_warning", month=month_of(lang, m.month))
                 for m in outlook.months[1 : 1 + k.SCORCH_LOOKAHEAD_MONTHS]
                 if m.spring_rise_scorch
             ),
@@ -201,14 +239,11 @@ class Spots:
             )  # fmt: skip
 
         if not scorch and band not in LOW:
-            return done(BestSpotOutcome.fine, "This spot suits it.")
+            return done(BestSpotOutcome.fine, CARE.t(lang, "spot.fine"))
         if await self._hold(plant_id):
-            return done(
-                BestSpotOutcome.hold_in_place,
-                "Keep it where it is for now: moving adds stress early in recovery.",
-            )
+            return done(BestSpotOutcome.hold_in_place, CARE.t(lang, "spot.hold_in_place"))
         if not cmp.ranked and cmp.rooms_without_heatmap:
-            return self._not_available(plant_id, UnavailableReason.computing)
+            return self._not_available(plant_id, UnavailableReason.computing, lang)
         pool = [c for c in cmp.ranked if not self._is_current(plant, c)]
         if scorch:
             pool = [c for c in pool if not c.scorch_risk]
@@ -219,7 +254,7 @@ class Spots:
             chosen = [c for c in pool if c.growing_season_dli > dli]
             if not chosen:
                 return done(
-                    BestSpotOutcome.brightest_already, "This is the brightest spot you have."
+                    BestSpotOutcome.brightest_already, CARE.t(lang, "spot.brightest_already")
                 )
         else:
             chosen = [c for c in pool if c.growing_season_dli >= th.good_growth_min]
@@ -230,10 +265,7 @@ class Spots:
                     if c.growing_season_dli >= th.survival_min and c.growing_season_dli > dli
                 ]
             if not chosen:
-                return done(
-                    BestSpotOutcome.no_adequate_spot,
-                    "No spot in your home is bright enough for this plant.",
-                )
+                return done(BestSpotOutcome.no_adequate_spot, CARE.t(lang, "spot.no_adequate_spot"))
         order = {LightBand.good: 0, LightBand.very_bright: 1}
         chosen.sort(
             key=lambda c: (
@@ -243,21 +275,22 @@ class Spots:
         )  # fmt: skip
         rooms: dict[int, Room] = {}
         options: list[SpotOption] = []
-        seen: set[str] = set()
+        seen: set[Where] = set()
         for cand in chosen:
             room = rooms.get(cand.room_id) or await self.d.inventory.room(cand.room_id)
             rooms[cand.room_id] = room
-            place = self._place(cand, spot_words(room, cand), compare_only)
-            if place.words in seen:
+            where = where_of(room, cand)
+            if where in seen:  # the same spot in words: keep the best one
                 continue
-            seen.add(place.words)
+            seen.add(where)
+            place = self._place(cand, words_of(room, where, lang), compare_only)
             step = None
             if cand.growing_season_dli > k.STEP_RATIO * dli:
-                step = await self._step(pool, cand, dli, rooms, compare_only)
+                step = await self._step(pool, cand, dli, rooms, compare_only, lang)
             options.append(SpotOption(place=place, step=step))
             if len(options) == k.MAX_SPOTS:
                 break
-        head = "Brighter spots you have:" if compare_only else "Better spots for this plant:"
+        head = CARE.t(lang, "spot.head_compare" if compare_only else "spot.head_move")
         outcome = BestSpotOutcome.compare_only if compare_only else BestSpotOutcome.move
         return done(outcome, head, tuple(options))
 
@@ -276,6 +309,7 @@ class Spots:
         current: float,
         rooms: dict[int, Room],
         compare_only: bool,
+        lang: Language,
     ) -> SteppedMove | None:
         between = [c for c in pool if current < c.growing_season_dli < final.growing_season_dli]
         if not between:
@@ -288,9 +322,9 @@ class Spots:
         room = rooms.get(first.room_id) or await self.d.inventory.room(first.room_id)
         rooms[first.room_id] = room
         return SteppedMove(
-            first=self._place(first, spot_words(room, first), compare_only),
+            first=self._place(first, spot_words(room, first, lang), compare_only),
             days=k.STEP_DAYS,
-            text=f"First {k.STEP_DAYS} days here, then the final spot.",
+            text=CARE.n(lang, "spot.step", k.STEP_DAYS),
         )
 
     @staticmethod
@@ -325,10 +359,14 @@ class Spots:
             if not changed or today < due or today >= first:
                 continue
             season = _season(m.year, m.month)
+            month = month_of(EN, m.month)  # a stored payload text: English
             if m.spring_rise_scorch:
-                text = f"From {month_name(m.month)} this spot gets strong direct sun; consider moving it back."
+                text = CARE.t(EN, "seasonal.scorch", month=month)
             else:
-                text = f"From {month_name(m.month)} this spot gets {'brighter' if _rank(m.month_band) > _rank(outlook.months[i - 1].month_band) else 'dimmer'} light."
+                brighter = _rank(m.month_band) > _rank(outlook.months[i - 1].month_band)
+                text = CARE.t(
+                    EN, "seasonal.brighter" if brighter else "seasonal.dimmer", month=month
+                )
             await self.d.occurrence(
                 plant.id,
                 TaskKind.seasonal_advice,

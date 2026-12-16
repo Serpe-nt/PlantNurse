@@ -9,10 +9,10 @@ from typing import Any
 from aiogram.types import Message
 
 from plantnurse.bot.chat.callbacks import GeneralCb, PageCb, PickCb
-from plantnurse.bot.chat.constants import GENERAL_LABEL, PICK_LINE
+from plantnurse.bot.chat.copy import COPY
 from plantnurse.bot.chat.store import ChatStore, is_fresh
 from plantnurse.bot.chat.turn import TurnTarget, about_line, serve_turn
-from plantnurse.bot.ui.constants import GONE_LINE
+from plantnurse.bot.ui.copy import line
 from plantnurse.bot.ui.out import TelegramOut
 from plantnurse.bot.ui.paging import page_row, paginate
 from plantnurse.domain.actor import Actor
@@ -24,7 +24,8 @@ from plantnurse.domain.ai import (
     RouteRequest,
     UnmappedReply,
 )
-from plantnurse.domain.bot_framework import BotDeps, Button, View
+from plantnurse.domain.bot_framework import BotDeps, Button, ScreenContext, View
+from plantnurse.domain.enums import Language
 from plantnurse.domain.errors import NotFound
 from plantnurse.domain.ids import AttachmentId, MemberId, PlantId
 from plantnurse.domain.services import Plant
@@ -70,6 +71,7 @@ async def answer_about(
     chat_id: int,
     plant_id: PlantId | None,
     text: str,
+    lang: Language,
     attachment_id: AttachmentId | None = None,
 ) -> None:
     """Serve one turn about a plant (named when it is not the active one) or the general assistant."""
@@ -79,11 +81,11 @@ async def answer_about(
         try:
             plant = await deps.inventory.plant(plant_id)
         except NotFound:
-            await out.send(chat_id, View(text=GONE_LINE))
+            await out.send(chat_id, View(text=line(lang, "gone")))
             return
         active = await store.active(actor.member_id)
-        line = about_line(plant.nickname) if plant.id != active else None
-        target = TurnTarget(plant.id, line)
+        named = about_line(plant.nickname, lang) if plant.id != active else None
+        target = TurnTarget(plant.id, named)
     served = await serve_turn(
         deps=deps,
         out=out,
@@ -91,24 +93,27 @@ async def answer_about(
         chat_id=chat_id,
         target=target,
         text=text,
+        lang=lang,
         attachment_id=attachment_id,
     )
     if not served and plant_id is not None and await store.active(actor.member_id) == plant_id:
         await store.clear_active(actor.member_id)
 
 
-def pick_view(plants: Sequence[Plant], page: int, *, general: bool) -> View:
+def pick_view(plants: Sequence[Plant], page: int, *, general: bool, lang: Language) -> View:
     """Tap-to-pick list, eight a page; `general` adds the way out to the general assistant."""
     shown = paginate(plants, page)
     rows: list[tuple[Button, ...]] = [
         (Button(label=p.nickname, callback_data=PickCb(plant_id=p.id).pack()),) for p in shown.items
     ]
-    nav = page_row(shown, lambda n: PageCb(page=n).pack())
+    nav = page_row(shown, lambda n: PageCb(page=n).pack(), lang)
     if nav:
         rows.append(nav)
     if general:
-        rows.append((Button(label=GENERAL_LABEL, callback_data=GeneralCb().pack()),))
-    return View(text=PICK_LINE, rows=tuple(rows))
+        rows.append(
+            (Button(label=COPY.t(lang, "label.general"), callback_data=GeneralCb().pack()),)
+        )
+    return View(text=COPY.t(lang, "line.pick"), rows=tuple(rows))
 
 
 async def pick_plants(deps: BotDeps, candidates: Sequence[int] | None) -> list[Plant]:
@@ -136,10 +141,11 @@ async def offer_pick(
     text: str,
     candidates: Sequence[int] | None,
     general: bool,
+    lang: Language,
 ) -> None:
     """Show the pick list and keep the question until a plant is chosen."""
     plants = await pick_plants(deps, candidates)
-    sent = await out.send(chat_id, pick_view(plants, 0, general=general))
+    sent = await out.send(chat_id, pick_view(plants, 0, general=general, lang=lang))
     await store.set_pending(
         member_id,
         {
@@ -154,7 +160,10 @@ async def offer_pick(
 def text_fallback(store: ChatStore) -> Any:
     """The text fallback entry (priority 10): every text outside a flow goes to the Router."""
 
-    async def handle(message: Message, *, actor: Actor, deps: BotDeps, out: TelegramOut) -> bool:
+    async def handle(
+        message: Message, *, actor: Actor, ctx: ScreenContext, deps: BotDeps, out: TelegramOut
+    ) -> bool:
+        lang = ctx.lang
         text = message.text or ""
         if actor.member_id is None or not text.strip() or text.startswith("/"):
             return False
@@ -170,6 +179,7 @@ def text_fallback(store: ChatStore) -> Any:
                 chat_id=chat_id,
                 plant_id=PlantId(int(stash["plant_id"])),
                 text=text,
+                lang=lang,
                 attachment_id=AttachmentId(int(stash["attachment_id"])),
             )
             return True
@@ -191,6 +201,7 @@ def text_fallback(store: ChatStore) -> Any:
                 chat_id=chat_id,
                 plant_id=outcome.plant_id,
                 text=text,
+                lang=lang,
             )
         elif isinstance(outcome, Pick | Ask):
             await offer_pick(
@@ -202,6 +213,7 @@ def text_fallback(store: ChatStore) -> Any:
                 text=text,
                 candidates=outcome.candidates if isinstance(outcome, Pick) else None,
                 general=isinstance(outcome, Ask),
+                lang=lang,
             )
         else:  # General: the general assistant, not mapped to a plant
             await answer_about(
@@ -212,6 +224,7 @@ def text_fallback(store: ChatStore) -> Any:
                 chat_id=chat_id,
                 plant_id=None,
                 text=text,
+                lang=lang,
             )
         return True
 

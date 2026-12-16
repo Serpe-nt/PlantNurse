@@ -11,10 +11,10 @@ from aiogram.methods import AnswerCallbackQuery
 from aiogram.types import TelegramObject, Update
 
 from plantnurse.bot.middlewares.throttle import queued_text
-from plantnurse.bot.ui.constants import ERROR_LINE, GONE_LINE, PERMISSION_LINE
+from plantnurse.bot.ui.copy import line as copy_line
 from plantnurse.bot.ui.text import esc
 from plantnurse.domain.bot_framework import View
-from plantnurse.domain.enums import ActorKind
+from plantnurse.domain.enums import ActorKind, Language
 from plantnurse.domain.errors import NotFound, PermissionDenied
 from plantnurse.logging import update_fields
 
@@ -73,12 +73,20 @@ class ErrorBoundary(BaseMiddleware):
         chat = data.get("event_chat")
         if chat is None or chat.id <= 0:
             return
-        line = (
-            PERMISSION_LINE
+        lang = Language.en
+        if member:
+            assert actor is not None
+            try:
+                lang = await self._rt.language(actor)
+            except Exception as lang_exc:  # the error line still goes out, in English
+                logger.error("language not read", extra={"error_type": type(lang_exc).__name__})
+        line = copy_line(
+            lang,
+            "permission"
             if isinstance(exc, PermissionDenied)
-            else GONE_LINE
+            else "gone"
             if isinstance(exc, NotFound)
-            else ERROR_LINE
+            else "error",
         )
         if member:
             assert actor is not None

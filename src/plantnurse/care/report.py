@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
+from collections.abc import Iterable, Mapping
 from datetime import date, datetime, time
-from typing import Any
+from typing import Any, cast
 
+from plantnurse.care.copy import CARE
 from plantnurse.care.deps import PACKAGE, Deps
 from plantnurse.care.store import Store
-from plantnurse.care.wording import REPORT_LINE
+from plantnurse.care.wording import EN, month_name
 from plantnurse.domain import events as ev
 from plantnurse.domain.care_advisor import (
     MonthlyReport,
@@ -17,10 +20,11 @@ from plantnurse.domain.care_advisor import (
     ReportRisk,
     ReportStatusChange,
 )
-from plantnurse.domain.enums import ComparisonOutcome, PlantStatus, ReportTrend, TaskState
+from plantnurse.domain.enums import ComparisonOutcome, Language, PlantStatus, ReportTrend, TaskState
 from plantnurse.domain.errors import NotFound, Refused, ValidationFailed
 from plantnurse.domain.ids import MemberId, PlantId
 from plantnurse.domain.services import HealthLogEntry, Plant
+from plantnurse.state import JsonValue
 
 MONTH = re.compile(r"(\d{4})-(0[1-9]|1[0-2])")
 
@@ -32,6 +36,25 @@ def month_bounds(month: str) -> tuple[date, date]:
         raise ValidationFailed("month", "format")
     year, mon = int(found.group(1)), int(found.group(2))
     return date(year, mon, 1), date(year + (mon == 12), mon % 12 + 1, 1)
+
+
+def trend_counts(plants: Iterable[ReportPlant]) -> dict[str, int]:
+    """Plants per trend, by trend value: the figures of the headline (kept apart: a purge never changes them)."""
+    found = Counter(p.trend for p in plants)
+    return {t.value: found[t] for t in ReportTrend}
+
+
+def headline(lang: Language, month: str, counts: Mapping[str, int]) -> str:
+    """The report's one line, composed from its month and its three trend counts."""
+    first, _ = month_bounds(month)
+    return CARE.t(
+        lang,
+        "report.headline",
+        month=month_name(lang, first.month),
+        recovering=counts[ReportTrend.recovering.value],
+        stable=counts[ReportTrend.stable.value],
+        declining=counts[ReportTrend.declining.value],
+    )
 
 
 def status_at(plant: Plant, history: list[HealthLogEntry], at: datetime) -> PlantStatus:
@@ -163,7 +186,7 @@ class Reports:
             # at the end of the month: not done, and not cancelled or superseded by the system
             if not (closed_in_time and (occ.state is TaskState.done or by_system)):
                 skipped += 1
-        counts = {t: sum(1 for p in plants if p.trend is t) for t in ReportTrend}
+        counts = trend_counts(plants)
         report = MonthlyReport(
             month=month,
             built_at=self.d.now(),
@@ -174,29 +197,36 @@ class Reports:
             done_on_time=on_time,
             done_late=late,
             skipped=skipped,
-            headline=(
-                f"{first:%B}: {counts[ReportTrend.recovering]} recovering, "
-                f"{counts[ReportTrend.stable]} stable, {counts[ReportTrend.declining]} declining."
-            ),
+            headline=headline(EN, month, counts),  # stored in English, for old rows
         )
         async with self.d.c.db.transaction() as session:
             state = self.d.c.state_for(PACKAGE)
             if await state.set_if_absent(
                 session, f"report:{month}", report.model_dump(mode="json")
             ):
+                # purge_plant edits the report's lines, never these figures (care-advisor.md 2.2 rule 11)
+                await state.set(session, f"report_counts:{month}", cast(JsonValue, counts))
                 await self.d.emit(session, ev.HealthReportBuiltEvent, month=month)
                 return report
         return await self._stored(month) or report
 
-    async def latest(self) -> MonthlyReport | None:
+    async def latest(self, lang: Language = EN) -> MonthlyReport | None:
         keys = sorted(await self.d.slist("report:"))
-        return await self._stored(keys[-1].removeprefix("report:")) if keys else None
+        stored = await self._stored(keys[-1].removeprefix("report:")) if keys else None
+        if stored is None:
+            return None
+        kept = await self.d.sget(f"report_counts:{stored.month}")
+        # a report built before the counts were kept falls back to its plant lines
+        counts = (
+            cast(Mapping[str, int], kept) if isinstance(kept, dict) else trend_counts(stored.plants)
+        )
+        return stored.model_copy(update={"headline": headline(lang, stored.month, counts)})
 
-    async def ready(self) -> ReportNotice | None:
+    async def ready(self, lang: Language = EN) -> ReportNotice | None:
         latest = await self.latest()
         if latest is None or await self.d.sget(f"report_announced:{latest.month}") is not None:
             return None
-        return ReportNotice(month=latest.month, line=REPORT_LINE)
+        return ReportNotice(month=latest.month, line=CARE.t(lang, "report.notice"))
 
     async def announce(self, month: str) -> None:
         if await self._stored(month) is None:

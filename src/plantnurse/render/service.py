@@ -20,7 +20,7 @@ from pydantic import BaseModel
 from plantnurse.clock import Clock
 from plantnurse.container import Database
 from plantnurse.domain.canonical import content_hash
-from plantnurse.domain.enums import RenderKind
+from plantnurse.domain.enums import Language, RenderKind
 from plantnurse.domain.events import PhotoDeletedEvent, PlantPurgedEvent
 from plantnurse.domain.ids import PlantId, RoomId
 from plantnurse.domain.render import (
@@ -54,8 +54,21 @@ logger = logging.getLogger(__name__)
 type Rasterise = Callable[[Spec, Sources], bytes]
 
 
-def cache_key(kind: RenderKind, data: BaseModel) -> str:
-    """SHA-256 of the canonical JSON of kind, renderer version, theme version, libraries and input."""
+def cache_key(kind: RenderKind, data: BaseModel, lang: Language = Language.en) -> str:
+    """SHA-256 of the canonical JSON of kind, renderer version, theme version, libraries and input.
+
+    The language is part of the input, but left out for English, so every English key is what it was
+    before there were languages (i18n.md section 4)."""
+    if lang is not Language.en:
+        return content_hash(
+            {
+                "kind": kind,
+                "renderer_version": RENDERER_VERSIONS[kind],
+                "theme_version": THEME_VERSION,
+                "libraries": dict(LIBRARY_VERSIONS),
+                "input": {**data.model_dump(mode="python"), "language": lang},
+            }
+        )
     return content_hash(
         {
             "kind": kind,
@@ -67,16 +80,16 @@ def cache_key(kind: RenderKind, data: BaseModel) -> str:
     )
 
 
-def build_spec(kind: RenderKind, data: BaseModel) -> Spec:
+def build_spec(kind: RenderKind, data: BaseModel, lang: Language = Language.en) -> Spec:
     """The layout of an input DTO; the one place that maps a kind to its renderer."""
     if isinstance(data, PlantCardInput):
-        return build_plant_card(data)
+        return build_plant_card(data, lang)
     if isinstance(data, RoomMapInput):
-        return build_room_map(data)
+        return build_room_map(data, lang)
     if isinstance(data, SunChartInput):
-        return build_sun_chart(data)
+        return build_sun_chart(data, lang)
     if isinstance(data, HealthTimelineInput):
-        return build_health_timeline(data)
+        return build_health_timeline(data, lang)
     raise TypeError(f"no renderer for {type(data).__name__} ({kind.value})")
 
 
@@ -99,18 +112,22 @@ class RenderService:
 
     # -- the protocol ------------------------------------------------------------------------
 
-    async def plant_card(self, plant_id: PlantId) -> RenderResult:
-        return await self._serve(RenderKind.plant_card, await self._resolver.plant_card(plant_id))
+    async def plant_card(self, plant_id: PlantId, *, lang: Language = Language.en) -> RenderResult:
+        resolved = await self._resolver.plant_card(plant_id)
+        return await self._serve(RenderKind.plant_card, resolved, lang)
 
-    async def room_map(self, room_id: RoomId) -> RenderResult:
-        return await self._serve(RenderKind.room_map, await self._resolver.room_map(room_id))
+    async def room_map(self, room_id: RoomId, *, lang: Language = Language.en) -> RenderResult:
+        return await self._serve(RenderKind.room_map, await self._resolver.room_map(room_id), lang)
 
-    async def sun_chart(self, plant_id: PlantId) -> RenderResult:
-        return await self._serve(RenderKind.sun_chart, await self._resolver.sun_chart(plant_id))
+    async def sun_chart(self, plant_id: PlantId, *, lang: Language = Language.en) -> RenderResult:
+        resolved = await self._resolver.sun_chart(plant_id)
+        return await self._serve(RenderKind.sun_chart, resolved, lang)
 
-    async def health_timeline(self, plant_id: PlantId, days: int = 90) -> RenderResult:
+    async def health_timeline(
+        self, plant_id: PlantId, days: int = 90, *, lang: Language = Language.en
+    ) -> RenderResult:
         resolved = await self._resolver.health_timeline(plant_id, days)
-        return await self._serve(RenderKind.health_timeline, resolved)
+        return await self._serve(RenderKind.health_timeline, resolved, lang)
 
     async def set_file_id(self, key: str, file_id: str) -> None:
         await self._store.set_file_id(key, file_id)
@@ -131,8 +148,10 @@ class RenderService:
             telegram_file_id=file_id,
         )
 
-    async def _serve(self, kind: RenderKind, resolved: Resolved) -> RenderResult:
-        key = cache_key(kind, resolved.data)
+    async def _serve(
+        self, kind: RenderKind, resolved: Resolved, lang: Language = Language.en
+    ) -> RenderResult:
+        key = cache_key(kind, resolved.data, lang)
         entry = await self._store.get(key)
         if entry is not None and self._path(entry).exists():
             await self._store.touch(key)
@@ -143,7 +162,7 @@ class RenderService:
                 return self._result(kind, key, self._path(entry), entry.telegram_file_id)
             relative = f"render/{key[:2]}/{key}.png" if entry is None else entry.path
             path = (self._data_dir / relative).resolve()
-            png = await asyncio.to_thread(self._draw, kind, resolved)
+            png = await asyncio.to_thread(self._draw, kind, resolved, lang)
             await asyncio.to_thread(_write_atomic, path, png)
         if entry is None:
             await self._store.add(
@@ -163,8 +182,8 @@ class RenderService:
     def _path(self, entry: Entry) -> Path:
         return (self._data_dir / entry.path).resolve()
 
-    def _draw(self, kind: RenderKind, resolved: Resolved) -> bytes:
-        return self.rasterise(build_spec(kind, resolved.data), resolved.sources)
+    def _draw(self, kind: RenderKind, resolved: Resolved, lang: Language = Language.en) -> bytes:
+        return self.rasterise(build_spec(kind, resolved.data, lang), resolved.sources)
 
     # -- clean-up (rule 12); every handler tolerates a repeat -------------------------------
 

@@ -19,6 +19,8 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 from pydantic import Field
 
+from plantnurse.bot.flows.copy import COPY
+from plantnurse.bot.flows.language import language_line
 from plantnurse.bot.flows.setup_city import CityClear, CityEnter
 from plantnurse.bot.flows.setup_common import (
     SetupFlow,
@@ -30,7 +32,9 @@ from plantnurse.bot.flows.setup_common import (
 from plantnurse.bot.registry import registry_of
 from plantnurse.bot.screens import grid, soft_visible
 from plantnurse.bot.ui.callbacks import screen_button
-from plantnurse.bot.ui.constants import UNAVAILABLE_LINE
+from plantnurse.bot.ui.copy import line as copy_line
+from plantnurse.bot.ui.copy import on_off
+from plantnurse.bot.ui.labels import slot_label
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
 from plantnurse.container import Container
@@ -48,19 +52,18 @@ from plantnurse.domain.bot_framework import (
     SettingsSection,
     View,
 )
+from plantnurse.domain.enums import Language
 from plantnurse.domain.errors import Refused
 from plantnurse.domain.services import HouseholdSettings, Location, SettingsUpdate
 
 logger = logging.getLogger(__name__)
 
-FROST_LINE: Final = (
-    "A frost alert can arrive at any hour. Other urgent alerts wait for the end of quiet hours."
-)
-PLANTNET_LINE: Final = "While this is on, plant photos are also sent to Pl@ntNet."
-QUIET_WEEK_LINE: Final = "After a week with nothing to do, I send one short note."
-CARE_DAYS_LINE: Final = "I try to group care on these days. None chosen means any day."
+FROST_LINE: Final = COPY.t(Language.en, "set.frost")  # English; screens draw the lines per reader
+PLANTNET_LINE: Final = COPY.t(Language.en, "set.plantnet")
+QUIET_WEEK_LINE: Final = COPY.t(Language.en, "set.quiet_week")
+CARE_DAYS_LINE: Final = COPY.t(Language.en, "set.care_days")
 TIME_TEXT: Final = re.compile(r"^\s*(\d{1,2})[:.](\d{2})\s*$")
-BAD_TIME_NOTICE: Final = "Send a time like 07:30."
+BAD_TIME_NOTICE: Final = COPY.t(Language.en, "set.bad_time")
 HOURS_PER_ROW: Final = 6  # four rows of six cover the day
 
 
@@ -80,30 +83,17 @@ TIME_FIELD: Final = {
     TimeKey.quiet_end: "quiet_hours_end",
     TimeKey.cutoff: "routine_cutoff_time",
 }
-TIME_LABEL: Final = {
-    TimeKey.care_round: "Care round",
-    TimeKey.evening: "Evening reminder",
-    TimeKey.quiet_start: "Quiet hours start",
-    TimeKey.quiet_end: "Quiet hours end",
-    TimeKey.cutoff: "Routine cut-off",
-}
-TIME_HELP: Final = {
-    TimeKey.care_round: "When the daily care message arrives.",
-    TimeKey.evening: "A nudge for what is still open.",
-    TimeKey.quiet_start: "From here I stay quiet.",
-    TimeKey.quiet_end: "From here I may write again.",
-    TimeKey.cutoff: "Nothing routine is sent after this.",
-}
-# Household.update_settings refusal codes in plain words; placeholders are the values as they would be.
-REFUSAL_TEXT: Final = {
-    "care_round_in_quiet_hours": "The care round ({care}) would be inside quiet hours ({start} to {end}).",
-    "care_round_after_cutoff": "The care round ({care}) must come before the routine cut-off ({cutoff}).",
-    "reminder_in_quiet_hours": "The evening reminder ({evening}) would be inside quiet hours ({start} to {end}).",
-    "reminder_after_cutoff": "The evening reminder ({evening}) must come before the routine cut-off ({cutoff}).",
-    "cutoff_in_quiet_hours": "The routine cut-off ({cutoff}) would be inside quiet hours ({start} to {end}).",
-    "evaluation_not_before_care_round": "The care round ({care}) must come after the morning check ({check}).",
-}
-DEFAULT_REFUSAL: Final = "Those times do not fit together."
+TIME_LABEL: Final = {k: COPY.t(Language.en, f"set.time.{k.value}") for k in TimeKey}  # English
+TIME_HELP: Final = {k: COPY.t(Language.en, f"set.help.{k.value}") for k in TimeKey}  # English
+# Household.update_settings refusal codes that have their own words (the rest say the default).
+REFUSAL_CODES: Final = (
+    "care_round_in_quiet_hours",
+    "care_round_after_cutoff",
+    "reminder_in_quiet_hours",
+    "reminder_after_cutoff",
+    "cutoff_in_quiet_hours",
+    "evaluation_not_before_care_round",
+)
 
 
 class Weekday(StrEnum):
@@ -158,10 +148,14 @@ def current(s: HouseholdSettings, key: TimeKey) -> time:
     return value
 
 
-def refusal_text(code: str, s: HouseholdSettings, key: TimeKey, value: time) -> str:
+def refusal_text(
+    code: str, s: HouseholdSettings, key: TimeKey, value: time, lang: Language = Language.en
+) -> str:
     """Why the change was refused, with the values as they would have been, and what was kept."""
     after = s.model_copy(update={TIME_FIELD[key]: value})
-    reason = REFUSAL_TEXT.get(code, DEFAULT_REFUSAL).format(
+    reason = COPY.t(
+        lang, f"set.refusal.{code}" if code in REFUSAL_CODES else "set.refusal.default"
+    ).format(
         care=hhmm(after.care_round_time),
         evening=hhmm(after.evening_reminder_time),
         start=hhmm(after.quiet_hours_start),
@@ -169,12 +163,12 @@ def refusal_text(code: str, s: HouseholdSettings, key: TimeKey, value: time) -> 
         cutoff=hhmm(after.routine_cutoff_time),
         check=hhmm(after.evaluation_time),
     )
-    return f"{reason} I kept {hhmm(current(s, key))}."
+    return COPY.t(lang, "set.refusal.kept", reason=reason, kept=hhmm(current(s, key)))
 
 
-def city_line(location: Location | None) -> str:
+def city_line(location: Location | None, lang: Language = Language.en) -> str:
     if location is None:
-        return "not set"
+        return COPY.t(lang, "set.city_not_set")
     parts = [location.city, location.region, location.country]
     return esc(", ".join(dict.fromkeys(p for p in parts if p)))
 
@@ -197,20 +191,33 @@ class SettingsScreen(Screen[NoParams]):
 
     async def render(self, ctx: ScreenContext, params: NoParams) -> View:
         reg = registry_of(self._c)
+        lang = ctx.lang
         s = await ctx.deps.household.settings()
         lines = [
-            "⚙️ <b>Settings</b>",
-            f"📍 City: {city_line(await ctx.deps.household.location())}",
-            f"🕗 Care round {hhmm(s.care_round_time)} · evening reminder {hhmm(s.evening_reminder_time)}",
-            f"🌙 Quiet hours {hhmm(s.quiet_hours_start)} to {hhmm(s.quiet_hours_end)}"
-            f" · routine cut-off {hhmm(s.routine_cutoff_time)}",
+            COPY.t(lang, "set.title"),
+            COPY.t(lang, "set.city", city=city_line(await ctx.deps.household.location(), lang)),
+            COPY.t(
+                lang,
+                "set.care_line",
+                care=hhmm(s.care_round_time),
+                evening=hhmm(s.evening_reminder_time),
+            ),
+            COPY.t(
+                lang,
+                "set.quiet_line",
+                start=hhmm(s.quiet_hours_start),
+                end=hhmm(s.quiet_hours_end),
+                cutoff=hhmm(s.routine_cutoff_time),
+            ),
         ]
         buttons = [
-            screen_button(reg, e.label, e.screen)
+            screen_button(reg, slot_label(lang, "settings_sections", e.key, e.label), e.screen)
             for e in reg.entries("settings_sections")
             if shown(ctx, e)
         ]
-        return View(text="\n".join(lines), rows=grid(buttons))
+        lines.append(language_line(lang))
+        language = screen_button(reg, COPY.t(lang, "lang.button"), "language")
+        return View(text="\n".join(lines), rows=(*grid(buttons), (language,)))
 
 
 class CitySettingsScreen(Screen[NoParams]):
@@ -220,21 +227,24 @@ class CitySettingsScreen(Screen[NoParams]):
     admin_only = True
 
     async def render(self, ctx: ScreenContext, params: NoParams) -> View:
+        lang = ctx.lang
         location = await ctx.deps.household.location()
-        text = f"📍 <b>City</b>\n{city_line(location)}"
+        text = COPY.t(lang, "set.city_title", city=city_line(location, lang))
         if location is None:
-            text += "\nLight and weather say they are not available until you set one."
+            text += "\n" + COPY.t(lang, "set.city_none")
         rows = [
             (
                 Button(
-                    label="📍 Change city",
+                    label=COPY.t(lang, "set.change_city"),
                     intent=ButtonIntent.main,
                     callback_data=CityEnter().pack(),
                 ),
             )
         ]
         if location is not None:
-            rows.append((Button(label="Use no city", callback_data=CityClear().pack()),))
+            rows.append(
+                (Button(label=COPY.t(lang, "set.no_city"), callback_data=CityClear().pack()),)
+            )
         return View(text=text, rows=tuple(rows))
 
 
@@ -249,19 +259,22 @@ class TimesScreen(Screen[NoParams]):
 
     async def render(self, ctx: ScreenContext, params: NoParams) -> View:
         reg = registry_of(self._c)
+        lang = ctx.lang
         s = await ctx.deps.household.settings()
         rows = tuple(
             (
                 screen_button(
                     reg,
-                    f"{TIME_LABEL[k]} · {hhmm(current(s, k))}",
+                    f"{COPY.t(lang, f'set.time.{k.value}')} · {hhmm(current(s, k))}",
                     "settings_time",
                     TimeParams(key=k),
                 ),
             )
             for k in TimeKey
         )
-        return View(text=f"🕗 <b>Times</b>\nTap one to change it.\n\n{FROST_LINE}", rows=rows)
+        return View(
+            text=COPY.t(lang, "set.times_title", frost=COPY.t(lang, "set.frost")), rows=rows
+        )
 
 
 class TimeScreen(Screen[TimeParams]):
@@ -274,15 +287,22 @@ class TimeScreen(Screen[TimeParams]):
         self._c = container
 
     async def render(self, ctx: ScreenContext, params: TimeParams) -> View:
+        lang = ctx.lang
         s = await ctx.deps.household.settings()
         key = params.key
         now = hhmm(current(s, key))
-        head = f"🕗 <b>{TIME_LABEL[key]}</b> · now {now}\n{TIME_HELP[key]}"
+        head = COPY.t(
+            lang,
+            "set.time_head",
+            label=COPY.t(lang, f"set.time.{key.value}"),
+            now=now,
+            help=COPY.t(lang, f"set.help.{key.value}"),
+        )
         state, data = await read_flow(self._c, ctx.chat_id)
         if state == SetupFlow.time_text.state and data.get("time_key") == key.value:
             return View(
-                text=f"{head}\nType a time like 07:30 and send it.",
-                rows=((cancel_button(),),),
+                text=COPY.t(lang, "set.time_type", head=head),
+                rows=((cancel_button(lang),),),
                 back=False,
             )
         hours = [
@@ -293,10 +313,12 @@ class TimeScreen(Screen[TimeParams]):
             for h in range(24)
         ]
         rows = [tuple(hours[i : i + HOURS_PER_ROW]) for i in range(0, 24, HOURS_PER_ROW)]
-        typed = Button(label="✏️ Type a time", callback_data=TimeType(key=key).pack())
+        typed = Button(
+            label=COPY.t(lang, "set.time_type_button"), callback_data=TimeType(key=key).pack()
+        )
         return View(
-            text=f"{head}\nPick an hour, or type another time.",
-            rows=(*rows, (typed,), (cancel_button(),)),
+            text=COPY.t(lang, "set.time_pick", head=head),
+            rows=(*rows, (typed,), (cancel_button(lang),)),
             back=False,
         )
 
@@ -308,12 +330,18 @@ class CareDaysScreen(Screen[NoParams]):
     admin_only = True
 
     async def render(self, ctx: ScreenContext, params: NoParams) -> View:
+        lang = ctx.lang
         chosen = set((await ctx.deps.household.settings()).preferred_care_days)
-        names = [d.value.capitalize() for d in Weekday if ISO_DAY[d] in chosen]
-        text = f"📆 <b>Care days</b>\n{', '.join(names) or 'Any day'}\n{CARE_DAYS_LINE}"
+        names = [COPY.t(lang, f"day.{d.value}") for d in Weekday if ISO_DAY[d] in chosen]
+        text = COPY.t(
+            lang,
+            "set.days_title",
+            days=", ".join(names) or COPY.t(lang, "set.any_day"),
+            line=COPY.t(lang, "set.care_days"),
+        )
         buttons = [
             Button(
-                label=f"{'✅ ' if ISO_DAY[d] in chosen else ''}{d.value.capitalize()}",
+                label=f"{'✅ ' if ISO_DAY[d] in chosen else ''}{COPY.t(lang, f'day.{d.value}')}",
                 callback_data=DaySet(day=d, on=ISO_DAY[d] not in chosen).pack(),
             )
             for d in Weekday
@@ -321,10 +349,10 @@ class CareDaysScreen(Screen[NoParams]):
         return View(text=text, rows=(tuple(buttons[:4]), tuple(buttons[4:])))
 
 
-def _switch_view(title: str, line: str, which: Toggle, on: bool) -> View:
-    text = f"{title}: <b>{'on' if on else 'off'}</b>\n{line}"
+def _switch_view(lang: Language, title: str, line: str, which: Toggle, on: bool) -> View:
+    text = COPY.t(lang, "set.switch", title=title, state=on_off(lang, on), line=line)
     button = Button(
-        label="Turn off" if on else "Turn on",
+        label=COPY.t(lang, "set.turn_off" if on else "set.turn_on"),
         intent=ButtonIntent.neutral if on else ButtonIntent.main,
         callback_data=SwitchSet(which=which, on=not on).pack(),
     )
@@ -339,7 +367,13 @@ class QuietWeekScreen(Screen[NoParams]):
 
     async def render(self, ctx: ScreenContext, params: NoParams) -> View:
         on = (await ctx.deps.household.settings()).quiet_week_note_on
-        return _switch_view("🌙 <b>Quiet-week note</b>", QUIET_WEEK_LINE, Toggle.quiet_week, on)
+        return _switch_view(
+            ctx.lang,
+            COPY.t(ctx.lang, "set.quiet_title"),
+            COPY.t(ctx.lang, "set.quiet_week"),
+            Toggle.quiet_week,
+            on,
+        )
 
 
 class PlantnetScreen(Screen[NoParams]):
@@ -350,7 +384,13 @@ class PlantnetScreen(Screen[NoParams]):
 
     async def render(self, ctx: ScreenContext, params: NoParams) -> View:
         on = (await ctx.deps.household.settings()).plantnet_on
-        return _switch_view("🌿 <b>Pl@ntNet</b>", PLANTNET_LINE, Toggle.plantnet, on)
+        return _switch_view(
+            ctx.lang,
+            COPY.t(ctx.lang, "set.plantnet_title"),
+            COPY.t(ctx.lang, "set.plantnet"),
+            Toggle.plantnet,
+            on,
+        )
 
 
 def _has_plantnet_key(ctx: ScreenContext) -> bool:
@@ -363,7 +403,7 @@ def register(ext: BotExtensions) -> None:
     container = ext.container
 
     async def apply_time(
-        nav: Navigator, actor: Actor, deps: BotDeps, key: TimeKey, value: time
+        nav: Navigator, actor: Actor, deps: BotDeps, key: TimeKey, value: time, lang: Language
     ) -> bool:
         """Save one time; a refusal redraws with its reason and the old value stays."""
         before = await deps.household.settings()
@@ -371,9 +411,16 @@ def register(ext: BotExtensions) -> None:
         try:
             await deps.household.update_settings(actor, update)
         except Refused as exc:
-            await nav.refresh(notice=refusal_text(exc.code, before, key, value))
+            await nav.refresh(notice=refusal_text(exc.code, before, key, value, lang))
             return False
-        await nav.back(notice=f"{TIME_LABEL[key]} is now {hhmm(value)}.")
+        await nav.back(
+            notice=COPY.t(
+                lang,
+                "set.time_now",
+                label=COPY.t(lang, f"set.time.{key.value}"),
+                time=hhmm(value),
+            )
+        )
         return True
 
     @router.callback_query(TimeSet.filter())
@@ -383,14 +430,15 @@ def register(ext: BotExtensions) -> None:
         nav: Navigator,
         actor: Actor,
         deps: BotDeps,
+        ctx: ScreenContext,
     ) -> None:
         raw = callback_data.hhmm
         try:
             value = time(int(raw[:2]), int(raw[2:]))
         except ValueError:
-            await nav.refresh(notice=BAD_TIME_NOTICE)
+            await nav.refresh(notice=COPY.t(ctx.lang, "set.bad_time"))
             return
-        await apply_time(nav, actor, deps, callback_data.key, value)
+        await apply_time(nav, actor, deps, callback_data.key, value, ctx.lang)
 
     @router.callback_query(TimeType.filter())
     async def on_type(
@@ -407,7 +455,12 @@ def register(ext: BotExtensions) -> None:
 
     @router.message(SetupFlow.time_text, F.text)
     async def on_time_text(
-        message: Message, state: FSMContext, nav: Navigator, actor: Actor, deps: BotDeps
+        message: Message,
+        state: FSMContext,
+        nav: Navigator,
+        actor: Actor,
+        deps: BotDeps,
+        ctx: ScreenContext,
     ) -> None:
         match = TIME_TEXT.match(message.text or "")
         key = (await state.get_data()).get("time_key")
@@ -416,9 +469,9 @@ def register(ext: BotExtensions) -> None:
                 raise ValueError
             value = time(int(match[1]), int(match[2]))
         except ValueError:
-            await nav.refresh(notice=BAD_TIME_NOTICE)  # still waiting
+            await nav.refresh(notice=COPY.t(ctx.lang, "set.bad_time"))  # still waiting
             return
-        if await apply_time(nav, actor, deps, TimeKey(key), value):
+        if await apply_time(nav, actor, deps, TimeKey(key), value, ctx.lang):
             await state.clear()
 
     @router.callback_query(DaySet.filter())
@@ -438,14 +491,19 @@ def register(ext: BotExtensions) -> None:
 
     @router.callback_query(SwitchSet.filter())
     async def on_switch(
-        query: CallbackQuery, callback_data: SwitchSet, nav: Navigator, actor: Actor, deps: BotDeps
+        query: CallbackQuery,
+        callback_data: SwitchSet,
+        nav: Navigator,
+        actor: Actor,
+        deps: BotDeps,
+        ctx: ScreenContext,
     ) -> None:
         if callback_data.which is Toggle.quiet_week:
             update = SettingsUpdate(quiet_week_note_on=callback_data.on)
         elif deps.settings.has_plantnet_key:
             update = SettingsUpdate(plantnet_on=callback_data.on)
         else:  # without a key the switch does not exist
-            await nav.refresh(notice=UNAVAILABLE_LINE)
+            await nav.refresh(notice=copy_line(ctx.lang, "unavailable"))
             return
         await deps.household.update_settings(actor, update)
         await nav.refresh()

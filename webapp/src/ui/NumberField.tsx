@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { t } from '../i18n';
 
 interface Props {
   label: string;
@@ -36,7 +37,7 @@ export function NumberField({ label, value, onChange, min, max, step = 1, unit }
     <label class="field">
       <span class="field-label">{label}</span>
       <span class="field-control">
-        <button type="button" class="icon-button" aria-label={'Decrease ' + label} onClick={() => nudge(-1)}>
+        <button type="button" class="icon-button" aria-label={t('ui.decrease', { label })} onClick={() => nudge(-1)}>
           −
         </button>
         <input
@@ -47,7 +48,7 @@ export function NumberField({ label, value, onChange, min, max, step = 1, unit }
           onInput={(event) => set(event.currentTarget.value)}
         />
         {unit && <span class="field-unit">{unit}</span>}
-        <button type="button" class="icon-button" aria-label={'Increase ' + label} onClick={() => nudge(1)}>
+        <button type="button" class="icon-button" aria-label={t('ui.increase', { label })} onClick={() => nudge(1)}>
           +
         </button>
       </span>

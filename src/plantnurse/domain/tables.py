@@ -57,6 +57,7 @@ _OWNED: dict[str, tuple[str, ...]] = {
         "chat_messages",
         "chat_suggestions",
         "ai_calls",
+        "translations",
     ),
     "render": ("render_cache",),
     "art": ("art_assets",),

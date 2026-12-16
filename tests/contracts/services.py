@@ -35,6 +35,7 @@ from plantnurse.domain.enums import (
     HeightPreset,
     HeightSource,
     IssueKey,
+    Language,
     LastWateringBand,
     LazyFact,
     NudgeSwitch,
@@ -225,6 +226,22 @@ class UsersConformance:
         for actor in (SYSTEM, STRANGER):
             await denied(subject.impl.set_switches(actor, helper_id, care_messages=True))
         assert len(await arr.events("switches_changed")) == 1
+
+    async def test_language_is_english_until_the_member_sets_their_own(
+        self, subject: Subject[Users]
+    ) -> None:
+        arr = arr_of(subject)
+        helper_id = cast(MemberId, arr.helper.member_id)
+        assert (await subject.impl.member(helper_id)).language is Language.en
+        before = len(await arr.events("member_updated"))
+        updated = await subject.impl.set_language(arr.helper, Language.uk)
+        assert updated.id == helper_id and updated.language is Language.uk
+        assert (await subject.impl.member(helper_id)).language is Language.uk
+        assert (await subject.impl.admin()).language is Language.en
+        await subject.impl.set_language(arr.helper, Language.uk)  # unchanged: no event
+        assert len(await arr.events("member_updated")) == before + 1
+        for actor in (SYSTEM, STRANGER):
+            await denied(subject.impl.set_language(actor, Language.uk))
 
     async def test_recipients_and_eligibility(self, subject: Subject[Users]) -> None:
         arr = arr_of(subject)

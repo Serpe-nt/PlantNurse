@@ -17,10 +17,12 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, TelegramObject
 
 from plantnurse.bot.container import BotRuntime
+from plantnurse.bot.ui.copy import COPY
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.container import Container
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.bot_framework import Button, ButtonIntent
+from plantnurse.domain.enums import Language
 from plantnurse.domain.errors import PermissionDenied
 
 DEFAULT_DESTINY: Final = "default"  # aiogram's flow state and data
@@ -71,8 +73,12 @@ class FlowCancel(CallbackData, prefix="fcx"):
     """Cancel: clear the flow state and go back to the screen the flow started from."""
 
 
-def cancel_button() -> Button:
-    return Button(label="✖ Cancel", intent=ButtonIntent.neutral, callback_data=FlowCancel().pack())
+def cancel_button(lang: Language = Language.en) -> Button:
+    return Button(
+        label=COPY.t(lang, "nav.cancel"),
+        intent=ButtonIntent.neutral,
+        callback_data=FlowCancel().pack(),
+    )
 
 
 def require_admin(actor: Actor, operation: str) -> None:

@@ -1,4 +1,3 @@
-# ruff: noqa: RUF001  (the normative strings of care-advisor.md use en dashes)
 """How to water: amounts, method and notes (care-advisor.md section 3)."""
 
 from __future__ import annotations
@@ -6,21 +5,23 @@ from __future__ import annotations
 import math
 
 from plantnurse.care import constants as k
+from plantnurse.care.copy import CARE
 from plantnurse.care.deps import Deps
 from plantnurse.care.pests import Pests
 from plantnurse.care.risks import pot_diameter
 from plantnurse.care.store import Store
-from plantnurse.care.wording import AMOUNT_DOWN, AMOUNT_UP, GNAT_NOTE
 from plantnurse.domain.care_advisor import Technique, TechniqueNote
 from plantnurse.domain.enums import (
     CareKind,
     Drainage,
     GrowingMedium,
+    Language,
     RiskCloseReason,
     StandingRiskKind,
     WateringMethod,
 )
 from plantnurse.domain.ids import PlantId
+from plantnurse.i18n import labelled_estimate
 
 LEARNED_KINDS = (StandingRiskKind.dries_too_fast, StandingRiskKind.chronically_wet)
 
@@ -38,11 +39,11 @@ def _note(name: str, text: str) -> TechniqueNote:
     return TechniqueNote(key=f"technique.note.{name}", text=text)
 
 
-def _amount_note(learned: float) -> str | None:
+def _amount_note(learned: float, lang: Language) -> str | None:
     p = round_half_up(abs(learned - 1) * 100)
     if p < 1:
         return None
-    return (AMOUNT_UP if learned > 1 else AMOUNT_DOWN).format(p=p)
+    return CARE.t(lang, "technique.amount_up" if learned > 1 else "technique.amount_down", p=p)
 
 
 class Techniques:
@@ -82,7 +83,7 @@ class Techniques:
         )
         return min(a, 1.0) if capped or outgrown else a
 
-    async def technique_for(self, plant_id: PlantId) -> Technique:
+    async def technique_for(self, plant_id: PlantId, lang: Language = Language.en) -> Technique:
         plant = await self.d.inventory.plant(plant_id)
         profile = await self.d.profile(plant)
         diameter = pot_diameter(plant)
@@ -102,38 +103,40 @@ class Techniques:
             else 1.0
         )
         factor = sensitivity * learned
-        suffix = " (estimate)" if estimate else ""
+        t = CARE.t
         notes: list[TechniqueNote] = []
         lo: int | None = None
         hi: int | None = None
         if plant.medium is GrowingMedium.bark:
             method = WateringMethod.bark_soak
-            text = "Soak for 10–15 minutes, then drain, when the roots look light and silvery."
+            text = t(lang, "technique.bark_soak")
         elif plant.medium is GrowingMedium.clay_pebbles_reservoir:
             method = WateringMethod.reservoir_refill
-            text = "Refill the reservoir to a third with dilute nutrients; flush it monthly."
+            text = t(lang, "technique.reservoir_refill")
         elif plant.medium is GrowingMedium.water_culture:
             method = WateringMethod.water_change
-            text = "Change or top up the water."
+            text = t(lang, "technique.water_change")
         elif plant.drainage is Drainage.no:
             method = WateringMethod.measured_small
             lo = hi = amount_ml(volume, k.NO_DRAINAGE_FRACTION, factor)
-            text = f"About {lo} ml{suffix}, poured slowly in small amounts."
-            notes.append(
-                _note("no_drainage", "This pot has no drainage hole: see its standing risk.")
+            amount = t(lang, "technique.one_ml", n=lo)
+            text = t(
+                lang,
+                "technique.measured_small",
+                amount=labelled_estimate(lang, amount) if estimate else amount,
             )
+            notes.append(_note("no_drainage", t(lang, "technique.note.no_drainage")))
         else:
             lo = amount_ml(volume, k.AMOUNT_FRACTION[0], factor)
             hi = amount_ml(volume, k.AMOUNT_FRACTION[1], factor)
+            amount = t(lang, "technique.range_ml", lo=lo, hi=hi)
+            if estimate:
+                amount = labelled_estimate(lang, amount)
             if profile.crown_rot_prone:
                 method = WateringMethod.bottom
-                text = (
-                    f"About {lo}–{hi} ml{suffix}, water from below: "
-                    "stand the pot in water for 15 minutes, then drain."
-                )
             else:
                 method = WateringMethod.soak_and_drain
-                text = f"About {lo}–{hi} ml{suffix}, soak and drain."
+            text = t(lang, f"technique.{method.value}", amount=amount)
             if plant.drainage is Drainage.unknown:
                 # a pot that may have no drainage is never tuned up (rule 2b)
                 small = round_half_up(
@@ -143,7 +146,11 @@ class Techniques:
                     0,
                     _note(
                         "drainage_unknown",
-                        f"If the pot has no drainage hole, give only about {small} ml.",
+                        t(
+                            lang,
+                            "technique.note.drainage_unknown",
+                            amount=t(lang, "technique.one_ml", n=small),
+                        ),
                     ),
                 )
         empty_saucer = bool(plant.saucer) and method in (
@@ -152,13 +159,11 @@ class Techniques:
             WateringMethod.bark_soak,
         )
         if empty_saucer:
-            notes.append(_note("saucer", "Empty the saucer after 15 minutes."))
+            notes.append(_note("saucer", t(lang, "technique.note.saucer")))
         if profile.water_quality_sensitive:
-            notes.append(
-                _note("water_quality", "Use rainwater or filtered water at room temperature.")
-            )
+            notes.append(_note("water_quality", t(lang, "technique.note.water_quality")))
         if await self.pests.has_gnats(plant_id):
-            notes.append(_note("fungus_gnats", GNAT_NOTE))
+            notes.append(_note("fungus_gnats", t(lang, "gnat_note")))
         return Technique(
             plant_id=plant_id,
             method=method,
@@ -170,5 +175,5 @@ class Techniques:
             text=text,
             notes=tuple(notes),
             amount_factor=round(learned, 2),
-            amount_note=_amount_note(learned),
+            amount_note=_amount_note(learned, lang),
         )

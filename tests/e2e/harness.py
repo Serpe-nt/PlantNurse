@@ -104,6 +104,9 @@ from plantnurse.domain.ai import (
     PhotoComparison,
     PlantIntelligence,
     SpeciesKnowledge,
+    TranslateItem,
+    TranslateOutput,
+    Translations,
 )
 from plantnurse.domain.ai import Router as PlantRouter
 from plantnurse.domain.art import ArtLibrary
@@ -129,7 +132,7 @@ from plantnurse.engine.constants import JOB_ORDER_WAIT
 from plantnurse.logging import configure_logging
 from tests.fakes.ai_routes import build_fake_ai
 from tests.fakes.art import FakeArtLibrary
-from tests.fakes.claude_client import Answer, FakeClaudeClient
+from tests.fakes.claude_client import Answer, FakeClaudeClient, Ok, RecordedRequest, ok
 from tests.fakes.household import (
     ADMIN_TELEGRAM_ID,
     HELPER_TELEGRAM_ID,
@@ -288,6 +291,7 @@ def fake_overrides(
         out[Chat] = ai.chat
         out[PlantRouter] = ai.router
         out[LedgerQueries] = ai.ledger
+        out[Translations] = ai.translations
         from plantnurse.domain.ai import DecisionAdvisor
 
         out[DecisionAdvisor] = ai.advisor
@@ -351,6 +355,82 @@ class WeatherFixtures:
 
 
 # --- the AI edge ------------------------------------------------------------------------------------
+
+_KEEP = re.compile(r"(<data\b[^>]*>.*?</data>|<[^>]*>|\{[^{}]*\}|&#?\w+;)", re.DOTALL)
+_LOWER = dict(
+    zip(
+        "abcdefghijklmnopqrstuvwxyz",
+        [
+            "а",
+            "б",
+            "к",
+            "д",
+            "е",
+            "ф",
+            "г",
+            "х",
+            "і",
+            "й",
+            "к",
+            "л",
+            "м",
+            "н",
+            "о",
+            "п",
+            "к",
+            "р",
+            "с",
+            "т",
+            "у",
+            "в",
+            "в",
+            "кс",
+            "и",
+            "з",
+        ],
+        strict=True,
+    )
+)
+_CYRILLIC = str.maketrans({**_LOWER, **{k.upper(): v.capitalize() for k, v in _LOWER.items()}})
+
+
+def cyrillic(text: str) -> str:
+    """The text with its Latin letters written as Cyrillic ones, tags, {placeholders}, entities and fenced
+    text kept as they are: what the e2e "model" answers a translate request with. It is no translation, but
+    it passes the route's checks (same numbers, tags, emoji, length), is Ukrainian script for the sweep, and
+    shows that a text really went through the translation cache."""
+    parts = _KEEP.split(text)
+    return "".join(p if i % 2 else p.translate(_CYRILLIC) for i, p in enumerate(parts))
+
+
+class E2EClaudeClient(FakeClaudeClient):
+    """The fake Claude client; a translate request nobody scripted is answered by cyrillic() item by item."""
+
+    def _take(self, rec: RecordedRequest) -> Answer:
+        if rec.route != "translate":
+            return super()._take(rec)
+        try:
+            return super()._take(rec)
+        except AssertionError:
+            return self._transliterate(rec)
+
+    @staticmethod
+    def _transliterate(rec: RecordedRequest) -> Ok:
+        text = "\n".join(
+            str(block.get("text", "")) if isinstance(block, dict) else str(block)
+            for message in rec.body.get("messages", [])
+            for block in (
+                message["content"] if isinstance(message["content"], list) else [message["content"]]
+            )
+        )
+        found = re.search(r'<data label="items" source="model">(.*?)</data>', text, re.DOTALL)
+        assert found is not None, text[:300]
+        items = json.loads(found.group(1))["items"]
+        return ok(
+            TranslateOutput(
+                items=tuple(TranslateItem(id=i["id"], text=cyrillic(i["text"])) for i in items)
+            )
+        )
 
 
 class AIControls:
@@ -559,13 +639,17 @@ class Harness:
         switches: dict[str, str],
         clock: ManualClock,
         household: Sequence[str] | None,
+        meta_api_key: str | None = None,
     ) -> None:
+        self.meta_api_key = (
+            meta_api_key  # a dummy value: with it the Art settings screen is on offer
+        )
         self.data_root = data_root
         self.switches = switches
         self.clock = clock
         self.household_keys = household
         self.session = RecordingSession(clock)
-        self.claude = FakeClaudeClient()
+        self.claude = E2EClaudeClient()
         self.ai = AIControls(self.claude)
         self.weather = WeatherFixtures(clock)
         self.issued: list[Update] = []
@@ -597,6 +681,7 @@ class Harness:
             telegram_bot_username="test_plant_bot",
             admin_user_id=ALEX_ID,
             anthropic_api_key="sk-ant-api03-dummy",
+            meta_api_key=self.meta_api_key,
             data_dir=self.data_root / "data",
             default_time_zone=ZONE,
             webapp_dist_dir=dist,
@@ -1140,9 +1225,12 @@ async def start_harness(
     household: Sequence[str] | None = None,
     start: datetime = START,
     load: bool = True,
+    meta_api_key: str | None = None,
 ) -> AsyncIterator[Harness]:
     """Build, start and (by default) load the household; stop everything on exit."""
-    harness = Harness(tmp_path, resolve_switches(switches), ManualClock(start), household)
+    harness = Harness(
+        tmp_path, resolve_switches(switches), ManualClock(start), household, meta_api_key
+    )
     await harness.start()
     try:
         if load:

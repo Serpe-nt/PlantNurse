@@ -195,6 +195,7 @@ async def complete(
             state=state,
         )
     if isinstance(result, AdviceChanged):
+        advice = await c.guarded(plant_id)
         return CompleteOut(
             outcome="advice_changed",
             occurrence_id=occurrence.id,
@@ -203,7 +204,7 @@ async def complete(
             resolved_by=None,
             resolved_at=None,
             can_water_too=False,
-            advice=await c.advice(await c.engine.guarded_advice(plant_id)),
+            advice=advice,
             evidence=result.evidence,
             can_override=kind in WATERING_KINDS,
             state=state,

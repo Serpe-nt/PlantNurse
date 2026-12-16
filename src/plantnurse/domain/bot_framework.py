@@ -42,12 +42,13 @@ from plantnurse.domain.ai import (
     PhotoComparison,
     PlantIntelligence,
     SpeciesKnowledge,
+    Translations,
 )
 from plantnurse.domain.ai import Router as PlantRouter
 from plantnurse.domain.art import ArtLibrary
 from plantnurse.domain.care_advisor import CareAdvisor
 from plantnurse.domain.engine import DecisionStore, Engine
-from plantnurse.domain.enums import LazyFact
+from plantnurse.domain.enums import Language, LazyFact
 from plantnurse.domain.errors import ValidationFailed
 from plantnurse.domain.ids import AttachmentId, OccurrenceId, PlantId, RoomId
 from plantnurse.domain.light_weather import Light, Weather
@@ -119,6 +120,7 @@ class ScreenContext:
     deps: BotDeps
     now: AwareDatetime  # aware UTC, from the clock when the update or call started
     today: date  # household-local date of now
+    lang: Language = Language.en  # the language of the member the screen is drawn for (i18n.md)
 
 
 @dataclass(frozen=True)
@@ -146,6 +148,7 @@ class BotDeps:
         PlantRouter  # the ai Router protocol, imported as PlantRouter to avoid aiogram's Router
     )
     ledger: LedgerQueries
+    translations: Translations  # i18n.md section 5
     render: Render
     art: ArtLibrary
     events: EventBus  # container.events (app.md)

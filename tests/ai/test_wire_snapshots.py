@@ -101,10 +101,13 @@ async def test_markers_parameters_and_betas_on_the_wire(
     assert body["model"] == spec.model and body["max_tokens"] == spec.max_tokens
     assert body.get("stream", False) == spec.streamed
 
-    # fallbacks and betas (acceptance 6)
-    assert body["fallbacks"] == "default"
+    # fallbacks and betas (acceptance 6); translate runs on a model with no server-side fallback
     chat = route in (Route.chat, Route.general_chat)
-    assert request.betas == ((FALLBACK_BETA, DIAGNOSTICS_BETA) if chat else (FALLBACK_BETA,))
+    if route is Route.translate:
+        assert "fallbacks" not in body and request.betas == ()
+    else:
+        assert body["fallbacks"] == "default"
+        assert request.betas == ((FALLBACK_BETA, DIAGNOSTICS_BETA) if chat else (FALLBACK_BETA,))
     assert ("diagnostics" in body) == chat
 
 

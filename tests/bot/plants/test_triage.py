@@ -25,6 +25,7 @@ from plantnurse.domain.enums import (
     DecisionAction,
     DiagnosisAction,
     FeedAdvice,
+    Language,
     PhotoSource,
     PlanKind,
     PlantStatus,
@@ -342,7 +343,7 @@ HELD_WORDS = ("Check the soil first", "No feeding for now")
 
 
 def plan_of(plant: PlantId, *steps: Any, kind: PlanKind = PlanKind.rescue) -> Any:
-    async def current_plan(plant_id: PlantId) -> PlanView:
+    async def current_plan(plant_id: PlantId, *, lang: Language = Language.en) -> PlanView:
         return PlanView(
             plant_id=plant,
             plan_kind=kind,

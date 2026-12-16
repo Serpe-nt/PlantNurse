@@ -16,25 +16,22 @@ from aiogram.fsm.context import FSMContext
 from aiogram.methods import GetFile
 from aiogram.types import CallbackQuery, Message, TelegramObject
 
-from plantnurse.bot.plants.constants import (
-    EARLIER_TODAY_HOURS,
-    FETCH_FAILED_LINE,
-    MARKERS,
-    NOT_A_PHOTO_LINE,
-    YESTERDAY_HOURS,
-)
+from plantnurse.bot.plants.constants import EARLIER_TODAY_HOURS, MARKERS, YESTERDAY_HOURS
+from plantnurse.bot.plants.copy import COPY
 from plantnurse.bot.plants.states import GROUP_SCREENS
 from plantnurse.bot.storage import SqliteStorage
+from plantnurse.bot.ui.copy import action_word
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.out import TelegramOut
 from plantnurse.bot.ui.text import esc
-from plantnurse.bot.ui.theme import ACTION_WORD, TASK_MARK, fmt_date
+from plantnurse.bot.ui.theme import TASK_MARK
 from plantnurse.container import Container
 from plantnurse.domain.bot_framework import BotDeps
 from plantnurse.domain.engine import GuardedAdvice
-from plantnurse.domain.enums import DecisionAction, TaskKind
+from plantnurse.domain.enums import DecisionAction, Language, TaskKind
 from plantnurse.domain.errors import ValidationFailed
 from plantnurse.domain.ids import MemberId
+from plantnurse.i18n import fmt_date, labelled_estimate
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +113,11 @@ async def drop_markers(state: FSMContext, plant_ids: tuple[int, ...]) -> None:
             await set_marker(state, name, str(plant_id), None)
 
 
+async def shown(deps: BotDeps, lang: Language, *texts: str) -> tuple[str, ...]:
+    """Stored English texts in the reader's language (Translations.show: English is returned as it is)."""
+    return await deps.translations.show(lang, texts)
+
+
 def op_id(*parts: object) -> str:
     """An operation ID (at most 64 characters, domain.md); a long one is hashed, still deterministic."""
     raw = ":".join(str(p) for p in parts)
@@ -139,22 +141,24 @@ def when_to_time(code: str, now: datetime, zone: str) -> datetime | None:
     return now - timedelta(hours=YESTERDAY_HOURS)
 
 
-async def member_name(deps: BotDeps, member_id: MemberId | None) -> str:
+async def member_name(deps: BotDeps, member_id: MemberId | None, lang: Language) -> str:
     if member_id is None:
-        return "the app"
+        return COPY.t(lang, "word.the_app")
     return (await deps.users.member(member_id)).display_name
 
 
-def advice_lines(advice: GuardedAdvice) -> list[str]:
+def advice_lines(advice: GuardedAdvice, lang: Language = Language.en) -> list[str]:
     """The current advice in a few lines; every sentence comes from the engine or care advisor."""
-    head = f"{TASK_MARK[TaskKind.water]} <b>Now:</b> {ACTION_WORD[advice.action]}"
+    head = COPY.t(
+        lang, "advice.now", mark=TASK_MARK[TaskKind.water], action=action_word(lang, advice.action)
+    )
     if advice.next_on is not None:
-        head += f" · {fmt_date(advice.next_on)} (estimate)"
+        head += f" · {labelled_estimate(lang, fmt_date(lang, advice.next_on))}"
     lines = [head]
     lines += [f"⏸ {esc(h.reason)}" for h in advice.holds]
     lines += [f"⚠️ {esc(s)}" for s in dict.fromkeys(a.summary for a in advice.alerts)]
     if advice.action is DecisionAction.water and advice.technique:
-        lines.append(f"How: {esc(advice.technique)}")
+        lines.append(COPY.t(lang, "advice.how", technique=esc(advice.technique)))
     return lines
 
 
@@ -173,8 +177,9 @@ class PhotoFetchFailed(Exception):
     """Telegram would not hand over the file (too big, network): the caller shows FETCH_FAILED_LINE."""
 
 
-def photo_failure_line(exc: Exception) -> str:
-    return NOT_A_PHOTO_LINE if isinstance(exc, ValidationFailed) else FETCH_FAILED_LINE
+def photo_failure_line(exc: Exception, lang: Language) -> str:
+    key = "line.not_a_photo" if isinstance(exc, ValidationFailed) else "line.fetch_failed"
+    return COPY.t(lang, key)
 
 
 async def fetch_file(out: TelegramOut, message: Message, file_id: str) -> bytes:

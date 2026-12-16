@@ -7,10 +7,11 @@ import { monthName } from '../../care/time';
 import type { HeatmapOut, HeatmapSpotOut } from '../../care/types';
 import { Attribution } from '../../charts/Attribution';
 import { HeatmapCanvas } from '../../charts/HeatmapCanvas';
-import { HEATMAP_NOTE, visibleSpots } from '../../charts/heatmap';
+import { visibleSpots } from '../../charts/heatmap';
 import { Legend, ShapeKey } from '../../charts/Legend';
 import { getRoom } from '../../editor/api';
 import type { RoomOut } from '../../editor/types';
+import { fmtNum, t } from '../../i18n';
 import { Link } from '../../shell/router';
 import { EmptyState, ErrorState, Loading } from '../../ui/States';
 import { describeSpot } from './describe';
@@ -43,20 +44,20 @@ function MapView({ data, room, month, names, pickedName }: MapProps): JSX.Elemen
   return (
     <>
       <div class="heat-controls">
-        <div role="group" aria-label="Canopy height for wall and plant spots">
-          <span class="hint">Canopy height (wall and plant spots; sill spots stay)</span>
+        <div role="group" aria-label={t('heat.heightGroup')}>
+          <span class="hint">{t('heat.heightHint')}</span>
           <div class="segmented">
             {data.heights_m.map((h) => (
               <button key={h} type="button" aria-pressed={h === height} onClick={() => setHeight(h)}>
-                {h} m
+                {fmtNum(h)} {t('unit.m')}
               </button>
             ))}
           </div>
         </div>
       </div>
-      {data.stale && <p class="card">A newer light map is being prepared. This one is the previous result.</p>}
+      {data.stale && <p class="card">{t('heat.stale')}</p>}
       {data.selection === 'species_unknown' && (
-        <p class="card">The species of {pickedName ?? 'this plant'} is unknown, so spots cannot be matched to its light needs.</p>
+        <p class="card">{pickedName !== null ? t('heat.speciesUnknownNamed', { name: pickedName }) : t('heat.speciesUnknownThis')}</p>
       )}
       {room ? (
         <HeatmapCanvas
@@ -65,11 +66,11 @@ function MapView({ data, room, month, names, pickedName }: MapProps): JSX.Elemen
           month={month}
           selectedSpotId={picked}
           current={data.selected_plant_position}
-          label={`Light map of ${room.name} for ${monthName(month, 'long')}: ${spots.length} spots, listed below`}
+          label={t('heat.aria', { room: room.name, month: monthName(month, 'long'), count: spots.length })}
           onSelect={(spot) => setPicked(spot?.spot_id ?? null)}
         />
       ) : (
-        <p class="hint">The room plan is not available; the spots are listed below.</p>
+        <p class="hint">{t('heat.noPlan')}</p>
       )}
       <ShapeKey />
       {chosen && (
@@ -78,9 +79,9 @@ function MapView({ data, room, month, names, pickedName }: MapProps): JSX.Elemen
         </section>
       )}
       <Legend legend={data.legend} />
-      <p class="hint">{HEATMAP_NOTE}</p>
+      <p class="hint">{t('heat.note')}</p>
       <details>
-        <summary class="link-row">All {spots.length} spots in words</summary>
+        <summary class="link-row">{t('heat.allSpots', { count: spots.length })}</summary>
         <ul class="spot-list">
           {sorted.map((spot) => (
             <li key={spot.spot_id}>
@@ -109,12 +110,12 @@ export function HeatmapScreen({ params }: { params: Record<string, string> }): J
   const choices = (plants.data?.plants ?? []).filter((p) => !p.outdoor);
   return (
     <main>
-      <h1>Light map{room.data ? `: ${room.data.name}` : ''}</h1>
+      <h1>{room.data ? t('heat.titleRoom', { name: room.data.name }) : t('heat.title')}</h1>
       <div class="heat-controls">
         <label>
-          Find a spot for
+          {t('heat.findSpot')}
           <select value={plantId ?? ''} onChange={(e) => setPlantId(e.currentTarget.value ? Number(e.currentTarget.value) : null)}>
-            <option value="">No plant picked</option>
+            <option value="">{t('heat.noPlant')}</option>
             {choices.map((p) => (
               <option key={p.plant.plant_id} value={p.plant.plant_id} selected={p.plant.plant_id === plantId}>
                 {p.plant.nickname}
@@ -124,36 +125,36 @@ export function HeatmapScreen({ params }: { params: Record<string, string> }): J
           </select>
         </label>
         <label>
-          Month: {monthName(month, 'long')}
-          <input type="range" min={1} max={12} step={1} value={month} onInput={(e) => setMonth(Number(e.currentTarget.value))} aria-label="Month" />
+          {t('heat.month', { month: monthName(month, 'long') })}
+          <input type="range" min={1} max={12} step={1} value={month} onInput={(e) => setMonth(Number(e.currentTarget.value))} aria-label={t('ui.month')} />
         </label>
       </div>
       {state.kind === 'loading' && <Loading />}
       {state.kind === 'preparing' && (
         <div class="state" role="status" aria-live="polite">
           <span class="spinner" aria-hidden="true" />
-          <p class="state-title">Light map is being prepared</p>
-          <p class="state-hint">This can take a minute. It appears here by itself.</p>
+          <p class="state-title">{t('heat.preparing')}</p>
+          <p class="state-hint">{t('heat.preparingHint')}</p>
         </div>
       )}
       {state.kind === 'timeout' && (
-        <EmptyState title="The light map is taking longer than expected" hint="It may still be on its way.">
+        <EmptyState title={t('heat.slow')} hint={t('heat.slowHint')}>
           <button type="button" class="button" onClick={retry}>
-            Try again
+            {t('ui.tryAgain')}
           </button>
         </EmptyState>
       )}
-      {state.kind === 'unavailable' && <EmptyState title="No light map yet" hint={UNAVAILABLE_TEXT[state.reason ?? ''] ?? 'Try again later.'} />}
+      {state.kind === 'unavailable' && <EmptyState title={t('heat.none')} hint={UNAVAILABLE_TEXT[state.reason ?? ''] ?? t('ui.tryLater')} />}
       {state.kind === 'error' &&
         (isOutdoorRefusal(state.error) ? (
-          <EmptyState title="No light map for this room" hint="Light maps are for indoor rooms." />
+          <EmptyState title={t('heat.noneOutdoor')} hint={t('heat.noneOutdoorHint')} />
         ) : (
           <ErrorState error={state.error} onRetry={retry} />
         ))}
       {state.kind === 'ready' && <MapView data={state.data} room={room.data} month={month} names={names} pickedName={pickedName} />}
       <Attribution />
       <p>
-        <Link href={`/rooms/${roomId}`} class="link-row">Back to the room</Link>
+        <Link href={`/rooms/${roomId}`} class="link-row">{t('ui.backToRoom')}</Link>
       </p>
     </main>
   );

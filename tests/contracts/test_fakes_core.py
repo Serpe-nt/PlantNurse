@@ -9,8 +9,9 @@ import pytest
 
 from plantnurse.container import JobRunner
 from plantnurse.domain.actor import member_actor
-from plantnurse.domain.care_advisor import CareAdvisor
+from plantnurse.domain.care_advisor import CareAdvisor, ReportNotice
 from plantnurse.domain.engine import CareGuard, DecisionStore, Engine
+from plantnurse.domain.enums import GrowingMedium, Language
 from plantnurse.domain.ids import MemberId
 from plantnurse.domain.nudges import AdminNotices, NudgeSink, NudgeStore, UrgentAlerts
 from plantnurse.domain.services import (
@@ -52,6 +53,7 @@ from tests.contracts.services import (
 from tests.contracts.subject import Subject
 from tests.fakes.engine import FakeCareGuard, FakeDecisionStore, FakeEngine, FakeJobRunner
 from tests.fakes.household import HouseholdIds
+from tests.fakes.lang import mark
 from tests.fakes.nudges import (
     FakeAdminNotices,
     FakeNudgeArrange,
@@ -282,3 +284,16 @@ class TestFakeCareAdvisor(CareAdvisorConformance):
     def subject(self, fake_services: FakeWorld) -> Subject[CareAdvisor]:
         w = fake_services
         return Subject(impl=w.advisor, clock=w.clock, arrange=w.advisor_arrange)
+
+
+def test_fakes_mark_display_texts_for_a_non_english_reader(fake_services: FakeWorld) -> None:
+    """tests/fakes/lang.py: English unchanged; any other language marked, so a test sees it was passed."""
+    advisor = fake_services.advisor
+    en = advisor.check_wording_for(GrowingMedium.soil, None)
+    uk = advisor.check_wording_for(GrowingMedium.soil, None, lang=Language.uk)
+    assert en is not None and uk is not None
+    assert uk.question == f"[uk] {en.question}"
+    assert [a.label for a in uk.answers] == [f"[uk] {a.label}" for a in en.answers]
+    assert uk.check_kind is en.check_kind and uk.key == en.key
+    notice = ReportNotice(month="2026-11", line="Ready.")
+    assert mark(Language.en, notice) is notice and mark(Language.uk, notice).line == "[uk] Ready."

@@ -12,6 +12,7 @@ from plantnurse.domain.enums import (
     DecisionAction,
     EstimateFlag,
     GrowthSeason,
+    Language,
     LightBand,
     PestPhase,
     PestType,
@@ -160,10 +161,12 @@ class StubCareAdvisor:
     async def standing_risks(self, plant_id: PlantId) -> tuple[object, ...]:
         return ()
 
-    async def active_pest_protocol(self, plant_id: PlantId) -> PestProtocolView | None:
+    async def active_pest_protocol(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> PestProtocolView | None:
         return self.pest
 
-    async def technique_for(self, plant_id: PlantId) -> Technique:
+    async def technique_for(self, plant_id: PlantId, *, lang: Language = Language.en) -> Technique:
         low, high = self.amounts
         return Technique(
             plant_id=plant_id,

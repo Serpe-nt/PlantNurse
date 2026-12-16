@@ -7,9 +7,13 @@ from functools import partial
 
 from plantnurse.bot.registry import registry_of
 from plantnurse.bot.screens import due_today, grid, soft_call
+from plantnurse.bot.screens.copy import COPY
 from plantnurse.bot.ui.callbacks import screen_button
+from plantnurse.bot.ui.copy import COPY as UI
+from plantnurse.bot.ui.copy import status_word
+from plantnurse.bot.ui.labels import slot_label
 from plantnurse.bot.ui.links import app_url
-from plantnurse.bot.ui.theme import STATUS_MARK, STATUS_WORD
+from plantnurse.bot.ui.theme import STATUS_MARK
 from plantnurse.container import Container
 from plantnurse.domain.bot_framework import (
     Button,
@@ -34,28 +38,37 @@ class HomeScreen(Screen[NoParams]):
         plants = await ctx.deps.inventory.plants()  # archived plants are left out
         due = await due_today(ctx.deps, ctx.today)  # the same list Today shows
         counts = Counter(p.status for p in plants)
-        lines = ["🌿 <b>PlantNurse</b>"]
+        lang = ctx.lang
+        lines = [COPY.t(lang, "home.title")]
         if plants:
             lines.append(
-                " · ".join(
-                    f"{STATUS_MARK[s]} {counts[s]} {STATUS_WORD[s]}"
+                COPY.t(lang, "home.status_joiner").join(
+                    COPY.t(
+                        lang,
+                        "home.status",
+                        mark=STATUS_MARK[s],
+                        n=counts[s],
+                        word=status_word(lang, s),
+                    )
                     for s in (PlantStatus.healthy, PlantStatus.stressed, PlantStatus.critical)
                 )
             )
         else:
-            lines.append("No plants yet.")
-        lines.append(f"📅 Due today: {len(due)}" if due else "📅 Nothing is due today.")
+            lines.append(COPY.t(lang, "home.no_plants"))
+        lines.append(
+            COPY.t(lang, "home.due", n=len(due)) if due else COPY.t(lang, "home.nothing_due")
+        )
         for entry in reg.entries("home_checklist"):
             lines.extend(
                 await soft_call("home_checklist", entry.key, partial(entry.lines, ctx), ())
             )
         buttons = [
-            screen_button(reg, e.label, e.screen)
+            screen_button(reg, slot_label(lang, "home_menu", e.key, e.label), e.screen)
             for e in reg.entries("home_menu")
             if ctx.actor.is_admin or not e.admin_only
         ]
         rows = list(grid(buttons))
         url = app_url(ctx.deps.settings)
         if url is not None:
-            rows.append((Button(label="📱 Open app", web_app=url),))
+            rows.append((Button(label=UI.t(lang, "nav.open_app"), web_app=url),))
         return View(text="\n".join(lines), rows=tuple(rows), back=False)

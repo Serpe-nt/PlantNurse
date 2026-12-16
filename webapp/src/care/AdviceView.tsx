@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { fmtNum, t } from '../i18n';
 import { formatDay } from '../shell/format';
 import { EvidenceList } from './EvidenceList';
 import { ADVICE_ACTION, ESTIMATE_FLAG_TEXT, FEED_TEXT } from './labels';
@@ -14,28 +15,29 @@ export function AdviceView({ advice, extraEvidence = [] }: { advice: GuardedAdvi
     keys.forEach((k) => seen.add(k));
     return true;
   });
+  const estimate = <span class="tag tag-estimate">{t('ui.estimate')}</span>;
   return (
     <div class="advice">
       <p class="advice-action">{ADVICE_ACTION[advice.action]}</p>
       {advice.next_on && (
         <p>
-          Expected next: {formatDay(advice.next_on)} <span class="tag tag-estimate">Estimate</span>
+          {t('care.expectedNext', { day: formatDay(advice.next_on) })} {estimate}
         </p>
       )}
       {advice.amount_range_ml ? (
         <p>
-          About {advice.amount_range_ml[0]}–{advice.amount_range_ml[1]} ml <span class="tag tag-estimate">Estimate</span>
+          {t('care.aboutRange', { from: fmtNum(advice.amount_range_ml[0]), to: fmtNum(advice.amount_range_ml[1]) })} {estimate}
         </p>
       ) : advice.amount_ml ? (
         <p>
-          About {advice.amount_ml} ml <span class="tag tag-estimate">Estimate</span>
+          {t('care.aboutAmount', { amount: fmtNum(advice.amount_ml) })} {estimate}
         </p>
       ) : null}
       {advice.technique && <p>{advice.technique}</p>}
       <p>{FEED_TEXT[advice.feed]}.</p>
       {advice.holds.map((h) => (
         <p key={h.kind} class="advice-hold">
-          Hold on {h.kind === 'water' ? 'watering' : 'feeding'}: {h.reason}
+          {t(h.kind === 'water' ? 'care.holdWater' : 'care.holdFeed', { reason: h.reason })}
         </p>
       ))}
       {advice.alerts.map((a) => (
@@ -46,8 +48,7 @@ export function AdviceView({ advice, extraEvidence = [] }: { advice: GuardedAdvi
       <EvidenceList facts={facts} estimates={advice.estimates} />
       {advice.estimate_flags.length > 0 && (
         <p class="hint">
-          Estimate because{' '}
-          {advice.estimate_flags.map((f) => ESTIMATE_FLAG_TEXT[f] ?? f.replace(/_/g, ' ')).join('; ')}.
+          {t('care.estimateBecause', { reasons: advice.estimate_flags.map((f) => ESTIMATE_FLAG_TEXT[f] ?? f.replace(/_/g, ' ')).join('; ') })}
         </p>
       )}
     </div>

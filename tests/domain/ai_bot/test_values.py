@@ -56,13 +56,14 @@ def test_price_table_reproduces_the_contract_examples() -> None:
     assert _micros(_cost(sonnet, USAGE), _cost(opus, USAGE)) == 73_200
 
 
-def test_price_table_lists_the_five_models_and_is_read_only() -> None:
+def test_price_table_lists_the_six_models_and_is_read_only() -> None:
     assert set(ai.PRICES) == {
         "claude-sonnet-5-5",
         "claude-opus-5-5",
         "claude-sonnet-5",
         "claude-opus-5",
         "claude-opus-4-8",
+        "claude-haiku-5-5",  # translate (i18n.md)
     }
     assert ai.PRICES["claude-opus-4-8"].cache_write_1h == Decimal("10.00")
     with pytest.raises(TypeError):

@@ -11,12 +11,15 @@ from typing import cast
 import pytest
 from sqlalchemy import select
 
+from plantnurse.container import Database
 from plantnurse.db.models.services import InviteRow, UserRow
 from plantnurse.domain.actor import STRANGER, SYSTEM
-from plantnurse.domain.enums import NudgeSwitch, Role
+from plantnurse.domain.enums import Language, NudgeSwitch, Role
 from plantnurse.domain.errors import PermissionDenied, Refused
 from plantnurse.domain.ids import MemberId, OccurrenceId
-from plantnurse.services.common.uow import Tx
+from plantnurse.services.common.hooks import LifecycleHooks
+from plantnurse.services.common.uow import Tx, UnitOfWork
+from plantnurse.services.people.service import UsersService
 from tests.services.conftest import World
 
 MIN = timedelta(minutes=1)
@@ -200,3 +203,16 @@ async def test_touch_profile_is_silent_when_nothing_changed(world: World) -> Non
     assert await world.outbox_count() == before
     await world.users.touch_profile(100001, "Alexander")
     assert await world.outbox_count() == before + 1
+
+
+async def test_language_survives_a_restart_of_the_services(world: World) -> None:
+    updated = await world.users.set_language(world.helper, Language.uk)
+    assert updated.language is Language.uk
+    assert (await world.users.set_language(world.admin, Language.en)).language is Language.en
+    db = Database(world.settings)  # a fresh connection and a fresh service: nothing cached
+    try:
+        again = UsersService(UnitOfWork(db, world.clock), LifecycleHooks())
+        assert (await again.member(cast(MemberId, world.helper.member_id))).language is Language.uk
+        assert {m.language for m in await again.members()} == {Language.uk, Language.en}
+    finally:
+        await db.close()

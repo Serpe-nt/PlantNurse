@@ -63,15 +63,6 @@ REVIEW_CAP_DAYS: Mapping[PlantStatus, int] = MappingProxyType(
 )
 STATUS_TREND_MAX_AGE = timedelta(days=14)  # an older weekly review reads as "unclear"
 RAIN_WINDOW = timedelta(hours=24)  # an inferred rain event postpones watering for this long
-EVIDENCE_LEVEL_WORDS: Mapping[str, str] = MappingProxyType(
-    {  # how a reading level reads in evidence lines
-        "dry_through": "dry through",
-        "moist_below": "moist below",
-        "still_moist": "still moist",
-        "light_silvery": "light and silvery",
-        "heavy_or_green": "heavy or green",
-    }
-)
 
 # -- clamping a decision (engine.md section 3 rule 4) ------------------------------------------------
 

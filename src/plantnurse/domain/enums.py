@@ -86,6 +86,7 @@ class RouterStage(IntEnum):
 
 ActorKind = StrEnum("ActorKind", "admin helper none system")
 Role = StrEnum("Role", "admin helper")
+Language = StrEnum("Language", "en uk")  # i18n.md section 1
 LightBand = StrEnum("LightBand", "too_dark low good very_bright")
 ScorchTrigger = StrEnum("ScorchTrigger", "move spring_rise")
 LightClass = StrEnum("LightClass", "low_light medium bright_indirect some_direct_sun full_sun")
@@ -208,7 +209,7 @@ WindowSizePreset = StrEnum("WindowSizePreset", "small medium large balcony_door"
 ObstructionPreset = StrEnum("ObstructionPreset", "open_sky partly_blocked heavily_blocked")
 Route = StrEnum(
     "Route",
-    "identify species_profile diagnose rescue_plan daily_decision chat general_chat guard_check router summarise photo_compare weekly_review",
+    "identify species_profile diagnose rescue_plan daily_decision chat general_chat guard_check router summarise photo_compare weekly_review translate",
 )
 Effort = StrEnum("Effort", "low medium high")
 CachePolicy = StrEnum("CachePolicy", "none system_5m system_1h_tail_1h")

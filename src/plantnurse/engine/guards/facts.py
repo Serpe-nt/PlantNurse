@@ -87,9 +87,6 @@ class Facts:
     def generic(self) -> bool:
         return self.sensitivity is None
 
-    def who(self, member_id: MemberId | None) -> str:
-        return self.names.get(member_id, "someone") if member_id is not None else "someone"
-
 
 async def load_facts(deps: Deps, plant_id: PlantId, *, extra: Reading | None = None) -> Facts:
     """Everything the guards and the estimator read. `extra` is a reading not yet committed."""

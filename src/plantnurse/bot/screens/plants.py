@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from plantnurse.bot.registry import registry_of
 from plantnurse.bot.screens import grid, next_action_text
+from plantnurse.bot.screens.copy import COPY
 from plantnurse.bot.ui.callbacks import screen_button, screen_callback
+from plantnurse.bot.ui.copy import status_word
 from plantnurse.bot.ui.paging import page_row, paginate
 from plantnurse.bot.ui.text import esc
-from plantnurse.bot.ui.theme import STATUS_MARK, STATUS_WORD
+from plantnurse.bot.ui.theme import STATUS_MARK
 from plantnurse.container import Container
 from plantnurse.domain.bot_framework import (
     Button,
@@ -18,13 +20,10 @@ from plantnurse.domain.bot_framework import (
     ScreenContext,
     View,
 )
+from plantnurse.domain.enums import Language
 from plantnurse.domain.services import Plant
 
-SCOPE_LABEL = {
-    PlantsFilter.all: "All",
-    PlantsFilter.attention: "Needs attention",
-    PlantsFilter.room: "By room",
-}
+SCOPE_LABEL = {s: COPY.t(Language.en, f"plants.scope.{s.value}") for s in PlantsFilter}  # English
 
 
 class PlantsScreen(Screen[PlantsListParams]):
@@ -35,7 +34,7 @@ class PlantsScreen(Screen[PlantsListParams]):
     def __init__(self, container: Container) -> None:
         self._c = container
 
-    def _filters(self, scope: PlantsFilter) -> tuple[Button, ...]:
+    def _filters(self, scope: PlantsFilter, lang: Language) -> tuple[Button, ...]:
         reg = registry_of(self._c)
         return tuple(
             screen_button(
@@ -44,26 +43,33 @@ class PlantsScreen(Screen[PlantsListParams]):
                 "plants",
                 PlantsListParams(scope=s),
             )
-            for s, label in SCOPE_LABEL.items()
+            for s in SCOPE_LABEL
+            for label in (COPY.t(lang, f"plants.scope.{s.value}"),)
         )
 
     async def render(self, ctx: ScreenContext, params: PlantsListParams) -> View:
         reg = registry_of(self._c)
         inv = ctx.deps.inventory
+        lang = ctx.lang
         if params.scope is PlantsFilter.room and params.room_id is None:
             rooms = await inv.rooms()
-            lines = ["🪴 <b>Plants by room</b>", "Pick a room." if rooms else "No rooms yet."]
+            lines = [
+                COPY.t(lang, "plants.by_room_title"),
+                COPY.t(lang, "plants.pick_room" if rooms else "plants.no_rooms"),
+            ]
             picks = [
                 screen_button(
                     reg, r.name, "plants", PlantsListParams(scope=PlantsFilter.room, room_id=r.id)
                 )
                 for r in rooms
             ]
-            return View(text="\n".join(lines), rows=(self._filters(params.scope), *grid(picks)))
+            return View(
+                text="\n".join(lines), rows=(self._filters(params.scope, lang), *grid(picks))
+            )
         plants: tuple[Plant, ...] = await inv.plants(
             room_id=params.room_id if params.scope is PlantsFilter.room else None
         )
-        title = SCOPE_LABEL[params.scope]
+        title = COPY.t(lang, f"plants.scope.{params.scope.value}")
         if params.scope is PlantsFilter.room and params.room_id is not None:
             title = esc((await inv.room(params.room_id)).name)
         if params.scope is PlantsFilter.attention:
@@ -71,18 +77,27 @@ class PlantsScreen(Screen[PlantsListParams]):
             plants = tuple(sorted((p for p in plants if p.id in order), key=lambda p: order[p.id]))
         upcoming = {u.plant_id: u for u in (await ctx.deps.engine.upcoming(ctx.today)).plants}
         page = paginate(plants, params.page)
-        lines = [f"🪴 <b>Plants</b> · {title}"]
+        lines = [COPY.t(lang, "plants.title", title=title)]
         if not plants:
             lines.append(
-                "Nothing needs attention."
-                if params.scope is PlantsFilter.attention
-                else "No plants here yet. Tap Add plant to start."
+                COPY.t(
+                    lang,
+                    "plants.empty_attention"
+                    if params.scope is PlantsFilter.attention
+                    else "plants.empty",
+                )
             )
-        rows: list[tuple[Button, ...]] = [self._filters(params.scope)]
+        rows: list[tuple[Button, ...]] = [self._filters(params.scope, lang)]
         for p in page.items:
             lines.append(
-                f"{STATUS_MARK[p.status]} <b>{esc(p.nickname)}</b> · {STATUS_WORD[p.status]}"
-                f"\n      {esc(next_action_text(upcoming.get(p.id)))}"
+                COPY.t(
+                    lang,
+                    "plants.row",
+                    mark=STATUS_MARK[p.status],
+                    name=esc(p.nickname),
+                    word=status_word(lang, p.status),
+                    next=esc(next_action_text(upcoming.get(p.id), lang)),
+                )
             )
             rows.append(
                 (
@@ -100,6 +115,7 @@ class PlantsScreen(Screen[PlantsListParams]):
             lambda n: screen_callback(
                 reg, "plants", PlantsListParams(scope=scope, room_id=room_id, page=n)
             ),
+            lang,
         )
         if nav:
             rows.append(nav)

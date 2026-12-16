@@ -17,10 +17,12 @@ from plantnurse.domain.enums import (
     CheckResult,
     ClaimState,
     DecisionAction,
+    EvidenceKind,
     FactState,
     FeedAdvice,
     FeedStrength,
     IssueKey,
+    Language,
     LazyFact,
     ObservationKind,
     PhotoSource,
@@ -42,6 +44,7 @@ from plantnurse.domain.services import (
     Completed,
     CompletionInput,
     DiagnosisContent,
+    Evidence,
     UndoTarget,
 )
 from tests.services.care_tasks.conftest import CareWorld, build_container, bundle_of
@@ -797,3 +800,28 @@ def _content() -> DiagnosisContent:
         follow_up=None,
         staged_plan=None,
     )
+
+
+async def test_the_guard_is_asked_in_the_acting_members_language(care_world: CareWorld) -> None:
+    w, tasks = care_world, care_world.bundle.tasks
+    evidence = Evidence(
+        kind=EvidenceKind.reading,
+        summary="Soil reported damp",
+        happened_at=None,
+        member_id=None,
+        is_estimate=False,
+        record_ref=None,
+    )
+    changed = AdviceChanged(current_action=DecisionAction.check_first, evidence=(evidence,))
+    await w.bundle.users.set_language(w.helper, Language.uk)
+    uk, en = await new_occurrence(w, "uk"), await new_occurrence(w, "en")
+    w.guard.checks[uk] = w.guard.checks[en] = changed
+    stale_uk = await tasks.complete(w.helper, uk, 0, WATERED, operation_id="op-uk")
+    stale_en = await tasks.complete(w.admin, en, 0, WATERED, operation_id="op-en")
+    assert isinstance(stale_uk, AdviceChanged) and isinstance(stale_en, AdviceChanged)
+    assert stale_uk.evidence[0].summary == "[uk] Soil reported damp"
+    assert stale_en.evidence[0].summary == "Soil reported damp"
+    w.guard.langs.clear()
+    await tasks.complete_bulk(w.helper, (uk,), operation_id="bulk-uk")
+    await tasks.complete_bulk(w.admin, (en,), operation_id="bulk-en")
+    assert w.guard.langs == [Language.uk, Language.en]

@@ -9,7 +9,7 @@ from plantnurse.bot.nudges.callbacks import NaMore
 from plantnurse.bot.ui.constants import GONE_LINE
 from plantnurse.bot.ui.text import MESSAGE_LIMIT, rendered_length
 from plantnurse.domain.actor import SYSTEM
-from plantnurse.domain.enums import EstimateFlag, Role, TaskKind, TaskOrigin, TaskState
+from plantnurse.domain.enums import EstimateFlag, Language, Role, TaskKind, TaskOrigin, TaskState
 from plantnurse.domain.ids import PlantId, RoomId
 from plantnurse.domain.nudges import (
     CareItem,
@@ -357,7 +357,7 @@ async def test_a_watering_line_and_sheet_carry_one_estimate_label(runner: Runner
     engine = runner.world.engine
     real = engine.guarded_advice
 
-    async def worded(plant_id: Any) -> Any:
+    async def worded(plant_id: Any, *, lang: Language = Language.en) -> Any:
         advice = await real(plant_id)
         return advice.model_copy(
             update={

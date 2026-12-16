@@ -16,6 +16,7 @@ from plantnurse.bot.ui.out import TelegramOut
 from plantnurse.container import Container
 from plantnurse.domain.actor import Actor, member_actor
 from plantnurse.domain.bot_framework import BotDeps
+from plantnurse.domain.enums import Language
 from plantnurse.domain.ids import MemberId, OccurrenceId, PlantId
 from plantnurse.domain.services import Evidence
 
@@ -84,6 +85,10 @@ class Nudges:
 
     async def zone(self) -> str:
         return await self.deps.household.time_zone()
+
+    async def language(self, actor: Actor) -> Language:
+        """The language the actor's member reads: the one every copy for them is drawn in."""
+        return await self.container.get(BotRuntime).language(actor)
 
 
 def evidence_text(items: tuple[Evidence, ...]) -> tuple[str, ...]:

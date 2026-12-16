@@ -9,6 +9,11 @@ from aiogram import Router
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import CallbackQuery
 
+from plantnurse.bot.flows.copy import COPY
+from plantnurse.bot.flows.language import language_line
+from plantnurse.bot.registry import registry_of
+from plantnurse.bot.ui.callbacks import screen_button
+from plantnurse.bot.ui.copy import on_off
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.container import Container
 from plantnurse.domain.actor import Actor
@@ -23,9 +28,10 @@ from plantnurse.domain.bot_framework import (
     ScreenContext,
     View,
 )
+from plantnurse.domain.enums import Language
 from plantnurse.domain.errors import PermissionDenied
 
-NUDGE_LINE: Final = "The bot writes only when something needs doing."
+NUDGE_LINE: Final = COPY.t(Language.en, "nudges.line")  # English; the screen draws it per reader
 
 
 class Switch(StrEnum):
@@ -40,8 +46,8 @@ class NudgeSet(CallbackData, prefix="fnv"):
     on: bool
 
 
-def _word(on: bool) -> str:
-    return "on" if on else "off"
+def _word(on: bool, lang: Language = Language.en) -> str:
+    return on_off(lang, on)
 
 
 class MyNudgesScreen(Screen[NoParams]):
@@ -56,30 +62,32 @@ class MyNudgesScreen(Screen[NoParams]):
         if ctx.actor.member_id is None:
             raise PermissionDenied("my_nudges", ctx.actor.kind)
         member = await ctx.deps.users.member(ctx.actor.member_id)
-        text = (
-            "🔔 <b>My nudges</b>\n"
-            f"{NUDGE_LINE}\n\n"
-            f"Care messages: <b>{_word(member.care_messages_on)}</b>\n"
-            "Covers care messages, evening reminders and the quiet-week note.\n\n"
-            f"Urgent alerts: <b>{_word(member.urgent_alerts_on)}</b>\n"
-            "Frost, heat and the like."
+        lang = ctx.lang
+        text = COPY.t(
+            lang,
+            "nudges.title",
+            line=COPY.t(lang, "nudges.line"),
+            care=_word(member.care_messages_on, lang),
+            alerts=_word(member.urgent_alerts_on, lang),
         )
+        text += "\n\n" + language_line(lang)
         care_on, alerts_on = member.care_messages_on, member.urgent_alerts_on
         rows = (
             (
                 Button(
-                    label=f"{'🔕 Turn off' if care_on else '🔔 Turn on'} care messages",
+                    label=COPY.t(lang, "nudges.care_off" if care_on else "nudges.care_on"),
                     intent=ButtonIntent.neutral if care_on else ButtonIntent.main,
                     callback_data=NudgeSet(which=Switch.care, on=not care_on).pack(),
                 ),
             ),
             (
                 Button(
-                    label=f"{'🔕 Turn off' if alerts_on else '🔔 Turn on'} urgent alerts",
+                    label=COPY.t(lang, "nudges.alerts_off" if alerts_on else "nudges.alerts_on"),
                     intent=ButtonIntent.neutral if alerts_on else ButtonIntent.main,
                     callback_data=NudgeSet(which=Switch.alerts, on=not alerts_on).pack(),
                 ),
             ),
+            (screen_button(registry_of(self._c), COPY.t(lang, "lang.button"), "language"),),
         )
         return View(text=text, rows=rows)
 

@@ -13,10 +13,10 @@ from zoneinfo import ZoneInfo
 from plantnurse.care import constants as k
 from plantnurse.care.deps import Deps
 from plantnurse.care.store import Store
-from plantnurse.care.wording import PATTERN_LEAD, PATTERN_TEXT
+from plantnurse.care.wording import pattern_text
 from plantnurse.clock import local_date
 from plantnurse.domain.care_advisor import RoomPattern, RoomPatternCause, StandingRisk
-from plantnurse.domain.enums import PlantStatus, RoomKind
+from plantnurse.domain.enums import Language, PlantStatus, RoomKind
 from plantnurse.domain.errors import NotAvailable, NotFound
 from plantnurse.domain.ids import PlantId, RoomId
 from plantnurse.domain.light_weather import Weather
@@ -44,7 +44,9 @@ class Patterns:
         self.d = deps
         self.s = store
 
-    async def room_patterns(self, room_id: RoomId | None = None) -> tuple[RoomPattern, ...]:
+    async def room_patterns(
+        self, room_id: RoomId | None = None, lang: Language = Language.en
+    ) -> tuple[RoomPattern, ...]:
         """One call reads each shared source once: the plants, the clock zone, the open risks, the heating season."""
         rooms = sorted(await self.d.inventory.rooms(), key=lambda r: r.id)
         if room_id is not None:
@@ -63,7 +65,7 @@ class Patterns:
         if not crowded:
             return ()
         call = await self._call()
-        found = [await self._pattern(room, by_room[room.id], call) for room in crowded]
+        found = [await self._pattern(room, by_room[room.id], call, lang) for room in crowded]
         return tuple(p for p in found if p is not None)
 
     async def _call(self) -> _Call:
@@ -85,7 +87,9 @@ class Patterns:
         ]
         return [at for at in signs if c.first <= at.astimezone(c.zone).date() <= c.today]
 
-    async def _pattern(self, room: Room, plants: list[Plant], c: _Call) -> RoomPattern | None:
+    async def _pattern(
+        self, room: Room, plants: list[Plant], c: _Call, lang: Language
+    ) -> RoomPattern | None:
         signed: dict[PlantId, datetime] = {}
         for left, plant in zip(range(len(plants), 0, -1), plants, strict=True):
             if len(signed) + left < k.PATTERN_MIN_PLANTS:
@@ -101,7 +105,7 @@ class Patterns:
             plant_ids=tuple(sorted(signed)),
             since=local_date(min(signed.values()), c.zone),
             cause=cause,
-            text=f"{PATTERN_LEAD} {PATTERN_TEXT[cause]}",
+            text=pattern_text(lang, cause),
         )
 
     async def _cause(self, plant_ids: set[PlantId], c: _Call) -> RoomPatternCause:

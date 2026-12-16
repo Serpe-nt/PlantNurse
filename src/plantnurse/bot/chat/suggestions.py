@@ -12,10 +12,10 @@ from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from plantnurse.bot.chat.callbacks import SugCb
-from plantnurse.bot.chat.constants import ADMIN_ONLY_LINE, CONFIRM_LABEL, DISMISS_LABEL
+from plantnurse.bot.chat.copy import COPY
+from plantnurse.bot.ui.copy import status_word
 from plantnurse.bot.ui.out import TelegramOut
 from plantnurse.bot.ui.text import esc
-from plantnurse.bot.ui.theme import fmt_date
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.ai import (
     CareEntryPayload,
@@ -25,70 +25,61 @@ from plantnurse.domain.ai import (
     SymptomPayload,
 )
 from plantnurse.domain.bot_framework import BotDeps, Button, ButtonIntent, View
-from plantnurse.domain.enums import CareKind, HeightPreset, StatusSource
+from plantnurse.domain.enums import HeightPreset, Language, StatusSource
 from plantnurse.domain.services import CareInput, PlantFactsUpdate
+from plantnurse.i18n import fmt_date, fmt_number
 
 logger = logging.getLogger(__name__)
 
-CARE_VERB = {
-    CareKind.water: "watered",
-    CareKind.feed: "fed",
-    CareKind.mist: "misted",
-    CareKind.rotate: "rotated",
-    CareKind.clean_leaves: "cleaned the leaves",
-    CareKind.repot: "repotted",
-    CareKind.pest_check: "checked for pests",
-    CareKind.pest_treatment: "treated for pests",
-    CareKind.refill: "refilled the reservoir",
-    CareKind.water_change: "changed the water",
-    CareKind.flush: "flushed the soil",
-    CareKind.humidity_care: "gave humidity care",
-    CareKind.isolate: "isolated it",
-    CareKind.set_traps: "set traps",
-}
+
+def _word(lang: Language, group: str, value: object) -> str:
+    """A catalog word for an enum value (a pot size, a material, a medium, a symptom)."""
+    return COPY.t(lang, f"{group}.{getattr(value, 'value', value)}")
 
 
-def _words(value: object) -> str:
-    return str(getattr(value, "value", value)).replace("_", " ")
-
-
-def _fact_phrase(payload: PlantFactPayload) -> str:
+def _fact_phrase(payload: PlantFactPayload, lang: Language) -> str:
     """What a plant-fact suggestion says, in words (exactly one field is set)."""
     if payload.drainage is not None:
-        return {
-            "yes": "pot has a drainage hole",
-            "no": "pot has no drainage hole",
-        }.get(payload.drainage.value, "drainage is not known")
+        known = payload.drainage.value in ("yes", "no")
+        return COPY.t(lang, f"fact.drainage_{payload.drainage.value if known else 'unknown'}")
     if payload.saucer is not None:
-        return "pot has a saucer" if payload.saucer else "pot has no saucer"
+        return COPY.t(lang, "fact.saucer_yes" if payload.saucer else "fact.saucer_no")
     if payload.near_radiator is not None:
-        return "it is near a radiator" if payload.near_radiator else "it is not near a radiator"
+        return COPY.t(lang, "fact.radiator_yes" if payload.near_radiator else "fact.radiator_no")
     if payload.rain_exposed is not None:
-        return "it gets rained on" if payload.rain_exposed else "it does not get rained on"
+        return COPY.t(lang, "fact.rain_yes" if payload.rain_exposed else "fact.rain_no")
     if payload.pot_size is not None:
-        return f"pot size is {_words(payload.pot_size)}"
+        return COPY.t(lang, "fact.pot_size", words=_word(lang, "potsize", payload.pot_size))
     if payload.pot_diameter_cm is not None:
-        return f"pot is {payload.pot_diameter_cm:g} cm wide"
+        value = fmt_number(lang, payload.pot_diameter_cm, None)
+        return COPY.t(lang, "fact.pot_diameter", value=value)
     if payload.pot_material is not None:
-        return f"pot is {_words(payload.pot_material)}"
+        return COPY.t(
+            lang, "fact.pot_material", words=_word(lang, "material", payload.pot_material)
+        )
     if payload.medium is not None:
-        return f"it grows in {_words(payload.medium)}"
+        return COPY.t(lang, "fact.medium", words=_word(lang, "medium", payload.medium))
     if payload.canopy_width_m is not None:
-        return f"canopy is {payload.canopy_width_m:g} m wide"
-    return "a fact changed"
+        value = fmt_number(lang, payload.canopy_width_m, None)
+        return COPY.t(lang, "fact.canopy", value=value)
+    return COPY.t(lang, "fact.changed")
 
 
-def phrase(s: Suggestion) -> str:
+def phrase(s: Suggestion, lang: Language = Language.en) -> str:
     """The suggestion as a short plain phrase (not yet escaped)."""
     p = s.payload
     if isinstance(p, PlantFactPayload):
-        return _fact_phrase(p)
+        return _fact_phrase(p, lang)
     if isinstance(p, CareEntryPayload):
-        when = f" on {fmt_date(p.happened_on)}" if p.happened_on is not None else ""
-        return f"you {CARE_VERB[p.care_kind]}{when}"
+        when = (
+            COPY.t(lang, "sug.on", date=fmt_date(lang, p.happened_on))
+            if p.happened_on is not None
+            else ""
+        )
+        return COPY.t(lang, "sug.care", verb=COPY.t(lang, f"verb.{p.care_kind.value}"), when=when)
     if isinstance(p, SymptomPayload):
-        return f"note {_words(p.symptom)} on this plant"
-    return f"status is {_words(p.status)}"
+        return COPY.t(lang, "sug.symptom", symptom=_word(lang, "symptom", p.symptom))
+    return COPY.t(lang, "sug.status", status=status_word(lang, p.status))
 
 
 def _note(s: Suggestion) -> str | None:
@@ -112,19 +103,23 @@ async def can_confirm(deps: BotDeps, actor: Actor, s: Suggestion) -> bool:
     return True
 
 
-async def suggestion_view(deps: BotDeps, actor: Actor, s: Suggestion) -> View:
-    lines = [f"Update: {esc(phrase(s))}?"]
+async def suggestion_view(deps: BotDeps, actor: Actor, s: Suggestion, lang: Language) -> View:
+    lines = [COPY.t(lang, "sug.update", phrase=esc(phrase(s, lang)))]
     if (note := _note(s)) is not None:
         lines.append(f"<i>{esc(note)}</i>")
     buttons: list[Button] = []
     if await can_confirm(deps, actor, s):
         confirm = SugCb(act="c", suggestion_id=int(s.suggestion_id)).pack()
-        buttons.append(Button(label=CONFIRM_LABEL, intent=ButtonIntent.done, callback_data=confirm))
+        buttons.append(
+            Button(
+                label=COPY.t(lang, "label.confirm"), intent=ButtonIntent.done, callback_data=confirm
+            )
+        )
     elif isinstance(s.payload, PlantFactPayload | StatusPayload):
-        lines.append(ADMIN_ONLY_LINE)
+        lines.append(COPY.t(lang, "line.admin_only"))
     buttons.append(
         Button(
-            label=DISMISS_LABEL,
+            label=COPY.t(lang, "label.dismiss"),
             callback_data=SugCb(act="d", suggestion_id=int(s.suggestion_id)).pack(),
         )
     )
@@ -137,10 +132,11 @@ async def send_suggestions(
     chat_id: int,
     actor: Actor,
     suggestions: Sequence[Suggestion],
+    lang: Language,
 ) -> None:
     """One message per proposed update (never mapped to a plant)."""
     for s in suggestions:
-        await out.send(chat_id, await suggestion_view(deps, actor, s))
+        await out.send(chat_id, await suggestion_view(deps, actor, s, lang))
 
 
 def noon(day: date, zone: str, now: datetime) -> datetime:

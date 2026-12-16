@@ -44,7 +44,11 @@ SCORCH_LOOKAHEAD_MONTHS = 3  # starting value: months of spring-scorch warning
 SEASONAL_LEAD_DAYS = 21  # starting value: advisory this long before the month changes
 SPOT_BANDS_M = (0.75, 1.25)  # starting values: right by, about a metre back, then metres back
 SPOT_SIDE_M = 0.3  # starting value: beyond the window edge before "to its left or right"
-HEIGHT_WORDS = ((0.3, "at floor level"), (0.8, "at table height"), (1.2, "at shelf height"))
+HEIGHT_WORDS = (
+    (0.3, "floor"),
+    (0.8, "table"),
+    (1.2, "shelf"),
+)  # the words are catalog keys spot.height_*
 
 # -- recovery (section 6) ------------------------------------------------------------------------
 HOLD_IN_PLACE_DAYS = 14  # starting value: keep the plant where it is for the episode start

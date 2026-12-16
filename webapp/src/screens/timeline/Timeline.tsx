@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { getMe, useImage, useResource } from '../../api';
 import { getTimeline } from '../../care/endpoints';
 import { CARE_PAST, STATUS_LABEL } from '../../care/labels';
-import { formatWhen } from '../../care/time';
+import { formatWhen, formatWhenDay } from '../../care/time';
 import type { TimelineCare, TimelineOut, TimelinePhoto, TimelineStatus } from '../../care/types';
+import { t } from '../../i18n';
 import { formatInstantDay } from '../../shell/format';
 import { Link } from '../../shell/router';
 import { EmptyState, ErrorState, Loading } from '../../ui/States';
@@ -31,7 +32,7 @@ function Thumb({ photo, picked, label, timeZone, onPick }: { photo: TimelinePhot
   const image = useImage(seen ? photo.attachment_id : null, 'thumbnail');
   return (
     <button type="button" class="thumb" aria-pressed={picked} ref={ref} onClick={onPick}>
-      {image.url ? <img src={image.url} alt={`Photo from ${formatInstantDay(photo.happened_at, timeZone)}`} /> : <span class="thumb-empty">{image.failed ? 'Unavailable' : ''}</span>}
+      {image.url ? <img src={image.url} alt={t('tl.photoFrom', { day: formatInstantDay(photo.happened_at, timeZone) })} /> : <span class="thumb-empty">{image.failed ? t('tl.unavailable') : ''}</span>}
       <span class="thumb-date">{formatInstantDay(photo.happened_at, timeZone)}</span>
       {label && <span class="thumb-label">{label}</span>}
     </button>
@@ -43,16 +44,16 @@ function Compare({ before, after, timeZone }: { before: TimelinePhoto; after: Ti
   const a = useImage(before.attachment_id, '1568');
   const b = useImage(after.attachment_id, '1568');
   return (
-    <section class="card compare" aria-label="Compare two photos">
+    <section class="card compare" aria-label={t('tl.compare')}>
       <div class="compare-stage">
-        {a.url && <img src={a.url} alt={`Before: ${formatInstantDay(before.happened_at, timeZone)}`} />}
-        {b.url && <img class="compare-after" style={{ clipPath: `inset(0 ${100 - reveal}% 0 0)` }} src={b.url} alt={`After: ${formatInstantDay(after.happened_at, timeZone)}`} />}
-        {!(a.url && b.url) && <span class="state-hint">{a.failed || b.failed ? 'A photo is unavailable.' : 'Loading photos…'}</span>}
+        {a.url && <img src={a.url} alt={t('tl.beforeAlt', { day: formatInstantDay(before.happened_at, timeZone) })} />}
+        {b.url && <img class="compare-after" style={{ clipPath: `inset(0 ${100 - reveal}% 0 0)` }} src={b.url} alt={t('tl.afterAlt', { day: formatInstantDay(after.happened_at, timeZone) })} />}
+        {!(a.url && b.url) && <span class="state-hint">{t(a.failed || b.failed ? 'tl.photoUnavailable' : 'tl.loadingPhotos')}</span>}
       </div>
-      <input type="range" min={0} max={100} value={reveal} aria-label="Slide between the earlier and the later photo" onInput={(e) => setReveal(Number(e.currentTarget.value))} />
+      <input type="range" min={0} max={100} value={reveal} aria-label={t('tl.slider')} onInput={(e) => setReveal(Number(e.currentTarget.value))} />
       <p class="hint compare-labels">
-        <span>Before: {formatInstantDay(before.happened_at, timeZone)}</span>
-        <span>After: {formatInstantDay(after.happened_at, timeZone)}</span>
+        <span>{t('tl.beforeAlt', { day: formatInstantDay(before.happened_at, timeZone) })}</span>
+        <span>{t('tl.afterAlt', { day: formatInstantDay(after.happened_at, timeZone) })}</span>
       </p>
     </section>
   );
@@ -62,13 +63,13 @@ const PATTERN = { healthy: 'seg-healthy', stressed: 'seg-stressed', critical: 's
 
 function Ribbon({ items, timeZone }: { items: TimelineOut['items']; timeZone: string | undefined }): JSX.Element {
   const segments = statusSegments(items, Date.now());
-  if (segments.length === 0) return <p class="hint">No status changes recorded yet.</p>;
+  if (segments.length === 0) return <p class="hint">{t('tl.noStatus')}</p>;
   return (
-    <ol class="ribbon" aria-label="Status over time">
+    <ol class="ribbon" aria-label={t('tl.statusOver')}>
       {segments.map((s) => (
         <li key={s.from} class={'seg ' + PATTERN[s.status]} style={{ flexGrow: Math.max(1, Math.round(s.days)) }}>
           <strong>{STATUS_LABEL[s.status]}</strong>
-          <span>{formatWhen(s.from, timeZone).split(' ').slice(0, 3).join(' ')}</span>
+          <span>{formatWhenDay(s.from, timeZone)}</span>
         </li>
       ))}
     </ol>
@@ -80,8 +81,9 @@ function Event({ item, timeZone }: { item: TimelineStatus | TimelineCare; timeZo
   if (item.type === 'status') {
     return (
       <li>
-        Status {item.old_status ? `${STATUS_LABEL[item.old_status]} to ` : 'set to '}
-        {STATUS_LABEL[item.new_status]}
+        {item.old_status
+          ? t('tl.statusChange', { old: STATUS_LABEL[item.old_status], new: STATUS_LABEL[item.new_status] })
+          : t('tl.statusSet', { new: STATUS_LABEL[item.new_status] })}
         {item.reason ? `: ${item.reason}` : ''}
         {item.member ? ` · ${item.member.display_name}` : ''}
         <span class="hint"> · {when}</span>
@@ -108,12 +110,12 @@ function View({ data, timeZone, plantId }: { data: TimelineOut; timeZone: string
   }, [photos.length]);
   return (
     <>
-      {data.truncated && <p class="hint">Showing the newest 1000 entries.</p>}
-      <h2 class="section">Status</h2>
+      {data.truncated && <p class="hint">{t('tl.truncated')}</p>}
+      <h2 class="section">{t('tl.status')}</h2>
       <Ribbon items={data.items} timeZone={timeZone} />
-      <h2 class="section">Photos</h2>
+      <h2 class="section">{t('tl.photos')}</h2>
       {photos.length === 0 ? (
-        <EmptyState title="No photos yet" hint="Send a photo of the plant to the bot in the chat." />
+        <EmptyState title={t('tl.noPhotos')} hint={t('tl.noPhotosHint')} />
       ) : (
         <>
           <div class="strip-photos" ref={strip}>
@@ -122,7 +124,7 @@ function View({ data, timeZone, plantId }: { data: TimelineOut; timeZone: string
                 key={p.attachment_id}
                 photo={p}
                 picked={picked.includes(p.attachment_id)}
-                label={chosen[0] === p ? 'Before' : chosen[1] === p ? 'After' : null}
+                label={chosen[0] === p ? t('tl.before') : chosen[1] === p ? t('tl.after') : null}
                 timeZone={timeZone}
                 onPick={() => setPicked(togglePick(picked, p.attachment_id))}
               />
@@ -131,12 +133,12 @@ function View({ data, timeZone, plantId }: { data: TimelineOut; timeZone: string
           {chosen.length === 2 && chosen[0] && chosen[1] ? (
             <Compare before={chosen[0]} after={chosen[1]} timeZone={timeZone} />
           ) : (
-            photos.length > 1 && <p class="hint">Tap two photos to compare them.</p>
+            photos.length > 1 && <p class="hint">{t('tl.tapTwo')}</p>
           )}
         </>
       )}
-      <h2 class="section">What happened</h2>
-      {events.length === 0 ? <p class="hint">Nothing recorded yet.</p> : (
+      <h2 class="section">{t('tl.whatHappened')}</h2>
+      {events.length === 0 ? <p class="hint">{t('ui.nothingRecorded')}</p> : (
         <ul class="events">
           {events.map((item) => (
             <Event key={item.type + item.happened_at + (item.type === 'care' ? item.entry.record.id : '')} item={item} timeZone={timeZone} />
@@ -144,7 +146,7 @@ function View({ data, timeZone, plantId }: { data: TimelineOut; timeZone: string
         </ul>
       )}
       <p>
-        <Link href={`/plants/${plantId}`} class="link-row">Back to the plant</Link>
+        <Link href={`/plants/${plantId}`} class="link-row">{t('ui.backToPlant')}</Link>
       </p>
     </>
   );
@@ -156,7 +158,7 @@ export function Timeline({ params }: { params: Record<string, string> }): JSX.El
   const timeline = useResource(() => getTimeline(plantId), [plantId]);
   return (
     <main>
-      <h1>Timeline</h1>
+      <h1>{t('tl.title')}</h1>
       {timeline.status === 'loading' && !timeline.data && <Loading />}
       {timeline.status === 'error' && <ErrorState error={timeline.error} onRetry={timeline.reload} />}
       {timeline.data && <View data={timeline.data} timeZone={me.data?.time_zone} plantId={plantId} />}

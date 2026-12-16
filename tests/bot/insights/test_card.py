@@ -12,7 +12,7 @@ from plantnurse.bot.insights.constants import UPGRADE_CHANGED, UPGRADE_LABEL, WR
 from plantnurse.bot.ui.constants import WORKING_ACTION_INTERVAL_S, WORKING_LINE
 from plantnurse.domain.bot_framework import PlantParams
 from plantnurse.domain.care_advisor import UpgradeSuggestion
-from plantnurse.domain.enums import PlantStatus, PositiveSign, StatusSource
+from plantnurse.domain.enums import Language, PlantStatus, PositiveSign, StatusSource
 from plantnurse.domain.ids import PlantId, SpeciesKey
 from tests.bot.insights.conftest import (
     ADMIN,
@@ -65,7 +65,9 @@ async def arrange_suggestion(h: Harness, *, current: list[bool] | None = None) -
     )
     live = current if current is not None else [True]
 
-    async def upgrade_suggestion(plant_id: PlantId) -> UpgradeSuggestion | None:
+    async def upgrade_suggestion(
+        plant_id: PlantId, *, lang: Language = Language.en
+    ) -> UpgradeSuggestion | None:
         plant = await h.world.services.inventory.plant(plant_id)
         if not live[0] or plant.status is not PlantStatus.critical:
             return None

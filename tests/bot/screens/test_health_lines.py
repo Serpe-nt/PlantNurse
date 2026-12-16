@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 
 from plantnurse.domain.care_advisor import RoomPattern
+from plantnurse.domain.enums import Language
 from plantnurse.domain.ids import PlantId
 from tests.bot.conftest import ADMIN, Harness
 
@@ -37,7 +38,7 @@ async def test_the_card_shows_the_amount_note_when_there_is_one(harness: Harness
     h = harness
     real = h.world.advisor.technique_for
 
-    async def tuned(plant_id: PlantId) -> object:
+    async def tuned(plant_id: PlantId, *, lang: Language = Language.en) -> object:
         return (await real(plant_id)).model_copy(
             update={"amount_note": "Amount tuned up 15%: it dried out early before."}
         )

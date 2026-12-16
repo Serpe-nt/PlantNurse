@@ -36,7 +36,7 @@ EXPECTED_OWNERS = {
     **dict.fromkeys(
         [
             "species_profiles", "species_synonyms", "analyses", "dossiers", "conversations",
-            "chat_messages", "chat_suggestions", "ai_calls",
+            "chat_messages", "chat_suggestions", "ai_calls", "translations",
         ],
         "ai",
     ),

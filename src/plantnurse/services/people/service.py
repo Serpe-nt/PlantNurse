@@ -12,12 +12,12 @@ from plantnurse.db.models.services import InviteRow, UserRow
 from plantnurse.domain import events as ev
 from plantnurse.domain import limits
 from plantnurse.domain.actor import STRANGER, Actor, member_actor
-from plantnurse.domain.enums import NudgeSwitch, Role
-from plantnurse.domain.errors import NotFound, Refused, ValidationFailed
+from plantnurse.domain.enums import Language, NudgeSwitch, Role
+from plantnurse.domain.errors import NotFound, PermissionDenied, Refused, ValidationFailed
 from plantnurse.domain.ids import InviteId, MemberId
 from plantnurse.domain.services import Invite, Member, NewInvite
 from plantnurse.services.common.hooks import LifecycleHooks
-from plantnurse.services.common.permissions import require_admin, require_own_member
+from plantnurse.services.common.permissions import require_admin, require_member, require_own_member
 from plantnurse.services.common.uow import Tx, UnitOfWork
 from plantnurse.services.people.invites import code_hash, new_code
 
@@ -32,6 +32,7 @@ def member_of(row: UserRow) -> Member:
         urgent_alerts_on=row.urgent_alerts_on,
         joined_at=row.joined_at,
         removed_at=row.removed_at,
+        language=row.language,
     )
 
 
@@ -287,6 +288,22 @@ class UsersService:
                 care_messages_on=row.care_messages_on,
                 urgent_alerts_on=row.urgent_alerts_on,
             )
+            return member_of(row)
+
+    async def set_language(self, actor: Actor, language: Language) -> Member:
+        require_member(actor, "set_language")
+        if actor.member_id is None:
+            raise PermissionDenied("set_language", actor.kind)
+        async with self._uow.transaction() as tx:
+            row = await tx.session.get(UserRow, actor.member_id)
+            if row is None or row.removed_at is not None:
+                raise NotFound("member", actor.member_id)
+            if row.language is language:
+                tx.no_event()
+                return member_of(row)
+            row.language = language
+            await tx.session.flush()
+            await tx.emit(ev.MemberUpdatedEvent, member_id=row.id)
             return member_of(row)
 
     async def recipients(self, switch: NudgeSwitch) -> tuple[Member, ...]:

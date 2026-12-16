@@ -79,6 +79,7 @@ from plantnurse.domain.enums import (
     HeightSource,
     HumidityNeed,
     IssueKey,
+    Language,
     LightClass,
     NudgeKind,
     NudgeState,
@@ -127,6 +128,7 @@ from plantnurse.domain.services import (
     Occurrence,
     Reading,
 )
+from tests.fakes.lang import mark
 from tests.fakes.services import (
     OPEN_STATES,
     PEST_PROTOCOL_KINDS,
@@ -764,8 +766,10 @@ class FakeEngine:
             flags.append(EstimateFlag.estimator_date)
         return flags
 
-    async def guarded_advice(self, plant_id: PlantId) -> GuardedAdvice:
-        return await self._advice(plant_id)
+    async def guarded_advice(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> GuardedAdvice:
+        return mark(lang, await self._advice(plant_id))
 
     async def water_allowed(
         self, plant_id: PlantId, *, with_reading: Reading | None = None
@@ -773,7 +777,7 @@ class FakeEngine:
         return (await self._advice(plant_id, with_reading)).action is DecisionAction.water
 
     async def can_complete(
-        self, occurrence_id: OccurrenceId, seen_care_revision: int
+        self, occurrence_id: OccurrenceId, seen_care_revision: int, *, lang: Language = Language.en
     ) -> CompletionCheck:
         occ = self.s.occurrence(occurrence_id)
         if occ.state not in OPEN_STATES:
@@ -784,8 +788,12 @@ class FakeEngine:
         if occ.kind in WATERING_KINDS and self.s.revision_of(occ.plant_id) != seen_care_revision:
             advice = await self._advice(occ.plant_id)
             if advice.action is not DecisionAction.water:
-                return AdviceChanged(
-                    current_action=advice.action, evidence=(*advice.evidence, *advice.estimates)
+                return mark(
+                    lang,
+                    AdviceChanged(
+                        current_action=advice.action,
+                        evidence=(*advice.evidence, *advice.estimates),
+                    ),
                 )
         return Fine()
 

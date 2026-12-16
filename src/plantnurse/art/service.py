@@ -33,7 +33,7 @@ from plantnurse.domain.art import (
     ART_SIZES,
     AVATAR_CANDIDATES,
     BACKDROP_COUNT,
-    DISCLOSURE,
+    DISCLOSURE_TEXT,
     SPLASH_CANDIDATES,
     UI_ASSETS,
     ArtAsset,
@@ -45,7 +45,7 @@ from plantnurse.domain.art import (
     PendingArt,
     asset_kind,
 )
-from plantnurse.domain.enums import ActorKind, ArtState
+from plantnurse.domain.enums import ActorKind, ArtState, Language
 from plantnurse.domain.errors import NotFound, PermissionDenied, Refused, ValidationFailed
 from plantnurse.domain.events import ArtAssetDecidedEvent
 from plantnurse.domain.ids import ArtAssetId, AssetKey, MemberId
@@ -164,8 +164,8 @@ class ArtService:
             portrait_available=C.PORTRAIT_TERMS is not None and key and art_on,
         )
 
-    async def disclosure(self) -> str | None:
-        return DISCLOSURE if self._has_key() and await self._art_on() else None
+    async def disclosure(self, *, lang: Language = Language.en) -> str | None:
+        return DISCLOSURE_TEXT[lang] if self._has_key() and await self._art_on() else None
 
     async def verify_store(self) -> ArtStoreReport:
         async with self._read() as session:

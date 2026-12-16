@@ -14,10 +14,6 @@ PLANT_HEIGHT_CONFIRM_BELOW_CM: Final = (
     5.0  # a typed plant height under this is asked about before it is kept
 )
 POT_WIDTH_CONFIRM_BELOW_CM: Final = 4.0  # likewise a typed pot width
-SEPARATOR_HINT: Final = "Please type it without a separator, like 1000."
-POT_HINT: Final = "Please type the size in cm, like 18 x 16 (width x height)."
-PLANT_HEIGHT_HINT: Final = "Please type the height in cm, a number from 1 to 1000."
-PLANT_WIDTH_HINT: Final = "Please type the width in cm, a number from 1 to 500."
 
 _NUMBER = r"(\d+(?:[.,]\d+)?)"
 _THOUSANDS = re.compile(r"\d,\d{3}(?!\d)")  # 1,000 read as a decimal would be 1 cm

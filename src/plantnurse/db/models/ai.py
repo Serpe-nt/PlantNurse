@@ -12,6 +12,7 @@ from plantnurse.db.models.base import (
     CASCADE,
     SET_NULL,
     SQL_TRUE,
+    SQL_ZERO,
     Base,
     fk,
 )
@@ -158,6 +159,24 @@ class ChatSuggestionRow(Base):
     state: Mapped[e.SuggestionState] = mapped_column(EnumText(e.SuggestionState))
     created_at: Mapped[datetime]
     resolved_at: Mapped[datetime | None]
+
+
+class TranslationRow(Base):
+    """One English text in one language: queued (text None), translated, or failed (i18n.md section 5)."""
+
+    __tablename__ = "translations"
+    __table_args__ = (UniqueConstraint("language", "source_hash", "glossary_version"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    language: Mapped[e.Language] = mapped_column(EnumText(e.Language))
+    source_hash: Mapped[str]  # SHA-256 hex of the English text
+    glossary_version: Mapped[int]
+    source: Mapped[str]  # the English text
+    text: Mapped[str | None]  # None while queued, and after it failed
+    model: Mapped[str | None]
+    attempts: Mapped[int] = mapped_column(server_default=SQL_ZERO)
+    created_at: Mapped[datetime]
+    translated_at: Mapped[datetime | None]
 
 
 class AiCallRow(Base):

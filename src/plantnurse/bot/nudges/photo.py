@@ -15,7 +15,8 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.methods import GetFile
 from aiogram.types import Message
 
-from plantnurse.bot.nudges.constants import PHOTO_KEPT_LINE, PHOTO_WAIT
+from plantnurse.bot.nudges.constants import PHOTO_WAIT
+from plantnurse.bot.nudges.copy import COPY
 from plantnurse.bot.nudges.pages import show_sheet
 from plantnurse.bot.nudges.render import make_ctx
 from plantnurse.bot.nudges.runtime import Nudges, PhotoResult
@@ -83,7 +84,7 @@ def photo_fallback(rt: Nudges) -> Callable[..., Awaitable[bool]]:
             if newer:
                 occ = newer[0]  # the photo answers the open request
             else:
-                notice = PHOTO_KEPT_LINE
+                notice = COPY.t(ctx.lang, "line.photo_kept")
         later = None
         try:
             for message in batch.messages:

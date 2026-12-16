@@ -15,33 +15,34 @@ from zoneinfo import ZoneInfo
 from plantnurse.bot.nudges.cadence import answer_key
 from plantnurse.bot.nudges.callbacks import NaAck, NaBulk, NaCad, NaItem, NaMore, NaUndo
 from plantnurse.bot.nudges.constants import (
-    CADENCE_ANSWERED,
-    CADENCE_ASK,
     ITEM_BUTTONS_PER_ROW,
     ITEMS_PER_PAGE,
     MIN_BULK,
     NOTICE_RESERVE,
     QUESTIONS_PER_PAGE,
+    TRANSLATION_PER,
+    TRANSLATION_PLUS,
+    TRANSLATION_RATIO,
     UNDO_BUTTONS_MAX,
     WORST_NAME,
 )
+from plantnurse.bot.nudges.copy import COPY, EN
 from plantnurse.bot.nudges.runtime import Nudges
 from plantnurse.bot.screens import soft_call
 from plantnurse.bot.ui.callbacks import screen_button
 from plantnurse.bot.ui.chores import chore_word
 from plantnurse.bot.ui.constants import CARE_LINE_MAX_UNITS
+from plantnurse.bot.ui.copy import COPY as UI
+from plantnurse.bot.ui.copy import (
+    estimate_word,
+    no_room_word,
+    status_word,
+    task_in_sentence,
+    task_word,
+)
 from plantnurse.bot.ui.links import app_url
 from plantnurse.bot.ui.text import MESSAGE_LIMIT, esc, rendered_length
-from plantnurse.bot.ui.theme import (
-    MORE_MARK,
-    NO_ROOM_WORD,
-    STATUS_WORD,
-    TASK_MARK,
-    TASK_WORD,
-    fmt_date,
-    fmt_time,
-    labelled_estimate,
-)
+from plantnurse.bot.ui.theme import MORE_MARK, TASK_MARK, fmt_time
 from plantnurse.config import DEFAULTS
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.bot_framework import (
@@ -54,7 +55,14 @@ from plantnurse.domain.bot_framework import (
 )
 from plantnurse.domain.care_advisor import CheckWording
 from plantnurse.domain.engine import GuardedAdvice
-from plantnurse.domain.enums import ClaimState, PlantStatus, TaskKind, TaskResponse, TaskState
+from plantnurse.domain.enums import (
+    ClaimState,
+    Language,
+    PlantStatus,
+    TaskKind,
+    TaskResponse,
+    TaskState,
+)
 from plantnurse.domain.errors import NotFound
 from plantnurse.domain.ids import MemberId, NudgeId, OccurrenceId, PlantId, RoomId
 from plantnurse.domain.light_weather import WeatherSummary
@@ -69,20 +77,24 @@ from plantnurse.domain.nudges import (
     SoilWalkLink,
 )
 from plantnurse.domain.services import Occurrence, Plant, UndoTarget
+from plantnurse.i18n import fmt_date, fmt_number, labelled_estimate
 
 OPEN = (TaskState.open, TaskState.snoozed)
 WATERINGS = (TaskKind.water, TaskKind.refill)
 ADVISED = (TaskKind.water, TaskKind.refill, TaskKind.check, TaskKind.reservoir_check)
-PHRASE = {
-    TaskKind.rotate: "quarter turn.",
-    TaskKind.photo_request: "photo, same angle as last time.",
-    TaskKind.intake_question: "a quick question.",
-    TaskKind.follow_up: "follow-up: how is it now?",
-    TaskKind.rescue_checkpoint: "rescue check-in.",
-    TaskKind.water_change: "change the water.",
-    TaskKind.refill: "refill the reservoir.",
-    TaskKind.reservoir_check: "check the reservoir.",
-}
+PHRASED = (  # the kinds with a phrase of their own in the catalog ("phrase.<kind>"); the rest use their task word
+    TaskKind.rotate,
+    TaskKind.photo_request,
+    TaskKind.intake_question,
+    TaskKind.follow_up,
+    TaskKind.rescue_checkpoint,
+    TaskKind.water_change,
+    TaskKind.refill,
+    TaskKind.reservoir_check,
+)
+QUESTIONS = (
+    TaskKind.follow_up,
+)  # their phrase is a question: it ends with its own mark, not a full stop
 
 
 @dataclass(frozen=True)
@@ -116,10 +128,9 @@ class Shown:
     plant_name: str = ""
     is_open: bool = False
     count: int = 0  # a More link: the items still open behind it
-
-
-def plural(count: int) -> str:
-    return "" if count == 1 else "s"
+    slack: int = (
+        0  # units a translation may still add to this unit's lines (a reader in another language)
+    )
 
 
 def lead(number: int | None) -> str:
@@ -168,8 +179,10 @@ class Lookups:
         self.occs: dict[OccurrenceId, Occurrence | NotFound] = {}
         self.plants: dict[PlantId, Plant | NotFound] = {}
         self.active: dict[PlantId, Plant] | None = None  # one Inventory.plants() for all of them
-        self.advice: dict[PlantId, GuardedAdvice] = {}
-        self.wording: dict[PlantId, CheckWording | None] = {}
+        self.advice: dict[
+            tuple[PlantId, Language], GuardedAdvice
+        ] = {}  # one reader's language each:
+        self.wording: dict[tuple[PlantId, Language], CheckWording | None] = {}  # copies share this
         self.rooms: dict[RoomId, str] | None = None
         self.zone: str | None = None
 
@@ -186,6 +199,7 @@ class Ctx:
         *,
         reminder: bool,
         look: Lookups | None = None,
+        lang: Language = Language.en,
     ) -> None:
         self.rt, self.viewer, self.zone, self.rooms, self.reminder = (
             rt,
@@ -194,6 +208,7 @@ class Ctx:
             rooms,
             reminder,
         )
+        self.lang = lang  # the language of the member this copy is drawn for
         self.look = look or Lookups()
         self._names: dict[MemberId, str] = {}
 
@@ -227,14 +242,18 @@ class Ctx:
         return found
 
     async def advice(self, plant_id: PlantId) -> GuardedAdvice:
-        if plant_id not in self.look.advice:
-            self.look.advice[plant_id] = await self.deps.engine.guarded_advice(plant_id)
-        return self.look.advice[plant_id]
+        key = (plant_id, self.lang)
+        if key not in self.look.advice:
+            self.look.advice[key] = await self.deps.engine.guarded_advice(plant_id, lang=self.lang)
+        return self.look.advice[key]
 
     async def wording(self, plant_id: PlantId) -> CheckWording | None:
-        if plant_id not in self.look.wording:
-            self.look.wording[plant_id] = await self.deps.care_advisor.check_wording(plant_id)
-        return self.look.wording[plant_id]
+        key = (plant_id, self.lang)
+        if key not in self.look.wording:
+            self.look.wording[key] = await self.deps.care_advisor.check_wording(
+                plant_id, lang=self.lang
+            )
+        return self.look.wording[key]
 
     @property
     def deps(self) -> BotDeps:
@@ -242,94 +261,162 @@ class Ctx:
 
     async def who(self, member_id: MemberId | None) -> str:
         if member_id is None:
-            return "the app"
+            return COPY.t(self.lang, "word.the_app")
         if member_id not in self._names:
             self._names[member_id] = (await self.deps.users.member(member_id)).display_name
         return self._names[member_id]
 
 
 async def make_ctx(
-    rt: Nudges, viewer: Actor, *, reminder: bool = False, look: Lookups | None = None
+    rt: Nudges,
+    viewer: Actor,
+    *,
+    reminder: bool = False,
+    look: Lookups | None = None,
+    lang: Language | None = None,
 ) -> Ctx:
+    """The context of one copy: the viewer decides the language, never whoever made the change."""
     look = look or Lookups()
     if look.rooms is None:
         look.rooms = {r.id: r.name for r in await rt.deps.inventory.rooms()}
         look.zone = await rt.zone()
     assert look.zone is not None
-    return Ctx(rt, viewer, look.zone, look.rooms, reminder=reminder, look=look)
+    lang = lang or await rt.language(viewer)
+    return Ctx(rt, viewer, look.zone, look.rooms, reminder=reminder, look=look, lang=lang)
 
 
-def estimate_sentence(text: str) -> str:
+def labelled(lang: Language, text: str) -> str:
+    """The text as an estimate, once: the engine's and the care advisor's own wording may already say so.
+
+    shortcut: this reads the text for the estimate word (i18n.md 3.6 would have a code); the real engine labels
+    its estimates itself, and the existing English tests feed unlabelled and labelled text through here.
+    """
+    return text if estimate_word(lang) in text.lower() else labelled_estimate(lang, text)
+
+
+def estimate_sentence(text: str, lang: Language = EN) -> str:
     text = text.rstrip(". ")
     text = text[:1].upper() + text[1:]  # it follows the fact's own sentence
-    return labelled_estimate(text)
+    return labelled(lang, text)
 
 
-def technique_text(advice: GuardedAdvice) -> str:
-    """The technique, labelled as an estimate once: the Engine's own wording may already say so."""
+def technique_text(advice: GuardedAdvice, lang: Language = EN) -> str:
+    """The technique, labelled as an estimate once."""
     technique = advice.technique or ""
-    return labelled_estimate(technique) if advice.estimate_flags else technique
+    return labelled(lang, technique) if advice.estimate_flags else technique
 
 
-def evidence_line(advice: GuardedAdvice) -> str | None:
+def evidence_line(advice: GuardedAdvice, lang: Language = EN) -> str | None:
     """The newest fact and the first estimate, apart: facts as told, estimates labelled."""
     parts = [e.summary.rstrip(". ") + "." for e in advice.evidence[:1]]
-    parts += [estimate_sentence(e.summary) + "." for e in advice.estimates[:1]]
+    parts += [estimate_sentence(e.summary, lang) + "." for e in advice.estimates[:1]]
     return " ".join(parts) or None
 
 
-def done_line(number: int | None, name: str, verb: str, who: str, at: str | None) -> str:
-    when = f" at {at}" if at else ""
-    return f"{lead(number)}✅ <b>{esc(name)}</b> - {verb} by {esc(who)}{when}"
-
-
-def claim_line(who: str, *, confirmed_only: bool) -> str:
+def slack_of(lang: Language, text: str) -> int:
+    """What a text may still grow by: a model-written text with no translation yet counts as the most a
+    translation may be, 1.5 times its length plus 40 units (i18n.md 5.10). English readers: nothing."""
+    if lang is Language.en or not text:
+        return 0
+    size = rendered_length(esc(text))
     return (
-        f"   ↳ claimed by {esc(who)}, not confirmed"
-        if confirmed_only
-        else f"   ↳ {esc(who)} is on it"
+        (size * TRANSLATION_RATIO + TRANSLATION_PER - 1) // TRANSLATION_PER
+        + TRANSLATION_PLUS
+        - size
     )
 
 
-async def claim_text(c: Ctx, occ: Occurrence) -> str | None:
+def done_line(
+    lang: Language, number: int | None, name: str, verb: str, who: str, at: str | None
+) -> str:
+    if at:
+        return COPY.t(
+            lang,
+            "item.done_by_at",
+            lead=lead(number),
+            name=esc(name),
+            verb=COPY.t(lang, f"verb.{verb}"),
+            who=esc(who),
+            at=at,
+        )
+    return COPY.t(
+        lang,
+        "item.done_by",
+        lead=lead(number),
+        name=esc(name),
+        verb=COPY.t(lang, f"verb.{verb}"),
+        who=esc(who),
+    )
+
+
+def claim_core(lang: Language, who: str, *, confirmed_only: bool) -> str:
+    """The claim in words, without the arrow that leads it on a page."""
+    return COPY.t(lang, "claim.unconfirmed" if confirmed_only else "claim.active", who=esc(who))
+
+
+def claim_line(lang: Language, who: str, *, confirmed_only: bool) -> str:
+    return f"   ↳ {claim_core(lang, who, confirmed_only=confirmed_only)}"
+
+
+async def claim_core_of(c: Ctx, occ: Occurrence) -> str | None:
     claim = occ.claim
     if claim is None or claim.state is ClaimState.released:
         return None
     who = await c.who(claim.member_id)
-    return claim_line(who, confirmed_only=claim.state is ClaimState.expired_unconfirmed)
+    return claim_core(c.lang, who, confirmed_only=claim.state is ClaimState.expired_unconfirmed)
+
+
+VERBS = ("done", "checked", "photo")  # the done-by verbs, by their catalog names
 
 
 def verb_of(occ: Occurrence) -> str:
     if occ.response is TaskResponse.reading:
         return "checked"
-    return "photo sent" if occ.response is TaskResponse.photo_sent else "done"
+    return "photo" if occ.response is TaskResponse.photo_sent else "done"
 
 
-async def head_phrase(c: Ctx, occ: Occurrence, plant: Plant) -> tuple[str, list[str]]:
-    """The task in words, and the extra lines under it (evidence, holds, alerts)."""
-    kind = occ.kind
+def phrase_of(lang: Language, kind: TaskKind) -> str:
+    """What the task is, in words and with no closing mark: its own phrase, else its task word in a sentence."""
+    if kind is TaskKind.water or kind in PHRASED:
+        return COPY.t(lang, f"phrase.{kind.value}")
+    return task_in_sentence(lang, kind)
+
+
+def stop_of(kind: TaskKind) -> str:
+    return "" if kind in QUESTIONS else "."
+
+
+async def head_phrase(c: Ctx, occ: Occurrence, plant: Plant) -> tuple[str, list[str], int]:
+    """The task in words, the extra lines under it (evidence, holds, alerts), and the room a translation
+    may still need on them."""
+    kind, lang = occ.kind, c.lang
     extras: list[str] = []
     if kind not in ADVISED or plant.archived_at is not None:  # an archived plant has no advice
-        return PHRASE.get(kind, f"{TASK_WORD[kind].lower()}."), extras
+        return phrase_of(lang, kind) + stop_of(kind), extras, 0
     advice = await c.advice(plant.id)
-    if kind is TaskKind.water:
-        text = "water."
-    elif kind in PHRASE:
-        text = PHRASE[kind]
+    if kind is TaskKind.water or kind in PHRASED:
+        text = phrase_of(lang, kind)
     else:
         wording = await c.wording(plant.id)
-        short = wording.short[:1].lower() + wording.short[1:] if wording is not None else "soil"
-        text = f"check the soil first: {esc(short)}."
+        short = (
+            wording.short[:1].lower() + wording.short[1:]
+            if wording is not None
+            else COPY.t(lang, "phrase.check_fallback")
+        )
+        text = COPY.t(lang, "phrase.check", short=esc(short))
+    text += stop_of(kind)
+    slack = 0
     if kind in WATERINGS and advice.technique:
-        text += f" {esc(technique_text(advice))}"
-    line = evidence_line(advice)
+        text += f" {esc(technique_text(advice, lang))}"
+        slack += slack_of(lang, technique_text(advice, lang))
+    line = evidence_line(advice, lang)
     if line is not None:
         extras.append(f"   {esc(line)}")
-    extras += [
-        f"   ⏸ {esc(h.reason)}" for h in advice.holds if h.kind == "water" and kind in WATERINGS
-    ]
+    holds = [h.reason for h in advice.holds if h.kind == "water" and kind in WATERINGS]
+    extras += [f"   ⏸ {esc(reason)}" for reason in holds]
+    slack += sum(slack_of(lang, reason) for reason in holds)
     extras += [f"   ⚠️ {esc(s)}" for s in dict.fromkeys(a.summary for a in advice.alerts)]
-    return text, extras
+    return text, extras, slack
 
 
 async def item_shown(
@@ -344,36 +431,46 @@ async def item_shown(
         return None
     n, name = unit.number, plant.nickname
     shown = Shown(unit, [], occ, name)
+    lang = c.lang
     if occ.state is TaskState.done and not force_open:
         who = await c.who(occ.resolved_by)
         at = None if compact or occ.resolved_at is None else fmt_time(occ.resolved_at, c.zone)
-        shown.lines = [done_line(n, name, verb_of(occ), who, at)]
+        shown.lines = [done_line(lang, n, name, verb_of(occ), who, at)]
         return shown
     if occ.state in (TaskState.cancelled, TaskState.superseded) and not force_open:
-        shown.lines = [f"{lead(n)}<b>{esc(name)}</b> - no longer needed"]
+        shown.lines = [COPY.t(lang, "item.gone", lead=lead(n), name=esc(name))]
         return shown
     shown.is_open = occ.state in OPEN
-    suffix = f" ({STATUS_WORD[plant.status]})" if plant.status is not PlantStatus.healthy else ""
-    claim = await claim_text(c, occ)
+    suffix = (
+        f" ({status_word(lang, plant.status)})" if plant.status is not PlantStatus.healthy else ""
+    )
+    claim = await claim_core_of(c, occ)
     if compact:
-        state = (
-            claim.strip(" ↳")
-            if claim
-            else PHRASE.get(occ.kind, TASK_WORD[occ.kind].lower()).rstrip(".")
-        )
-        shown.lines = [f"{lead(n)}{esc(name)} - {state}"]
+        state = claim if claim else phrase_of(lang, occ.kind)
+        shown.lines = [COPY.t(lang, "item.compact", lead=lead(n), name=esc(name), state=state)]
         return shown
-    phrase, extras = await head_phrase(c, occ, plant)
-    shown.lines = [f"{lead(n)}{TASK_MARK[occ.kind]} <b>{esc(name)}</b>{suffix} - {phrase}", *extras]
+    phrase, extras, shown.slack = await head_phrase(c, occ, plant)
+    shown.lines = [
+        COPY.t(
+            lang,
+            "item.open",
+            lead=lead(n),
+            mark=TASK_MARK[occ.kind],
+            name=esc(name),
+            suffix=suffix,
+            phrase=phrase,
+        ),
+        *extras,
+    ]
     today = c.deps.clock.now().astimezone(ZoneInfo(c.zone)).date()
     if (
         occ.state is TaskState.snoozed
         and occ.snoozed_until is not None
         and occ.snoozed_until > today
     ):
-        shown.lines.append(f"   ↳ snoozed to {fmt_date(occ.snoozed_until)}")
+        shown.lines.append(COPY.t(lang, "item.snoozed", date=fmt_date(lang, occ.snoozed_until)))
     if claim is not None:
-        shown.lines.append(claim)
+        shown.lines.append(f"   ↳ {claim}")
     return shown
 
 
@@ -389,10 +486,10 @@ async def walk_shown(c: Ctx, unit: Unit) -> Shown | None:
         left += occ.state in OPEN
     if not total:
         return None
-    room = c.rooms.get(unit.room_id, NO_ROOM_WORD) if unit.room_id is not None else NO_ROOM_WORD
-    text = f"🧭 Check soil: {left} plant{'' if left == 1 else 's'} in {esc(room)}"
+    room = room_name(c, unit.room_id)
+    text = COPY.n(c.lang, "walk.line", left, room=esc(room))
     if left < total:
-        text += f" ({total - left} of {total} checked)"
+        text += COPY.t(c.lang, "walk.checked", done=total - left, total=total)
     return Shown(unit, [text], None, "", left > 0)
 
 
@@ -416,11 +513,11 @@ async def more_shown(c: Ctx, unit: Unit, *, force_open: bool = False) -> Shown |
     if force_open:
         total, left = max(total, 2), 1
     if left == 0:
-        text = f"✅ <b>{esc(name)}</b> - {total} more task{plural(total)}, all done"
+        text = COPY.n(c.lang, "more.all_done", total, name=esc(name))
     else:
-        text = f"{MORE_MARK} <b>{esc(name)}</b> - {left} more task{plural(left)}"
+        text = COPY.n(c.lang, "more.open", left, mark=MORE_MARK, name=esc(name))
         if left < total:
-            text += f" ({total - left} of {total} done)"
+            text += COPY.t(c.lang, "more.done_of", done=total - left, total=total)
     return Shown(unit, [text], None, name, left > 0, left)
 
 
@@ -443,13 +540,33 @@ class QuestionShown:
     name: str
     answer: str | None
     label: str  # "" for a lone question, else "Q1" (it tells the buttons of two apart)
+    lang: Language = EN
 
     @property
     def line(self) -> str:
-        who = f"{esc(chore_word(self.kind).capitalize())} ({esc(self.name)})"
+        who = f"{esc(chore_word(self.kind, self.lang).capitalize())} ({esc(self.name)})"
         lead = f"{self.label} " if self.label else ""
-        tail = f": {CADENCE_ANSWERED[self.answer]}" if self.answer else f" {CADENCE_ASK}"
-        return f"{lead}{TASK_MARK[self.kind]} {who}{tail}"
+        if self.answer:
+            text = COPY.t(
+                self.lang, "cadence.answered", who=who, said=said_word(self.lang, self.answer)
+            )
+        else:
+            text = COPY.t(self.lang, "cadence.ask", who=who)
+        return f"{lead}{TASK_MARK[self.kind]} {text}"
+
+
+ANSWERS = ("keep", "half", "stop")  # the answers to a cadence question, as their buttons carry them
+
+
+def said_word(lang: Language, answer: str | None) -> str:
+    """What an answered question says it was answered with; an answer the bot does not know says "answered"."""
+    return COPY.t(lang, f"cadence.said.{answer if answer in ANSWERS else 'other'}")
+
+
+def room_name(c: Ctx, room_id: RoomId | None) -> str:
+    return (
+        c.rooms.get(room_id, no_room_word(c.lang)) if room_id is not None else no_room_word(c.lang)
+    )
 
 
 async def answered_code(rt: Nudges, plant_id: PlantId, kind: TaskKind) -> str | None:
@@ -479,7 +596,7 @@ async def question_items(
             )
     many = len(found) > 1
     return [
-        QuestionShown(p, k, n, a, f"Q{i}" if many else "")
+        QuestionShown(p, k, n, a, f"Q{i}" if many else "", c.lang)
         for i, (p, k, n, a) in enumerate(found, 1)
     ]
 
@@ -493,13 +610,14 @@ async def question_sizes(
     sizes: list[tuple[CadenceQuestion, int]] = []
     for q in (q for q in questions if (q.plant_id, q.kind) in wanted):
         worst = [
-            QuestionShown(q.plant_id, q.kind, WORST_NAME, a, "Q99").line for a in (None, "stop")
+            QuestionShown(q.plant_id, q.kind, WORST_NAME, a, "Q99", c.lang).line
+            for a in (None, *ANSWERS, "other")
         ]
         sizes.append((q, max(rendered_length(line) for line in worst) + 1))
     return sizes
 
 
-def question_rows(shown: list[QuestionShown]) -> list[tuple[Button, ...]]:
+def question_rows(shown: list[QuestionShown], lang: Language = EN) -> list[tuple[Button, ...]]:
     """Keep / Half as often on one row, Stop for this plant under it, for each question still open."""
     rows: list[tuple[Button, ...]] = []
     for q in shown:
@@ -511,18 +629,20 @@ def question_rows(shown: list[QuestionShown]) -> list[tuple[Button, ...]]:
             data = NaCad(plant_id=q.plant_id, kind=q.kind.value, act=act).pack()
             return Button(label=f"{lead}{label}", callback_data=data)
 
-        rows.append((button("Keep", "keep"), button("Half as often", "half")))
-        rows.append((button("Stop for this plant", "stop"),))
+        rows.append(
+            (button(COPY.t(lang, "btn.keep"), "keep"), button(COPY.t(lang, "btn.half"), "half"))
+        )
+        rows.append((button(COPY.t(lang, "btn.stop"), "stop"),))
     return rows
 
 
 def heading_of(c: Ctx, unit: Unit) -> str | None:
-    room = c.rooms.get(unit.room_id, NO_ROOM_WORD) if unit.room_id is not None else NO_ROOM_WORD
+    room = room_name(c, unit.room_id)
     if unit.section == "trouble":
-        return f"⚠️ <b>Needs attention · {esc(room)}</b>"
+        return COPY.t(c.lang, "head.trouble", room=esc(room))
     if unit.section == "rooms":
         return f"<b>{esc(room)}</b>"
-    return "<b>Photos</b>" if unit.section == "photos" else None
+    return COPY.t(c.lang, "head.photos") if unit.section == "photos" else None
 
 
 async def worst_size(c: Ctx, unit: Unit) -> int:
@@ -532,43 +652,59 @@ async def worst_size(c: Ctx, unit: Unit) -> int:
         return 0
     lines = shown.lines
     if shown.occ is not None and unit.item is not None:
-        lines = [
+        lines = [  # a done-by line and a claim line may be added later: the longest of each
             *lines,
-            done_line(unit.number, shown.plant_name, "photo sent", WORST_NAME, "00:00"),
-            claim_line(WORST_NAME, confirmed_only=True),
+            max(
+                (
+                    done_line(c.lang, unit.number, shown.plant_name, v, WORST_NAME, "00:00")
+                    for v in VERBS
+                ),
+                key=rendered_length,
+            ),
+            max(
+                (claim_line(c.lang, WORST_NAME, confirmed_only=only) for only in (True, False)),
+                key=rendered_length,
+            ),
         ]
     head = heading_of(c, unit) or ""
-    return rendered_length("\n".join([head, *lines])) + 2
+    return rendered_length("\n".join([head, *lines])) + 2 + shown.slack
 
 
-def weather_line(w: WeatherSummary) -> str:
-    parts = [w.condition.value.replace("_", " ").capitalize(), f"{w.max_temperature_c:.0f} °C"]
+def weather_line(w: WeatherSummary, lang: Language = EN) -> str:
+    parts = [
+        COPY.t(lang, f"weather.{w.condition.value}"),
+        f"{fmt_number(lang, w.max_temperature_c, 0)} °C",
+    ]
     if w.low_light_day:
-        parts.append("low-light day")
-    return ", ".join(parts) + (" (forecast)" if w.is_forecast else "")
+        parts.append(COPY.t(lang, "weather.low_light"))
+    return ", ".join(parts) + (COPY.t(lang, "weather.forecast") if w.is_forecast else "")
 
 
 async def header_lines(c: Ctx, nudge: Nudge, chat_id: int) -> list[str]:
     content = nudge.content
     assert isinstance(content, CareMessageContent | EveningReminderContent)
+    lang, date = c.lang, fmt_date(c.lang, content.local_date)
     if isinstance(content, EveningReminderContent):
-        return [f"🌙 <b>Evening reminder</b> · {fmt_date(content.local_date)}", "Still open today:"]
-    lines = [f"🌿 <b>Plant round</b> · {fmt_date(content.local_date)}"]
+        return [COPY.t(lang, "head.reminder", date=date), COPY.t(lang, "head.reminder_sub")]
+    lines = [COPY.t(lang, "head.round", date=date)]
     if content.weather is not None:
-        lines.append(esc(weather_line(content.weather)))
+        lines.append(esc(weather_line(content.weather, lang)))
     ctx = ScreenContext(
         actor=c.viewer,
         chat_id=chat_id,
         deps=c.deps,
         now=c.deps.clock.now(),
         today=content.local_date,
+        lang=lang,
     )
     for entry in c.rt.registry.entries("care_message_lines"):
         line = await soft_call("care_message_lines", entry.key, partial(entry.line, ctx), None)
         if line and rendered_length(line) <= CARE_LINE_MAX_UNITS:
             lines.append(line)
-    if content.report_line:
-        lines.append(esc(content.report_line))
+    if (
+        content.report_month
+    ):  # the line is drawn from the month in the reader's language, never the stored one
+        lines.append(COPY.t(lang, "head.report"))
     return lines
 
 
@@ -645,7 +781,7 @@ async def undo_rows(c: Ctx, shown: list[Shown]) -> list[tuple[Button, ...]]:
             batches.add(occ.batch_id)
             target = UndoTarget(kind="batch", batch_id=occ.batch_id)
             data = NaUndo(kind="batch", batch=str(occ.batch_id)).pack()
-            label = "↩ Undo the batch"
+            label = COPY.t(c.lang, "undo.batch")
         else:
             ref = (occ.resolved_record or "").split(":", 1)
             if len(ref) != 2 or ref[0] not in ("care", "reading", "growth") or not ref[1].isdigit():
@@ -653,9 +789,9 @@ async def undo_rows(c: Ctx, shown: list[Shown]) -> list[tuple[Button, ...]]:
             target = UndoTarget(kind=ref[0], id=int(ref[1]))
             data = NaUndo(kind=ref[0], target_id=int(ref[1])).pack()
             label = (
-                f"↩ Undo {s.unit.number}"
+                COPY.t(c.lang, "undo.n", n=s.unit.number)
                 if s.unit.number is not None
-                else f"↩ Undo {TASK_WORD[occ.kind].lower()}"
+                else COPY.t(c.lang, "undo.task", task=task_in_sentence(c.lang, occ.kind))
             )
         if await soft_call(
             "undo", "can_undo", partial(deps.care.can_undo, c.viewer, target), False
@@ -665,13 +801,13 @@ async def undo_rows(c: Ctx, shown: list[Shown]) -> list[tuple[Button, ...]]:
     return [tuple(out[i : i + 2]) for i in range(0, len(out), 2)]
 
 
-def item_button(s: Shown) -> Button:
+def item_button(s: Shown, lang: Language = EN) -> Button:
     """Number and mark on a page; the items behind a More button have no number, so the task's word."""
     assert s.occ is not None
     label = (
         f"{s.unit.number} {TASK_MARK[s.occ.kind]}"
         if s.unit.number is not None
-        else f"{TASK_MARK[s.occ.kind]} {TASK_WORD[s.occ.kind]}"
+        else f"{TASK_MARK[s.occ.kind]} {task_word(lang, s.occ.kind)}"
     )
     return Button(label=label, callback_data=NaItem(occurrence_id=s.occ.id).pack())
 
@@ -715,20 +851,16 @@ async def care_page(
     asked = await question_items(c, nudge, questions)
     if asked:
         lines += ["", *[q.line for q in asked]]
-    buttons = [item_button(s) for s in shown if s.occ is not None and s.is_open]
+    buttons = [item_button(s, c.lang) for s in shown if s.occ is not None and s.is_open]
     rows = chunk(buttons, ITEM_BUTTONS_PER_ROW)
     for s in shown:
         if s.unit.link is not None and s.is_open and c.rt.registry.screen("soil_walk") is not None:
-            room = (
-                c.rooms.get(s.unit.room_id, NO_ROOM_WORD)
-                if s.unit.room_id is not None
-                else NO_ROOM_WORD
-            )
+            room = room_name(c, s.unit.room_id)
             rows.append(
                 (
                     screen_button(
                         c.rt.registry,
-                        f"🧭 Soil walk · {room}",
+                        COPY.t(c.lang, "btn.soil_walk", room=room),
                         "soil_walk",
                         SoilWalkParams(room_id=s.unit.room_id),
                     ),
@@ -740,7 +872,10 @@ async def care_page(
             rows.append(
                 (
                     Button(
-                        label=f"{MORE_MARK} More for {s.plant_name} ({s.count})", callback_data=data
+                        label=COPY.t(
+                            c.lang, "more.button", mark=MORE_MARK, name=s.plant_name, count=s.count
+                        ),
+                        callback_data=data,
                     ),
                 )
             )
@@ -749,17 +884,17 @@ async def care_page(
         rows.append(
             (
                 Button(
-                    label=f"💧 Mark {len(waterings)} waterings done",
+                    label=COPY.n(c.lang, "btn.bulk", len(waterings)),
                     intent=ButtonIntent.done,
                     callback_data=NaBulk(act="ask").pack(),
                 ),
             )
         )
-    rows += question_rows(asked)
+    rows += question_rows(asked, c.lang)
     rows += await undo_rows(c, shown)
     url = app_url(c.deps.settings)
     if url is not None and page_no == 1:
-        rows.append((Button(label="📱 Open app", web_app=url),))
+        rows.append((Button(label=UI.t(c.lang, "nav.open_app"), web_app=url),))
     return View(text="\n".join(lines).rstrip(), rows=tuple(rows), back=False)
 
 
@@ -790,22 +925,22 @@ async def more_view(
     items = more_items(content, frozenset(page.occurrence_ids), plant_id)
     units = [Unit("rooms", i.room_id, item=i) for i in items]
     shown = [s for s in [await unit_shown(c, u, compact=compact) for u in units] if s is not None]
-    name = shown[0].plant_name if shown else "this plant"
+    name = shown[0].plant_name if shown else COPY.t(c.lang, "more.this_plant")
     lines = [esc(notice), ""] if notice else []
-    lines.append(f"{MORE_MARK} <b>More for {esc(name)}</b>")
+    lines.append(COPY.t(c.lang, "more.title", mark=MORE_MARK, name=esc(name)))
     for s in shown:
         lines += s.lines
-    buttons = [item_button(s) for s in shown if s.occ is not None and s.is_open]
+    buttons = [item_button(s, c.lang) for s in shown if s.occ is not None and s.is_open]
     rows = chunk(buttons, 2)
     rows += await undo_rows(c, shown)
     back = NaMore(plant_id=plant_id, act="back").pack()
-    rows.append((Button(label="← Back", callback_data=back),))
+    rows.append((Button(label=UI.t(c.lang, "nav.back"), callback_data=back),))
     return View(text="\n".join(lines), rows=tuple(rows), back=False)
 
 
-def ack_button(nudge_id: NudgeId) -> Button:
+def ack_button(nudge_id: NudgeId, lang: Language = EN) -> Button:
     return Button(
-        label="👍 Acknowledge",
+        label=COPY.t(lang, "btn.ack"),
         intent=ButtonIntent.main,
         callback_data=NaAck(nudge_id=nudge_id).pack(),
     )

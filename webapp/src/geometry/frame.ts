@@ -6,6 +6,8 @@
 // Walls are named by outward normal: A y=D (r), B x=W (r+90), C y=0 (r+180), D x=0 (r+270).
 // Screen y runs down; the room is drawn unrotated, wall A at the top and wall B on the right.
 
+import { t, type Key } from '../i18n';
+
 export type Wall = 'A' | 'B' | 'C' | 'D';
 export type Compass8 = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
 export type ScreenSide = 'top' | 'right' | 'bottom' | 'left';
@@ -64,7 +66,7 @@ export function compass8(azimuthDeg: number): Compass8 {
 
 /** "E" for display, or "E 90°" with the azimuth. */
 export function compassText(azimuthDeg: number, withDegrees = true): string {
-  const label = compass8(azimuthDeg).toUpperCase();
+  const label = t(`compass.${compass8(azimuthDeg)}` as Key);
   return withDegrees ? `${label} ${Math.round(mod360(azimuthDeg))}°` : label;
 }
 

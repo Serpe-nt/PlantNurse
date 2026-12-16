@@ -27,12 +27,15 @@ from plantnurse.domain.ai import (
     PhotoComparison,
     PlantIntelligence,
     SpeciesKnowledge,
+    Translations,
 )
 from plantnurse.domain.ai import Router as PlantRouter
 from plantnurse.domain.art import ArtLibrary
 from plantnurse.domain.bot_framework import BotDeps, ScreenContext
 from plantnurse.domain.care_advisor import CareAdvisor
 from plantnurse.domain.engine import DecisionStore, Engine
+from plantnurse.domain.enums import Language
+from plantnurse.domain.errors import NotFound
 from plantnurse.domain.light_weather import Light, Weather
 from plantnurse.domain.nudges import NudgeStore
 from plantnurse.domain.render import Render
@@ -76,6 +79,7 @@ def get_deps(container: Container) -> BotDeps:
         chat=g(Chat),
         plant_router=g(PlantRouter),
         ledger=g(LedgerQueries),
+        translations=g(Translations),
         render=g(Render),
         art=g(ArtLibrary),
         events=container.events,
@@ -85,11 +89,27 @@ def get_deps(container: Container) -> BotDeps:
     )
 
 
+async def member_language(deps: BotDeps, actor: Actor) -> Language:
+    """The language of the member the actor is; English for the system actor and a stranger."""
+    if actor.member_id is None:
+        return Language.en
+    try:
+        return (await deps.users.member(actor.member_id)).language
+    except NotFound:  # a member removed a moment ago
+        return Language.en
+
+
 async def screen_context(deps: BotDeps, actor: Actor, chat_id: int) -> ScreenContext:
+    """The context a screen is drawn in; `lang` is the language of the member it is drawn for."""
     now = deps.clock.now()
     zone = ZoneInfo(await deps.household.time_zone())
     return ScreenContext(
-        actor=actor, chat_id=chat_id, deps=deps, now=now, today=now.astimezone(zone).date()
+        actor=actor,
+        chat_id=chat_id,
+        deps=deps,
+        now=now,
+        today=now.astimezone(zone).date(),
+        lang=await member_language(deps, actor),
     )
 
 
@@ -156,6 +176,9 @@ class BotRuntime:
 
     async def context(self, actor: Actor, chat_id: int) -> ScreenContext:
         return await screen_context(self.deps(), actor, chat_id)
+
+    async def language(self, actor: Actor) -> Language:
+        return await member_language(self.deps(), actor)
 
     def navigator(self, actor: Actor, chat_id: int) -> Navigator:
         return Navigator(self, actor, chat_id)

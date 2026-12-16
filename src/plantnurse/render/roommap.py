@@ -5,10 +5,10 @@ from __future__ import annotations
 
 import math
 
-from plantnurse.domain.enums import LightBand, RoomKind, UnavailableReason, Wall
+from plantnurse.domain.enums import Compass8, Language, LightBand, RoomKind, UnavailableReason, Wall
 from plantnurse.domain.light_weather import compass8, wall_azimuth
 from plantnurse.domain.render import MapPlant, RoomMapInput
-from plantnurse.render import theme
+from plantnurse.render import copy, theme
 from plantnurse.render.layout import (
     Box,
     Builder,
@@ -56,11 +56,11 @@ def sun_direction(azimuth_deg: float, rotation_deg: float) -> tuple[float, float
     return (math.sin(t), -math.cos(t))
 
 
-def band_word(band: LightBand | None, short: bool = False) -> str:
+def band_word(band: LightBand | None, short: bool = False, lang: Language = Language.en) -> str:
     """The verdict word; `short` is the legend's fallback for a column too narrow for the full one."""
     if band:
-        return theme.VERDICT_WORD[band]
-    return "no data" if short else "light not available"
+        return copy.t(lang, f"verdict_short.{band.value}" if short else f"verdict.{band.value}")
+    return copy.t(lang, "verdict.none" if short else "verdict.unavailable")
 
 
 def relax_markers(
@@ -97,7 +97,7 @@ def relax_markers(
     return [(p[0], p[1]) for p in pts]
 
 
-def _compass(b: Builder, rotation_deg: float) -> None:
+def _compass(b: Builder, rotation_deg: float, lang: Language) -> None:
     cx, cy = COMPASS_C
     b.circle(cx, cy, COMPASS_R, None, outline=theme.LINE, outline_width=3, role="compass_ring")
     nx, ny = north_vector(rotation_deg)
@@ -121,12 +121,13 @@ def _compass(b: Builder, rotation_deg: float) -> None:
         ("S", (-nx, -ny)),
         ("W", (-ex, -ey)),
     ):
+        word = copy.compass_word(lang, Compass8(letter.lower()))
         size = theme.SIZE_SMALL if letter == "N" else theme.SIZE_TINY
         px, py = cx + vx * (COMPASS_R + 24), cy + vy * (COMPASS_R + 24)
         b.text(
             px,
             py - line_height(size) / 2,
-            letter,
+            word,
             size,
             theme.ACCENT if letter == "N" else theme.MUTED,
             bold=True,
@@ -218,6 +219,7 @@ def _legend(
     rows: int,
     size: int,
     row_h: float = ROW_H,
+    lang: Language = Language.en,
 ) -> int:
     """Numbered legend in columns: (number, plant, text) entries; plant None is a heading.
     Returns the rows it uses, so a panel can be sized from the same layout."""
@@ -225,7 +227,10 @@ def _legend(
     cap = columns * rows
     shown = entries
     if len(entries) > cap:
-        shown = [*entries[: cap - 1], (0, None, f"+{len(entries) - cap + 1} more")]
+        shown = [
+            *entries[: cap - 1],
+            (0, None, copy.t(lang, "map.more", count=len(entries) - cap + 1)),
+        ]
     col_w = width / columns
     r = legend_marker_radius(row_h)
     for i, (number, plant, text) in enumerate(shown):
@@ -244,10 +249,14 @@ def _legend(
             continue
         _marker(b, x + r + 2, y + row_h / 2 + 0.15 * r, r, number, plant, "legend_marker")
         room_w = col_w - 2 * r - 14
+        name_w = text_width(text, size)
         for short in (False, True):  # the name comes first: shorten the suffix before the name
-            suffix = f" · {band_word(plant.band, short)}" + (" · scorch" if plant.scorch else "")
+            scorch = copy.t(lang, "legend.scorch_short" if short else "legend.scorch")
+            suffix = f" · {band_word(plant.band, short, lang)}" + (
+                f" · {scorch}" if plant.scorch else ""
+            )
             avail = room_w - text_width(suffix, size)
-            if avail >= LEGEND_MIN_NAME:
+            if short or (avail >= LEGEND_MIN_NAME and name_w <= avail):
                 break
         name = ellipsize(text, size, max(avail, text_width("…", size)))
         b.text(
@@ -260,16 +269,12 @@ def _legend(
     return used_rows
 
 
-def build_room_map(inp: RoomMapInput) -> Spec:
+def build_room_map(inp: RoomMapInput, lang: Language = Language.en) -> Spec:
     b = Builder(WIDTH, HEIGHT)
     outdoor = inp.kind is RoomKind.outdoor
     size, lines = fit_lines(inp.name, 740, start=44, minimum=28, max_lines=2, bold=True)
     y = b.block(M, 40, lines, size, bold=True, role="title")
-    sub = (
-        "Outdoor space, no floor plan"
-        if outdoor
-        else "Top-down plan: wall A at the top, B right, C bottom, D left"
-    )
+    sub = copy.t(lang, "map.subtitle_outdoor" if outdoor else "map.subtitle")
     b.text(
         M,
         y + 2,
@@ -278,13 +283,23 @@ def build_room_map(inp: RoomMapInput) -> Spec:
         theme.MUTED,
         role="subtitle",
     )
-    _compass(b, inp.rotation_deg)
+    _compass(b, inp.rotation_deg, lang)
     numbered = [(i + 1, p) for i, p in enumerate(inp.plants)]
     if outdoor:
-        facing = compass8(inp.rotation_deg).value.upper()
-        b.text(M, 230, f"Faces {facing}", 44, theme.ACCENT, bold=True, role="facing")
-        b.text(M, 290, "The arrow shows north", theme.SIZE_SMALL, theme.MUTED, role="note")
-        b.text(M, 380, "Outdoor", theme.SIZE_HEADING, bold=True, role="strip_heading")
+        facing = copy.compass_word(lang, compass8(inp.rotation_deg))
+        b.text(
+            M,
+            230,
+            copy.t(lang, "map.faces", facing=facing),
+            44,
+            theme.ACCENT,
+            bold=True,
+            role="facing",
+        )
+        b.text(M, 290, copy.t(lang, "map.north_note"), theme.SIZE_SMALL, theme.MUTED, role="note")
+        b.text(
+            M, 380, copy.t(lang, "map.outdoor"), theme.SIZE_HEADING, bold=True, role="strip_heading"
+        )
         entries: list[tuple[int, MapPlant | None, str]] = [(n, p, p.nickname) for n, p in numbered]
         max_rows = int((FOOTER_Y - 16 - STRIP_TOP - 20 - 24) // STRIP_ROW_H)
         rows = max(1, min(max_rows, -(-len(entries) // 2)))  # two balanced columns
@@ -297,7 +312,12 @@ def build_room_map(inp: RoomMapInput) -> Spec:
         )
         if not entries:
             b.text(
-                M + 24, STRIP_TOP + 20, "No plants here", theme.SIZE_BODY, theme.MUTED, role="empty"
+                M + 24,
+                STRIP_TOP + 20,
+                copy.t(lang, "map.no_plants"),
+                theme.SIZE_BODY,
+                theme.MUTED,
+                role="empty",
             )
         _legend(
             b,
@@ -309,8 +329,11 @@ def build_room_map(inp: RoomMapInput) -> Spec:
             rows,
             theme.SIZE_SMALL,
             STRIP_ROW_H,
+            lang,
         )
-        b.text(M, 1306, theme.ESTIMATE_FOOTER, theme.SIZE_TINY, theme.MUTED, role="footer")
+        b.text(
+            M, 1306, copy.t(lang, "footer.estimate"), theme.SIZE_TINY, theme.MUTED, role="footer"
+        )
         return b.spec
 
     s = min(REGION.width / inp.width_m, REGION.height / inp.depth_m)
@@ -335,7 +358,7 @@ def build_room_map(inp: RoomMapInput) -> Spec:
         else:
             box, along = Box(ox - t, oy + rh - c, ox + t, oy + rh - a), oy + rh - (a + c) / 2
         b.rect(box, theme.WINDOW, role=f"window:{w.wall.value}")
-        label = compass8(wall_azimuth(inp.rotation_deg, w.wall)).value.upper()
+        label = copy.compass_word(lang, compass8(wall_azimuth(inp.rotation_deg, w.wall)))
         wins.append((w.wall, label, along, box))
 
     cx, cy = room.center
@@ -357,14 +380,13 @@ def build_room_map(inp: RoomMapInput) -> Spec:
                 )
         noon = max(range(len(pts)), key=lambda k: inp.sun_path[k].elevation_deg)
         b.icon("sun", pts[noon][0], pts[noon][1], 16, theme.SUN)
-        note_lines.append(f"Orange line: the path of the sun on {theme.long_date(inp.local_date)}")
+        note_lines.append(copy.t(lang, "map.sun_path", day=theme.long_date(inp.local_date, lang)))
     elif inp.sun_path_unavailable is not None:
-        reason = theme.UNAVAILABLE_TEXT[inp.sun_path_unavailable].replace("Light ", "Sun path ", 1)
-        note_lines.append(reason)
+        note_lines.append(copy.sun_path_unavailable_text(lang, inp.sun_path_unavailable))
     else:
-        note_lines.append(f"The sun does not rise on {theme.long_date(inp.local_date)}")
+        note_lines.append(copy.t(lang, "map.no_sunrise", day=theme.long_date(inp.local_date, lang)))
     if not inp.windows:
-        note_lines.append("No windows entered")
+        note_lines.append(copy.t(lang, "map.no_windows"))
 
     positioned = [(n, p) for n, p in numbered if p.x_m is not None and p.y_m is not None]
     true_pts = [
@@ -392,16 +414,28 @@ def build_room_map(inp: RoomMapInput) -> Spec:
             role="note",
         )
         y += 25
-    b.text(M, y + 4, "Plants", theme.SIZE_SMALL, bold=True, role="legend_title")
+    b.text(M, y + 4, copy.t(lang, "map.plants"), theme.SIZE_SMALL, bold=True, role="legend_title")
     entries = [(n, p, p.nickname) for n, p in positioned]
     unplaced = [(n, p) for n, p in numbered if p.x_m is None or p.y_m is None]
     if unplaced:
-        entries.append((0, None, "Position not set"))
+        entries.append((0, None, copy.t(lang, "map.unplaced")))
         entries += [(n, p, p.nickname) for n, p in unplaced]
     if not entries:
-        b.text(M, y + 40, "No plants here", theme.SIZE_SMALL, theme.MUTED, role="empty")
-    _legend(b, entries, M, y + 38, WIDTH - 2 * M, LEGEND_COLUMNS, LEGEND_ROWS, theme.SIZE_TINY)
-    b.text(M, 1306, theme.ESTIMATE_FOOTER, theme.SIZE_TINY, theme.MUTED, role="footer")
+        b.text(
+            M, y + 40, copy.t(lang, "map.no_plants"), theme.SIZE_SMALL, theme.MUTED, role="empty"
+        )
+    _legend(
+        b,
+        entries,
+        M,
+        y + 38,
+        WIDTH - 2 * M,
+        LEGEND_COLUMNS,
+        LEGEND_ROWS,
+        theme.SIZE_TINY,
+        lang=lang,
+    )
+    b.text(M, 1306, copy.t(lang, "footer.estimate"), theme.SIZE_TINY, theme.MUTED, role="footer")
     return b.spec
 
 

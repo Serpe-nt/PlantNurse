@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { useRef } from 'preact/hooks';
 import { compassText, dialAzimuth } from '../geometry/frame';
+import { t, type Key } from '../i18n';
 
 interface Props {
   rotation: number;
@@ -28,7 +29,7 @@ export function CompassDial({ rotation, onChange }: Props): JSX.Element {
       height={SIZE}
       viewBox={`0 0 ${SIZE} ${SIZE}`}
       role="img"
-      aria-label={`Wall A faces ${compassText(rotation)}`}
+      aria-label={t('ed.wallAFaces', { compass: compassText(rotation) })}
       onPointerDown={(event) => {
         svg.current?.setPointerCapture?.(event.pointerId);
         set(event);
@@ -37,13 +38,13 @@ export function CompassDial({ rotation, onChange }: Props): JSX.Element {
     >
       <circle cx={half} cy={half} r={half - 4} class="dial-ring" />
       {[
-        ['N', half, 16],
-        ['E', SIZE - 12, half + 4],
-        ['S', half, SIZE - 8],
-        ['W', 12, half + 4],
-      ].map(([text, x, y]) => (
-        <text key={text} x={x} y={y} text-anchor="middle" class="dial-label">
-          {text}
+        ['n', half, 16],
+        ['e', SIZE - 12, half + 4],
+        ['s', half, SIZE - 8],
+        ['w', 12, half + 4],
+      ].map(([point, x, y]) => (
+        <text key={point} x={x} y={y} text-anchor="middle" class="dial-label">
+          {t(`compass.${point}` as Key)}
         </text>
       ))}
       <g transform={`rotate(${rotation} ${half} ${half})`}>

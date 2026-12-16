@@ -9,16 +9,13 @@ from pydantic import Field
 
 from plantnurse.bot.registry import registry_of
 from plantnurse.bot.screens import due_today, next_action_text, soft_call, soft_visible
+from plantnurse.bot.screens.copy import COPY
 from plantnurse.bot.ui.callbacks import screen_button, screen_callback
+from plantnurse.bot.ui.copy import no_room_word, task_word
+from plantnurse.bot.ui.labels import slot_label
 from plantnurse.bot.ui.paging import Page, page_row
 from plantnurse.bot.ui.text import esc, rendered_length
-from plantnurse.bot.ui.theme import (
-    ESTIMATE_WORD,
-    NO_ROOM_WORD,
-    TASK_MARK,
-    TASK_WORD,
-    fmt_date,
-)
+from plantnurse.bot.ui.theme import TASK_MARK
 from plantnurse.container import Container
 from plantnurse.domain.bot_framework import (
     Button,
@@ -29,8 +26,10 @@ from plantnurse.domain.bot_framework import (
     View,
 )
 from plantnurse.domain.care_advisor import RoomPattern
+from plantnurse.domain.enums import Language
 from plantnurse.domain.ids import OccurrenceId, PlantId, RoomId
 from plantnurse.domain.services import Occurrence, Plant
+from plantnurse.i18n import fmt_date, labelled_estimate
 
 MAX_DUE_BUTTONS = 30  # keyboard budget for due items (Telegram allows 100 buttons with the chrome)
 TEXT_BUDGET = 3200  # UTF-16 units kept for the due list; Upcoming and the foot use the rest
@@ -52,6 +51,8 @@ class TodayScreen(Screen[TodayParams]):
     async def render(self, ctx: ScreenContext, params: TodayParams) -> View:
         reg = registry_of(self._c)
         deps = ctx.deps
+        lang = ctx.lang
+        no_room = no_room_word(lang)
         plants = {p.id: p for p in await deps.inventory.plants()}
         rooms = {r.id: r.name for r in await deps.inventory.rooms()}
         shown = tuple(await due_today(deps, ctx.today))
@@ -87,9 +88,9 @@ class TodayScreen(Screen[TodayParams]):
                 r if r is not None else 0,
             ),
         )
-        lines = ["📅 <b>Today</b> · " + fmt_date(ctx.today)]
+        lines = [COPY.t(lang, "today.title", date=fmt_date(lang, ctx.today))]
         patterns: tuple[RoomPattern, ...] = await soft_call(
-            "today", "room_patterns", partial(deps.care_advisor.room_patterns, None), ()
+            "today", "room_patterns", partial(deps.care_advisor.room_patterns, None, lang=lang), ()
         )
         for p in patterns:  # shown, never sent: a pattern makes no message
             names = ", ".join(
@@ -99,14 +100,22 @@ class TodayScreen(Screen[TodayParams]):
             )
             if not names:  # no active plant to name: no "()" line
                 continue
-            lines.append(f"🏠 {esc(rooms.get(p.room_id, NO_ROOM_WORD))} ({names}): {esc(p.text)}")
+            lines.append(
+                COPY.t(
+                    lang,
+                    "today.pattern",
+                    room=esc(rooms.get(p.room_id, no_room)),
+                    names=names,
+                    text=esc(p.text),
+                )
+            )
         sheet = reg.single("task_sheet")
         sheet_screen = reg.screen(sheet) if sheet is not None else None
         if not shown:
-            lines.append("Nothing is due. Enjoy the green.")
+            lines.append(COPY.t(lang, "today.nothing"))
 
         def room_header(room_id: RoomId | None) -> str:
-            name = esc(rooms.get(room_id, NO_ROOM_WORD)) if room_id is not None else NO_ROOM_WORD
+            name = esc(rooms.get(room_id, no_room)) if room_id is not None else no_room
             return f"\n<b>{name}</b>"
 
         # pages fill in order; one ends at the button cap or the text budget, never inside an item
@@ -114,9 +123,15 @@ class TodayScreen(Screen[TodayParams]):
         for room_id in order:
             for o in groups[room_id]:
                 plant = plants[o.plant_id]
-                line = f"{TASK_MARK[o.kind]} {TASK_WORD[o.kind]} · <b>{esc(plant.nickname)}</b>"
+                line = COPY.t(
+                    lang,
+                    "today.row",
+                    mark=TASK_MARK[o.kind],
+                    task=task_word(lang, o.kind),
+                    name=esc(plant.nickname),
+                )
                 if o.latest_on < ctx.today:
-                    line += f" · overdue since {fmt_date(o.latest_on)}"
+                    line += COPY.t(lang, "today.overdue", date=fmt_date(lang, o.latest_on))
                 line += "".join(f"\n    ↳ {esc(n)}" for n in notes.get(o.id, []))
                 items, body = pages[-1]
                 new_room = not items or room_of(plants[items[-1].plant_id]) != room_id
@@ -137,7 +152,7 @@ class TodayScreen(Screen[TodayParams]):
         rows: list[tuple[Button, ...]] = []
         for o in pages[page_no][0]:
             plant = plants[o.plant_id]
-            label = f"{TASK_MARK[o.kind]} {TASK_WORD[o.kind]} · {plant.nickname}"
+            label = f"{TASK_MARK[o.kind]} {task_word(lang, o.kind)} · {plant.nickname}"
             if sheet is not None and sheet_screen is not None:
                 opened = sheet_screen.params_model.model_validate({"occurrence_id": int(o.id)})
                 rows.append((screen_button(reg, label, sheet, opened),))
@@ -148,11 +163,12 @@ class TodayScreen(Screen[TodayParams]):
         nav_row = page_row(
             Page((), page_no, len(pages), len(shown)),
             lambda n: screen_callback(reg, "today", TodayParams(page=n)),
+            lang,
         )
         if nav_row:
             rows.append(nav_row)
         if not page_no:
-            lines.extend(await self._upcoming(ctx, plants, {o.plant_id for o in shown}))
+            lines.extend(await self._upcoming(ctx, plants, {o.plant_id for o in shown}, lang))
         for action in reg.entries("today_actions"):
             if action.visible is not None and not soft_visible(
                 "today_actions", action.key, partial(action.visible, ctx)
@@ -160,13 +176,20 @@ class TodayScreen(Screen[TodayParams]):
                 continue
             if action.screen is not None:
                 rows.append(
-                    (screen_button(reg, action.label, action.screen, intent=action.intent),)
+                    (
+                        screen_button(
+                            reg,
+                            slot_label(lang, "today_actions", action.key, action.label),
+                            action.screen,
+                            intent=action.intent,
+                        ),
+                    )
                 )
             elif action.callback is not None:
                 rows.append(
                     (
                         Button(
-                            label=action.label,
+                            label=slot_label(lang, "today_actions", action.key, action.label),
                             intent=action.intent,
                             callback_data=action.callback(),
                         ),
@@ -176,11 +199,11 @@ class TodayScreen(Screen[TodayParams]):
 
     @staticmethod
     async def _upcoming(
-        ctx: ScreenContext, plants: dict[PlantId, Plant], due: set[PlantId]
+        ctx: ScreenContext, plants: dict[PlantId, Plant], due: set[PlantId], lang: Language
     ) -> list[str]:
         """Looking ahead: the first care day after today, and plants whose item is not in the due list."""
         up = await ctx.deps.engine.upcoming(ctx.today)
-        lines = ["", "<b>Upcoming</b>"]
+        lines = ["", COPY.t(lang, "today.upcoming")]
         day, n = None, 0
         for d in up.days:  # plants in the due list above are not counted again
             fresh = [p for p in d.plant_ids if p not in due]
@@ -188,15 +211,25 @@ class TodayScreen(Screen[TodayParams]):
                 day, n = d.day, len(fresh)
                 break
         if day is None:
-            lines.append("No care day planned yet.")
+            lines.append(COPY.t(lang, "today.no_care_day"))
         else:
             lines.append(
-                f"Next care day: {fmt_date(day)} · {n} plant{'' if n == 1 else 's'} ({ESTIMATE_WORD})"
+                labelled_estimate(
+                    lang,
+                    COPY.t(
+                        lang,
+                        "today.next_care_day",
+                        date=fmt_date(lang, day),
+                        plants=COPY.n(lang, "plants.count", n),
+                    ),
+                )
             )
         planned = [p for p in up.plants if p.next_on is not None and p.plant_id not in due]
         for u in planned[:UPCOMING_PLANTS]:
             if u.plant_id in plants:
-                lines.append(f"• {esc(plants[u.plant_id].nickname)}: {esc(next_action_text(u))}")
+                lines.append(
+                    f"• {esc(plants[u.plant_id].nickname)}: {esc(next_action_text(u, lang))}"
+                )
         if len(planned) > UPCOMING_PLANTS:
-            lines.append(f"…and {len(planned) - UPCOMING_PLANTS} more in Plants.")
+            lines.append(COPY.t(lang, "today.more", n=len(planned) - UPCOMING_PLANTS))
         return lines

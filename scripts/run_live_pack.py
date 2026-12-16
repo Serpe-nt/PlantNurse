@@ -56,7 +56,10 @@ CALLS_PER_DAY = (12, 20)  # projected monthly cost at these decision calls a day
 DAYS_PER_MONTH = 30
 MIN_CACHEABLE_TOKENS = 512  # the system block of a cached route must reach this
 # -------------------------------------------------------------------------------------------------
-STRUCTURED = tuple(r for r, s in ROUTES.items() if s.output == "structured")
+# The live pack is for the model-judged routes; translate has its own live test (i18n.md).
+STRUCTURED = tuple(
+    r for r, s in ROUTES.items() if s.output == "structured" and r is not Route.translate
+)
 
 
 def dollars(micros: float) -> str:

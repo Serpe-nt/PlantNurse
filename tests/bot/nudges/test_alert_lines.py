@@ -6,7 +6,7 @@ from typing import Any
 
 from plantnurse.bot.plants.common import advice_lines
 from plantnurse.domain.engine import AdviceAlert
-from plantnurse.domain.enums import TaskKind
+from plantnurse.domain.enums import Language, TaskKind
 from tests.bot.nudges.conftest import HELPER, Runner
 
 LINE = "A plant in trouble has a care task two days overdue."
@@ -16,7 +16,7 @@ def repeat_alerts(runner: Runner) -> None:
     engine = runner.world.engine
     real = engine.guarded_advice
 
-    async def twice(plant_id: Any) -> Any:
+    async def twice(plant_id: Any, *, lang: Language = Language.en) -> Any:
         advice = await real(plant_id)
         alert = AdviceAlert(kind="urgent", summary=LINE)
         return advice.model_copy(update={"alerts": (alert, alert, *advice.alerts)})

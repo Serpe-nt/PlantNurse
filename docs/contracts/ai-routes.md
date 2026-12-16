@@ -56,8 +56,9 @@ class RouteSpec(BaseModel):
 | `summarise` | `claude-sonnet-5-5` | low | structured | no | 16,000 | 60 s | `none` | — | `summarise` | `SummariseOutput` | keep the old summary; retry at the next idle-session job run |
 | `photo_compare` | `claude-sonnet-5-5` | medium | structured | no | 16,000 | 120 s | `system_5m` | `px1568` | `compare` | `CompareOutput` | `inconclusive` |
 | `weekly_review` | `claude-sonnet-5-5` | medium | structured | no (optional Batch mode) | 16,000 | 120 s | `system_5m` | — | `review` | `WeeklyReviewOutput` | skip this plant this week, logged |
+| `translate` | `claude-haiku-5-5` | low | structured | no | 16,000 | 60 s | `none` | — | `translate` | `TranslateOutput` | the batch is rejected; its texts stay queued, at most 3 tries (`i18n.md` §5 rule 3) |
 
-1. Exactly these twelve entries; a test asserts every cell.
+1. Exactly these thirteen entries (`translate`: `i18n.md` §5, 2026-12-16); a test asserts every cell.
 2. `max_tokens` is `DEFAULTS.ai_max_tokens_long` (32,000) on `species_profile` and `rescue_plan` and `DEFAULTS.ai_max_tokens` (16,000) on every other route. Streamed routes use the SDK stream helper and read the final message.
 3. The only cell meant to move is the `daily_decision` effort: the constant `DAILY_DECISION_EFFORT` in `ai/routes.py` (starting value `low`), changed by measurement (T51 replay), never at run time. Every change is a code change to `routes.py` plus its wire snapshot.
 4. Each route is its own cache family. Nothing is designed around, tested for or reported as a cache hit across routes.
@@ -157,7 +158,7 @@ Every API call ends in exactly one outcome, checked in this order before any con
 ### 3.6 Fences and the date guard
 
 1. `fence(label, source, text, cap) -> str` returns `<data label="LABEL" source="SOURCE">ESCAPED</data>` where `source` is `user` or `model`, `&`, `<`, `>` in the value are escaped as `&amp;`, `&lt;`, `&gt;`, and a value longer than `cap` characters is cut to `cap - 1` characters plus `…`. Each truncation increments `fence_truncations:<YYYY-MM>` (§12) by label.
-2. Every value a person or a model wrote goes through `fence`, in B, S, the input and G: nicknames, room names, notes, captions, chat messages, symptom notes, member display names, admin notes, species names typed by a person, model-written digests, summaries, diagnoses and plans. Code-written facts (enum values, numbers) are not fenced. The engine-built texts `Evidence.summary`, `Hold.reason` and `AdviceAlert.summary` may hold member names, so each is fenced whole as `fence("evidence", "user", text, 200)`; names inside them are not fenced separately. The router roster is fenced once as a whole (Router rule 5).
+2. Every value a person or a model wrote goes through `fence`, in B, S, the input and G: nicknames, room names, notes, captions, chat messages, symptom notes, member display names, admin notes, species names typed by a person, model-written digests, summaries, diagnoses and plans. Code-written facts (enum values, numbers) are not fenced. The engine-built texts `Evidence.summary`, `Hold.reason` and `AdviceAlert.summary` may hold member names, so each is fenced whole as `fence("evidence", "user", text, 200)`; names inside them are not fenced separately. The router roster is fenced once as a whole (Router rule 5). Exception: the `translate` input is one `<data label="items" source="model">` element holding JSON with `<`, `>` and `&` written as JSON escapes, never cut (`i18n.md` §5), because `fence` would escape and cut the very text to be translated.
 3. Caps* (characters): nickname and room name 40 (the `domain.md` §6 limits); member display name 64; species name 120; note 2,000 (the `domain.md` §6 limit; 500 for each note in B, §6); symptom note 500; admin note 500; caption 300; chat message 4,000; model-written digest (standing instructions, health digest) 600; rolling summary 1,200; router roster 3,000; evidence text 200; any other user-written field 200.
 4. The date guard scans A, R and B for an ISO date, a written date (a month name with a day or year) or a clock time (`\d{1,2}:\d{2}`). A match outside the caller's declared allow-list (for example `new to the home since November 2026`) raises the internal `DateGuardViolation`. Text inside a fence is not scanned: it is stored user or model text and does not change from day to day. It never strips. Protocol methods never let `DateGuardViolation` escape: they log it at error level and take the route's non-model path.
 5. A and R are byte-identical whatever the fenced values contain.
@@ -179,6 +180,9 @@ Default prices in `plantnurse.domain.ai.PRICES` (`Mapping[str, ModelPrice]`, `Mo
 | `claude-sonnet-5` (fallback) | 2.00 | 10.00 | 2.50 | 4.00 | 0.20 |
 | `claude-opus-5` (fallback) | 5.00 | 25.00 | 6.25 | 10.00 | 0.50 |
 | `claude-opus-4-8` (fallback) | 5.00 | 25.00 | 6.25 | 10.00 | 0.50 |
+| `claude-haiku-5-5` (`translate`, `i18n.md` §5) | 0.10 | 0.50 | 0.125 | 0.20 | 0.01 |
+
+The Haiku 5.5 input and output prices are from the `claude-api` skill (2026-12-16, prompts up to 100K tokens). Its cache prices are not published there; the row uses the usual multipliers (1.25×, 2×, 0.1×). The `translate` route uses no cache marker.
 
 1. Cost is computed per attempt and summed: for each attempt, `Σ tokens_kind × price_kind` over the five kinds, in `Decimal`, which is the cost in micro-dollars directly (tokens × USD per million tokens). A Batch call multiplies every kind by 0.5. The sum is rounded half up to an integer once per call: `cost_micros`.
 2. Attempts: each entry of `usage.iterations` when present (its own model and usage), else one attempt from the top-level `usage` and `response.model`.
@@ -1095,6 +1099,13 @@ class CompareOutput(BaseModel):
 class WeeklyReviewOutput(BaseModel):
     review: WeeklyReview                      # services.md
     health_digest: str                        # replaces dossiers.health_digest when applied
+
+class TranslateItem(BaseModel):
+    id: int                                   # echoes the input item's id
+    text: str
+
+class TranslateOutput(BaseModel):            # i18n.md §5
+    items: tuple[TranslateItem, ...]
 ```
 
 A `SuggestedUpdate` whose set fields do not match `kind`, or whose `PlantFactPayload` sets other than exactly one field, is dropped and counted as a clamp (`suggestions`). A `SecondOpinionOutput` with `diagnosis_holds = False` and no `revised_cause` is `invalid_output`.
@@ -1143,6 +1154,7 @@ Provided by ai (T36, `ai/review.py`). No protocol: a job and its results.
 | `ai.weekly_review` | `Weekly(weekday=1, at=time(5, 0))` | §11 |
 | `ai.weekly_review_collect` | `Interval(600)` | §11 rule 4; returns at once with no open batch |
 | `ai.spend_check` | `Interval(3600)` | when `Household.settings().spend_soft_threshold_usd` is set and month-to-date spend reaches it and `spend_notice:<YYYY-MM>` is absent: writes the key and emits `spend_threshold_crossed` in one transaction |
+| `ai.translate` | `Interval(120)`* | sends queued translations in batches (`i18n.md` §5); no call when nothing is queued; an outage ends the run without counting a try, except a timeout, which counts one try for each item in the batch (a batch too slow to answer must not block the queue) |
 | `ai.cache_watch` | `Daily(at=time(4, 0))` | `LedgerQueries.cache_warnings` for the current month; one warning log per flagged route per month (marker `cache_warning:<YYYY-MM>:<route>`) |
 
 **Startup hook**: load `ai/data/synonyms.csv` into `species_synonyms` (insert-or-ignore).

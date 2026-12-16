@@ -9,6 +9,7 @@ export interface MeOut {
   role: 'admin' | 'helper';
   is_admin: boolean;
   time_zone: string;
+  language?: 'en' | 'uk'; // the member's language (i18n.md section 1.5); absent reads as English
   today: string; // YYYY-MM-DD, household-local
 }
 

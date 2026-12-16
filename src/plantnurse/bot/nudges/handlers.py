@@ -28,24 +28,14 @@ from plantnurse.bot.nudges.callbacks import (
     NaMore,
     NaUndo,
 )
-from plantnurse.bot.nudges.constants import (
-    ALREADY_UNDONE_LINE,
-    CADENCE_ANSWERED,
-    CADENCE_GONE_LINE,
-    CADENCE_NOT_A_CHORE_LINE,
-    CADENCE_PLANT_GONE_LINE,
-    CADENCE_STALE_LINE,
-    NOT_ALLOWED_LINE,
-    SNOOZE_REFUSED_LINE,
-    TOO_LATE_UNDO_LINE,
-    UNDONE_LINE,
-)
+from plantnurse.bot.nudges.copy import COPY
 from plantnurse.bot.nudges.pages import put, rerender_nudge, show_list, show_sheet
-from plantnurse.bot.nudges.render import OPEN, WATERINGS, answered_code, more_items
+from plantnurse.bot.nudges.render import OPEN, WATERINGS, answered_code, more_items, said_word
 from plantnurse.bot.nudges.runtime import Nudges, PhotoWait
 from plantnurse.bot.nudges.sheets import OBSERVATIONS, stale_changed
 from plantnurse.bot.ui.chores import chore_word
-from plantnurse.bot.ui.constants import GONE_LINE, QUESTION_DONE_LINE
+from plantnurse.bot.ui.copy import COPY as UI
+from plantnurse.bot.ui.copy import line
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
 from plantnurse.domain.actor import Actor
@@ -62,6 +52,7 @@ from plantnurse.domain.bot_framework import (
 from plantnurse.domain.enums import (
     CareKind,
     ChoreCadence,
+    Language,
     LazyFact,
     NudgeKind,
     ObservationKind,
@@ -101,7 +92,7 @@ CADENCE_ANSWERS = {  # the three buttons of a cadence question; Keep is the norm
     "half": ChoreCadence.half,
     "stop": ChoreCadence.stopped,
 }
-OBSERVED: dict[str, ObservationKind] = {code: obs for code, obs, _ in OBSERVATIONS}
+OBSERVED: dict[str, ObservationKind] = dict(OBSERVATIONS)
 
 
 def op_id(*parts: object) -> str:
@@ -125,6 +116,11 @@ class Tap:
     @property
     def deps(self) -> BotDeps:
         return self.rt.deps
+
+    @property
+    def lang(self) -> Language:
+        """The language of the member who tapped; every notice they see is in it."""
+        return self.ctx.lang
 
     async def draw(self, oid: OccurrenceId, *, stay: bool, notice: str | None = None) -> None:
         if self.page is None:
@@ -167,15 +163,19 @@ async def log_watering(deps: BotDeps, actor: Actor, occ: Occurrence, op: str) ->
     await deps.care.log_care(actor, occ.plant_id, CareInput(kind=kind), operation_id=op)
 
 
-async def claimant_or_resolver(deps: BotDeps, result: AlreadyResolved) -> str:
-    return (await deps.users.member(result.by)).display_name if result.by is not None else "Someone"
+async def claimant_or_resolver(deps: BotDeps, result: AlreadyResolved, lang: Language) -> str:
+    return (
+        (await deps.users.member(result.by)).display_name
+        if result.by is not None
+        else UI.t(lang, "word.unknown_member")
+    )
 
 
-async def claimant_name(deps: BotDeps, occ: Occurrence) -> str:
+async def claimant_name(deps: BotDeps, occ: Occurrence, lang: Language) -> str:
     return (
         (await deps.users.member(occ.claim.member_id)).display_name
         if occ.claim is not None
-        else "Someone"
+        else UI.t(lang, "word.unknown_member")
     )
 
 
@@ -196,11 +196,11 @@ def build_router(rt: Nudges) -> Router:
         try:
             occ = await tap.deps.tasks.get(oid)
         except NotFound:
-            await tap.list(GONE_LINE)
+            await tap.list(line(tap.lang, "gone"))
             return
         if occ.kind is TaskKind.intake_question:
             if occ.state not in OPEN:  # answered or withdrawn since the message was sent
-                await tap.list(QUESTION_DONE_LINE)
+                await tap.list(line(tap.lang, "question_done"))
                 return
             params = intake_params(occ)
             if params is not None and nav.has_screen("intake_question"):
@@ -228,8 +228,9 @@ def build_router(rt: Nudges) -> Router:
             occ = await deps.tasks.get(oid)
             plant = await deps.inventory.plant(occ.plant_id)
         except NotFound:
-            await tap.list(GONE_LINE)
+            await tap.list(line(tap.lang, "gone"))
             return
+        lang = tap.lang
         name = cb.act
         op = op_id(
             "tg",
@@ -246,7 +247,8 @@ def build_router(rt: Nudges) -> Router:
                 await deps.tasks.claim(actor, oid)
                 notice = None
             except Refused:
-                notice = f"{await claimant_name(deps, await deps.tasks.get(oid))} is on it."
+                who = await claimant_name(deps, await deps.tasks.get(oid), lang)
+                notice = COPY.t(lang, "note.on_it", who=who)
             except Conflict:
                 notice = None
             await tap.draw(oid, stay=False, notice=notice)
@@ -256,11 +258,11 @@ def build_router(rt: Nudges) -> Router:
                 await deps.tasks.snooze(actor, oid, tomorrow)
                 notice = None
             except (Refused, Conflict, ValidationFailed):
-                notice = SNOOZE_REFUSED_LINE
+                notice = COPY.t(lang, "line.snooze_refused")
             await tap.draw(oid, stay=False, notice=notice)
         elif name == "too":
             await log_watering(deps, actor, occ, op)
-            await tap.draw(oid, stay=False, notice="Thank you, your watering is recorded too.")
+            await tap.draw(oid, stay=False, notice=COPY.t(lang, "line.thanks_too"))
         elif name in ("send", "retake"):
             rt.mem.photos.pop((tap.chat, oid), None)
             rt.mem.waits[tap.chat] = PhotoWait(
@@ -268,9 +270,11 @@ def build_router(rt: Nudges) -> Router:
             )
             await tap.draw(oid, stay=True)
         elif name == "read":
-            wording = await deps.care_advisor.check_wording(plant.id)
+            wording = await deps.care_advisor.check_wording(
+                plant.id
+            )  # English: only its codes are used
             if wording is None or cb.level is None:
-                await tap.draw(oid, stay=True, notice=NOT_ALLOWED_LINE)
+                await tap.draw(oid, stay=True, notice=COPY.t(lang, "line.not_allowed"))
                 return
             result = await deps.tasks.complete(
                 actor,
@@ -292,13 +296,13 @@ def build_router(rt: Nudges) -> Router:
                     ReadingInput(check_kind=wording.check_kind, level=cb.level),
                     operation_id=op,
                 )
-                who = await claimant_or_resolver(deps, result)
-                notice = f"{who} already handled this. Your reading is recorded too."
+                who = await claimant_or_resolver(deps, result, lang)
+                notice = COPY.t(lang, "note.reading_too", who=who)
             await tap.draw(oid, stay=True, notice=notice)
         elif name in SIMPLE or name in OBSERVED:
             await complete(tap, occ, cb, op)
         else:
-            await tap.list(NOT_ALLOWED_LINE)
+            await tap.list(COPY.t(lang, "line.not_allowed"))
 
     async def complete(tap: Tap, occ: Occurrence, cb: NaAct, op: str) -> None:
         deps, oid = tap.deps, occ.id
@@ -306,7 +310,8 @@ def build_router(rt: Nudges) -> Router:
             response = CompletionInput(response=TaskResponse.observed, observation=OBSERVED[cb.act])
         else:
             response = CompletionInput(response=SIMPLE[cb.act])
-        check = await deps.engine.can_complete(oid, cb.rev)
+        lang = tap.lang
+        check = await deps.engine.can_complete(oid, cb.rev, lang=lang)
         if (
             cb.force
             and isinstance(check, AlreadyResolved)
@@ -314,10 +319,10 @@ def build_router(rt: Nudges) -> Router:
             and occ.kind in WATERINGS
         ):  # superseded = advice changed: the occurrence stays so, the watering is still recorded
             await log_watering(deps, tap.actor, occ, op)
-            await tap.draw(oid, stay=False, notice="Thank you, your watering is recorded.")
+            await tap.draw(oid, stay=False, notice=COPY.t(lang, "line.thanks_recorded"))
             return
         if isinstance(check, AdviceChanged) and not cb.force:
-            rt.mem.stale[(tap.chat, oid)] = stale_changed(check)
+            rt.mem.stale[(tap.chat, oid)] = stale_changed(check, lang)
             await tap.draw(oid, stay=True)
             return
         result: Any = (
@@ -328,7 +333,7 @@ def build_router(rt: Nudges) -> Router:
             )
         )
         if isinstance(result, AdviceChanged):
-            rt.mem.stale[(tap.chat, oid)] = stale_changed(result)
+            rt.mem.stale[(tap.chat, oid)] = stale_changed(result, lang)
             await tap.draw(oid, stay=True)
         elif isinstance(result, Completed):
             await tap.draw(oid, stay=False)
@@ -373,7 +378,7 @@ def build_router(rt: Nudges) -> Router:
         nav: Navigator,
     ) -> None:
         tap = await tap_of(rt, query, actor, ctx, nav)
-        page, deps = tap.page, tap.deps
+        page, deps, lang = tap.page, tap.deps, tap.lang
         if page is None:
             await nav.refresh()
             return
@@ -394,24 +399,27 @@ def build_router(rt: Nudges) -> Router:
                 except NotFound:  # gone since the page was sent: not part of the preview
                     continue
             if len(ids) < 2:
-                await tap.list("Nothing to mark in bulk.")
+                await tap.list(COPY.t(lang, "line.nothing_bulk"))
                 return
             rt.mem.bulk[key] = tuple(ids)
             lines = [
-                f"💧 <b>Mark {len(ids)} waterings done?</b>",
+                COPY.n(lang, "bulk.title", len(ids)),
                 *[f"• {esc(n)}" for n in names],
-                "Checks, chores, follow-ups, photos and alerts stay open.",
+                COPY.t(lang, "line.bulk_note"),
             ]
             view = View(
                 text="\n".join(lines),
                 rows=(
                     (
                         Button(
-                            label=f"✅ Yes, mark {len(ids)} done",
+                            label=COPY.t(lang, "bulk.yes", n=len(ids)),
                             intent=ButtonIntent.done,
                             callback_data=NaBulk(act="go").pack(),
                         ),
-                        Button(label="Cancel", callback_data=NaBulk(act="no").pack()),
+                        Button(
+                            label=COPY.t(lang, "btn.cancel"),
+                            callback_data=NaBulk(act="no").pack(),
+                        ),
                     ),
                 ),
                 back=False,
@@ -432,28 +440,27 @@ def build_router(rt: Nudges) -> Router:
         )
         lines = []
         if result.completed:
-            n = len(result.completed)
-            lines.append(f"Marked {n} watering{'' if n == 1 else 's'} done.")
+            lines.append(COPY.n(lang, "bulk.marked", len(result.completed)))
         for skip in result.skipped:
-            lines.append(await skip_line(deps, skip.occurrence_id, skip.reason))
+            lines.append(await skip_line(deps, skip.occurrence_id, skip.reason, lang))
         await tap.list("\n".join(lines) or None)
 
-    async def skip_line(deps: BotDeps, oid: OccurrenceId, reason: str) -> str:
+    async def skip_line(deps: BotDeps, oid: OccurrenceId, reason: str, lang: Language) -> str:
         try:
             occ = await deps.tasks.get(oid)
             name = (await deps.inventory.plant(occ.plant_id)).nickname
         except NotFound:
-            return "Skipped one that no longer exists."
+            return COPY.t(lang, "line.skipped_gone")
         if reason == "already_resolved" and occ.state is not TaskState.superseded:
             who = (
                 (await deps.users.member(occ.resolved_by)).display_name
                 if occ.resolved_by is not None
-                else "Someone"
+                else UI.t(lang, "word.unknown_member")
             )
-            return f"Skipped {name}: {who} already handled it."
+            return COPY.t(lang, "note.skip_handled", name=name, who=who)
         if reason in ("advice_changed", "already_resolved"):  # the rest: superseded by new advice
-            return f"Skipped {name}: the advice changed, check it first."
-        return f"Skipped {name}: it is not a watering."
+            return COPY.t(lang, "note.skip_changed", name=name)
+        return COPY.t(lang, "note.skip_not_watering", name=name)
 
     @router.callback_query(NaUndo.filter())
     async def on_undo(
@@ -472,13 +479,13 @@ def build_router(rt: Nudges) -> Router:
         )
         try:
             result = await tap.deps.care.undo(actor, target)
-            notice = UNDONE_LINE if result.undone else ALREADY_UNDONE_LINE
+            notice = COPY.t(tap.lang, "line.undone" if result.undone else "line.already_undone")
         except Refused as exc:
             if exc.code != "undo_expired":
                 raise
-            notice = TOO_LATE_UNDO_LINE
+            notice = COPY.t(tap.lang, "line.too_late_undo")
         except PermissionDenied:
-            notice = NOT_ALLOWED_LINE
+            notice = COPY.t(tap.lang, "line.not_allowed")
         sheet = rt.mem.sheets.get((tap.chat, tap.mid))
         if sheet is not None:
             await tap.draw(sheet, stay=True, notice=notice)
@@ -499,7 +506,7 @@ def build_router(rt: Nudges) -> Router:
     ) -> None:
         """Keep, half as often or stop for one plant's chore; an answer already given changes nothing."""
         tap = await tap_of(rt, query, actor, ctx, nav)
-        page, deps = tap.page, tap.deps
+        page, deps, lang = tap.page, tap.deps, tap.lang
         if page is None:
             await nav.refresh()
             return
@@ -514,14 +521,14 @@ def build_router(rt: Nudges) -> Router:
             for q in nudge.content.cadence_questions
         )
         if cadence is None or kind is None or not asked:
-            await tap.list(CADENCE_GONE_LINE)
+            await tap.list(COPY.t(lang, "line.cadence_gone"))
             return
         try:
             nickname = (await deps.inventory.plant(callback_data.plant_id)).nickname
         except NotFound:
-            await tap.list(CADENCE_PLANT_GONE_LINE)
+            await tap.list(COPY.t(lang, "line.cadence_plant_gone"))
             return
-        who = f"{chore_word(kind).capitalize()} ({nickname})"
+        who = f"{chore_word(kind, lang).capitalize()} ({nickname})"
         key = answer_key(callback_data.plant_id, kind)
         async with (
             rt.container.db.transaction() as session
@@ -529,18 +536,18 @@ def build_router(rt: Nudges) -> Router:
             won = await deps.state.set_if_absent(session, key, callback_data.act)
         if not won:
             before = await answered_code(rt, callback_data.plant_id, kind)
-            said = CADENCE_ANSWERED.get(before or "", "answered.")
-            await tap.list(f"{CADENCE_STALE_LINE} {who}: {said}")
+            said = said_word(lang, before)
+            await tap.list(COPY.t(lang, "cadence.stale", who=who, said=said))
             return
         refusal = None
         try:
             await deps.engine.set_chore_cadence(actor, callback_data.plant_id, kind, cadence)
         except PermissionDenied:
-            refusal = NOT_ALLOWED_LINE
+            refusal = COPY.t(lang, "line.not_allowed")
         except NotFound:
-            refusal = CADENCE_PLANT_GONE_LINE
+            refusal = COPY.t(lang, "line.cadence_plant_gone")
         except ValidationFailed:
-            refusal = CADENCE_NOT_A_CHORE_LINE
+            refusal = COPY.t(lang, "line.cadence_not_a_chore")
         except Exception:  # nothing was set: the claim goes, so the question can be answered again
             async with rt.container.db.transaction() as session:
                 await deps.state.delete(session, key)

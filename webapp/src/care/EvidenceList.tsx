@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { t } from '../i18n';
 import type { Evidence } from './types';
 
 /** Facts and estimates told apart in words, never by colour: the engine's own summaries, each tagged. */
@@ -8,12 +9,12 @@ export function EvidenceList({ facts, estimates }: { facts: Evidence[]; estimate
     <ul class="evidence">
       {facts.map((e, i) => (
         <li key={'f' + i}>
-          <span class="tag tag-fact">Fact</span> {e.summary}
+          <span class="tag tag-fact">{t('ui.fact')}</span> {e.summary}
         </li>
       ))}
       {estimates.map((e, i) => (
         <li key={'e' + i}>
-          <span class="tag tag-estimate">Estimate</span> {e.summary}
+          <span class="tag tag-estimate">{t('ui.estimate')}</span> {e.summary}
         </li>
       ))}
     </ul>

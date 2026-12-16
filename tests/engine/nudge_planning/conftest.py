@@ -31,6 +31,7 @@ from plantnurse.domain.engine import Engine
 from plantnurse.domain.enums import (
     DecisionAction,
     DeliveryReason,
+    Language,
     NudgeKind,
     Role,
     TaskKind,
@@ -137,10 +138,12 @@ class StubCareAdvisor:
     async def open_risks(self) -> tuple[object, ...]:
         return ()
 
-    async def active_pest_protocol(self, plant_id: PlantId) -> PestProtocolView | None:
+    async def active_pest_protocol(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> PestProtocolView | None:
         return None
 
-    async def technique_for(self, plant_id: PlantId) -> Technique:
+    async def technique_for(self, plant_id: PlantId, *, lang: Language = Language.en) -> Technique:
         return Technique(
             plant_id=plant_id,
             method=WateringMethod.soak_and_drain,

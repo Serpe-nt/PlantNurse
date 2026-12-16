@@ -34,6 +34,7 @@ from plantnurse.domain.enums import (
     DecisionAction,
     DecisionSource,
     GrowingMedium,
+    Language,
     ReadingMeaning,
     TaskKind,
     TaskOrigin,
@@ -176,7 +177,12 @@ class EngineImpl:
         return read_scope(self._c.db)
 
     async def _snapshot(
-        self, plant_id: PlantId, extra: Reading | None = None, *, need_core: bool = True
+        self,
+        plant_id: PlantId,
+        extra: Reading | None = None,
+        *,
+        need_core: bool = True,
+        lang: Language = Language.en,
     ) -> Snapshot:
         """`need_core` False is the advice-only read: the state's other facts (notes, symptoms, risks,
         recent entries) are read only if a carried decision must be matched against the input hash."""
@@ -208,7 +214,7 @@ class EngineImpl:
             finally:
                 if token is not None:
                     _HASH_ON_DEMAND.reset(token)
-            advice, verdict = await build_advice(deps, facts, estimate, light, decision)
+            advice, verdict = await build_advice(deps, facts, estimate, light, decision, lang)
         return Snapshot(facts, estimate, advice, verdict, core)
 
     async def input_hash(self, plant_id: PlantId) -> str:
@@ -228,8 +234,10 @@ class EngineImpl:
 
     # -- Engine ----------------------------------------------------------------------------------
 
-    async def guarded_advice(self, plant_id: PlantId) -> GuardedAdvice:
-        return (await self._snapshot(plant_id, need_core=False)).advice
+    async def guarded_advice(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> GuardedAdvice:
+        return (await self._snapshot(plant_id, need_core=False, lang=lang)).advice
 
     async def water_allowed(
         self, plant_id: PlantId, *, with_reading: Reading | None = None
@@ -238,7 +246,11 @@ class EngineImpl:
         return snap.advice.action is DecisionAction.water
 
     async def can_complete(
-        self, occurrence_id: OccurrenceId, seen_care_revision: int
+        self,
+        occurrence_id: OccurrenceId,
+        seen_care_revision: int,
+        *,
+        lang: Language = Language.en,
     ) -> CompletionCheck:
         occ = await self.deps.get(Tasks).get(occurrence_id)
         if occ.state not in OPEN_STATES:
@@ -249,7 +261,7 @@ class EngineImpl:
         if occ.kind in WATERING_TASKS:
             plant = await self.deps.get(Inventory).plant(occ.plant_id)
             if plant.care_state_revision != seen_care_revision:
-                advice = await self.guarded_advice(occ.plant_id)
+                advice = await self.guarded_advice(occ.plant_id, lang=lang)
                 if advice.action is not DecisionAction.water:
                     why = [e for h in advice.holds for e in h.evidence]
                     evidence: dict[str, Evidence] = {}

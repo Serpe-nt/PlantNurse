@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from plantnurse.domain.enums import CareKind, PlantStatus
+from plantnurse.domain.enums import CareKind, Language, PlantStatus
 from plantnurse.domain.errors import ValidationFailed
 from plantnurse.domain.render import HealthTimelineInput, PhotoRef
-from plantnurse.render import theme
+from plantnurse.render import copy, theme
 from plantnurse.render.layout import Box, Builder, Spec, ellipsize, line_height, text_width
 
 WIDTH, HEIGHT = 1080, 1350
@@ -38,11 +38,16 @@ def status_segments(inp: HealthTimelineInput) -> list[tuple[date, date, PlantSta
     return out
 
 
-def build_health_timeline(inp: HealthTimelineInput) -> Spec:
+def build_health_timeline(inp: HealthTimelineInput, lang: Language = Language.en) -> Spec:
     check_household_photos(inp)
     b = Builder(WIDTH, HEIGHT)
     b.text(M, 40, ellipsize(inp.nickname, 44, WIDTH - 2 * M, True), 44, bold=True, role="title")
-    span = f"Health timeline, {theme.short_date(inp.start_on)} to {theme.short_date(inp.end_on)}"
+    span = copy.t(
+        lang,
+        "timeline.title",
+        start=theme.short_date(inp.start_on, lang),
+        end=theme.short_date(inp.end_on, lang),
+    )
     b.text(M, 98, span, theme.SIZE_SMALL, theme.MUTED, role="subtitle")
     total = (inp.end_on - inp.start_on).days + 1
 
@@ -50,10 +55,12 @@ def build_health_timeline(inp: HealthTimelineInput) -> Spec:
         return AXIS_X0 + ((day - inp.start_on).days + frac) / total * (AXIS_X1 - AXIS_X0)
 
     y = 150.0
-    b.text(M, y, "Photos", theme.SIZE_BODY, bold=True, role="heading")
+    b.text(M, y, copy.t(lang, "timeline.photos"), theme.SIZE_BODY, bold=True, role="heading")
     y += line_height(theme.SIZE_BODY) + 8
     if not inp.photos:
-        b.text(M, y, "No photos in this period", theme.SIZE_SMALL, theme.MUTED, role="empty")
+        b.text(
+            M, y, copy.t(lang, "timeline.no_photos"), theme.SIZE_SMALL, theme.MUTED, role="empty"
+        )
         y += line_height(theme.SIZE_SMALL)
     gap = (WIDTH - 2 * M - THUMBS_PER_ROW * THUMB) / (THUMBS_PER_ROW - 1)
     for i, item in enumerate(inp.photos):
@@ -65,7 +72,7 @@ def build_health_timeline(inp: HealthTimelineInput) -> Spec:
         b.text(
             x + THUMB / 2,
             ty + THUMB + 4,
-            theme.short_date(item.on),
+            theme.short_date(item.on, lang),
             theme.SIZE_TINY,
             theme.MUTED,
             align="center",
@@ -76,7 +83,7 @@ def build_health_timeline(inp: HealthTimelineInput) -> Spec:
         y += rows * (THUMB + line_height(theme.SIZE_TINY) + 14)
     y += 16
 
-    b.text(M, y, "Status", theme.SIZE_BODY, bold=True, role="heading")
+    b.text(M, y, copy.t(lang, "timeline.status"), theme.SIZE_BODY, bold=True, role="heading")
     y += line_height(theme.SIZE_BODY) + 8
     ribbon = Box(AXIS_X0, y, AXIS_X1, y + 54)
     b.rect(ribbon, theme.LINE, role="ribbon_base")
@@ -84,7 +91,7 @@ def build_health_timeline(inp: HealthTimelineInput) -> Spec:
         seg = Box(x_of(first), y, x_of(last, 1.0), y + 54)
         color = theme.STATUS_COLOR[status]
         b.rect(seg, color, role=f"ribbon:{status.value}")
-        word = theme.STATUS_WORD[status]
+        word = copy.status_word(lang, status)
         ink = theme.on_color(color)
         if 30 <= seg.width < text_width(word, theme.SIZE_TINY, True) + 56:
             b.icon(theme.STATUS_ICON[status], (seg.x0 + seg.x1) / 2, y + 27, 12, ink)
@@ -102,7 +109,7 @@ def build_health_timeline(inp: HealthTimelineInput) -> Spec:
     b.text(
         M,
         y + 27 - line_height(theme.SIZE_SMALL) / 2,
-        "Health",
+        copy.t(lang, "timeline.health"),
         theme.SIZE_SMALL,
         theme.MUTED,
         role="row_label",
@@ -118,7 +125,7 @@ def build_health_timeline(inp: HealthTimelineInput) -> Spec:
         b.text(
             x,
             y + 10,
-            theme.short_date(day),
+            theme.short_date(day, lang),
             theme.SIZE_MIN,
             theme.MUTED,
             align="center",
@@ -128,7 +135,7 @@ def build_health_timeline(inp: HealthTimelineInput) -> Spec:
     x = M
     for status in PlantStatus:
         color = theme.STATUS_COLOR[status]
-        word = theme.STATUS_WORD[status]
+        word = copy.status_word(lang, status)
         b.rect(Box(x, y, x + 34, y + 34), color, radius=8, role="status_legend_swatch")
         b.icon(theme.STATUS_ICON[status], x + 17, y + 17, 10, theme.on_color(color))
         b.text(
@@ -141,20 +148,25 @@ def build_health_timeline(inp: HealthTimelineInput) -> Spec:
         x += 44 + text_width(word, theme.SIZE_TINY) + 30
     y += 34 + 28
 
-    b.text(M, y, "Care", theme.SIZE_BODY, bold=True, role="heading")
+    b.text(M, y, copy.t(lang, "timeline.care"), theme.SIZE_BODY, bold=True, role="heading")
     y += line_height(theme.SIZE_BODY) + 8
     by_kind: dict[CareKind, set[date]] = {}
     for tick in inp.care_ticks:
         by_kind.setdefault(tick.kind, set()).add(tick.on)
     if not by_kind:
-        b.text(M, y, "No care logged in this period", theme.SIZE_SMALL, theme.MUTED, role="empty")
+        b.text(M, y, copy.t(lang, "timeline.no_care"), theme.SIZE_SMALL, theme.MUTED, role="empty")
     kinds = [k for k in CareKind if k in by_kind]
     if kinds:
         row_h = min(34, int((HEIGHT - M - y) // len(kinds)))
         size = max(theme.SIZE_MIN, min(theme.SIZE_TINY, row_h - 8))
+        room = AXIS_X0 - M - 12
+        words = {kind: copy.care_word(lang, kind) for kind in kinds}
+        # a longer language shrinks all labels together (never below SIZE_MIN), so no word is cut
+        while size > theme.SIZE_MIN and any(text_width(w, size) > room for w in words.values()):
+            size -= 1
         for i, kind in enumerate(kinds):
             ry = y + i * row_h
-            label = ellipsize(theme.CARE_WORD[kind], size, AXIS_X0 - M - 12)
+            label = ellipsize(words[kind], size, room)
             b.text(M, ry + (row_h - line_height(size)) / 2, label, size, role="care_label")
             b.line(
                 [(AXIS_X0, ry + row_h - 2), (AXIS_X1, ry + row_h - 2)], theme.LINE, 1, "care_row"

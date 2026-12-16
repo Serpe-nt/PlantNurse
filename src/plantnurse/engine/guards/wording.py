@@ -5,28 +5,49 @@ from __future__ import annotations
 from datetime import datetime
 
 from plantnurse.domain.engine import EstimatorOutput
-from plantnurse.domain.enums import CareKind, EvidenceKind, GrowingMedium
+from plantnurse.domain.enums import CareKind, EvidenceKind, GrowingMedium, Language
+from plantnurse.domain.ids import MemberId
 from plantnurse.domain.services import CareEntry, EnvironmentEvent, Evidence, Reading
-from plantnurse.engine.constants import EVIDENCE_LEVEL_WORDS
+from plantnurse.engine.guards.copy import COPY
 from plantnurse.engine.guards.facts import Facts
 from plantnurse.engine.guards.rules import medium_noun
+from plantnurse.i18n import fmt_date, fmt_number, labelled_estimate
+
+_FEMININE = frozenset({GrowingMedium.bark})  # grammatical gender of the medium's noun (uk)
 
 
-def when(at: datetime, facts: Facts) -> str:
+def who(facts: Facts, member_id: MemberId | None, lang: Language) -> str:
+    name = facts.names.get(member_id) if member_id is not None else None
+    return name if name is not None else COPY.t(lang, "who.someone")
+
+
+def when(at: datetime, facts: Facts, lang: Language = Language.en) -> str:
     local = at.astimezone(facts.zone)
+    time = f"{local:%H:%M}"
     days = (facts.today - local.date()).days
     if days == 0:
-        return f"today at {local:%H:%M}"
+        return COPY.t(lang, "when.today", time=time)
     if days == 1:
-        return f"yesterday at {local:%H:%M}"
-    return f"on {local:%a} {local.day} {local:%b} at {local:%H:%M}"
+        return COPY.t(lang, "when.yesterday", time=time)
+    return COPY.t(lang, "when.date", day=fmt_date(lang, local.date()), time=time)
 
 
-def reading_evidence(r: Reading, medium: GrowingMedium, facts: Facts) -> Evidence:
-    word = EVIDENCE_LEVEL_WORDS.get(r.level.value, r.level.value.replace("_", " "))
+def reading_evidence(
+    r: Reading, medium: GrowingMedium, facts: Facts, lang: Language = Language.en
+) -> Evidence:
+    gender = "f" if medium in _FEMININE else "m"
+    word = COPY.t(lang, f"level.{r.level.value}.{gender}")
+    summary = COPY.t(
+        lang,
+        "reading",
+        noun=medium_noun(medium, lang),
+        word=word,
+        when=when(r.happened_at, facts, lang),
+        who=who(facts, r.member_id, lang),
+    )
     return Evidence(
         kind=EvidenceKind.reading,
-        summary=f"{medium_noun(medium)} reported {word} {when(r.happened_at, facts)} by {facts.who(r.member_id)}",
+        summary=summary,
         happened_at=r.happened_at,
         member_id=r.member_id,
         is_estimate=False,
@@ -34,14 +55,16 @@ def reading_evidence(r: Reading, medium: GrowingMedium, facts: Facts) -> Evidenc
     )
 
 
-_VERB = {CareKind.refill: "Refilled", CareKind.water_change: "Water changed"}
+_VERB = {CareKind.refill: "care.refill", CareKind.water_change: "care.water_change"}
 
 
-def watering_evidence(e: CareEntry, facts: Facts) -> Evidence:
-    verb = _VERB.get(e.kind, "Watered")
+def watering_evidence(e: CareEntry, facts: Facts, lang: Language = Language.en) -> Evidence:
+    key = _VERB.get(e.kind, "care.water")
     return Evidence(
         kind=EvidenceKind.care,
-        summary=f"{verb} {when(e.happened_at, facts)} by {facts.who(e.member_id)}",
+        summary=COPY.t(
+            lang, key, when=when(e.happened_at, facts, lang), who=who(facts, e.member_id, lang)
+        ),
         happened_at=e.happened_at,
         member_id=e.member_id,
         is_estimate=False,
@@ -49,11 +72,16 @@ def watering_evidence(e: CareEntry, facts: Facts) -> Evidence:
     )
 
 
-def rain_evidence(e: EnvironmentEvent, facts: Facts) -> Evidence:
-    amount = f"{e.amount_mm:g} mm of rain" if e.amount_mm is not None else "Rain"
+def rain_evidence(e: EnvironmentEvent, facts: Facts, lang: Language = Language.en) -> Evidence:
+    at = when(e.happened_at, facts, lang)
+    summary = (
+        COPY.t(lang, "rain.amount", amount=fmt_number(lang, e.amount_mm, None), when=at)
+        if e.amount_mm is not None
+        else COPY.t(lang, "rain.some", when=at)
+    )
     return Evidence(
         kind=EvidenceKind.rain,
-        summary=f"{amount} inferred {when(e.happened_at, facts)}",
+        summary=summary,
         happened_at=e.happened_at,
         member_id=None,
         is_estimate=False,
@@ -61,13 +89,14 @@ def rain_evidence(e: EnvironmentEvent, facts: Facts) -> Evidence:
     )
 
 
-def estimate_evidence(est: EstimatorOutput) -> Evidence | None:
+def estimate_evidence(est: EstimatorOutput, lang: Language = Language.en) -> Evidence | None:
     if est.ready_on is None:
         return None
-    day = est.ready_on
     return Evidence(
         kind=EvidenceKind.estimate,
-        summary=f"probably ready by {day:%a} {day.day} {day:%b} (estimate)",
+        summary=labelled_estimate(
+            lang, COPY.t(lang, "estimate.ready", day=fmt_date(lang, est.ready_on))
+        ),
         happened_at=None,
         member_id=None,
         is_estimate=True,

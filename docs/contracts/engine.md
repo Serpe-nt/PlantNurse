@@ -6,6 +6,8 @@ Consumers: services (`CareGuard`), bot, web, care, ai (`guarded_advice`, `Evalua
 
 ## 1. DTOs
 
+Display texts in these DTOs are composed in the language the caller passes (`lang`, `i18n.md` §4); English by default.
+
 ```python
 class Hold(BaseModel):
     kind: Literal["water", "feed"]
@@ -214,8 +216,8 @@ The **input hash** is `content_hash` of the state with the whole `guards` field 
 
 ```python
 class Engine(Protocol):
-    async def guarded_advice(self, plant_id: PlantId) -> GuardedAdvice: ...
-    async def can_complete(self, occurrence_id: OccurrenceId, seen_care_revision: int) -> CompletionCheck: ...
+    async def guarded_advice(self, plant_id: PlantId, *, lang: Language = Language.en) -> GuardedAdvice: ...  # i18n.md §4
+    async def can_complete(self, occurrence_id: OccurrenceId, seen_care_revision: int, *, lang: Language = Language.en) -> CompletionCheck: ...  # lang: the evidence of AdviceChanged (i18n.md §4)
     async def window_for(self, kind: TaskKind, origin: TaskOrigin, plant_id: PlantId, due_on: date) -> CareWindow: ...
     async def snooze_limit(self, occurrence_id: OccurrenceId) -> date | None: ...
     async def next_check_in_days(self, plant_id: PlantId, meaning: ReadingMeaning) -> int: ...
@@ -247,7 +249,7 @@ class Engine(Protocol):
 
 ```python
 class CareGuard(Protocol):
-    async def can_complete(self, occurrence_id: OccurrenceId, seen_care_revision: int) -> CompletionCheck: ...
+    async def can_complete(self, occurrence_id: OccurrenceId, seen_care_revision: int, *, lang: Language = Language.en) -> CompletionCheck: ...  # lang: the evidence of AdviceChanged (i18n.md §4)
     async def water_allowed(self, plant_id: PlantId, *, with_reading: Reading | None = None) -> bool: ...
 ```
 

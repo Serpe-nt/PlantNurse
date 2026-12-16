@@ -6,11 +6,8 @@ import logging
 from collections.abc import Awaitable, Callable, Iterable
 
 from plantnurse.bot.nudges.cadence import page_questions
-from plantnurse.bot.nudges.constants import (
-    LIST_CHANGED_LINE,
-    NOTICE_RESERVE,
-    QUESTIONS_PER_PAGE,
-)
+from plantnurse.bot.nudges.constants import NOTICE_RESERVE, QUESTIONS_PER_PAGE
+from plantnurse.bot.nudges.copy import COPY
 from plantnurse.bot.nudges.render import (
     Ctx,
     Lookups,
@@ -193,8 +190,9 @@ async def rerender_page(
     if (await rt.deps.users.member(page.member_id)).removed_at is not None:
         return  # flows/members stubbed this copy once; it is never edited again
     viewer = await rt.viewer(page.member_id)
+    lang = await rt.language(viewer)  # this copy's reader, not whoever made the change
     if rt.mem.bulk.pop(key, None) is not None:  # the preview is stale now: drop it and say so
-        await show_list(rt, page, viewer, notice=LIST_CHANGED_LINE, look=look)
+        await show_list(rt, page, viewer, notice=COPY.t(lang, "line.list_changed"), look=look)
         return
     sheet = rt.mem.sheets.get(key)
     if sheet is None or sheet not in touched:
@@ -213,12 +211,16 @@ async def rerender_page(
         TaskState.superseded,
     ):  # nobody handled it: it was withdrawn
         await show_list(
-            rt, page, viewer, notice=f"That was withdrawn: {plant.nickname}.", look=look
+            rt, page, viewer, notice=COPY.t(lang, "note.withdrawn", name=plant.nickname), look=look
         )
         return
     who = await rt.deps.users.member(occ.resolved_by) if occ.resolved_by is not None else None
-    by = f"{who.display_name} already handled" if who is not None else "That was already handled:"
-    await show_list(rt, page, viewer, notice=f"{by} {plant.nickname}.", look=look)
+    notice = (
+        COPY.t(lang, "note.handled_by", who=who.display_name, name=plant.nickname)
+        if who is not None
+        else COPY.t(lang, "note.handled", name=plant.nickname)
+    )
+    await show_list(rt, page, viewer, notice=notice, look=look)
 
 
 async def rerender_pages(

@@ -89,9 +89,14 @@ async def timeline(
                 ),
             )
         )
-    for change in await health.status_history(pid):
-        if change.new_status is None:
-            continue
+    changes = [x for x in await health.status_history(pid) if x.new_status is not None]
+    # Stands in for "not machine-written English": an admin's reason is typed text and stays as typed.
+    machine = [x for x in changes if x.source is not StatusSource.admin and x.reason]
+    worded = dict(
+        zip((x.id for x in machine), await c.show([x.reason or "" for x in machine]), strict=True)
+    )
+    for change in changes:
+        assert change.new_status is not None
         keyed.append(
             (
                 change.happened_at,
@@ -103,7 +108,7 @@ async def timeline(
                     old_status=change.old_status,
                     new_status=change.new_status,
                     source=change.source,
-                    reason=change.reason,
+                    reason=worded.get(change.id, change.reason),
                     member=await c.member(change.member_id) if change.member_id else None,
                 ),
             )

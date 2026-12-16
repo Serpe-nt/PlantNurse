@@ -1,5 +1,6 @@
 // Wording of the presets the editor offers. The numbers shown here are docs/contracts/domain.md section 5;
 // the server holds the same table and is the one that uses it.
+import { lookup } from '../i18n';
 import type { GlazingPreset, HeightPreset, ObstructionPreset, Railing, WallReflectance } from './types';
 
 export interface Option<T extends string> {
@@ -8,42 +9,27 @@ export interface Option<T extends string> {
   hint?: string;
 }
 
-export const REFLECTANCE: Option<WallReflectance>[] = [
-  { value: 'light', label: 'Light', hint: '0.6' },
-  { value: 'medium', label: 'Medium', hint: '0.4' },
-  { value: 'dark', label: 'Dark', hint: '0.2' },
-];
+// The lists are built when used, so the labels follow the member's language.
+const options = <T extends string>(group: string, values: readonly T[], hints: Partial<Record<T, string>> = {}): Option<T>[] =>
+  values.map((value) => {
+    const hint = hints[value];
+    return { value, label: lookup(`preset.${group}.${value}`) ?? value, ...(hint ? { hint } : {}) };
+  });
 
-export const GLAZING: Option<GlazingPreset>[] = [
-  { value: 'single', label: 'Single', hint: '0.88' },
-  { value: 'double', label: 'Double', hint: '0.78' },
-  { value: 'low_e_double', label: 'Low-e double', hint: '0.70' },
-  { value: 'triple', label: 'Triple', hint: '0.62' },
-];
+export const reflectance = (): Option<WallReflectance>[] =>
+  options('reflectance', ['light', 'medium', 'dark'], { light: '0.6', medium: '0.4', dark: '0.2' });
 
-export const OBSTRUCTION: Option<ObstructionPreset>[] = [
-  { value: 'open_sky', label: 'Open sky' },
-  { value: 'partly_blocked', label: 'Partly blocked' },
-  { value: 'heavily_blocked', label: 'Heavily blocked' },
-];
+export const glazing = (): Option<GlazingPreset>[] =>
+  options('glazing', ['single', 'double', 'low_e_double', 'triple'], { single: '0.88', double: '0.78', low_e_double: '0.70', triple: '0.62' });
 
-export const HEIGHTS: Option<HeightPreset>[] = [
-  { value: 'floor', label: 'Floor' },
-  { value: 'sill', label: 'Sill' },
-  { value: 'table', label: 'Table' },
-  { value: 'shelf', label: 'Shelf' },
-  { value: 'exact', label: 'Exact' },
-];
+export const obstruction = (): Option<ObstructionPreset>[] => options('obstruction', ['open_sky', 'partly_blocked', 'heavily_blocked']);
+
+export const heights = (): Option<HeightPreset>[] => options('height', ['floor', 'sill', 'table', 'shelf', 'exact']);
 
 // The railing's transmittance is never shown: the form names the type only.
-export const RAILINGS: Option<Railing>[] = [
-  { value: 'none', label: 'None' },
-  { value: 'solid', label: 'Solid' },
-  { value: 'glass', label: 'Glass' },
-  { value: 'open', label: 'Open' },
-];
+export const railings = (): Option<Railing>[] => options('railing', ['none', 'solid', 'glass', 'open']);
 
-export const YES_NO: Option<'yes' | 'no'>[] = [
-  { value: 'yes', label: 'Yes' },
-  { value: 'no', label: 'No' },
+export const yesNo = (): Option<'yes' | 'no'>[] => [
+  { value: 'yes', label: lookup('ui.yes') ?? 'yes' },
+  { value: 'no', label: lookup('ui.no') ?? 'no' },
 ];

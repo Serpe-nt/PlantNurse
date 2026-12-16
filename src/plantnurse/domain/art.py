@@ -19,7 +19,7 @@ from typing import Literal, Protocol
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from plantnurse.domain.actor import Actor
-from plantnurse.domain.enums import ArtKind, ArtState
+from plantnurse.domain.enums import ArtKind, ArtState, Language
 from plantnurse.domain.errors import ValidationFailed
 from plantnurse.domain.ids import ArtAssetId, AssetKey, MemberId
 
@@ -57,6 +57,19 @@ ART_IMAGE_COST_USD: Decimal = Decimal("0.01")  # Meta Muse Image price per image
 APPROVAL_NOTE: str = "Check for stray letters, numbers or watermarks before approving"
 DISCLOSURE: str = (
     "Species names and scenery descriptions are sent to Meta to generate decorative images."
+)
+# The two texts above in each language (i18n.md); English is the constant itself.
+APPROVAL_NOTE_TEXT: Mapping[Language, str] = MappingProxyType(
+    {
+        Language.en: APPROVAL_NOTE,
+        Language.uk: "Перед схваленням перевірте, чи немає випадкових літер, цифр або водяних знаків",
+    }
+)
+DISCLOSURE_TEXT: Mapping[Language, str] = MappingProxyType(
+    {
+        Language.en: DISCLOSURE,
+        Language.uk: "Назви видів і описи краєвидів надсилаються до Meta для створення декоративних зображень.",
+    }
 )
 
 _UI_KEYS = frozenset(f"{area}.{name}" for area, name in UI_ASSETS)
@@ -185,6 +198,6 @@ class ArtLibrary(Protocol):
     async def regenerate(self, actor: Actor, asset_id: ArtAssetId) -> ArtAsset: ...
     async def restyle(self, actor: Actor) -> GenerationReport: ...
     async def usage(self) -> ArtUsage: ...
-    async def disclosure(self) -> str | None: ...
+    async def disclosure(self, *, lang: Language = Language.en) -> str | None: ...
     async def set_file_id(self, asset_id: ArtAssetId, file_id: str | None) -> None: ...
     async def verify_store(self) -> ArtStoreReport: ...

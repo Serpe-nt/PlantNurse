@@ -53,6 +53,7 @@ from plantnurse.domain.enums import (
     HealthLogKind,
     HeightPreset,
     IssueKey,
+    Language,
     ObservationKind,
     PestPhase,
     PestType,
@@ -105,6 +106,7 @@ from plantnurse.domain.services import (
     UndoTarget,
 )
 from tests.fakes.engine import GENERIC_PROFILE, FakeEngine, FakeEngineArrange, ProfileBook
+from tests.fakes.lang import mark
 from tests.fakes.services import FakeServices, logged, round_half_up
 
 # starting values (care-advisor.md section 10), kept in one place as the real package does
@@ -644,11 +646,11 @@ class FakeCareAdvisor:
         )
         return closed
 
-    async def standing_risks(self, plant_id: PlantId) -> tuple[StandingRisk, ...]:
+    async def _standing_risks_en(self, plant_id: PlantId) -> tuple[StandingRisk, ...]:
         self.s.plant(plant_id)
         return tuple(self._open_of(plant_id))
 
-    async def open_risks(self) -> tuple[StandingRisk, ...]:
+    async def _open_risks_en(self) -> tuple[StandingRisk, ...]:
         out: list[StandingRisk] = []
         for p in sorted(self.s.active_plants(), key=lambda p: p.id):
             out.extend(self._open_of(p.id))
@@ -715,7 +717,7 @@ class FakeCareAdvisor:
 
     # -- room patterns (section 2.3): the fake returns what a test arranged -------------------------
 
-    async def room_patterns(self, room_id: RoomId | None = None) -> tuple[RoomPattern, ...]:
+    async def _room_patterns_en(self, room_id: RoomId | None = None) -> tuple[RoomPattern, ...]:
         found = sorted(self.arranged_patterns, key=lambda p: p.room_id)
         return tuple(p for p in found if room_id is None or p.room_id == room_id)
 
@@ -751,7 +753,7 @@ class FakeCareAdvisor:
             a = min(a, 1.0)
         return a
 
-    async def technique_for(self, plant_id: PlantId) -> Technique:
+    async def _technique_for_en(self, plant_id: PlantId) -> Technique:
         plant = self.s.plant(plant_id)
         learned = 1.0
         profile = await self._profile(plant)
@@ -849,14 +851,14 @@ class FakeCareAdvisor:
         proto = self._active_protocol(plant_id, ProtocolKind.pest)
         return proto is not None and proto.pest_type is PestType.fungus_gnats
 
-    async def check_wording(self, plant_id: PlantId) -> CheckWording | None:
+    async def _check_wording_en(self, plant_id: PlantId) -> CheckWording | None:
         plant = self.s.plant(plant_id)
         note = GNAT_NOTE if self._gnats(plant_id) else None
         return wording_for(
             plant.medium, await self._class_of(plant_id), self._diameter(plant), note
         )
 
-    def check_wording_for(
+    def _check_wording_for_en(
         self,
         medium: GrowingMedium,
         sensitivity: WateringSensitivity | None,
@@ -867,7 +869,7 @@ class FakeCareAdvisor:
 
     # -- light advice ------------------------------------------------------------------------------
 
-    async def best_spot(self, plant_id: PlantId) -> BestSpotAdvice:
+    async def _best_spot_en(self, plant_id: PlantId) -> BestSpotAdvice:
         plant = self.s.plant(plant_id)
         if plant.outdoor:
             reason, text = UnavailableReason.outdoor, "Spot comparison is for indoor plants."
@@ -890,7 +892,7 @@ class FakeCareAdvisor:
 
     # -- protocol state ----------------------------------------------------------------------------
 
-    async def active_pest_protocol(self, plant_id: PlantId) -> PestProtocolView | None:
+    async def _active_pest_protocol_en(self, plant_id: PlantId) -> PestProtocolView | None:
         self.s.plant(plant_id)
         p = self._active_protocol(plant_id, ProtocolKind.pest)
         if p is None or p.pest_type is None:
@@ -917,7 +919,7 @@ class FakeCareAdvisor:
             text=text,
         )
 
-    async def recovery_episode(self, plant_id: PlantId) -> RecoveryEpisode | None:
+    async def _recovery_episode_en(self, plant_id: PlantId) -> RecoveryEpisode | None:
         self.s.plant(plant_id)
         p = self._active_protocol(plant_id, ProtocolKind.recovery)
         if p is None:
@@ -936,7 +938,7 @@ class FakeCareAdvisor:
             second_opinion_requested_at=p.second_opinion_at,
         )
 
-    async def upgrade_suggestion(self, plant_id: PlantId) -> UpgradeSuggestion | None:
+    async def _upgrade_suggestion_en(self, plant_id: PlantId) -> UpgradeSuggestion | None:
         plant = self.s.plant(plant_id)
         p = self._active_protocol(plant_id, ProtocolKind.recovery)
         sug = p.suggested if p is not None else None
@@ -1025,7 +1027,7 @@ class FakeCareAdvisor:
                 ev.UpgradeSuggestedEvent, plant_id=plant.id, from_status=plant.status, to_status=to
             )
 
-    async def current_plan(self, plant_id: PlantId) -> PlanView | None:
+    async def _current_plan_en(self, plant_id: PlantId) -> PlanView | None:
         self.s.plant(plant_id)
         episode = await self.recovery_episode(plant_id)
         diag = await self.sv.health.open_diagnosis(plant_id)
@@ -1255,15 +1257,79 @@ class FakeCareAdvisor:
         s.emit(ev.HealthReportBuiltEvent, month=month)
         return report
 
-    async def latest_report(self) -> MonthlyReport | None:
+    async def _latest_report_en(self) -> MonthlyReport | None:
         return self.reports[max(self.reports)] if self.reports else None
 
-    async def report_ready(self) -> ReportNotice | None:
+    async def _report_ready_en(self) -> ReportNotice | None:
         latest = await self.latest_report()
         if latest is None or latest.month in self.announced:
             return None
         return ReportNotice(
             month=latest.month, line="Your monthly plant report is ready — open it from Home."
+        )
+
+    # -- languages: the public text methods (tests/fakes/lang.py marks a non-English reader) -------
+
+    async def standing_risks(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> tuple[StandingRisk, ...]:
+        return mark(lang, await self._standing_risks_en(plant_id))
+
+    async def open_risks(self, *, lang: Language = Language.en) -> tuple[StandingRisk, ...]:
+        return mark(lang, await self._open_risks_en())
+
+    async def room_patterns(
+        self, room_id: RoomId | None = None, *, lang: Language = Language.en
+    ) -> tuple[RoomPattern, ...]:
+        return mark(lang, await self._room_patterns_en(room_id))
+
+    async def technique_for(self, plant_id: PlantId, *, lang: Language = Language.en) -> Technique:
+        return mark(lang, await self._technique_for_en(plant_id))
+
+    async def check_wording(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> CheckWording | None:
+        return mark(lang, await self._check_wording_en(plant_id))
+
+    async def best_spot(self, plant_id: PlantId, *, lang: Language = Language.en) -> BestSpotAdvice:
+        return mark(lang, await self._best_spot_en(plant_id))
+
+    async def active_pest_protocol(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> PestProtocolView | None:
+        return mark(lang, await self._active_pest_protocol_en(plant_id))
+
+    async def recovery_episode(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> RecoveryEpisode | None:
+        return mark(lang, await self._recovery_episode_en(plant_id))
+
+    async def upgrade_suggestion(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> UpgradeSuggestion | None:
+        return mark(lang, await self._upgrade_suggestion_en(plant_id))
+
+    async def current_plan(
+        self, plant_id: PlantId, *, lang: Language = Language.en
+    ) -> PlanView | None:
+        return mark(lang, await self._current_plan_en(plant_id))
+
+    async def latest_report(self, *, lang: Language = Language.en) -> MonthlyReport | None:
+        return mark(lang, await self._latest_report_en())
+
+    async def report_ready(self, *, lang: Language = Language.en) -> ReportNotice | None:
+        return mark(lang, await self._report_ready_en())
+
+    def check_wording_for(
+        self,
+        medium: GrowingMedium,
+        sensitivity: WateringSensitivity | None,
+        *,
+        pot_diameter_cm: float | None = None,
+        lang: Language = Language.en,
+    ) -> CheckWording | None:
+        return mark(
+            lang, self._check_wording_for_en(medium, sensitivity, pot_diameter_cm=pot_diameter_cm)
         )
 
     async def mark_announced(self, month: str) -> None:

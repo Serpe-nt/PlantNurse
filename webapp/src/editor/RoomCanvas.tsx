@@ -13,6 +13,7 @@ import {
   WALLS,
   type Wall,
 } from '../geometry/frame';
+import { t } from '../i18n';
 import type { PlantDraft, RoomDraft, WindowDraft } from './model';
 import { dragPlant, dragWindow } from './snap';
 import { IDENTITY, pan, pinch, toDrawing, zoomAt, type Pointer, type View } from './viewport';
@@ -179,7 +180,7 @@ export function RoomCanvas({ room, editable, selection, onSelect, onDrag, onDrag
       height={size.height}
       viewBox={`0 0 ${size.width} ${size.height}`}
       role="group"
-      aria-label="Room plan, wall A at the top"
+      aria-label={t('ed.planAria')}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -217,13 +218,13 @@ export function RoomCanvas({ room, editable, selection, onSelect, onDrag, onDrag
       <Rose rotation={room.rotation_deg} x={size.width - 34} y={34} />
     </svg>
     <div class="zoom-controls">
-      <button type="button" class="icon-button" aria-label="Zoom in" onClick={() => zoomBy(1.4)}>
+      <button type="button" class="icon-button" aria-label={t('ed.zoomIn')} onClick={() => zoomBy(1.4)}>
         +
       </button>
-      <button type="button" class="icon-button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.4)}>
+      <button type="button" class="icon-button" aria-label={t('ed.zoomOut')} onClick={() => zoomBy(1 / 1.4)}>
         −
       </button>
-      <button type="button" class="icon-button" aria-label="Fit the room" onClick={() => onView(IDENTITY)}>
+      <button type="button" class="icon-button" aria-label={t('ed.fit')} onClick={() => onView(IDENTITY)}>
         ⤢
       </button>
     </div>
@@ -301,12 +302,12 @@ function PlantShape({ plant, editable, at, scale, z, selected }: PlantShapeProps
 /** The compass rose: north is drawn r degrees counter-clockwise from up. Fixed on screen, never zoomed. */
 function Rose({ rotation, x, y }: { rotation: number; x: number; y: number }): JSX.Element {
   return (
-    <g class="rose" transform={`translate(${x} ${y})`} role="img" aria-label="North">
+    <g class="rose" transform={`translate(${x} ${y})`} role="img" aria-label={t('compass.north')}>
       <circle r="22" class="rose-ring" />
       <g transform={`rotate(${northArrowRotation(rotation)})`}>
         <polygon points="0,-18 5,2 -5,2" class="rose-north" />
         <text y="-23" font-size="10" text-anchor="middle" class="rose-label">
-          N
+          {t('compass.n')}
         </text>
       </g>
     </g>

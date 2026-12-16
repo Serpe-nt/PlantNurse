@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Final
 
 from aiogram import F
 from aiogram.fsm.context import FSMContext
@@ -11,16 +11,12 @@ from aiogram.types import CallbackQuery, Message
 
 from plantnurse.bot.plants.callbacks import IqCb, IqOccCb
 from plantnurse.bot.plants.common import FlowStore, make_router, member_name, message_id_of, op_id
-from plantnurse.bot.plants.constants import CANCEL_LABEL
+from plantnurse.bot.plants.copy import COPY, EN
 from plantnurse.bot.plants.sizes import (
     PLANT_HEIGHT_CONFIRM_BELOW_CM,
-    PLANT_HEIGHT_HINT,
     PLANT_HEIGHT_MAX_CM,
-    PLANT_WIDTH_HINT,
     PLANT_WIDTH_MAX_CM,
-    POT_HINT,
     POT_WIDTH_CONFIRM_BELOW_CM,
-    SEPARATOR_HINT,
     has_separator,
     parse_cm,
     parse_pot,
@@ -28,7 +24,8 @@ from plantnurse.bot.plants.sizes import (
 from plantnurse.bot.plants.states import AddStates, IntakeStates
 from plantnurse.bot.screens.rooms import facing
 from plantnurse.bot.ui.callbacks import screen_button
-from plantnurse.bot.ui.constants import QUESTION_DONE_LINE
+from plantnurse.bot.ui.copy import COPY as UI
+from plantnurse.bot.ui.copy import line
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
 from plantnurse.container import Container
@@ -46,6 +43,7 @@ from plantnurse.domain.enums import (
     FactState,
     GrowingMedium,
     HeightPreset,
+    Language,
     LastWateringBand,
     LazyFact,
     PotMaterial,
@@ -53,6 +51,7 @@ from plantnurse.domain.enums import (
     SpotDistance,
     SpotSide,
     TaskResponse,
+    Wall,
 )
 from plantnurse.domain.errors import Conflict, ValidationFailed
 from plantnurse.domain.ids import OccurrenceId, PlantId
@@ -64,20 +63,19 @@ from plantnurse.domain.services import (
     Room,
     Window,
 )
+from plantnurse.i18n import fmt_number
 
 GROUP = "IntakeStates"
-HEIGHT_HINT = "That height does not work. Please type a number of centimetres, for example 60."
 UNKNOWN, SKIP, LATER, CANCEL = "unknown", "skip", "later", "cancel"
 CONFIRM, AGAIN = "ok", "again"  # the answers to "is that right?" for an unusually small typed size
-ALREADY_LINE = "Already answered."
-NO_WINDOW_LINE = "This room has no window, so there is no spot to measure from."
-WHICH_WINDOW = "Which window is it nearest to?"
+ALREADY_LINE: Final = COPY.t(
+    EN, "line.already"
+)  # English; other languages: COPY.t(lang, "line.already")
 CONFIRMED_KEYS = {
     "pot": ("d", "h"),
     "exact": ("exact", "exact_m"),
 }  # what a typed answer stored, by kind
 HEIGHT_MAX_CM = 1000.0  # a typed canopy height above this is mistyped; the services judge the rest
-SKIP_LABEL, NOT_NOW_LABEL, LATER_LABEL = "Skip", "Not now", "Finish later"
 ADD_ORDER = (  # the order Inventory.next_missing_fact asks in
     LazyFact.spot,
     LazyFact.height,
@@ -86,132 +84,61 @@ ADD_ORDER = (  # the order Inventory.next_missing_fact asks in
     LazyFact.last_watering,
     LazyFact.new_to_home,
 )
-# What a typed answer is: the prompt shown while waiting for it (Cancel or Skip leaves it).
-TYPED_PROMPT = {
-    "exact": "How tall is it, in centimetres? Type a number, for example 60.",
-    "pot": (
-        "Type the pot's size in cm: the width, or width x height, like 18 x 16. "
-        "A square or rectangular pot: width x depth x height."
-    ),
-    "ph": "How tall is the plant itself, without the pot? Type the height in cm, for example 60.",
-    "pw": "How wide is it across the leaves? Type the width in cm, for example 40.",
-}
-TYPED_HINT = {
-    "exact": HEIGHT_HINT,
-    "pot": POT_HINT,
-    "ph": PLANT_HEIGHT_HINT,
-    "pw": PLANT_WIDTH_HINT,
+# What a typed answer is: the catalog key of the prompt shown while waiting for it (Cancel or Skip leaves it).
+TYPED_PROMPT = {kind: f"q.typed.{kind}" for kind in ("exact", "pot", "ph", "pw")}
+TYPED_HINT = {  # the catalog key of the hint for a typed answer that did not fit
+    "exact": "hint.height",
+    "pot": "hint.pot",
+    "ph": "hint.plant_height",
+    "pw": "hint.plant_width",
 }
 
 
 @dataclass(frozen=True)
 class Stage:
-    prompt: str
-    options: tuple[tuple[str, str], ...] = ()  # (callback code, button label)
+    key: str  # catalog key of the prompt; an option's label is the key of "<key>.<code>"
+    options: tuple[str, ...] = ()  # callback codes
     typed: str | None = None  # a stage answered by typing: the key of TYPED_PROMPT
+    windows: tuple[tuple[str, Wall, int], ...] = ()  # a window pick: (code, wall, number or 0)
+    rotation_deg: float = 0.0  # of the room, to name the window's side
+
+    def codes(self) -> set[str]:
+        return {*self.options, *(code for code, _, _ in self.windows)}
+
+    def choices(self, lang: Language) -> list[tuple[str, str]]:
+        """(callback code, button label) in the reader's language."""
+        found = [(code, COPY.t(lang, f"{self.key}.{code}")) for code in self.options]
+        for code, wall, number in self.windows:
+            side = facing(self.rotation_deg, wall, lang)
+            text = COPY.t(lang, "q.window", side=side, number=f" {number}" if number else "")
+            found.append((code, text[:1].upper() + text[1:]))
+        return found
 
 
 FACT_STAGES: dict[LazyFact, tuple[Stage, ...]] = {
     LazyFact.spot: (
-        Stage(
-            "How far from the window does it stand?",
-            (
-                ("sill", "On the sill"),
-                ("under_1m", "Under 1 m"),
-                ("between_1_2m", "1 to 2 m"),
-                ("between_2_3m", "2 to 3 m"),
-                ("over_3m", "Over 3 m"),
-            ),
-        ),
-        Stage(
-            "On which side of the window?",
-            (("left", "Left"), ("centre", "Centre"), ("right", "Right")),
-        ),
+        Stage("q.spot.0", ("sill", "under_1m", "between_1_2m", "between_2_3m", "over_3m")),
+        Stage("q.spot.1", ("left", "centre", "right")),
     ),
     LazyFact.height: (
-        Stage(
-            "Where does it stand?",
-            (
-                ("floor", "On the floor"),
-                ("sill", "On the sill"),
-                ("shelf", "On a shelf"),
-                ("table", "On a table"),
-                ("exact", "Type a height"),
-            ),
-        ),
-        Stage("How tall is the plant itself, without the pot?", typed="ph"),
-        Stage("How wide is it across the leaves?", typed="pw"),
+        Stage("q.height.0", ("floor", "sill", "shelf", "table", "exact")),
+        Stage("q.typed.ph", typed="ph"),
+        Stage("q.typed.pw", typed="pw"),
     ),
     LazyFact.pot: (
-        Stage(
-            "How big is the pot?",
-            (
-                ("small", "Small"),
-                ("medium", "Medium"),
-                ("large", "Large"),
-                ("extra_large", "Extra large"),
-                ("type", "📏 Type the size"),
-            ),
-        ),
-        Stage(
-            "Does it have a drainage hole?", (("yes", "Yes"), ("no", "No"), ("unknown", "Not sure"))
-        ),
-        Stage(
-            "What is the pot made of?",
-            (
-                ("plastic", "Plastic"),
-                ("terracotta", "Terracotta"),
-                ("glazed", "Glazed ceramic"),
-                ("other", "Other"),
-            ),
-        ),
+        Stage("q.pot.0", ("small", "medium", "large", "extra_large", "type")),
+        Stage("q.pot.1", ("yes", "no", "unknown")),
+        Stage("q.pot.2", ("plastic", "terracotta", "glazed", "other")),
     ),
-    LazyFact.medium: (
-        Stage(
-            "What does it grow in?",
-            (
-                ("soil", "Potting soil"),
-                ("bark", "Bark"),
-                ("pebbles", "Clay pebbles with a reservoir"),
-                ("water", "Water culture"),
-            ),
-        ),
-    ),
+    LazyFact.medium: (Stage("q.medium.0", ("soil", "bark", "pebbles", "water")),),
     LazyFact.last_watering: (
-        Stage(
-            "When was it last watered?",
-            (
-                ("today", "Today"),
-                ("few_days", "A few days ago"),
-                ("about_week", "About a week ago"),
-                ("longer", "Longer ago"),
-            ),
-        ),
+        Stage("q.last_watering.0", ("today", "few_days", "about_week", "longer")),
     ),
-    LazyFact.new_to_home: (
-        Stage(
-            "Is it new to your home? New plants get a two-week pest watch.",
-            (("yes", "Yes, it is new"), ("no", "No, it has been here a while")),
-        ),
-    ),
+    LazyFact.new_to_home: (Stage("q.new_to_home.0", ("yes", "no")),),
 }
 TYPES_A_VALUE = {  # (fact, option code) that waits for a typed answer, and which one
     (LazyFact.height, "exact"): "exact",
     (LazyFact.pot, "type"): "pot",
-}
-TITLES: dict[LazyFact, str] = {
-    LazyFact.spot: "Its spot",
-    LazyFact.height: "Its height",
-    LazyFact.pot: "Its pot",
-    LazyFact.medium: "Its growing medium",
-    LazyFact.last_watering: "Its last watering",
-    LazyFact.new_to_home: "New to the home",
-}
-BUTTON_LABELS: dict[LazyFact, str] = {
-    LazyFact.spot: "📍 Spot",
-    LazyFact.height: "📏 Height and size",
-    LazyFact.pot: "🪴 Pot",
-    LazyFact.medium: "🌱 Medium",
 }
 MEDIA = {
     "soil": GrowingMedium.soil,
@@ -275,7 +202,7 @@ async def stages_for(
     if fact is LazyFact.spot:
         room = await _room_of(deps, plant)
         if room is None or not room.windows:
-            return (Stage(NO_WINDOW_LINE),)  # nothing to answer: "I don't know" settles it
+            return (Stage("line.no_window"),)  # nothing to answer: "I don't know" settles it
         if len(room.windows) > 1:
             return (_window_stage(room.rotation_deg, room.windows), *stages)
     if fact is LazyFact.height:
@@ -299,12 +226,13 @@ def _window_stage(rotation_deg: float, windows: tuple[Window, ...]) -> Stage:
     """Which window, named by the compass side it faces (a number tells two on one side apart)."""
     sides = [facing(rotation_deg, w.wall) for w in windows]
     seen: dict[str, int] = {}
-    options: list[tuple[str, str]] = []
+    options: list[tuple[str, Wall, int]] = []
     for window, side in zip(windows, sides, strict=True):
         seen[side] = seen.get(side, 0) + 1
-        number = f" {seen[side]}" if sides.count(side) > 1 else ""
-        options.append((f"w{int(window.id)}", f"{side.capitalize()} window{number}"))
-    return Stage(WHICH_WINDOW, tuple(options))
+        options.append(
+            (f"w{int(window.id)}", window.wall, seen[side] if sides.count(side) > 1 else 0)
+        )
+    return Stage("q.which_window", windows=tuple(options), rotation_deg=rotation_deg)
 
 
 class IntakeQuestionScreen(Screen[IntakeQuestionParams]):
@@ -321,14 +249,18 @@ class IntakeQuestionScreen(Screen[IntakeQuestionParams]):
 
     async def render(self, ctx: ScreenContext, params: IntakeQuestionParams) -> View:
         deps = ctx.deps
+        lang = ctx.lang
         plant = await deps.inventory.plant(params.plant_id)
-        head = f"❓ <b>{esc(plant.nickname)}</b> · {TITLES[params.fact]}"
+        head = COPY.t(
+            lang,
+            "q.head",
+            name=esc(plant.nickname),
+            title=COPY.t(lang, f"q.title.{params.fact.value}"),
+        )
         if params.occurrence_id is None and not await deps.inventory.can_edit_facts(
             ctx.actor, plant.id
         ):
-            return View(
-                text=f"{head}\nOnly the admin, or the person who just added this plant, can fill this in."
-            )
+            return View(text=f"{head}\n{COPY.t(lang, 'q.admin_only')}")
         step, data = await self._flows.step(ctx.chat_id, GROUP)
         flow = live_flow(step, data, plant.id, params.fact)
         stages = await stages_for(ctx.deps, ctx.actor, plant, params.fact, params.occurrence_id)
@@ -342,20 +274,22 @@ class IntakeQuestionScreen(Screen[IntakeQuestionParams]):
 
         rows: list[tuple[Button, ...]] = []
         if (kind := flow.vals.get("confirm")) and flow.typed:  # a very small size: is it meant?
-            value = flow.vals["d" if kind == "pot" else kind]
-            wide = " wide" if kind in ("pot", "pw") else ""
+            value = fmt_number(lang, flow.vals["d" if kind == "pot" else kind], None)
+            sentence = "q.confirm_wide" if kind in ("pot", "pw") else "q.confirm"
             rows.append(
                 (
-                    Button(label="Yes", callback_data=cb(CONFIRM)),
-                    Button(label="Type again", callback_data=cb(AGAIN)),
+                    Button(label=COPY.t(lang, "q.confirm_yes"), callback_data=cb(CONFIRM)),
+                    Button(label=COPY.t(lang, "q.confirm_again"), callback_data=cb(AGAIN)),
                 )
             )
-            return View(text=f"{head}\n{value:g} cm{wide}, is that right?", rows=tuple(rows))
+            return View(text=f"{head}\n{COPY.t(lang, sentence, value=value)}", rows=tuple(rows))
         if flow.typed in ("exact", "pot"):  # waiting for a number; Cancel leaves
-            rows.append((Button(label=CANCEL_LABEL, callback_data=cb(CANCEL)),))
-            return View(text=f"{head}\n{TYPED_PROMPT[flow.typed]}", rows=tuple(rows))
+            rows.append((Button(label=UI.t(lang, "nav.cancel"), callback_data=cb(CANCEL)),))
+            return View(text=f"{head}\n{COPY.t(lang, TYPED_PROMPT[flow.typed])}", rows=tuple(rows))
         if flow.typed is None:
-            options = [Button(label=label, callback_data=cb(code)) for code, label in stage.options]
+            options = [
+                Button(label=label, callback_data=cb(code)) for code, label in stage.choices(lang)
+            ]
             rows = [tuple(options[i : i + 2]) for i in range(0, len(options), 2)]
         # "I don't know" cannot undo an answer: Edit does not offer it on the first screen of an answered fact
         answered = (await deps.inventory.fact_states(plant.id)).get(
@@ -364,15 +298,21 @@ class IntakeQuestionScreen(Screen[IntakeQuestionParams]):
         idk = not (answered and not adding and params.occurrence_id is None and at == 0)
         rows.append(
             (
-                *((Button(label="I don't know", callback_data=cb(UNKNOWN)),) if idk else ()),
-                Button(label=SKIP_LABEL if adding else NOT_NOW_LABEL, callback_data=cb(SKIP)),
+                *(
+                    (Button(label=COPY.t(lang, "q.dont_know"), callback_data=cb(UNKNOWN)),)
+                    if idk
+                    else ()
+                ),
+                Button(
+                    label=COPY.t(lang, "q.skip" if adding else "q.not_now"), callback_data=cb(SKIP)
+                ),
             )
         )
         if adding:
-            rows.append((Button(label=LATER_LABEL, callback_data=cb(LATER)),))
-        lines = [head, TYPED_PROMPT[flow.typed] if flow.typed else stage.prompt]
+            rows.append((Button(label=COPY.t(lang, "q.later"), callback_data=cb(LATER)),))
+        lines = [head, COPY.t(lang, TYPED_PROMPT[flow.typed] if flow.typed else stage.key)]
         if params.fact is LazyFact.last_watering:
-            lines.append("I will keep this as a reported estimate, not as care done in the app.")
+            lines.append(COPY.t(lang, "q.reported_estimate"))
         return View(text="\n".join(lines), rows=tuple(rows))
 
     @staticmethod
@@ -390,10 +330,11 @@ async def last_watering_line(ctx: ScreenContext, plant: Plant) -> tuple[str, ...
     entry: CareEntry | None = await ctx.deps.care.last_watering(plant.id, include_intake=True)
     if entry is None or entry.origin.value != "intake":
         return ()
+    lang = ctx.lang
     days = round((ctx.now - entry.happened_at).total_seconds() / 86400)
-    when = "today" if days <= 0 else f"about {days} days ago"
-    who = await member_name(ctx.deps, entry.member_id)
-    return (f"💧 Last watering: {when}, reported by {esc(who)}",)
+    when = COPY.t(lang, "q.when_today") if days <= 0 else COPY.n(lang, "q.when_days", days)
+    who = await member_name(ctx.deps, entry.member_id, lang)
+    return (COPY.t(lang, "q.last_watering_line", when=when, who=esc(who)),)
 
 
 @dataclass
@@ -639,7 +580,8 @@ async def _step_on(run: Run, stage_no: int, vals: dict[str, Any]) -> None:
             raise
         kept = {k: v for k, v in vals.items() if k in ("ph", "pw")}
         await _store(run, 0, kept, None)
-        await run.nav.refresh(notice=TYPED_HINT["pot" if run.fact is LazyFact.pot else "exact"])
+        hint = TYPED_HINT["pot" if run.fact is LazyFact.pot else "exact"]
+        await run.nav.refresh(notice=COPY.t(run.ctx.lang, hint))
         return
     await _next(run)
 
@@ -665,7 +607,7 @@ async def answer(run: Run, code: str, stage_at: str = "0") -> None:
         if run.occ is None or exc.reason != "occurrence_not_open":
             raise
         await _finish(
-            run.nav, run.state, notice=QUESTION_DONE_LINE
+            run.nav, run.state, notice=line(run.ctx.lang, "question_done")
         )  # answered or withdrawn meanwhile
 
 
@@ -674,7 +616,7 @@ async def _answer(run: Run, code: str, stage_at: str) -> None:
     stages = await stages_for(run.deps, run.actor, run.plant, run.fact, run.occ)
     stage_no = min(flow.stage, len(stages) - 1)
     if stage_at != str(stage_no) or not await _is_live(run):
-        await run.nav.refresh(notice=ALREADY_LINE)
+        await run.nav.refresh(notice=COPY.t(run.ctx.lang, "line.already"))
         return
     if flow.vals.get("confirm") and code not in (CONFIRM, AGAIN):  # a stale button: only these two
         await run.nav.refresh()
@@ -690,7 +632,7 @@ async def _answer(run: Run, code: str, stage_at: str) -> None:
     if code in (CONFIRM, AGAIN):
         kind = vals.pop("confirm", None)
         if kind is None:
-            await run.nav.refresh(notice=ALREADY_LINE)
+            await run.nav.refresh(notice=COPY.t(run.ctx.lang, "line.already"))
         elif code == AGAIN:
             for key in CONFIRMED_KEYS.get(kind, (kind,)):
                 vals.pop(key, None)
@@ -719,7 +661,7 @@ async def _answer(run: Run, code: str, stage_at: str) -> None:
             await _settle(run, code)
             await _next(run)
         return
-    if code not in {c for c, _ in stage.options}:
+    if code not in stage.codes():
         await run.nav.refresh()
         return
     vals[str(stage_no)] = code
@@ -738,16 +680,17 @@ async def typed_answer(run: Run, text: str) -> None:
     except Conflict as exc:
         if run.occ is None or exc.reason != "occurrence_not_open":
             raise
-        await _finish(run.nav, run.state, notice=QUESTION_DONE_LINE)
+        await _finish(run.nav, run.state, notice=line(run.ctx.lang, "question_done"))
 
 
 async def _typed_answer(run: Run, text: str) -> None:
     kind = run.flow.typed
     assert kind is not None
+    lang = run.ctx.lang
     vals = {k: v for k, v in run.flow.vals.items() if k != "confirm"}
     value: Any
     if has_separator(text):
-        await run.nav.refresh(notice=SEPARATOR_HINT)
+        await run.nav.refresh(notice=COPY.t(lang, "hint.separator"))
         return
     if kind == "pot":
         value = parse_pot(text)
@@ -761,7 +704,7 @@ async def _typed_answer(run: Run, text: str) -> None:
             if kind == "exact":
                 vals["exact_m"] = value / 100
     if value is None:
-        await run.nav.refresh(notice=TYPED_HINT[kind])
+        await run.nav.refresh(notice=COPY.t(lang, TYPED_HINT[kind]))
         return
     small = (kind in ("ph", "exact", "pw") and value < PLANT_HEIGHT_CONFIRM_BELOW_CM) or (
         kind == "pot" and value[0] < POT_WIDTH_CONFIRM_BELOW_CM
@@ -843,11 +786,11 @@ def build_router(container: Container) -> Any:
     return router
 
 
-def intake_button(registry: Any, plant: Plant, fact: LazyFact) -> Button:
+def intake_button(registry: Any, plant: Plant, fact: LazyFact, lang: Language) -> Button:
     """A button that opens a lazy-fact question (the edit screen uses it for spot, height, pot and medium)."""
     return screen_button(
         registry,
-        BUTTON_LABELS[fact],
+        COPY.t(lang, f"q.button.{fact.value}"),
         "intake_question",
         IntakeQuestionParams(plant_id=plant.id, fact=fact),
     )

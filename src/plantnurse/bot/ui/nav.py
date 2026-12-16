@@ -20,13 +20,8 @@ from plantnurse.bot.ui.callbacks import (
     screen_button,
     screen_callback,
 )
-from plantnurse.bot.ui.constants import (
-    BACK_STACK_MAX,
-    PERMISSION_LINE,
-    SCREEN_STUB,
-    UNAVAILABLE_LINE,
-    WORKING_AFTER_S,
-)
+from plantnurse.bot.ui.constants import BACK_STACK_MAX, WORKING_AFTER_S
+from plantnurse.bot.ui.copy import COPY, line
 from plantnurse.bot.ui.out import EditOutcome, SendState
 from plantnurse.bot.ui.text import CAPTION_LIMIT, esc, rendered_length
 from plantnurse.bot.ui.working import working
@@ -40,7 +35,7 @@ from plantnurse.domain.bot_framework import (
     ScreenRef,
     View,
 )
-from plantnurse.domain.enums import ActorKind
+from plantnurse.domain.enums import ActorKind, Language
 from plantnurse.domain.errors import NotFound, PermissionDenied
 
 if TYPE_CHECKING:
@@ -50,7 +45,9 @@ logger = logging.getLogger(__name__)
 __all__ = ["Navigator", "Redirect", "screen_button", "screen_callback"]
 
 HOME = "home"
-BACK_LABEL = "← Back"
+BACK_LABEL = COPY.t(
+    Language.en, "nav.back"
+)  # English; the chrome draws it in the reader's language
 
 
 class Redirect(Exception):
@@ -177,11 +174,18 @@ class Navigator:
                 screen, params = self._screen_of(ref)
                 ctx = await self._rt.context(self._actor, self._chat_id)
                 try:
-                    view = self._build(await screen.render(ctx, params), self._stack(rec), None)
+                    view = self._build(
+                        await screen.render(ctx, params), self._stack(rec), None, ctx.lang
+                    )
                 except Redirect:
                     view = None
         async with working(
-            self._rt.out, self._chat_id, action=action, message_id=message_id, view=view
+            self._rt.out,
+            self._chat_id,
+            action=action,
+            message_id=message_id,
+            view=view,
+            lang=await self._rt.language(self._actor),
         ):
             yield
 
@@ -242,16 +246,16 @@ class Navigator:
 
     # -- opening -------------------------------------------------------------------------------
     def _resolve(
-        self, name: str, params: ScreenParams | None, notice: str | None
+        self, name: str, params: ScreenParams | None, notice: str | None, lang: Language
     ) -> tuple[ScreenRef, str | None]:
         screen = self._rt.registry.screen(name)
         if screen is None:
             if self._rt.settings.env in ("dev", "test"):
                 raise NotFound(entity="screen", id=name)
             logger.error("unknown screen", extra={"screen": name})
-            return self._resolve(HOME, None, notice)
+            return self._resolve(HOME, None, notice, lang)
         if screen.admin_only and not self._actor.is_admin:
-            return self._resolve(HOME, None, PERMISSION_LINE)
+            return self._resolve(HOME, None, line(lang, "permission"), lang)
         if params is None or not isinstance(params, screen.params_model):
             params = screen.params_model()
         return ScreenRef(name=screen.name, params=params), notice
@@ -265,7 +269,7 @@ class Navigator:
         on_open: bool = True,
         replace: bool = False,
     ) -> None:
-        ref, notice = self._resolve(name, params, notice)
+        ref, notice = self._resolve(name, params, notice, await self._rt.language(self._actor))
         rec = await self._read()
         current = self._ref(rec)
         stack = self._stack(rec)
@@ -282,35 +286,39 @@ class Navigator:
         await self._present(ref, stack, notice, rec, on_open=arrival)
 
     # -- rendering -----------------------------------------------------------------------------
-    def _chrome(self, view: View, has_stack: bool) -> tuple[tuple[Button, ...], ...]:
+    def _chrome(
+        self, view: View, has_stack: bool, lang: Language
+    ) -> tuple[tuple[Button, ...], ...]:
         reg = self._rt.registry
         rows = list(view.rows)
         if view.back and has_stack:
-            rows.append((Button(label=BACK_LABEL, callback_data=BACK_DATA),))
+            rows.append((Button(label=COPY.t(lang, "nav.back"), callback_data=BACK_DATA),))
         bottom = [
-            screen_button(reg, "🏠 Home", "home"),
-            screen_button(reg, "📅 Today", "today"),
+            screen_button(reg, COPY.t(lang, "nav.home"), "home"),
+            screen_button(reg, COPY.t(lang, "nav.today"), "today"),
         ]
         if reg.screen("add_plant") is not None:
-            bottom.append(screen_button(reg, "🌱 Add plant", "add_plant"))
+            bottom.append(screen_button(reg, COPY.t(lang, "nav.add_plant"), "add_plant"))
         else:
             bottom.append(
                 Button(
-                    label="🌱 Add plant",
+                    label=COPY.t(lang, "nav.add_plant"),
                     intent=ButtonIntent.unavailable,
                     key="add_plant",
-                    reason=UNAVAILABLE_LINE,
+                    reason=line(lang, "unavailable"),
                 )
             )
         rows.append(tuple(bottom))
         return tuple(rows)
 
-    def _build(self, view: View, stack: list[ScreenRef], notice: str | None) -> View:
+    def _build(
+        self, view: View, stack: list[ScreenRef], notice: str | None, lang: Language
+    ) -> View:
         text = view.text if notice is None else f"{esc(notice)}\n\n{view.text}"
         photo = view.photo
         if photo is not None and rendered_length(text) > CAPTION_LIMIT:
             photo = None  # a long caption is shown as a text screen without the photo
-        return View(text=text, photo=photo, rows=self._chrome(view, bool(stack)), back=False)
+        return View(text=text, photo=photo, rows=self._chrome(view, bool(stack), lang), back=False)
 
     async def _present(
         self,
@@ -335,13 +343,13 @@ class Navigator:
             except Redirect as redirect:
                 if not redirect.replace:
                     stack = [*stack, ref][-BACK_STACK_MAX:]
-                ref, notice = self._resolve(redirect.name, redirect.params, notice)
+                ref, notice = self._resolve(redirect.name, redirect.params, notice, ctx.lang)
                 on_open = arrived  # an arrival that is redirected arrives at the target
                 continue
             break
         else:
             raise NotFound(entity="screen", id=ref.name)
-        view = self._build(raw, stack, notice)
+        view = self._build(raw, stack, notice, ctx.lang)
         if unavailable_key is not None:
             reason = next(
                 (
@@ -353,11 +361,16 @@ class Navigator:
                 None,
             )
             if reason is not None:
-                view = self._build(raw, stack, reason)
-        await self._deliver(view, ref, stack, rec)
+                view = self._build(raw, stack, reason, ctx.lang)
+        await self._deliver(view, ref, stack, rec, ctx.lang)
 
     async def _deliver(
-        self, view: View, ref: ScreenRef, stack: list[ScreenRef], rec: dict[str, Any] | None
+        self,
+        view: View,
+        ref: ScreenRef,
+        stack: list[ScreenRef],
+        rec: dict[str, Any] | None,
+        lang: Language,
     ) -> None:
         rt, chat = self._rt, self._chat_id
         old_id = int(rec["message_id"]) if rec else None
@@ -379,7 +392,7 @@ class Navigator:
             return
         await self._save(ref, stack, result.message_id, new_photo, None)
         if old_id is not None and not gone:
-            await self._retire(old_id, old_photo, rec["sent_at"] if rec else None)
+            await self._retire(old_id, old_photo, rec["sent_at"] if rec else None, lang)
 
     async def _save(
         self,
@@ -398,7 +411,9 @@ class Navigator:
         }
         await self._rt.storage.write_record(self._chat_id, NAV, record)
 
-    async def _retire(self, message_id: int, photo: bool, sent_at: str | None) -> None:
+    async def _retire(
+        self, message_id: int, photo: bool, sent_at: str | None, lang: Language
+    ) -> None:
         """Delete the old screen when it is under 47 hours old; else, or when that fails, a stub."""
         out = self._rt.out
         deleted = False
@@ -412,6 +427,6 @@ class Navigator:
             out.edit(
                 self._chat_id,
                 message_id,
-                View(text=SCREEN_STUB, rows=(), back=False),
+                View(text=line(lang, "screen_stub"), rows=(), back=False),
                 was_photo=photo,
             )

@@ -17,6 +17,7 @@ from aiogram.filters.callback_data import CallbackData
 from aiogram.types import CallbackQuery
 
 from plantnurse.bot.container import BotRuntime
+from plantnurse.bot.flows.copy import COPY
 from plantnurse.bot.flows.setup_common import cancel_button
 from plantnurse.bot.registry import registry_of
 from plantnurse.bot.screens import grid
@@ -26,7 +27,7 @@ from plantnurse.bot.ui.links import start_link
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.out import TelegramOut
 from plantnurse.bot.ui.text import esc
-from plantnurse.bot.ui.theme import fmt_date, fmt_time
+from plantnurse.bot.ui.theme import fmt_time
 from plantnurse.container import Container
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.bot_framework import (
@@ -40,19 +41,22 @@ from plantnurse.domain.bot_framework import (
     ScreenParams,
     View,
 )
-from plantnurse.domain.enums import Role
+from plantnurse.domain.enums import Language, Role
 from plantnurse.domain.errors import NotFound, Refused, ValidationFailed
 from plantnurse.domain.events import MemberRemovedEvent
 from plantnurse.domain.ids import InviteId, MemberId
+from plantnurse.i18n import fmt_date
 
 logger = logging.getLogger(__name__)
 
 INVITE_PREFIX: Final = "inv_"  # the start payload of an invite link (bot-framework.md section 6.3)
-INVITE_LINE: Final = "Works once, for 48 hours."
-REMOVED_STUB: Final = "You are no longer a member of this household."
+INVITE_LINE: Final = COPY.t(
+    Language.en, "members.invite_line"
+)  # English; screens draw it per reader
+REMOVED_STUB: Final = COPY.t(Language.en, "members.removed_stub")
 DONE_PREFIX: Final = "member_removed_done:"  # package_state key prefix, one per handled event
 MAX_PENDING_SHOWN: Final = 8  # a keyboard holds at most 100 buttons; eight invites is plenty
-ROLE_WORD: Final = {Role.admin: "admin", Role.helper: "helper"}
+ROLE_WORD: Final = {r: COPY.t(Language.en, f"members.role.{r.value}") for r in Role}  # English
 
 
 class RemoveStep(StrEnum):
@@ -91,16 +95,24 @@ class MembersScreen(Screen[NoParams]):
         reg = registry_of(self._c)
         users = ctx.deps.users
         zone = await ctx.deps.household.time_zone()
-        lines = ["👥 <b>Members</b>"]
+        lang = ctx.lang
+        lines = [COPY.t(lang, "members.title")]
         removable: list[Button] = []
         for m in await users.members():
-            you = " (you)" if m.id == ctx.actor.member_id else ""
-            lines.append(f"{esc(m.display_name)}{you} · {ROLE_WORD[m.role]}")
+            lines.append(
+                COPY.t(
+                    lang,
+                    "members.row",
+                    name=esc(m.display_name),
+                    you=COPY.t(lang, "members.you") if m.id == ctx.actor.member_id else "",
+                    role=COPY.t(lang, f"members.role.{m.role.value}"),
+                )
+            )
             if m.id != ctx.actor.member_id:  # nobody is offered Remove for themselves
                 removable.append(
                     screen_button(
                         reg,
-                        f"Remove {m.display_name}",
+                        COPY.t(lang, "members.remove", name=m.display_name),
                         "member_remove",
                         MemberRemoveParams(member_id=m.id),
                         intent=ButtonIntent.destructive,
@@ -108,23 +120,30 @@ class MembersScreen(Screen[NoParams]):
                 )
         pending = await users.pending_invites(ctx.actor)
         if pending:
-            lines.append("\n<b>Waiting to be used</b>")
+            lines.append(COPY.t(lang, "members.waiting"))
         revoke: list[Button] = []
         for invite in pending[:MAX_PENDING_SHOWN]:
             when = invite.expires_at.astimezone(ZoneInfo(zone))
-            stamp = f"{fmt_date(when.date())} {fmt_time(invite.expires_at, zone)}"
-            lines.append(f"🔗 Invite link · expires {stamp}")
+            stamp = COPY.t(
+                lang,
+                "members.stamp",
+                date=fmt_date(lang, when.date()),
+                time=fmt_time(invite.expires_at, zone),
+            )
+            lines.append(COPY.t(lang, "members.invite_row", stamp=stamp))
             revoke.append(
                 Button(
-                    label=f"Revoke · expires {stamp}",
+                    label=COPY.t(lang, "members.revoke", stamp=stamp),
                     intent=ButtonIntent.destructive,
                     callback_data=InviteRevoke(invite_id=invite.id).pack(),
                 )
             )
         if len(pending) > MAX_PENDING_SHOWN:
-            lines.append(f"…and {len(pending) - MAX_PENDING_SHOWN} more")
+            lines.append(COPY.t(lang, "members.more", n=len(pending) - MAX_PENDING_SHOWN))
         invite_button = Button(
-            label="🔗 Invite someone", intent=ButtonIntent.main, callback_data=InviteNew().pack()
+            label=COPY.t(lang, "members.invite"),
+            intent=ButtonIntent.main,
+            callback_data=InviteNew().pack(),
         )
         rows = ((invite_button,), *((b,) for b in revoke), *grid(removable, 1))
         return View(text="\n".join(lines), rows=rows)
@@ -142,41 +161,37 @@ class MemberRemoveScreen(Screen[MemberRemoveParams]):
     async def render(self, ctx: ScreenContext, params: MemberRemoveParams) -> View:
         reg = registry_of(self._c)
         member = await ctx.deps.users.member(MemberId(params.member_id))
+        lang = ctx.lang
         name = esc(member.display_name)
         if member.id == ctx.actor.member_id or member.removed_at is not None:
-            what = "You can't remove yourself." if member.removed_at is None else "Already removed."
-            return View(text=f"👥 {what}", rows=((cancel_button(),),), back=False)
+            what = COPY.t(lang, "members.self" if member.removed_at is None else "members.already")
+            return View(text=f"👥 {what}", rows=((cancel_button(lang),),), back=False)
         if params.step is RemoveStep.confirm:
-            text = (
-                f"👥 Remove <b>{name}</b>?\nThey lose access at once and their claims are released."
-            )
+            text = COPY.t(lang, "members.confirm", name=name)
             go = screen_button(
                 reg,
-                f"Remove {member.display_name}",
+                COPY.t(lang, "members.remove", name=member.display_name),
                 "member_remove",
                 MemberRemoveParams(member_id=params.member_id, step=RemoveStep.chats),
                 intent=ButtonIntent.destructive,
             )
-            return View(text=text, rows=((go,), (cancel_button(),)), back=False)
-        text = (
-            f"👥 Also delete <b>{name}</b>'s chat transcripts and summaries?\n"
-            "Their name stays on care history."
-        )
+            return View(text=text, rows=((go,), (cancel_button(lang),)), back=False)
+        text = COPY.t(lang, "members.chats", name=name)
         rows = (
             (
                 Button(
-                    label="Delete their chats too",
+                    label=COPY.t(lang, "members.delete_chats"),
                     intent=ButtonIntent.destructive,
                     callback_data=MemberRemoveDo(member_id=params.member_id, purge=True).pack(),
                 ),
             ),
             (
                 Button(
-                    label="Keep their chats",
+                    label=COPY.t(lang, "members.keep_chats"),
                     callback_data=MemberRemoveDo(member_id=params.member_id, purge=False).pack(),
                 ),
             ),
-            (cancel_button(),),
+            (cancel_button(lang),),
         )
         return View(text=text, rows=rows, back=False)
 
@@ -201,7 +216,11 @@ def removed_subscriber(container: Container) -> Callable[[MemberRemovedEvent], A
             await rt.deps().chat.end_member_sessions(event.member_id, event.purge_conversations)
         except NotFound:
             logger.info("member unknown to chat", extra={"member_id": int(event.member_id)})
-        gone = View(text=REMOVED_STUB, rows=(), back=False)
+        try:
+            language = (await rt.deps().users.member(event.member_id)).language
+        except NotFound:
+            language = Language.en
+        gone = View(text=COPY.t(language, "members.removed_stub"), rows=(), back=False)
         for record in stubs:  # queued, not awaited: the render queue coalesces and paces them
             rt.out.edit(chat_id, record.message_id, gone, was_photo=record.photo)
         if marker is not None:  # keyed by the event, not the member: a person can be removed again
@@ -224,14 +243,20 @@ def register(ext: BotExtensions) -> None:
         deps: BotDeps,
         ctx: ScreenContext,
     ) -> None:
+        lang = ctx.lang
         invite = await deps.users.create_invite(actor)
         try:
             link = start_link(deps.settings, f"{INVITE_PREFIX}{invite.code}")
         except ValidationFailed:  # a code outside the start-parameter grammar is never shown
-            await nav.refresh(notice="I could not make a valid link. Please try again.")
+            await nav.refresh(notice=COPY.t(lang, "members.link_bad"))
             return
-        text = f"🔗 <b>Invite link</b>\n{esc(link)}\n{INVITE_LINE}"
-        copy = Button(label="📋 Copy link", intent=ButtonIntent.main, copy_text=link)
+        text = COPY.t(
+            lang,
+            "members.invite_text",
+            link=esc(link),
+            line=COPY.t(lang, "members.invite_line"),
+        )
+        copy = Button(label=COPY.t(lang, "members.copy"), intent=ButtonIntent.main, copy_text=link)
         await out.send(ctx.chat_id, View(text=text, rows=((copy,),), back=False))
         await nav.refresh()
 
@@ -242,13 +267,14 @@ def register(ext: BotExtensions) -> None:
         nav: Navigator,
         actor: Actor,
         deps: BotDeps,
+        ctx: ScreenContext,
     ) -> None:
         try:
             await deps.users.revoke_invite(actor, InviteId(callback_data.invite_id))
         except Refused:
-            await nav.refresh(notice="That invite is no longer waiting.")
+            await nav.refresh(notice=COPY.t(ctx.lang, "members.invite_gone"))
             return
-        await nav.refresh(notice="Invite revoked.")
+        await nav.refresh(notice=COPY.t(ctx.lang, "members.revoked"))
 
     @router.callback_query(MemberRemoveDo.filter())
     async def on_remove(
@@ -257,6 +283,7 @@ def register(ext: BotExtensions) -> None:
         nav: Navigator,
         actor: Actor,
         deps: BotDeps,
+        ctx: ScreenContext,
     ) -> None:
         member = await deps.users.member(MemberId(callback_data.member_id))
         try:
@@ -264,10 +291,10 @@ def register(ext: BotExtensions) -> None:
                 actor, member.id, purge_conversations=callback_data.purge
             )
         except Refused as exc:
-            note = "You can't remove yourself." if exc.code == "self" else "Already removed."
+            note = COPY.t(ctx.lang, "members.self" if exc.code == "self" else "members.already")
             await nav.back(notice=note)
             return
-        await nav.back(notice=f"{member.display_name} was removed.")
+        await nav.back(notice=COPY.t(ctx.lang, "members.removed", name=member.display_name))
 
     ext.routers.add(router)
     for factory in (InviteNew, InviteRevoke, MemberRemoveDo):

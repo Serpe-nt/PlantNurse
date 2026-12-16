@@ -8,10 +8,11 @@ from typing import Any, Literal
 
 from pydantic import TypeAdapter
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from plantnurse.clock import local_to_utc
 from plantnurse.config import DEFAULTS
-from plantnurse.db.models.services import OperationRow, TaskOccurrenceRow
+from plantnurse.db.models.services import OperationRow, TaskOccurrenceRow, UserRow
 from plantnurse.domain import events as ev
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.engine import CareGuard
@@ -24,6 +25,7 @@ from plantnurse.domain.enums import (
     FactState,
     FeedAdvice,
     FeedStrength,
+    Language,
     ObservationKind,
     ResolvedVia,
     TaskKind,
@@ -354,6 +356,11 @@ class TasksService:
             override_stale,
         )
 
+    @staticmethod
+    async def _language_of(session: AsyncSession, member: MemberId) -> Language:
+        row = await session.get(UserRow, member)
+        return row.language if row is not None else Language.en
+
     async def _complete(
         self,
         member: MemberId,
@@ -369,13 +376,14 @@ class TasksService:
             if first is not None:
                 return _COMPLETION.validate_python(first.result)
             seen = await session.get(TaskOccurrenceRow, occurrence_id)
+            lang = await self._language_of(session, recorded_by)
         if seen is None:
             raise NotFound("occurrence", occurrence_id)
         if seen.state not in OPEN_STATES:
             return _already(seen)
         _validate(seen.kind, resp)
         plan = await self._plan(seen, resp)
-        check = await self._d.guard().can_complete(occurrence_id, seen_care_revision)
+        check = await self._d.guard().can_complete(occurrence_id, seen_care_revision, lang=lang)
         if isinstance(check, AlreadyResolved):
             return check
         if isinstance(check, AdviceChanged) and not (
@@ -568,6 +576,7 @@ class TasksService:
             first = await session.get(OperationRow, operation_id)
             if first is not None:
                 return BulkResult.model_validate(first.result)
+            lang = await self._language_of(session, actor.member_id)
             skipped: list[BulkSkip] = []
             eligible: list[OccurrenceId] = []
             for oid in occurrence_ids:
@@ -586,7 +595,7 @@ class TasksService:
         today = await self._d.today()
         confirmed: list[OccurrenceId] = []
         for oid in eligible:  # each is re-checked by the guard at confirmation
-            check = await guard.can_complete(oid, BULK_SEEN_REVISION)
+            check = await guard.can_complete(oid, BULK_SEEN_REVISION, lang=lang)
             if isinstance(check, AlreadyResolved):
                 skipped.append(BulkSkip(occurrence_id=oid, reason="already_resolved"))
             elif isinstance(check, AdviceChanged):

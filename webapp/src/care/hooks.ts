@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, describeError } from '../api';
+import { labels } from '../i18n';
 import { haptic } from '../shell/haptics';
 
 /** The current time, refreshed every `everyMs`, so a "10 minutes to undo" button disappears on time. */
@@ -13,21 +14,7 @@ export function useNow(everyMs = 5_000): number {
 }
 
 /** What a refused write says to a person. Codes are the `Refused` codes of the care endpoints. */
-const REFUSED: Record<string, string> = {
-  undo_expired: 'Too late to undo: the ten minutes have passed.',
-  not_allowed: 'This task cannot be snoozed.',
-  past_limit: 'This task cannot be snoozed any further.',
-  not_open_yet: 'This task is not due yet.',
-  already_claimed: 'Someone else is already on it.',
-  not_claimable: 'This task cannot be claimed.',
-  not_an_alert: 'This is not an alert.',
-  cancelled: 'This alert was cancelled.',
-  no_claim: 'Nobody holds this task any more.',
-  unchanged: 'Nothing changed.',
-  one_level_at_a_time: 'Change it one level at a time.',
-  system_cannot_improve: 'Only a person can mark this as better.',
-  not_pending: 'This was already dealt with.',
-};
+const REFUSED = labels<string>('refused') as Record<string, string | undefined>;
 
 export function careError(error: unknown): string {
   if (error instanceof ApiError && error.kind === 'refused') return REFUSED[error.message] ?? describeError(error);

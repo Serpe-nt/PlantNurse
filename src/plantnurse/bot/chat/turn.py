@@ -14,18 +14,11 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.methods import SendMessageDraft
 
 from plantnurse.bot.chat.callbacks import SaveCb
-from plantnurse.bot.chat.constants import (
-    ABOUT_LINE,
-    CANT_ANSWER_LINE,
-    DRAFT_INTERVAL_S,
-    DRAFT_SHOW_UNITS,
-    OUTAGE_LINE,
-    REFUSED_LINE,
-    SAVE_LABEL,
-)
+from plantnurse.bot.chat.constants import DRAFT_INTERVAL_S, DRAFT_SHOW_UNITS
+from plantnurse.bot.chat.copy import COPY
 from plantnurse.bot.chat.htmlsplit import clip_html, close_html, split_html
 from plantnurse.bot.chat.suggestions import send_suggestions
-from plantnurse.bot.ui.constants import GONE_LINE
+from plantnurse.bot.ui.copy import line
 from plantnurse.bot.ui.out import SendResult, SendState, TelegramOut
 from plantnurse.bot.ui.text import MESSAGE_LIMIT, esc, rendered_length
 from plantnurse.bot.ui.working import working
@@ -39,6 +32,7 @@ from plantnurse.domain.ai import (
     TurnUnavailable,
 )
 from plantnurse.domain.bot_framework import BotDeps, Button, View
+from plantnurse.domain.enums import Language
 from plantnurse.domain.errors import NotFound, PermissionDenied, ValidationFailed
 from plantnurse.domain.ids import AttachmentId, PlantId
 
@@ -55,8 +49,8 @@ class TurnTarget:
     name_line: str | None = None
 
 
-def about_line(nickname: str) -> str:
-    return ABOUT_LINE.format(name=esc(nickname))
+def about_line(nickname: str, lang: Language) -> str:
+    return COPY.t(lang, "line.about", name=esc(nickname))
 
 
 class _Drafts:
@@ -97,6 +91,7 @@ async def serve_turn(
     chat_id: int,
     target: TurnTarget,
     text: str,
+    lang: Language,
     attachment_id: AttachmentId | None = None,
 ) -> bool:
     """Run one turn and deliver its outcome. False when the plant is gone (nothing was sent but a note)."""
@@ -116,17 +111,18 @@ async def serve_turn(
                 else:
                     terminal = event
     except NotFound:
-        await out.send(chat_id, View(text=GONE_LINE))
+        await out.send(chat_id, View(text=line(lang, "gone")))
         return False
     except (ValidationFailed, PermissionDenied):  # raised before the first event
-        await out.send(chat_id, View(text=CANT_ANSWER_LINE))
+        await out.send(chat_id, View(text=COPY.t(lang, "line.cant_answer")))
         return True
     if isinstance(terminal, TurnFinal):
-        await _deliver(deps, out, chat_id, actor, target, head + terminal.text, terminal)
+        await _deliver(deps, out, chat_id, actor, target, head + terminal.text, terminal, lang)
     elif isinstance(terminal, TurnRefused):
-        await out.send(chat_id, View(text=REFUSED_LINE))  # the draft's text is never sent
+        # the draft's text is never sent
+        await out.send(chat_id, View(text=COPY.t(lang, "line.refused")))
     else:
-        await out.send(chat_id, View(text=OUTAGE_LINE))
+        await out.send(chat_id, View(text=COPY.t(lang, "line.outage")))
     return True
 
 
@@ -138,6 +134,7 @@ async def _deliver(
     target: TurnTarget,
     text: str,
     final: TurnFinal,
+    lang: Language,
 ) -> None:
     """The final answer in valid parts; the last carries Save to notes. Plant answers are mapped."""
     parts = split_html(text) or [ELLIPSIS]
@@ -146,11 +143,11 @@ async def _deliver(
         rows: tuple[tuple[Button, ...], ...] = ()
         if last and target.plant_id is not None:
             data = SaveCb(answer_id=int(final.message_id), plant_id=target.plant_id).pack()
-            rows = ((Button(label=SAVE_LABEL, callback_data=data),),)
+            rows = ((Button(label=COPY.t(lang, "label.save"), callback_data=data),),)
         sent: SendResult = await out.send(chat_id, View(text=part, rows=rows))
         if sent.state is SendState.failed:
             logger.info("answer part not sent", extra={"error": sent.error})
         if sent.message_id is not None and target.plant_id is not None:
             await deps.message_map.record(chat_id, sent.message_id, target.plant_id)
     if target.plant_id is not None:
-        await send_suggestions(deps, out, chat_id, actor, final.suggestions)
+        await send_suggestions(deps, out, chat_id, actor, final.suggestions, lang)

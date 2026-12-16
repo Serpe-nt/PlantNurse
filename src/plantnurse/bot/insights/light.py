@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from plantnurse.bot.insights.copy import COPY
 from plantnurse.bot.insights.images import render_photo
 from plantnurse.bot.screens import soft_call
+from plantnurse.bot.ui.copy import estimate_word, light_word
 from plantnurse.bot.ui.text import esc
-from plantnurse.bot.ui.theme import ESTIMATE_WORD, LIGHT_MARK, LIGHT_WORD, SCORCH_MARK
+from plantnurse.bot.ui.theme import LIGHT_MARK, SCORCH_MARK
 from plantnurse.container import Container
 from plantnurse.domain.bot_framework import (
     BotExtensions,
@@ -18,39 +20,55 @@ from plantnurse.domain.bot_framework import (
     View,
 )
 from plantnurse.domain.care_advisor import BestSpotAdvice, SpotOption
-from plantnurse.domain.enums import HeightSource, UnavailableReason
+from plantnurse.domain.enums import HeightSource, Language, UnavailableReason
 from plantnurse.domain.errors import NotAvailable, NotFound
 from plantnurse.domain.ids import RoomId
 from plantnurse.domain.services import Plant
+from plantnurse.i18n import fmt_number
 
-NOT_AVAILABLE = {
-    UnavailableReason.no_location: "Light needs your city. The admin can set it in Settings.",
-    UnavailableReason.no_placement: "Light needs a room for this plant. Move it into a room first.",
-    UnavailableReason.not_computed: "Light is still being worked out. Try again later.",
-    UnavailableReason.computing: "Light is being worked out right now. Try again in a few minutes.",
-    UnavailableReason.service_unavailable: "Light is not available right now. Try again later.",
-    UnavailableReason.outdoor: "Light comparison is for indoor plants.",
+NOT_AVAILABLE = {  # English; screens word them per reader
+    r: COPY.t(Language.en, f"light.na.{r.value}")
+    for r in (
+        UnavailableReason.no_location,
+        UnavailableReason.no_placement,
+        UnavailableReason.not_computed,
+        UnavailableReason.computing,
+        UnavailableReason.service_unavailable,
+        UnavailableReason.outdoor,
+    )
 }
-MAP_LEGEND = "Marks show where plants stand and how much light each one gets."
+MAP_LEGEND = COPY.t(Language.en, "light.legend")
+_NA_KEYS = frozenset(f"light.na.{r.value}" for r in NOT_AVAILABLE)
 
 
-def spot_line(option: SpotOption) -> list[str]:
+def spot_line(option: SpotOption, lang: Language = Language.en) -> list[str]:
     place = option.place
-    band = f"{LIGHT_MARK[place.band]} {LIGHT_WORD[place.band]}, " if place.band is not None else ""
-    flag = f" {SCORCH_MARK} scorch risk" if place.scorch else ""
+    band = (
+        COPY.t(lang, "light.band", mark=LIGHT_MARK[place.band], word=light_word(lang, place.band))
+        if place.band is not None
+        else ""
+    )
+    flag = " " + COPY.t(lang, "light.flag", mark=SCORCH_MARK) if place.scorch else ""
     lines = [
-        f"• {esc(place.words)}: {band}daily light about {place.growing_season_dli:.1f} "
-        f"mol/m² ({ESTIMATE_WORD}){flag}"
+        COPY.t(
+            lang,
+            "light.spot",
+            words=esc(place.words),
+            band=band,
+            dli=fmt_number(lang, place.growing_season_dli, 1),
+            estimate=estimate_word(lang),
+            flag=flag,
+        )
     ]
     if option.step is not None:
-        lines.append(f"    Step: {esc(option.step.text)}")
+        lines.append(COPY.t(lang, "light.step", text=esc(option.step.text)))
     return lines
 
 
-def advice_lines(advice: BestSpotAdvice) -> list[str]:
+def advice_lines(advice: BestSpotAdvice, lang: Language = Language.en) -> list[str]:
     lines = [esc(advice.text)]
     for option in advice.spots:
-        lines += spot_line(option)
+        lines += spot_line(option, lang)
     if advice.scorch_warning:
         lines.append(f"{SCORCH_MARK} {esc(advice.scorch_warning)}")
     return lines
@@ -67,58 +85,72 @@ class LightScreen(Screen[PlantParams]):
     async def render(self, ctx: ScreenContext, params: PlantParams) -> View:
         deps = ctx.deps
         plant = await deps.inventory.plant(params.plant_id)
-        lines = [f"☀️ <b>Light · {esc(plant.nickname)}</b>"]
+        lang = ctx.lang
+        lines = [COPY.t(lang, "light.title", name=esc(plant.nickname))]
         lines += await self._verdict(ctx, plant)
         advice = await soft_call(
-            "light", "best_spot", lambda: deps.care_advisor.best_spot(plant.id), None
+            "light", "best_spot", lambda: deps.care_advisor.best_spot(plant.id, lang=lang), None
         )
         if advice is not None:
             if advice.unavailable_reason is not None and not advice.spots:
-                lines.append(esc(NOT_AVAILABLE.get(advice.unavailable_reason, advice.text)))
+                reason = advice.unavailable_reason
+                known = f"light.na.{reason.value}" in _NA_KEYS
+                lines.append(
+                    esc(COPY.t(lang, f"light.na.{reason.value}") if known else advice.text)
+                )
             else:
-                lines += ["", *advice_lines(advice)]
+                lines += ["", *advice_lines(advice, lang)]
         photo = await soft_call("light", "chart", lambda: self._chart(ctx, plant), None)
         return View(text="\n".join(lines), photo=photo)
 
     @staticmethod
     async def _chart(ctx: ScreenContext, plant: Plant) -> PhotoRef:
-        return render_photo(ctx.deps, await ctx.deps.render.sun_chart(plant.id))
+        return render_photo(ctx.deps, await ctx.deps.render.sun_chart(plant.id, lang=ctx.lang))
 
     @staticmethod
     async def _verdict(ctx: ScreenContext, plant: Plant) -> list[str]:
         deps = ctx.deps
+        lang = ctx.lang
         if plant.species_key is None:
-            return ["Light: needs the species first. Name it from the plant card."]
+            return [COPY.t(lang, "light.needs_species")]
         key = plant.species_key
         profile = await soft_call("light", "species", lambda: deps.species.get(key), None)
         if profile is None:
-            return ["Light: needs the species first. Name it from the plant card."]
+            return [COPY.t(lang, "light.needs_species")]
         try:
             verdict = await deps.light.light_verdict(
                 plant.id, profile.light_class, profile.sun_tolerance
             )
         except NotAvailable as exc:
-            return [NOT_AVAILABLE[exc.reason]]
+            return [COPY.t(lang, f"light.na.{exc.reason.value}")]
         except NotFound:
-            return [NOT_AVAILABLE[UnavailableReason.no_placement]]
+            return [COPY.t(lang, "light.na.no_placement")]
+        estimate = estimate_word(lang)
         lines = [
-            f"{LIGHT_MARK[verdict.band]} <b>{LIGHT_WORD[verdict.band]}</b> for this plant "
-            f"({ESTIMATE_WORD})",
-            f"Daily light in the growing season: about {verdict.growing_season_dli:.1f} mol/m² a day "
-            f"({ESTIMATE_WORD}).",
+            COPY.t(
+                lang,
+                "light.verdict",
+                mark=LIGHT_MARK[verdict.band],
+                word=light_word(lang, verdict.band),
+                estimate=estimate,
+            ),
+            COPY.t(
+                lang,
+                "light.dli",
+                dli=fmt_number(lang, verdict.growing_season_dli, 1),
+                estimate=estimate,
+            ),
         ]
         if verdict.scorch_risk:
-            lines.append(f"{SCORCH_MARK} Scorch risk: strong sun could burn the leaves.")
+            lines.append(COPY.t(lang, "light.scorch", mark=SCORCH_MARK))
         if not profile.reviewed:
-            lines.append(
-                f"The care figures for this species are an {ESTIMATE_WORD}: not reviewed yet."
-            )
+            lines.append(COPY.t(lang, "light.unreviewed", estimate=estimate))
         placement = plant.placement
         if placement is not None:
-            height = f"{placement.canopy_height_m:.1f} m"
+            meters = COPY.t(lang, "light.meters", m=fmt_number(lang, placement.canopy_height_m, 1))
             if verdict.height_source is not HeightSource.entered:
-                height += f" ({ESTIMATE_WORD}: nobody entered it)"
-            lines.append(f"Plant height used: {height}")
+                meters += COPY.t(lang, "light.height_est", estimate=estimate)
+            lines.append(COPY.t(lang, "light.height", height=meters))
         return lines
 
 
@@ -133,7 +165,12 @@ class RoomMapScreen(Screen[RoomParams]):
     async def render(self, ctx: ScreenContext, params: RoomParams) -> View:
         deps = ctx.deps
         room = await deps.inventory.room(params.room_id)
-        text = f"🗺 <b>{esc(room.name)}</b>\n{MAP_LEGEND}"
+        text = COPY.t(
+            ctx.lang,
+            "light.map_title",
+            name=esc(room.name),
+            legend=COPY.t(ctx.lang, "light.legend"),
+        )
         photo = await soft_call(
             "room_map",
             "image",
@@ -144,7 +181,7 @@ class RoomMapScreen(Screen[RoomParams]):
 
     @staticmethod
     async def _map(ctx: ScreenContext, room_id: RoomId) -> PhotoRef:
-        return render_photo(ctx.deps, await ctx.deps.render.room_map(room_id))
+        return render_photo(ctx.deps, await ctx.deps.render.room_map(room_id, lang=ctx.lang))
 
 
 def register(ext: BotExtensions) -> None:

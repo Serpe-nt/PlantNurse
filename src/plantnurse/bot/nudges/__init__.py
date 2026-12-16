@@ -20,6 +20,7 @@ from plantnurse.bot.nudges.callbacks import (
     NaUndo,
 )
 from plantnurse.bot.nudges.constants import CADENCE_KEY, PHOTO_PRIORITY
+from plantnurse.bot.nudges.copy import COPY
 from plantnurse.bot.nudges.handlers import build_router, intake_params
 from plantnurse.bot.nudges.photo import photo_fallback
 from plantnurse.bot.nudges.render import OPEN, make_ctx
@@ -61,7 +62,7 @@ class ActionSheetScreen(Screen[OccurrenceParams]):
             intake = intake_params(occ)
             if intake is not None and self._rt.registry.screen("intake_question") is not None:
                 raise Redirect("intake_question", intake, replace=True)
-        c = await make_ctx(self._rt, ctx.actor)
+        c = await make_ctx(self._rt, ctx.actor, lang=ctx.lang)
         return await render_sheet(c, ctx.chat_id, params.occurrence_id, surface="screen")
 
 
@@ -81,15 +82,15 @@ def claim_annotations(
                 and occ.state in (TaskState.open, TaskState.snoozed)
             ):
                 who = (await ctx.deps.users.member(claim.member_id)).display_name
-                found[occ.id] = (
-                    f"claimed by {who}, not confirmed"
+                key = (
+                    "claim.unconfirmed"
                     if claim.state is ClaimState.expired_unconfirmed
-                    else f"{who} is on it"
+                    else "claim.active"
                 )
+                found[occ.id] = COPY.t(ctx.lang, key, who=who)
             elif occ.state is TaskState.done and occ.resolved_by is not None:
-                found[occ.id] = (
-                    f"done by {(await ctx.deps.users.member(occ.resolved_by)).display_name}"
-                )
+                who = (await ctx.deps.users.member(occ.resolved_by)).display_name
+                found[occ.id] = COPY.t(ctx.lang, "ann.done_by", who=who)
         return found
 
     return annotate

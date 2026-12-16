@@ -13,7 +13,7 @@ from plantnurse.bot.ui.text import esc
 from plantnurse.bot.ui.theme import LIGHT_MARK, LIGHT_WORD, SCORCH_MARK
 from plantnurse.domain.actor import SYSTEM
 from plantnurse.domain.engine import AdviceAlert
-from plantnurse.domain.enums import TaskKind, TaskOrigin
+from plantnurse.domain.enums import Language, TaskKind, TaskOrigin
 from plantnurse.domain.ids import PlantId
 from plantnurse.domain.services import NewOccurrence
 from tests.bot.conftest import ADMIN, HELPER, Harness
@@ -327,7 +327,7 @@ async def test_the_plant_card_shows_a_repeated_alert_once(harness: Harness) -> N
     real = h.world.engine.guarded_advice
     line = "A plant in trouble has a care task two days overdue."
 
-    async def twice(plant_id: Any) -> Any:
+    async def twice(plant_id: Any, *, lang: Language = Language.en) -> Any:
         advice = await real(plant_id)
         alert = AdviceAlert(kind="urgent", summary=line)
         return advice.model_copy(update={"alerts": (alert, alert, *advice.alerts)})

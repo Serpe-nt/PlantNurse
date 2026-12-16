@@ -17,6 +17,7 @@ from plantnurse.domain.enums import (
     GrowingMedium,
     HeightPreset,
     HeightSource,
+    Language,
     LightBand,
     LightClass,
     PotMaterial,
@@ -235,6 +236,42 @@ def placement_out(plant: Plant, room: Room) -> PlacementOut | None:
     )
 
 
+async def shown_decision(c: Composer, d: Decision) -> Decision:
+    """The decision's stored English texts in the reader's language (i18n.md 5 rule 6), one batch."""
+    if c.lang is Language.en:
+        return d
+    slots = [
+        d.reason,
+        d.technique_hint,
+        d.question,
+        *(t.note for t in d.extra_tasks),
+        *(o.reason for o in d.guard_overrides),
+    ]
+    shown = iter(await c.show([s for s in slots if s]))
+
+    def next_text(s: str | None) -> str | None:
+        return next(shown) if s else s
+
+    # Evaluation order is the slot order above.
+    reason, hint, question = next_text(d.reason), next_text(d.technique_hint), next_text(d.question)
+    notes = [next_text(t.note) for t in d.extra_tasks]
+    why = [next_text(o.reason) for o in d.guard_overrides]
+    return d.model_copy(
+        update={
+            "reason": reason,
+            "technique_hint": hint,
+            "question": question,
+            "extra_tasks": tuple(
+                t.model_copy(update={"note": n}) for t, n in zip(d.extra_tasks, notes, strict=True)
+            ),
+            "guard_overrides": tuple(
+                o.model_copy(update={"reason": r})
+                for o, r in zip(d.guard_overrides, why, strict=True)
+            ),
+        }
+    )
+
+
 @router.get("/api/plants")
 async def list_plants(c: Annotated[Composer, Depends(composer)]) -> PlantsOut:
     rooms = await c.rooms()
@@ -272,9 +309,13 @@ async def plant_detail(
     current = await decisions.current(pid, c.today)
     if current is None:
         history = await decisions.history(pid, limit=1)
-        shown = DecisionOut(decision=history[0], is_current=False) if history else None
+        shown = (
+            DecisionOut(decision=await shown_decision(c, history[0]), is_current=False)
+            if history
+            else None
+        )
     else:
-        shown = DecisionOut(decision=current, is_current=True)
+        shown = DecisionOut(decision=await shown_decision(c, current), is_current=True)
     return PlantDetailOut(
         facts=PlantFactsOut(
             plant=ref_of(plant),
@@ -303,9 +344,9 @@ async def plant_detail(
         ),
         placement=placement_out(plant, rooms[plant.placement.room_id]) if plant.placement else None,
         light=await light_verdict(light, pid, await profile_of(species, plant.species_key)),
-        standing_risks=await c.advisor.standing_risks(pid),
-        best_spot=await c.advisor.best_spot(pid),
-        advice=await c.advice(await c.engine.guarded_advice(pid)) if active else None,
+        standing_risks=await c.advisor.standing_risks(pid, lang=c.lang),
+        best_spot=await c.advisor.best_spot(pid, lang=c.lang),
+        advice=await c.guarded(pid) if active else None,
         items=await c.items(await c.tasks.open_for_plant(pid)),
         recent_care=tuple(
             [await c.care_entry(e) for e in await care.entries(pid, limit=RECENT_LIMIT)]

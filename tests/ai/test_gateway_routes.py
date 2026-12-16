@@ -12,7 +12,7 @@ from plantnurse.ai.routes import (
 )
 from plantnurse.domain.enums import CachePolicy, Effort, PhotoSize, Route
 
-S, OP = "claude-sonnet-5-5", "claude-opus-5-5"
+S, OP, HK = "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"
 N, M5, M1 = CachePolicy.none, CachePolicy.system_5m, CachePolicy.system_1h_tail_1h
 # route: (model, effort, output, streamed, max_tokens, timeout_s, cache, image_cap, prompt_name, outputs)
 EXPECTED = {
@@ -28,6 +28,7 @@ EXPECTED = {
     Route.summarise: (S, Effort.low, "structured", False, 16_000, 60, N, None, "summarise", ("SummariseOutput",)),
     Route.photo_compare: (S, Effort.medium, "structured", False, 16_000, 120, M5, PhotoSize.px1568, "compare", ("CompareOutput",)),
     Route.weekly_review: (S, Effort.medium, "structured", False, 16_000, 120, M5, None, "review", ("WeeklyReviewOutput",)),
+    Route.translate: (HK, Effort.low, "structured", False, 16_000, 60, N, None, "translate", ("TranslateOutput",)),
 }  # fmt: skip
 
 
@@ -58,7 +59,7 @@ def test_every_cell(route: Route) -> None:
 
 
 def test_no_date_suffixed_model_ids() -> None:
-    assert {spec.model for spec in ROUTES.values()} == {S, OP}
+    assert {spec.model for spec in ROUTES.values()} == {S, OP, HK}
 
 
 def test_the_daily_decision_effort_is_the_one_movable_cell() -> None:

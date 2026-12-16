@@ -9,8 +9,9 @@ from aiogram.types import CallbackQuery
 
 from plantnurse.bot.plants.callbacks import ChoreCb
 from plantnurse.bot.plants.common import make_router
-from plantnurse.bot.plants.constants import NOT_ALLOWED_LINE
-from plantnurse.bot.ui.chores import CADENCE_WORD, changed_chores, chore_word
+from plantnurse.bot.plants.copy import COPY
+from plantnurse.bot.ui.chores import changed_chores, chore_word
+from plantnurse.bot.ui.copy import cadence_word
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
 from plantnurse.bot.ui.theme import ARCHIVED_MARK, TASK_MARK
@@ -27,11 +28,6 @@ from plantnurse.domain.bot_framework import (
 from plantnurse.domain.enums import ChoreCadence, TaskKind
 from plantnurse.domain.errors import NotFound, PermissionDenied, ValidationFailed
 
-GONE_PLANT_LINE = "That plant is no longer here."
-NOT_A_CHORE_LINE = "That chore cannot be changed."
-NONE_LINE = "No chore has been changed."
-ARCHIVED_LINE = "This plant is archived. Restore it to change its chores."
-
 
 class EditChoresScreen(Screen[PlantParams]):
     name = "edit_chores"
@@ -43,30 +39,30 @@ class EditChoresScreen(Screen[PlantParams]):
 
     async def render(self, ctx: ScreenContext, params: PlantParams) -> View:
         deps = ctx.deps
+        lang = ctx.lang
         try:
             plant = await deps.inventory.plant(params.plant_id)
         except NotFound:  # purged while the screen was open: expected, said plainly
-            return View(text=f"🔧 <b>Chores</b>\n{GONE_PLANT_LINE}")
-        head = f"🔧 <b>{esc(plant.nickname)}</b> · Chores"
+            return View(text=COPY.t(lang, "chores.head_gone", line=COPY.t(lang, "chores.gone")))
+        head = COPY.t(lang, "chores.head", name=esc(plant.nickname))
         if not ctx.actor.can_log_care:  # the Engine lets the admin and any helper set a cadence
-            return View(text=f"{head}\nOnly the household's members can change it.")
+            return View(text=f"{head}\n{COPY.t(lang, 'chores.members_only')}")
         if (
             plant.archived_at is not None
         ):  # the engine refuses an archived plant: say so, not "none"
-            return View(text=f"{head}\n{ARCHIVED_MARK} {ARCHIVED_LINE}")
+            return View(text=f"{head}\n{ARCHIVED_MARK} {COPY.t(lang, 'chores.archived')}")
         chores = await changed_chores(deps.engine, plant.id)
         if not chores:
-            return View(text=f"{head}\n{NONE_LINE}")
+            return View(text=f"{head}\n{COPY.t(lang, 'chores.none')}")
         lines = [head]
         rows: list[tuple[Button, ...]] = []
         for kind, cadence in chores.items():
-            lines.append(
-                f"{TASK_MARK[kind]} {esc(chore_word(kind).capitalize())}: {CADENCE_WORD[cadence]}"
-            )
+            word = chore_word(kind, lang).capitalize()
+            lines.append(f"{TASK_MARK[kind]} {esc(word)}: {cadence_word(lang, cadence)}")
             rows.append(
                 (
                     Button(
-                        label=f"↩ {chore_word(kind).capitalize()}: back to normal",
+                        label=f"↩ {word}: {cadence_word(lang, ChoreCadence.normal)}",
                         callback_data=ChoreCb(plant_id=plant.id, kind=kind.value).pack(),
                     ),
                 )
@@ -82,9 +78,11 @@ def build_router() -> Any:
         query: CallbackQuery,
         callback_data: ChoreCb,
         actor: Actor,
+        ctx: ScreenContext,
         deps: BotDeps,
         nav: Navigator,
     ) -> None:
+        lang = ctx.lang
         notice: str | None = None
         try:
             kind = TaskKind(callback_data.kind)
@@ -92,14 +90,14 @@ def build_router() -> Any:
                 actor, callback_data.plant_id, kind, ChoreCadence.normal
             )
         except PermissionDenied:
-            notice = NOT_ALLOWED_LINE
+            notice = COPY.t(lang, "line.not_allowed")
         except NotFound:
-            notice = GONE_PLANT_LINE
+            notice = COPY.t(lang, "chores.gone")
             with suppress(NotFound):  # an archived plant is still there
                 if (await deps.inventory.plant(callback_data.plant_id)).archived_at is not None:
-                    notice = ARCHIVED_LINE
+                    notice = COPY.t(lang, "chores.archived")
         except (ValidationFailed, ValueError):
-            notice = NOT_A_CHORE_LINE
+            notice = COPY.t(lang, "chores.not_a_chore")
         await nav.refresh(notice=notice)
 
     return router

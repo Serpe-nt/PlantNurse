@@ -7,16 +7,17 @@ It adds no care, guard, light or role rule."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date, datetime, timedelta
 from typing import Annotated, Literal, get_args
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from pydantic import BaseModel, ConfigDict
 
 from plantnurse.clock import Clock
 from plantnurse.config import DEFAULTS
 from plantnurse.domain.actor import Actor
+from plantnurse.domain.ai import Translations
 from plantnurse.domain.care_advisor import CareAdvisor, CheckWording
 from plantnurse.domain.engine import Engine, GuardedAdvice
 from plantnurse.domain.enums import (
@@ -26,6 +27,7 @@ from plantnurse.domain.enums import (
     CheckResult,
     ClaimState,
     FeedStrength,
+    Language,
     ObservationKind,
     ReadingLevel,
     ReadingMeaning,
@@ -50,31 +52,17 @@ from plantnurse.domain.services import (
     UndoTarget,
     Users,
 )
-from plantnurse.web.deps import clock, current_actor, local_today, provide
+from plantnurse.web.copy import observation_label, response_label
+from plantnurse.web.deps import clock, current_actor, local_today, provide, state_of
 from plantnurse.web.models import MemberRef, PlantRef
 
 RecordKind = Literal["care", "reading", "growth"]
 Hint = Literal["send_in_chat", "answer_in_chat"]
 WATERING_KINDS = (TaskKind.water, TaskKind.refill)
-# Display wording of the responses that carry no wording of their own (web-api.md 11.1 rule 4).
-RESPONSE_LABELS = {
-    TaskResponse.watered: "Watered",
-    TaskResponse.done: "Done",
-    TaskResponse.nothing_found: "Nothing found",
-    TaskResponse.found_something: "Found something",
-    TaskResponse.not_now: "Not now",
-    TaskResponse.acknowledged: "Acknowledge",
-}
+# The responses that carry no wording of their own get it from web/copy.py (web-api.md 11.1 rule 4).
 HINTS: dict[TaskKind, Hint] = {
     TaskKind.photo_request: "send_in_chat",
     TaskKind.intake_question: "answer_in_chat",
-}
-OBSERVATION_LABELS = {
-    ObservationKind.same: "Same",
-    ObservationKind.better: "Better",
-    ObservationKind.worse: "Worse",
-    ObservationKind.new_growth: "New growth",
-    ObservationKind.symptom_gone: "Symptom gone",
 }
 
 
@@ -190,7 +178,9 @@ class ReadingOut(BaseModel):
     recorded_by: MemberRef
 
 
-def response_options(kind: TaskKind, wording: CheckWording | None) -> tuple[ResponseOption, ...]:
+def response_options(
+    kind: TaskKind, wording: CheckWording | None, lang: Language = Language.en
+) -> tuple[ResponseOption, ...]:
     """What the Mini App offers for a task kind (web-api.md 11.1 rules 1-4); wording is the plant's."""
     options: list[ResponseOption] = []
     for response in TASK_RESPONSES[kind]:
@@ -212,11 +202,15 @@ def response_options(kind: TaskKind, wording: CheckWording | None) -> tuple[Resp
                     )
         elif response is TaskResponse.observed:
             options += [
-                ResponseOption(response=response, label=label, observation=observation)
-                for observation, label in OBSERVATION_LABELS.items()
+                ResponseOption(
+                    response=response,
+                    label=observation_label(lang, observation),
+                    observation=observation,
+                )
+                for observation in ObservationKind
             ]
         else:
-            options.append(ResponseOption(response=response, label=RESPONSE_LABELS[response]))
+            options.append(ResponseOption(response=response, label=response_label(lang, response)))
     return tuple(options)
 
 
@@ -246,7 +240,11 @@ class Composer:
         engine: Engine,
         advisor: CareAdvisor,
         users: Users,
+        lang: Language = Language.en,
+        translations: Callable[[], Translations] | None = None,
     ) -> None:
+        self.lang = lang
+        self._translations = translations
         self.actor = actor
         self.today = today
         self.now = now
@@ -282,9 +280,17 @@ class Composer:
             self._rooms = {room.id: room for room in await self.inventory.rooms()}
         return self._rooms
 
+    async def show(self, texts: Sequence[str]) -> tuple[str, ...]:
+        """Stored English texts in the reader's language (i18n.md 5 rule 6); English never reads the cache.
+        Only for text read straight from Health, DecisionStore, Inventory, Photos or the AI protocols."""
+        if self.lang is Language.en or not texts:
+            return tuple(texts)
+        assert self._translations is not None
+        return await self._translations().show(self.lang, texts)
+
     async def wording(self, plant_id: PlantId) -> CheckWording | None:
         if plant_id not in self._wording:
-            self._wording[plant_id] = await self.advisor.check_wording(plant_id)
+            self._wording[plant_id] = await self.advisor.check_wording(plant_id, lang=self.lang)
         return self._wording[plant_id]
 
     async def item(self, occurrence: Occurrence) -> OccurrenceItem:
@@ -314,7 +320,7 @@ class Composer:
             must_do=self.today >= occurrence.latest_on,
             overdue=self.today > occurrence.latest_on,
             care_state_revision=plant.care_state_revision,
-            responses=response_options(kind, wording),
+            responses=response_options(kind, wording, self.lang),
             snooze_to=tomorrow if limit is not None and tomorrow <= limit else None,
             can_claim=kind in WATERING_KINDS and not active,
             can_release_claim=claim is not None
@@ -412,6 +418,10 @@ class Composer:
         )
         return tuple(a for _, a in ordered)
 
+    async def guarded(self, plant_id: PlantId) -> AdviceOut:
+        """The engine's advice for the plant, worded in the reader's language."""
+        return await self.advice(await self.engine.guarded_advice(plant_id, lang=self.lang))
+
     async def advice(self, advice: GuardedAdvice) -> AdviceOut:
         named = {
             e.member_id
@@ -432,6 +442,7 @@ def ref_of(plant: Plant) -> PlantRef:
 
 
 async def composer(
+    request: Request,
     actor: Annotated[Actor, Depends(current_actor)],
     today: Annotated[date, Depends(local_today)],
     clock_: Annotated[Clock, Depends(clock)],
@@ -442,6 +453,8 @@ async def composer(
     advisor: Annotated[CareAdvisor, Depends(provide(CareAdvisor))],
     users: Annotated[Users, Depends(provide(Users))],
 ) -> Composer:
+    assert actor.member_id is not None  # current_actor admits members only
+    container = state_of(request).container
     return Composer(
         actor=actor,
         today=today,
@@ -452,4 +465,6 @@ async def composer(
         engine=engine,
         advisor=advisor,
         users=users,
+        lang=(await users.member(actor.member_id)).language,
+        translations=lambda: container.get(Translations),
     )

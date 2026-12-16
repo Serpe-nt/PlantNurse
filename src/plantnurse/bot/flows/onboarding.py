@@ -14,6 +14,7 @@ from aiogram import Router
 from aiogram.filters.callback_data import CallbackData
 from aiogram.types import CallbackQuery
 
+from plantnurse.bot.flows.copy import COPY
 from plantnurse.bot.flows.members import InviteNew
 from plantnurse.bot.flows.setup_city import CityEnter
 from plantnurse.bot.flows.setup_common import (
@@ -39,6 +40,7 @@ from plantnurse.domain.bot_framework import (
     ScreenRef,
     View,
 )
+from plantnurse.domain.enums import Language
 
 STEP_COUNT: Final = 4  # city, room, plant, members
 
@@ -57,9 +59,9 @@ class OnbStep(CallbackData, prefix="fob"):
     step: Step
 
 
-def _pass(label: str, step: Step, *, main: bool = False) -> Button:
+def _pass(lang: Language, key: str, step: Step, *, main: bool = False) -> Button:
     return Button(
-        label=label,
+        label=COPY.t(lang, key),
         intent=ButtonIntent.main if main else ButtonIntent.neutral,
         callback_data=OnbStep(step=step).pack(),
     )
@@ -92,58 +94,53 @@ class OnboardingScreen(Screen[NoParams]):
 
     async def render(self, ctx: ScreenContext, params: NoParams) -> View:
         reg = registry_of(self._c)
+        lang = ctx.lang
         step = await pending_step(self._c, ctx.deps, ctx.chat_id)
-        head = "🌿 <b>Let's set up PlantNurse</b>"
-        leave = (cancel_button(),)
+        head = COPY.t(lang, "onb.head")
+        leave = (cancel_button(lang),)
         if step is None:
-            return View(text=f"{head}\nEverything is set up. 🎉", rows=(), back=False)
+            return View(text=COPY.t(lang, "onb.done", head=head), rows=(), back=False)
         if step is Step.welcome:
-            text = (
-                f"{head}\nHi! I'm your household's plant nurse. I keep each plant's care on track "
-                f"and write only when something needs doing.\n\n"
-                f"Four quick steps: your city, a first room, a first plant, and who else helps. "
-                f"You can stop at any step and pick up again later."
-            )
+            text = COPY.t(lang, "onb.welcome", head=head)
             return View(
-                text=text, rows=((_pass("Let's start", step, main=True),), leave), back=False
+                text=text,
+                rows=((_pass(lang, "onb.start", step, main=True),), leave),
+                back=False,
             )
         count = {Step.city: 1, Step.room: 2, Step.plant: 3, Step.members: 4}[step]
-        head = f"{head}\nStep {count} of {STEP_COUNT}"
+        head = COPY.t(lang, "onb.step", head=head, n=count, total=STEP_COUNT)
+        skip = (_pass(lang, "onb.skip", step),)
         if step is Step.city:
-            text = (
-                f"{head} · City\nWhich city are you in? I use it for the weather and for how much "
-                f"sun your windows get. Skip it and everything else still works; light and weather "
-                f"will say they are not available."
-            )
+            text = COPY.t(lang, "onb.city", head=head)
             search = Button(
-                label="📍 Enter my city",
+                label=COPY.t(lang, "onb.enter_city"),
                 intent=ButtonIntent.main,
                 callback_data=CityEnter().pack(),
             )
-            return View(
-                text=text, rows=((search,), (_pass("Skip for now", step),), leave), back=False
-            )
+            return View(text=text, rows=((search,), skip, leave), back=False)
         if step is Step.room:
-            text = (
-                f"{head} · First room\nWhere do your plants live? A few taps tell me the window, "
-                f"so I can judge the light."
+            text = COPY.t(lang, "onb.room", head=head)
+            add = screen_button(
+                reg, COPY.t(lang, "onb.add_room"), "room_setup", intent=ButtonIntent.main
             )
-            add = screen_button(reg, "🏠 Add a room", "room_setup", intent=ButtonIntent.main)
-            return View(text=text, rows=((add,), (_pass("Skip for now", step),), leave), back=False)
+            return View(text=text, rows=((add,), skip, leave), back=False)
         if step is Step.plant:
             if reg.screen("add_plant") is None:
-                text = f"{head} · First plant\nAdd plants from Home."
-                return View(text=text, rows=((_pass("Next", step, main=True),), leave), back=False)
-            text = f"{head} · First plant\nSend me a photo or a name and I will do the rest."
-            add = screen_button(reg, "🌱 Add my first plant", "add_plant", intent=ButtonIntent.main)
-            return View(text=text, rows=((add,), (_pass("Skip for now", step),), leave), back=False)
-        text = (
-            f"{head} · Household\nWho else looks after the plants? Each person gets an invite link "
-            f"that works once. Everyone chooses their own nudges."
-        )
-        invite = Button(label="🔗 Invite someone", callback_data=InviteNew().pack())
+                text = COPY.t(lang, "onb.plant_home", head=head)
+                return View(
+                    text=text, rows=((_pass(lang, "onb.next", step, main=True),), leave), back=False
+                )
+            text = COPY.t(lang, "onb.plant", head=head)
+            add = screen_button(
+                reg, COPY.t(lang, "onb.add_plant"), "add_plant", intent=ButtonIntent.main
+            )
+            return View(text=text, rows=((add,), skip, leave), back=False)
+        text = COPY.t(lang, "onb.household", head=head)
+        invite = Button(label=COPY.t(lang, "members.invite"), callback_data=InviteNew().pack())
         return View(
-            text=text, rows=((invite,), (_pass("Finish", step, main=True),), leave), back=False
+            text=text,
+            rows=((invite,), (_pass(lang, "onb.finish", step, main=True),), leave),
+            back=False,
         )
 
 
@@ -166,20 +163,25 @@ async def checklist_lines(container: Container, ctx: ScreenContext) -> tuple[str
         return ()
     status = await ctx.deps.household.setup_status()
     progress = await read_progress(container, ctx.chat_id)
+    lang = ctx.lang
     missing = []
     if not status.has_location:
-        missing.append("your city (in Settings)")
+        missing.append(COPY.t(lang, "onb.todo.city"))
     if not status.has_room:
-        missing.append("a room (in Rooms)")
+        missing.append(COPY.t(lang, "onb.todo.room"))
     if not status.has_plant:
-        missing.append("a first plant (Add plant)")
+        missing.append(COPY.t(lang, "onb.todo.plant"))
     alone = status.member_count == 1 and status.pending_invites == 0
     if alone and not progress.get("done"):
-        missing.append("household members (in Settings)")
+        missing.append(COPY.t(lang, "onb.todo.members"))
     if not missing:
         return ()
-    guide = "" if progress.get("done") else " Send /start for the guided setup."
-    return (f"🧭 Still to set up: {', '.join(missing)}.{guide}",)
+    guide = "" if progress.get("done") else COPY.t(lang, "onb.guide")
+    return (
+        COPY.t(
+            lang, "onb.todo", missing=COPY.t(lang, "onb.todo_joiner").join(missing), guide=guide
+        ),
+    )
 
 
 def register(ext: BotExtensions) -> None:
@@ -205,7 +207,7 @@ def register(ext: BotExtensions) -> None:
             progress["skipped"] = sorted({*progress.get("skipped", ()), step.value})
         await write_progress(container, ctx.chat_id, progress)
         if step is Step.members:
-            await nav.home(notice="Setup finished. 🌿")
+            await nav.home(notice=COPY.t(ctx.lang, "onb.finished"))
         else:
             await nav.refresh()
 

@@ -76,6 +76,7 @@ class ScreenContext:
     deps: BotDeps
     now: datetime          # aware UTC, from the clock when the update or call started
     today: date            # household-local date of now
+    lang: Language         # the language of the member the screen is drawn for (i18n.md §3)
 
 @dataclass(frozen=True)
 class BotDeps:
@@ -100,6 +101,7 @@ class BotDeps:
     chat: Chat
     plant_router: PlantRouter          # the ai `Router` protocol (ai-routes.md), imported as PlantRouter to avoid aiogram's Router
     ledger: LedgerQueries
+    translations: Translations         # i18n.md §5
     render: Render
     art: ArtLibrary
     events: EventBus                   # container.events (app.md)

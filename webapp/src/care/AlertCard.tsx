@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { t } from '../i18n';
 import { Link } from '../shell/router';
 import type { CareActions } from './actions';
 import { ALERT_LABEL } from './labels';
@@ -19,11 +20,11 @@ export function AlertCard({ alert, actions, timeZone, showPlant = true }: { aler
       </p>
       {alert.acknowledged_by && alert.acknowledged_at ? (
         <p class="hint">
-          Acknowledged by {alert.acknowledged_by.display_name} at {formatWhen(alert.acknowledged_at, timeZone)}
+          {t('care.acknowledgedBy', { name: alert.acknowledged_by.display_name, time: formatWhen(alert.acknowledged_at, timeZone) })}
         </p>
       ) : (
         <button type="button" class="button secondary" disabled={actions.busy} onClick={() => void actions.acknowledge(alert.nudge_id)}>
-          Acknowledge
+          {t('care.acknowledge')}
         </button>
       )}
     </section>

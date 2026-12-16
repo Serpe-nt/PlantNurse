@@ -8,16 +8,20 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from plantnurse.ai.evaluation.cases import Arrange, ReadingSpec, SyntheticImage
+from plantnurse.ai.translations import SqlTranslations
 from plantnurse.domain.actor import SYSTEM
 from plantnurse.domain.ai import (
     DiagnosisRequest,
     GuardCheckOutput,
     RouteRequest,
     RouterOutput,
+    TranslateItem,
+    TranslateOutput,
     WeeklyReviewOutput,
 )
 from plantnurse.domain.enums import (
     CheckKind,
+    Language,
     ReadingLevel,
     ReviewTrend,
     Route,
@@ -168,6 +172,17 @@ async def summarise(h: Harness) -> None:
     await h.rig.idle()
 
 
+async def translate(h: Harness) -> None:
+    translations = SqlTranslations(db=h.db, gateway=h.gateway, clock=h.clock)
+    await translations.request(Language.uk, ("Water it today.", "Mist the <b>leaves</b>."))
+    done = (
+        TranslateItem(id=1, text="Полийте сьогодні."),
+        TranslateItem(id=2, text="Обприскайте <b>листя</b>."),
+    )
+    h.fake.script("translate", ok(TranslateOutput(items=done)))
+    await translations.run_job()
+
+
 DRIVERS: dict[Route, Driver] = {
     Route.identify: identify,
     Route.species_profile: species_profile,
@@ -181,6 +196,7 @@ DRIVERS: dict[Route, Driver] = {
     Route.summarise: summarise,
     Route.photo_compare: photo_compare,
     Route.weekly_review: weekly_review,
+    Route.translate: translate,
 }
 
 

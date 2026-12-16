@@ -35,6 +35,7 @@ TIMEOUT_ROUTER_S: Final = 30.0  # starting value
 TIMEOUT_SUMMARISE_S: Final = 60.0  # starting value
 TIMEOUT_COMPARE_S: Final = 120.0  # starting value
 TIMEOUT_REVIEW_S: Final = 120.0  # starting value
+TIMEOUT_TRANSLATE_S: Final = 60.0  # starting value: one translate batch (i18n.md 5 rule 3)
 TIMEOUT_BATCH_RETRIEVE_S: Final = 60.0  # starting value: one batches.retrieve call
 TIMEOUT_BATCH_RESULTS_S: Final = 120.0  # starting value: reading a batch's result stream
 TIMEOUT_COUNT_TOKENS_S: Final = 60.0  # starting value: count-tokens of block A alone
@@ -231,6 +232,18 @@ _TABLE = (
         image_cap=None,
         prompt_name="review",
         output_models=("WeeklyReviewOutput",),
+    ),
+    _spec(
+        Route.translate,
+        model="claude-haiku-5-5",
+        effort=Effort.low,
+        structured=True,
+        streamed=False,
+        timeout_s=TIMEOUT_TRANSLATE_S,
+        cache=CachePolicy.none,
+        image_cap=None,
+        prompt_name="translate",
+        output_models=("TranslateOutput",),
     ),
 )
 

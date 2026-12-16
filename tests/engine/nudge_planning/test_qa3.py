@@ -15,6 +15,7 @@ from plantnurse.domain.enums import (
     CHORE_KINDS,
     ChoreCadence,
     DeliveryReason,
+    Language,
     NudgeKind,
     NudgeState,
     PestPhase,
@@ -460,7 +461,7 @@ async def test_a_pest_protocols_own_inspection_never_lapses_but_a_watch_beside_i
         await hold_other_chores(nw, p, {TaskKind.pest_check})
     views = {treated: _protocol_view(treated, 7), watched: _protocol_view(watched, 5)}
 
-    async def active(plant_id: PlantId) -> PestProtocolView | None:
+    async def active(plant_id: PlantId, *, lang: Language = Language.en) -> PestProtocolView | None:
         return views.get(plant_id)
 
     nw.care.active_pest_protocol = active  # type: ignore[method-assign]

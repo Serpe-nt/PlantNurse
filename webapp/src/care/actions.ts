@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'preact/hooks';
-import { haptic } from '../shell/haptics';
+import { t } from '../i18n';
 import { formatDay } from '../shell/format';
+import { haptic } from '../shell/haptics';
 import {
   acknowledgeAlert, claimOccurrence, completeOccurrence, logCare, logGrowth, logReading, releaseClaim,
   snoozeOccurrence, undoRecord,
@@ -15,8 +16,6 @@ export type Notice =
   | { kind: 'done'; text: string; record: RecordRef | null; hint: string | null }
   | { kind: 'resolved'; item: OccurrenceItem; out: CompleteOut }
   | { kind: 'changed'; item: OccurrenceItem; option: ResponseOption; out: CompleteOut };
-
-const PHOTO_HINT = 'Send a photo of it in the chat and I will diagnose it.';
 
 export interface CareActions {
   notice: Notice | null;
@@ -74,7 +73,7 @@ export function useCareActions(changed: () => void): CareActions {
       );
       if (!out) return;
       if (out.outcome === 'completed') {
-        done(`Recorded for ${item.plant.nickname}: ${option.label}.`, out.record, out.hint ? PHOTO_HINT : null);
+        done(t('care.recordedFor', { plant: item.plant.nickname, label: option.label }), out.record, out.hint ? t('care.photoHint') : null);
       } else if (out.outcome === 'already_resolved') {
         haptic.warning();
         setNotice({ kind: 'resolved', item, out });
@@ -101,8 +100,8 @@ export function useCareActions(changed: () => void): CareActions {
     async (plantId: number, kind: CareKind, key = `care:${plantId}:${kind}`): Promise<void> => {
       const out = await run(() => write(key, (operationId) => logCare(plantId, kind, operationId)));
       if (!out) return;
-      const closed = out.resolved_occurrence_ids.length > 0 ? ' The open task is done.' : '';
-      done(`Recorded: ${CARE_NOUN[kind] ?? kind}.${closed}`, out.record);
+      const noun = CARE_NOUN[kind] ?? kind;
+      done(t(out.resolved_occurrence_ids.length > 0 ? 'care.recordedClosed' : 'care.recorded', { noun }), out.record);
       changed();
     },
     [run, done, changed],
@@ -138,7 +137,7 @@ export function useCareActions(changed: () => void): CareActions {
     claim: (item) => simple(() => write(`claim:${item.occurrence_id}`, () => claimOccurrence(item.occurrence_id)), null),
     release: (item) => simple(() => write(`release:${item.occurrence_id}`, () => releaseClaim(item.occurrence_id)), null),
     snooze: (item) =>
-      simple(() => write(`snooze:${item.occurrence_id}`, () => snoozeOccurrence(item.occurrence_id)), `Snoozed to ${item.snooze_to ? formatDay(item.snooze_to) : 'tomorrow'}.`),
+      simple(() => write(`snooze:${item.occurrence_id}`, () => snoozeOccurrence(item.occurrence_id)), item.snooze_to ? t('care.snoozedTo', { day: formatDay(item.snooze_to) }) : t('care.snoozedTomorrow')),
     reading: async (plantId, option) => {
       if (!option.check_kind || !option.level) return;
       const { check_kind: checkKind, level } = option;
@@ -146,14 +145,13 @@ export function useCareActions(changed: () => void): CareActions {
         write(`reading:${plantId}:${checkKind}:${level}`, (operationId) => logReading(plantId, checkKind, level, operationId)),
       );
       if (!out) return;
-      const opened = out.opened_watering_id !== null ? ' A watering is due today.' : '';
-      done(`Reading recorded: ${MEANING_TEXT[out.meaning]}.${opened}`, out.record);
+      done(t(out.opened_watering_id !== null ? 'care.readingRecordedOpened' : 'care.readingRecorded', { meaning: MEANING_TEXT[out.meaning] }), out.record);
       changed();
     },
     growth: async (plantId) => {
       const out = await run(() => write(`growth:${plantId}`, (operationId) => logGrowth(plantId, operationId)));
       if (!out) return;
-      done('Recorded: new growth.', out.record);
+      done(t('care.recordedGrowth'), out.record);
       changed();
     },
     acknowledge: (nudgeId) => simple(() => write(`ack:${nudgeId}`, () => acknowledgeAlert(nudgeId)), null),
@@ -162,7 +160,7 @@ export function useCareActions(changed: () => void): CareActions {
       if (!out) return;
       setNotice(null);
       haptic.tap();
-      setNotice({ kind: 'done', text: out.result === 'undone' ? 'Undone.' : 'Already undone.', record: null, hint: null });
+      setNotice({ kind: 'done', text: t(out.result === 'undone' ? 'care.undone' : 'care.alreadyUndone'), record: null, hint: null });
       changed();
     },
   };

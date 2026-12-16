@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from plantnurse.bot.nudges.callbacks import NaCq
+from plantnurse.bot.nudges.copy import COPY
 from plantnurse.bot.nudges.render import WATERINGS, Ctx, ack_button
 from plantnurse.bot.nudges.sheets import advice_changed_lines
 from plantnurse.bot.ui.callbacks import screen_button
+from plantnurse.bot.ui.copy import COPY as UI
+from plantnurse.bot.ui.copy import status_word, task_word, waiting_for
 from plantnurse.bot.ui.links import app_url
 from plantnurse.bot.ui.text import esc
-from plantnurse.bot.ui.theme import STATUS_WORD, TASK_WORD, WAITING_FOR, fmt_date, fmt_time
+from plantnurse.bot.ui.theme import fmt_time
 from plantnurse.domain.bot_framework import (
     Button,
     ButtonIntent,
@@ -19,7 +23,7 @@ from plantnurse.domain.bot_framework import (
     PlantParams,
     View,
 )
-from plantnurse.domain.enums import CareKind, ClaimState, TaskKind, TaskState
+from plantnurse.domain.enums import CareKind, ClaimState, Language, TaskKind, TaskState
 from plantnurse.domain.errors import NotFound
 from plantnurse.domain.ids import PlantId
 from plantnurse.domain.nudges import (
@@ -37,12 +41,13 @@ from plantnurse.domain.nudges import (
     SystemProblemPayload,
     UrgentAlertContent,
 )
+from plantnurse.i18n import fmt_date, fmt_number
 
 OPEN = (TaskState.open, TaskState.snoozed)
 
 
 def when(c: Ctx, at: datetime) -> str:
-    return f"{fmt_date(at.astimezone(ZoneInfo(c.zone)).date())} {fmt_time(at, c.zone)}"
+    return f"{fmt_date(c.lang, at.astimezone(ZoneInfo(c.zone)).date())} {fmt_time(at, c.zone)}"
 
 
 async def plant_name(c: Ctx, plant_id: PlantId) -> str | None:
@@ -62,55 +67,94 @@ def screen_row(c: Ctx, label: str, name: str, params: object | None = None) -> t
 async def alert_view(c: Ctx, nudge: Nudge) -> View:
     content = nudge.content
     assert isinstance(content, UrgentAlertContent)
+    lang = c.lang
     names = [n for n in [await plant_name(c, p) for p in content.plant_ids] if n is not None]
-    subject = esc(names[0]) if names else "A plant"
+    subject = esc(names[0]) if names else COPY.t(lang, "alert.subject")
+    first = (
+        esc(names[0]) if names else COPY.t(lang, "alert.subject_first")
+    )  # where it opens a sentence
     p = content.payload
     if isinstance(p, FrostPayload):
         limit = (
-            f"{subject} can take {p.species_min_c:.0f} °C."
+            COPY.t(
+                lang,
+                "alert.frost_limit",
+                subject=subject,
+                t=fmt_number(lang, p.species_min_c, 0),
+            )
             if p.species_min_c is not None
-            else f"No limit is known for {subject}; a generic one was used (estimate)."
+            else COPY.t(lang, "alert.frost_nolimit", subject=subject)
         )
         title, body = (
-            "❄️ <b>Frost warning</b>",
-            f"Forecast: down to {round(p.forecast_min_c)} °C from {when(c, p.first_cold_hour)}. {limit}",
+            COPY.t(lang, "alert.frost_title"),
+            COPY.t(
+                lang,
+                "alert.frost",
+                t=fmt_number(lang, round(p.forecast_min_c), 0),
+                when=when(c, p.first_cold_hour),
+                limit=limit,
+            ),
         )
     elif isinstance(p, HeatPayload):
         title, body = (
-            "🔥 <b>Heat warning</b>",
-            f"Forecast: up to {p.max_temp_c:.0f} °C from {when(c, p.first_hour)} for {subject}.",
+            COPY.t(lang, "alert.heat_title"),
+            COPY.t(
+                lang,
+                "alert.heat",
+                t=fmt_number(lang, p.max_temp_c, 0),
+                when=when(c, p.first_hour),
+                subject=subject,
+            ),
         )
     elif isinstance(p, GustPayload):
         title, body = (
-            "💨 <b>Strong gusts</b>",
-            f"Forecast: gusts up to {p.max_gust_ms:.0f} m/s from {when(c, p.first_hour)} for {subject}.",
+            COPY.t(lang, "alert.gust_title"),
+            COPY.t(
+                lang,
+                "alert.gust",
+                v=fmt_number(lang, p.max_gust_ms, 0),
+                when=when(c, p.first_hour),
+                subject=subject,
+            ),
         )
     elif isinstance(p, OverdueTroublePayload):
-        title = "🚨 <b>Waiting too long</b>"
-        body = (
-            f"{subject} ({STATUS_WORD[p.status]}) has been waiting for "
-            f"{WAITING_FOR[p.task_kind]} since {fmt_date(p.original_latest_on)}."
+        title = COPY.t(lang, "alert.overdue_title")
+        body = COPY.t(
+            lang,
+            "alert.overdue",
+            subject=first,
+            status=status_word(lang, p.status),
+            waiting=waiting_for(lang, p.task_kind),
+            date=fmt_date(lang, p.original_latest_on),
         )
     else:
         assert isinstance(p, PestsNearbyPayload)
         source = await plant_name(c, p.source_plant_id)
-        pest = p.pest_type.value.replace("_", " ") if p.pest_type is not None else "pests"
-        title = "🐛 <b>Pests nearby</b>"
-        body = f"{esc(source or 'A neighbour')} may have {esc(pest)}. Please look at {subject}."
+        pest = COPY.t(lang, f"pest.{p.pest_type.value if p.pest_type is not None else 'unknown'}")
+        title = COPY.t(lang, "alert.pests_title")
+        body = COPY.t(
+            lang,
+            "alert.pests",
+            source=esc(source or COPY.t(lang, "alert.neighbour")),
+            pest=esc(pest),
+            subject=subject,
+        )
     lines = [title, body]
     if len(names) > 1:
-        lines.append("Also named: " + ", ".join(esc(n) for n in names[1:]) + ".")
+        lines.append(COPY.t(lang, "alert.also", names=", ".join(esc(n) for n in names[1:])))
     rows: list[tuple[Button, ...]] = []
     if nudge.acknowledged_at is not None and nudge.acknowledged_by is not None:
         who = await c.who(nudge.acknowledged_by)
-        lines.append(f"✔ Seen by {esc(who)} at {fmt_time(nudge.acknowledged_at, c.zone)}.")
+        lines.append(
+            COPY.t(lang, "alert.seen", who=esc(who), time=fmt_time(nudge.acknowledged_at, c.zone))
+        )
     else:
-        rows.append((ack_button(nudge.id),))
+        rows.append((ack_button(nudge.id, lang),))
     if isinstance(p, OverdueTroublePayload):
         rows.append(
             screen_row(
                 c,
-                f"{TASK_WORD[p.task_kind]} · open the task",
+                COPY.t(lang, "btn.open_task", task=task_word(lang, p.task_kind)),
                 "action_sheet",
                 OccurrenceParams(occurrence_id=p.occurrence_id),
             )
@@ -118,43 +162,49 @@ async def alert_view(c: Ctx, nudge: Nudge) -> View:
     if names:
         rows.append(
             screen_row(
-                c, f"🪴 Open {names[0]}", "plant_card", PlantParams(plant_id=content.plant_ids[0])
+                c,
+                COPY.t(lang, "btn.open_plant", name=names[0]),
+                "plant_card",
+                PlantParams(plant_id=content.plant_ids[0]),
             )
         )
     return View(text="\n".join(lines), rows=tuple(r for r in rows if r), back=False)
 
 
-def day_word(d: date, today: date) -> str:
-    return f"{d:%A}" if 0 < (d - today).days <= 6 else fmt_date(d)
+def day_word(lang: Language, d: date, today: date) -> str:
+    return fmt_date(lang, d, "weekday") if 0 < (d - today).days <= 6 else fmt_date(lang, d)
 
 
 async def quiet_view(c: Ctx, nudge: Nudge) -> View:
     content = nudge.content
     assert isinstance(content, QuietWeekContent)
+    lang = c.lang
     if content.next_care_day is None:
-        text = "🌿 All good. No care day is planned in the next two weeks."
+        text = COPY.t(lang, "quiet.none")
     else:
-        n = content.plant_count
-        text = (
-            f"🌿 All good. Next care day is likely {day_word(content.next_care_day, content.local_date)} "
-            f"({n} plant{'' if n == 1 else 's'})."
+        text = COPY.n(
+            lang,
+            "quiet.next",
+            content.plant_count,
+            day=day_word(lang, content.next_care_day, content.local_date),
         )
-    rows = [screen_row(c, "📅 Today", "today")]
+    rows = [screen_row(c, UI.t(lang, "nav.today"), "today")]
     url = app_url(c.deps.settings)
     if url is not None:
-        rows.append((Button(label="📱 Open app", web_app=url),))
+        rows.append((Button(label=UI.t(lang, "nav.open_app"), web_app=url),))
     return View(text=text, rows=tuple(r for r in rows if r), back=False)
 
 
 async def claim_view(c: Ctx, nudge: Nudge) -> View:
     content = nudge.content
     assert isinstance(content, ClaimQuestionContent)
+    lang = c.lang
     try:
         occ = await c.deps.tasks.get(content.occurrence_id)
         name = esc((await c.deps.inventory.plant(content.plant_id)).nickname)
     except NotFound:
-        return View(text="That task no longer exists.", back=False)
-    verb = "water" if content.task_kind is TaskKind.water else "refill"
+        return View(text=COPY.t(lang, "claim.gone"), back=False)
+    refill = content.task_kind is not TaskKind.water
     claim = occ.claim
     pending = (
         occ.state in OPEN
@@ -165,22 +215,25 @@ async def claim_view(c: Ctx, nudge: Nudge) -> View:
     if pending:
         oid = occ.id
         return View(
-            text=f"❓ Did you {verb} {name}?",
+            text=COPY.t(lang, "claim.ask_refill" if refill else "claim.ask_water", name=name),
             rows=(
                 (
                     Button(
-                        label="Yes, watered" if verb == "water" else "Yes, refilled",
+                        label=COPY.t(lang, "claim.yes_refill" if refill else "claim.yes_water"),
                         intent=ButtonIntent.done,
                         callback_data=NaCq(act="yes", occurrence_id=oid).pack(),
                     ),
-                    Button(label="Not yet", callback_data=NaCq(act="no", occurrence_id=oid).pack()),
+                    Button(
+                        label=COPY.t(lang, "claim.not_yet"),
+                        callback_data=NaCq(act="no", occurrence_id=oid).pack(),
+                    ),
                 ),
             ),
             back=False,
         )
     if occ.state is TaskState.done:
         who = await c.who(occ.resolved_by)
-        return View(text=f"✅ Thanks. {name} is done: {esc(who)} recorded it.", back=False)
+        return View(text=COPY.t(lang, "claim.thanks_done", name=name, who=esc(who)), back=False)
     if occ.state is TaskState.superseded and occ.kind in WATERINGS:
         # care-rules 5.3: advice changed; the real watering can still be recorded, once
         kind = CareKind.refill if occ.kind is TaskKind.refill else CareKind.water
@@ -189,14 +242,19 @@ async def claim_view(c: Ctx, nudge: Nudge) -> View:
             e.member_id == content.member_id and e.kind is kind and e.voided_at is None
             for e in since
         ):
-            return View(text=f"✅ Thanks. Your {verb} of {name} is recorded.", back=False)
-        lines = [f"❓ {name}", *await advice_changed_lines(c.deps, content.plant_id)]
+            return View(
+                text=COPY.t(
+                    lang, "claim.thanks_refill" if refill else "claim.thanks_water", name=name
+                ),
+                back=False,
+            )
+        lines = [f"❓ {name}", *await advice_changed_lines(c.deps, content.plant_id, lang)]
         return View(
             text="\n".join(lines),
             rows=(
                 (
                     Button(
-                        label="💧 I already watered it",
+                        label=COPY.t(lang, "btn.already"),
                         intent=ButtonIntent.done,
                         callback_data=NaCq(act="yes", occurrence_id=occ.id).pack(),
                     ),
@@ -205,38 +263,70 @@ async def claim_view(c: Ctx, nudge: Nudge) -> View:
             back=False,
         )
     if occ.state in (TaskState.cancelled, TaskState.superseded):
-        return View(text=f"{name} is no longer on the list.", back=False)
-    return View(text=f"Okay, {name} stays open.", back=False)
+        return View(text=COPY.t(lang, "claim.off_list", name=name), back=False)
+    return View(text=COPY.t(lang, "claim.open", name=name), back=False)
 
 
-def month_name(month: str) -> str:
+def money(lang: Language, amount: Decimal) -> str:
+    """Two decimals, exactly as the Decimal rounds them; a decimal comma in Ukrainian."""
+    text = f"{amount:.2f}"
+    return text.replace(".", ",") if lang is Language.uk else text
+
+
+def month_name(lang: Language, month: str) -> str:
     """ "2026-12" as "December 2026"; anything else as it came."""
     year, _, number = month.partition("-")
     if year.isdigit() and number.isdigit() and 1 <= int(number) <= 12:
-        return esc(date(int(year), int(number), 1).strftime("%B %Y"))
+        return esc(fmt_date(lang, date(int(year), int(number), 1), "month"))
     return esc(month)
 
 
 async def admin_view(c: Ctx, nudge: Nudge) -> View:
     content = nudge.content
     assert isinstance(content, AdminNoticeContent)
+    lang = c.lang
     p = content.payload
     rows: list[tuple[Button, ...]] = []
     if isinstance(p, SpendThresholdPayload):
-        text = f"💸 <b>Spend notice</b>\nAI spend for {month_name(p.month)} is ${p.spend_usd:.2f}, over the ${p.threshold_usd:.2f} threshold."
-        rows.append(screen_row(c, "📊 Open stats", "stats") or screen_row(c, "🏠 Home", "home"))
-    elif isinstance(p, NoRecipientPayload):
-        name = await plant_name(c, p.plant_id) or "A plant"
         text = (
-            f"⚠️ <b>Nobody to tell</b>\n{esc(name)} needs {WAITING_FOR[p.task_kind]}, "
-            f"and nobody has had care messages on since {when(c, p.since)}."
+            COPY.t(lang, "admin.spend_title")
+            + "\n"
+            + COPY.t(
+                lang,
+                "admin.spend",
+                month=month_name(lang, p.month),
+                spend=money(lang, p.spend_usd),
+                threshold=money(lang, p.threshold_usd),
+            )
         )
         rows.append(
-            screen_row(c, f"🪴 Open {name}", "plant_card", PlantParams(plant_id=p.plant_id))
+            screen_row(c, COPY.t(lang, "btn.open_stats"), "stats")
+            or screen_row(c, UI.t(lang, "nav.home"), "home")
+        )
+    elif isinstance(p, NoRecipientPayload):
+        name = await plant_name(c, p.plant_id) or COPY.t(lang, "alert.subject_first")
+        text = (
+            COPY.t(lang, "admin.nobody_title")
+            + "\n"
+            + COPY.t(
+                lang,
+                "admin.nobody",
+                name=esc(name),
+                waiting=waiting_for(lang, p.task_kind),
+                when=when(c, p.since),
+            )
+        )
+        rows.append(
+            screen_row(
+                c,
+                COPY.t(lang, "btn.open_plant", name=name),
+                "plant_card",
+                PlantParams(plant_id=p.plant_id),
+            )
         )
     else:
         assert isinstance(p, SystemProblemPayload)
         subject = f" ({esc(p.subject)})" if p.subject else ""
-        text = f"🛠 <b>System problem</b>\n{esc(p.code)}{subject}"
-        rows.append(screen_row(c, "🏠 Home", "home"))
+        text = f"{COPY.t(lang, 'admin.system_title')}\n{esc(p.code)}{subject}"
+        rows.append(screen_row(c, UI.t(lang, "nav.home"), "home"))
     return View(text=text, rows=tuple(r for r in rows if r), back=False)

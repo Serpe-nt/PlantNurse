@@ -16,12 +16,14 @@ from plantnurse.domain.enums import (
     FeedAdvice,
     GrowingMedium,
     IssueKey,
+    Language,
     PlantStatus,
     ReadingMeaning,
     WateringSensitivity,
 )
 from plantnurse.domain.services import CareEntry, Diagnosis, Reading
 from plantnurse.engine.constants import REVIEW_CAP_DAYS
+from plantnurse.engine.guards.copy import COPY
 
 TROUBLE_STATUSES = (PlantStatus.stressed, PlantStatus.critical)
 
@@ -52,10 +54,15 @@ def check_kind_for(
     return CheckKind.finger_depth  # average and the unknown class
 
 
-def medium_noun(medium: GrowingMedium) -> str:
-    return {GrowingMedium.bark: "Bark", GrowingMedium.clay_pebbles_reservoir: "Reservoir"}.get(
-        medium, "Soil"
+def medium_key(medium: GrowingMedium) -> str:
+    """The catalog name of the medium's noun: soil, bark or reservoir."""
+    return {GrowingMedium.bark: "bark", GrowingMedium.clay_pebbles_reservoir: "reservoir"}.get(
+        medium, "soil"
     )
+
+
+def medium_noun(medium: GrowingMedium, lang: Language = Language.en) -> str:
+    return COPY.t(lang, f"noun.{medium_key(medium)}")
 
 
 @dataclass(frozen=True)
@@ -64,9 +71,18 @@ class WaterVerdict:
 
     action: DecisionAction  # water, check_first or skip
     guard: str | None  # the guard that stopped water; None when water is allowed
-    reason: str | None  # display-ready, without the evidence line
+    key: str | None  # the catalog key of the reason; None when water is allowed
     blocker: Reading | None  # the reading that stands in the way, when one does
     watering_blocks: CareEntry | None = None  # the watering inside the last 12 hours
+
+    def text(self, lang: Language = Language.en) -> str | None:
+        """The reason, display-ready, without the evidence line."""
+        return COPY.t(lang, self.key) if self.key is not None else None
+
+    @property
+    def reason(self) -> str | None:
+        """The English reason: what a stored decision keeps (i18n.md rule 3.8)."""
+        return self.text()
 
 
 @dataclass(frozen=True)
@@ -84,12 +100,12 @@ class WaterInputs:
 def water_verdict(i: WaterInputs) -> WaterVerdict:
     """care-rules.md section 4, rules 1-5 and 9, applied in the order of the rule list."""
     refill = i.medium is GrowingMedium.clay_pebbles_reservoir
-    word = "refill" if refill else "watering"
+    word = "refill" if refill else "watering"  # a catalog key part, not a text
     if i.start is not None and i.now - i.start.happened_at < DEFAULTS.no_water_after_watering:
         return WaterVerdict(
             DecisionAction.skip,
             G_TWELVE_HOURS,
-            f"The last {word} was less than 12 hours ago.",
+            f"verdict.twelve_hours.{word}",
             None,
             i.start,
         )
@@ -101,15 +117,10 @@ def water_verdict(i: WaterInputs) -> WaterVerdict:
         if r.meaning is ReadingMeaning.veto and i.now - r.happened_at <= DEFAULTS.veto_window
     ]
     if vetoes:
-        why = (
-            "The reservoir was reported fine"
-            if refill
-            else f"{medium_noun(i.medium)} was reported wet"
-        )
         return WaterVerdict(
             DecisionAction.skip,
             G_WET_VETO,
-            f"{why} in the last 24 hours: no {word} yet.",
+            f"verdict.wet_veto.{medium_key(i.medium)}",
             vetoes[-1],
         )
     current = i.readings[-1] if i.readings else None
@@ -124,7 +135,7 @@ def water_verdict(i: WaterInputs) -> WaterVerdict:
             return WaterVerdict(
                 DecisionAction.check_first,
                 G_CHECK_FIRST,
-                f"Check before any {word}: no check yet.",
+                f"verdict.check_first.none.{word}",
                 None,
             )
         fresh = i.now - current.happened_at <= DEFAULTS.ready_reading_fresh
@@ -132,12 +143,12 @@ def water_verdict(i: WaterInputs) -> WaterVerdict:
             return WaterVerdict(
                 DecisionAction.check_first,
                 G_CHECK_FIRST,
-                f"Check before any {word}: the last check is more than a day old.",
+                f"verdict.check_first.stale.{word}",
                 current,
             )
         if current.meaning is not ReadingMeaning.ready:
             return WaterVerdict(
-                DecisionAction.skip, G_LATEST_NOT_READY, "The latest check says not ready.", current
+                DecisionAction.skip, G_LATEST_NOT_READY, "verdict.latest_not_ready", current
             )
     else:
         recent = [
@@ -150,14 +161,14 @@ def water_verdict(i: WaterInputs) -> WaterVerdict:
             return WaterVerdict(
                 DecisionAction.skip,
                 G_NOT_READY_RECENT,
-                "A check in the last 24 hours said not ready.",
+                "verdict.not_ready_recent",
                 recent[-1],
             )
     if i.rain_blocks:
         return WaterVerdict(
             DecisionAction.check_first,
             G_RAIN,
-            "It rained in the last 24 hours: check before watering.",
+            "verdict.rain",
             None,
         )
     return WaterVerdict(DecisionAction.water, None, None, None)
@@ -166,7 +177,10 @@ def water_verdict(i: WaterInputs) -> WaterVerdict:
 @dataclass(frozen=True)
 class FeedVerdict:
     advice: FeedAdvice
-    reason: str | None  # why it is held; None when not held
+    key: str | None  # the catalog key of why it is held; None when not held
+
+    def text(self, lang: Language = Language.en) -> str | None:
+        return COPY.t(lang, self.key) if self.key is not None else None
 
 
 def feed_verdict(
@@ -187,8 +201,7 @@ def feed_verdict(
         rotten = any(c.issue is IssueKey.overwatering_or_root_rot for c in content.causes)
         if content.nutrient_deficiency and content.roots_sound is not False and not rotten:
             return FeedVerdict(FeedAdvice.half, None)
-    reason = "Dormant: no feeding." if dormant else "No feeding while the plant is in trouble."
-    return FeedVerdict(FeedAdvice.held, reason)
+    return FeedVerdict(FeedAdvice.held, "feed.dormant" if dormant else "feed.trouble")
 
 
 def review_cap(status: PlantStatus) -> int | None:

@@ -31,6 +31,7 @@ class UserRow(Base):
     telegram_user_id: Mapped[int] = mapped_column(unique=True)
     display_name: Mapped[str]
     role: Mapped[e.Role] = mapped_column(EnumText(e.Role))
+    language: Mapped[e.Language] = mapped_column(EnumText(e.Language), server_default="en")
     care_messages_on: Mapped[bool] = mapped_column(server_default=SQL_TRUE)
     urgent_alerts_on: Mapped[bool] = mapped_column(server_default=SQL_TRUE)
     joined_at: Mapped[datetime]

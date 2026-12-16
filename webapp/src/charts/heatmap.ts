@@ -1,5 +1,6 @@
 import { roomToScreen } from '../geometry/frame';
 import type { HeatmapSpotOut, SpotKind } from '../care/types';
+import { labels } from '../i18n';
 
 /** Bin fills, darkest light first. Every bin also carries its number and its legend text (never colour alone). */
 export const BIN_FILL: readonly string[] = ['#2d2a6e', '#2f6690', '#2a9d8f', '#8ab17d', '#e9c46a', '#f4a261'];
@@ -23,11 +24,7 @@ export function visibleSpots(spots: readonly HeatmapSpotOut[], height: number): 
   return spots.filter((s) => s.kind === 'sill' || Math.abs(s.height_m - height) < SAME_HEIGHT_M);
 }
 
-export const SPOT_NAME: Record<SpotKind, string> = {
-  sill: 'on the sill',
-  wall_band: 'along the wall',
-  plant: 'at a plant',
-};
+export const SPOT_NAME = labels<SpotKind>('spot');
 
 export interface Marker {
   spot: HeatmapSpotOut;
@@ -78,5 +75,3 @@ export function markerRadius(markers: readonly Marker[]): number {
   }
   return Math.max(6, Math.min(14, nearest / 2.2));
 }
-
-export const HEATMAP_NOTE = 'Modelled estimates: the daily light on the level plane at the canopy, for the month shown.';

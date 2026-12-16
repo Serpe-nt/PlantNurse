@@ -7,19 +7,11 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from plantnurse.care import constants as k
+from plantnurse.care.copy import CARE
 from plantnurse.care.deps import Deps
 from plantnurse.care.pests import Pests
 from plantnurse.care.store import Protocol, Store
-from plantnurse.care.wording import (
-    CHECKPOINT_WORDING,
-    FEED_HELD,
-    MOVE_HELD,
-    PHOTO_TEXT,
-    REPOT_HELD,
-    RISK_PHOTO_TEXT,
-    WATER_HELD,
-    date_text,
-)
+from plantnurse.care.wording import EN, date_text
 from plantnurse.domain import events as ev
 from plantnurse.domain.actor import SYSTEM
 from plantnurse.domain.ai import RescuePlanResult
@@ -34,6 +26,7 @@ from plantnurse.domain.enums import (
     DecisionAction,
     DiagnosisAction,
     IssueKey,
+    Language,
     ObservationKind,
     PlanKind,
     PlantStatus,
@@ -74,14 +67,14 @@ class Stage:
     action: DiagnosisAction
     wording: str
     observation: ObservationKind | None
+    own: str | None = None  # catalog key when care wrote the wording itself (not the model)
 
 
 @dataclass(frozen=True)
 class Outcome:
     kind: TaskKind | None  # None: no occurrence
     held: bool = False
-    reason: str | None = None
-    wording: str | None = None  # replaces the plan's wording when held
+    key: str | None = None  # catalog key of the reason, which also replaces the plan's wording
 
 
 def stages_of(plan: StagedPlan) -> list[Stage]:
@@ -93,13 +86,17 @@ def stages_of(plan: StagedPlan) -> list[Stage]:
 
 def derive_stages(content: DiagnosisContent) -> list[Stage]:
     """A diagnosis without a staged plan: each typed action at day 0, then the checkpoints (rule 3)."""
-    out: list[tuple[int, DiagnosisAction, str, ObservationKind | None]] = [
-        (0, a.action, a.wording, None)
+    out: list[tuple[int, DiagnosisAction, str, ObservationKind | None, str | None]] = [
+        (0, a.action, a.wording, None, None)
         for a in content.actions
         if a.action is not DiagnosisAction.observe
     ]
     watch = content.follow_up.observation if content.follow_up else ObservationKind.new_growth
-    out += [(d, DiagnosisAction.observe, CHECKPOINT_WORDING, watch) for d in k.CHECKPOINT_DAYS]
+    checkpoint = CARE.t(EN, "plan.checkpoint")  # stored in the task payload: English
+    out += [
+        (d, DiagnosisAction.observe, checkpoint, watch, "plan.checkpoint")
+        for d in k.CHECKPOINT_DAYS
+    ]
     return [Stage(i, *row) for i, row in enumerate(out)]
 
 
@@ -330,7 +327,7 @@ class Recovery:
             max(due, await self.d.today()),  # a late one is due the day it is created (rule 5b)
             f"care:photo:{proto.id}:{n}",
             source_ref=f"episode:{proto.id}",
-            payload=await self._photo_payload(proto.plant_id, PHOTO_TEXT),
+            payload=await self._photo_payload(proto.plant_id, CARE.t(EN, "plan.photo")),
         )
         await self._supersede_other_photos(made)
         data["photo_n"], data["photo_due"] = n, made.due_on.isoformat()
@@ -371,7 +368,7 @@ class Recovery:
                 max(due, today),  # created late: due today; the key keeps the nominal day
                 f"care:photo:risk:{plant.id}:{due.isoformat()}",
                 source_ref=ref,
-                payload=await self._photo_payload(plant.id, RISK_PHOTO_TEXT),
+                payload=await self._photo_payload(plant.id, CARE.t(EN, "plan.risk_photo")),
             )
             await self._supersede_other_photos(made)
 
@@ -437,7 +434,9 @@ class Recovery:
             data["second_opinion_queued"] = True
             await self.s.save(proto)
 
-    async def upgrade_suggestion(self, plant_id: PlantId) -> UpgradeSuggestion | None:
+    async def upgrade_suggestion(
+        self, plant_id: PlantId, lang: Language = EN
+    ) -> UpgradeSuggestion | None:
         plant = await self.d.inventory.plant(plant_id)
         proto = await self.active(plant_id)
         sug = proto.data.get("suggested") if proto is not None else None
@@ -448,8 +447,7 @@ class Recovery:
         to = PlantStatus(sug["to_status"])
         sign = PositiveSign(sug["positive_sign"])
         at = datetime.fromisoformat(sug["positive_sign_at"])
-        what = "New growth" if sign is PositiveSign.growth else "A better photo"
-        when = date_text(await self.d.local(at))
+        when = date_text(lang, await self.d.local(at))
         return UpgradeSuggestion(
             plant_id=plant_id,
             from_status=plant.status,
@@ -458,7 +456,13 @@ class Recovery:
             positive_sign_at=at,
             suggested_at=datetime.fromisoformat(sug["suggested_at"]),
             key=f"upgrade.{to.value}",
-            text=f"{what} on {when} and no new symptoms for 14 days: mark it {to.value}?",
+            text=CARE.n(
+                lang,
+                "upgrade.growth" if sign is PositiveSign.growth else "upgrade.photo",
+                k.UPGRADE_CLEAN.days,
+                when=when,
+                status=CARE.t(lang, f"status.{to.value}"),
+            ),
         )
 
     # -- plans -----------------------------------------------------------------------------------
@@ -495,13 +499,13 @@ class Recovery:
                 )
             )
             if not allowed:
-                return Outcome(None, True, REPOT_HELD, REPOT_HELD)
+                return Outcome(None, True, "plan.repot_held")
         if (
             action is DiagnosisAction.move
             and starts_on + timedelta(days=st.day_offset) < hold_until
             and ctx["issue"] not in (IssueKey.low_light, IssueKey.scorch)
         ):
-            return Outcome(None, True, MOVE_HELD, MOVE_HELD)
+            return Outcome(None, True, "plan.move_held")
         if st.observation is not None:
             return Outcome(TaskKind.rescue_checkpoint)
         if action in NO_OCCURRENCE:
@@ -599,7 +603,7 @@ class Recovery:
             content.issue_key,
         )
 
-    async def current_plan(self, plant_id: PlantId) -> PlanView | None:
+    async def current_plan(self, plant_id: PlantId, lang: Language = EN) -> PlanView | None:
         plant = await self.d.inventory.plant(plant_id)
         entries = [
             e
@@ -618,7 +622,7 @@ class Recovery:
             assert plan is not None and e.plan_kind is not None
             return await self._view(
                 plant, e.plan_kind, stages_of(plan), plan.standing_instructions,
-                await self.d.local(e.happened_at), f"plan:{e.id}", e.id, e.diagnosis_id, issue,
+                await self.d.local(e.happened_at), f"plan:{e.id}", e.id, e.diagnosis_id, issue, lang,
             )  # fmt: skip
         episode = await self.active(plant_id)
         if diagnosis is None or episode is None:
@@ -628,7 +632,7 @@ class Recovery:
         return await self._view(
             plant, PlanKind.staged, stages,
             content.staged_plan.standing_instructions if content.staged_plan else None,
-            await self.d.local(diagnosis.recorded_at), f"diagnosis:{diagnosis.id}", None, diagnosis.id, issue,
+            await self.d.local(diagnosis.recorded_at), f"diagnosis:{diagnosis.id}", None, diagnosis.id, issue, lang,
         )  # fmt: skip
 
     async def _view(
@@ -642,24 +646,34 @@ class Recovery:
         log_id: int | None,
         diagnosis_id: DiagnosisId | None,
         issue: IssueKey | None,
+        lang: Language,
     ) -> PlanView:
         episode = await self.episode(plant.id)
         hold_until = episode.hold_in_place_until if episode else starts_on
         ctx = await self._context(plant.id, issue)
-        advice = await self.d.engine.guarded_advice(plant.id)
+        advice = await self.d.engine.guarded_advice(plant.id, lang=lang)
         open_by_index = {
             (o.payload or {}).get("index"): o.id
             for o in await self.d.tasks.open_for_plant(plant.id)
             if o.source_ref == ref
         }
-        steps = []
+        rows: list[tuple[Stage, bool, str | None, str | None]] = []
         for st in stages:
             out = self._decide(st, ctx, hold_until, starts_on)
-            held, reason, shown = out.held, out.reason, out.wording or st.wording
+            held, key = out.held, out.key or st.own  # key: the wording care wrote, else the model's
             if st.action is DiagnosisAction.water and advice.action is not DecisionAction.water:
-                held, shown = True, WATER_HELD
+                held, key = True, "plan.water_held"
             elif st.action in FEED_ACTIONS and advice.feed.value == "held":
-                held, shown = True, FEED_HELD
+                held, key = True, "plan.feed_held"
+            rows.append((st, held, out.key, key))
+        # model-written wording and instructions come in the reader's language (i18n.md 5 rule 6)
+        model = [st.wording for st, _, _, key in rows if key is None]
+        translated = iter(
+            await self.d.show(lang, [*model, *([instructions] if instructions is not None else [])])
+        )
+        steps = []
+        for st, held, reason, key in rows:
+            shown = CARE.t(lang, key) if key is not None else next(translated)
             steps.append(
                 PlanStepView(
                     day_offset=st.day_offset,
@@ -668,7 +682,7 @@ class Recovery:
                     wording=shown,
                     observation=st.observation,
                     held=held,
-                    held_reason=reason,
+                    held_reason=CARE.t(lang, reason) if reason is not None else None,
                     occurrence_id=OccurrenceId(open_by_index[st.index])
                     if st.index in open_by_index
                     else None,
@@ -681,5 +695,5 @@ class Recovery:
             diagnosis_id=diagnosis_id,
             starts_on=starts_on,
             steps=tuple(steps),
-            standing_instructions=instructions,
+            standing_instructions=next(translated) if instructions is not None else None,
         )

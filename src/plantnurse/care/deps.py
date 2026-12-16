@@ -6,7 +6,7 @@ urgent-alert entry point are all optional at construction: nothing is looked up 
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
@@ -15,9 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from plantnurse.clock import local_date
 from plantnurse.domain.actor import SYSTEM
-from plantnurse.domain.ai import PlantIntelligence, SpeciesKnowledge, SpeciesProfile
+from plantnurse.domain.ai import PlantIntelligence, SpeciesKnowledge, SpeciesProfile, Translations
 from plantnurse.domain.engine import Engine
-from plantnurse.domain.enums import ObservationKind, TaskKind, TaskOrigin
+from plantnurse.domain.enums import Language, ObservationKind, TaskKind, TaskOrigin
 from plantnurse.domain.errors import NotAvailable
 from plantnurse.domain.ids import OccurrenceId, PlantId
 from plantnurse.domain.light_weather import Light, Weather, fallback_dark_months
@@ -99,6 +99,20 @@ class Deps:
     @property
     def alerts(self) -> UrgentAlerts | None:
         return self.c.get(UrgentAlerts) if self.c.has(UrgentAlerts) else None
+
+    @property
+    def translations(self) -> Translations | None:
+        return self.c.get(Translations) if self.c.has(Translations) else None
+
+    async def show(self, lang: Language, texts: Sequence[str]) -> tuple[str, ...]:
+        """Model-written texts in the reader's language (i18n.md 5 rule 6).
+
+        English reads nothing; with no translation service the English text stays.
+        """
+        found = self.translations
+        if lang is Language.en or found is None or not texts:
+            return tuple(texts)
+        return await found.show(lang, texts)
 
     # -- time ----------------------------------------------------------------------------------
     def now(self) -> datetime:

@@ -420,11 +420,13 @@ How: About 1250–2100 ml, soak and drain.
 📍 City: Berlin, Germany
 🕗 Care round 08:00 · evening reminder 19:00
 🌙 Quiet hours 22:00 to 07:00 · routine cut-off 20:00
+Language: English
 --- keyboard
 📍 City | callback | style=None | disabled=no ; 🕗 Times | callback | style=None | disabled=no
 📆 Care days | callback | style=None | disabled=no ; 🌙 Quiet-week note | callback | style=None | disabled=no
 👥 Members | callback | style=None | disabled=no ; 🖼 Art | callback | style=None | disabled=no
 💸 Spend alert | callback | style=None | disabled=no
+🌐 Language | callback | style=None | disabled=no
 ← Back | callback | style=None | disabled=no
 🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
 
@@ -480,11 +482,13 @@ No care day planned yet.
 📍 City: Berlin, Germany
 🕗 Care round 08:00 · evening reminder 19:00
 🌙 Quiet hours 22:00 to 07:00 · routine cut-off 20:00
+Language: English
 --- keyboard
 📍 City | callback | style=None | disabled=no ; 🕗 Times | callback | style=None | disabled=no
 📆 Care days | callback | style=None | disabled=no ; 🌙 Quiet-week note | callback | style=None | disabled=no
 👥 Members | callback | style=None | disabled=no ; 🖼 Art | callback | style=None | disabled=no
 💸 Spend alert | callback | style=None | disabled=no
+🌐 Language | callback | style=None | disabled=no
 ← Back | callback | style=None | disabled=no
 🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
 
@@ -648,9 +652,12 @@ Covers care messages, evening reminders and the quiet-week note.
 
 Urgent alerts: <b>on</b>
 Frost, heat and the like.
+
+Language: English
 --- keyboard
 🔕 Turn off care messages | callback | style=None | disabled=no
 🔕 Turn off urgent alerts | callback | style=None | disabled=no
+🌐 Language | callback | style=None | disabled=no
 ← Back | callback | style=None | disabled=no
 🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
 
@@ -663,9 +670,12 @@ Covers care messages, evening reminders and the quiet-week note.
 
 Urgent alerts: <b>on</b>
 Frost, heat and the like.
+
+Language: English
 --- keyboard
 🔔 Turn on care messages | callback | style=None | disabled=no
 🔕 Turn off urgent alerts | callback | style=None | disabled=no
+🌐 Language | callback | style=None | disabled=no
 ← Back | callback | style=None | disabled=no
 🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
 

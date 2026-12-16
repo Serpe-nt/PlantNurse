@@ -18,6 +18,7 @@ from plantnurse.domain.care_advisor import (
 from plantnurse.domain.enums import (
     BestSpotOutcome,
     Effort,
+    Language,
     LightBand,
     PlantStatus,
     ReportTrend,
@@ -73,7 +74,7 @@ def advice(
 
 
 def script_best_spot(h: Harness, answer: BestSpotAdvice) -> None:
-    async def best_spot(plant_id: PlantId) -> BestSpotAdvice:
+    async def best_spot(plant_id: PlantId, *, lang: Language = Language.en) -> BestSpotAdvice:
         return answer
 
     h.world.advisor.best_spot = best_spot  # type: ignore[method-assign]
@@ -136,7 +137,7 @@ def script_report(h: Harness, built: MonthlyReport | None, *, seen: set[int] | N
     opened: set[int] = seen if seen is not None else set()
     advisor = h.world.advisor
 
-    async def latest_report() -> MonthlyReport | None:
+    async def latest_report(*, lang: Language = Language.en) -> MonthlyReport | None:
         return built
 
     async def report_unseen(member_id: Any) -> bool:

@@ -19,6 +19,7 @@ from plantnurse.domain.enums import (
     DecisionAction,
     EvidenceKind,
     FeedAdvice,
+    Language,
     PlantStatus,
     ReadingMeaning,
     TaskKind,
@@ -36,6 +37,7 @@ from plantnurse.domain.services import (
     ServicesBundle,
 )
 from tests.fakes.household import CANONICAL_HOUSEHOLD
+from tests.fakes.lang import mark
 
 NO_SNOOZE = (
     TaskKind.follow_up,
@@ -57,6 +59,7 @@ class RulesGuard:
         self.clock = clock
         self.classes: dict[PlantId, WateringSensitivity | None] = {}
         self.checks: dict[OccurrenceId, CompletionCheck] = {}  # scripted answers
+        self.langs: list[Language] = []  # the language each can_complete call was asked in
         self.feed = FeedAdvice.full
 
     def know(self, ids: Mapping[str, int]) -> None:
@@ -117,10 +120,11 @@ class RulesGuard:
         return (await self._verdict(plant_id, with_reading))[0]
 
     async def can_complete(
-        self, occurrence_id: OccurrenceId, seen_care_revision: int
+        self, occurrence_id: OccurrenceId, seen_care_revision: int, *, lang: Language = Language.en
     ) -> CompletionCheck:
+        self.langs.append(lang)
         if occurrence_id in self.checks:
-            return self.checks[occurrence_id]
+            return mark(lang, self.checks[occurrence_id])
         occ = await self.bundle.tasks.get(occurrence_id)
         if occ.state not in (TaskState.open, TaskState.snoozed):
             assert occ.resolved_at is not None and occ.resolved_via is not None
@@ -152,7 +156,10 @@ class RulesGuard:
                         record_ref=None,
                     ),
                 )
-                return AdviceChanged(current_action=DecisionAction.check_first, evidence=evidence)
+                return mark(
+                    lang,
+                    AdviceChanged(current_action=DecisionAction.check_first, evidence=evidence),
+                )
         return Fine()
 
     # -- the slice of Engine services use ----------------------------------------------------------

@@ -8,16 +8,18 @@ from aiogram import Router
 from aiogram.types import CallbackQuery
 
 from plantnurse.bot.insights.callbacks import RichCb
-from plantnurse.bot.insights.constants import REPORT_BADGE, REPORT_PLANTS_PER_PAGE
+from plantnurse.bot.insights.constants import REPORT_PLANTS_PER_PAGE
+from plantnurse.bot.insights.copy import COPY
 from plantnurse.bot.insights.images import art_photo
 from plantnurse.bot.insights.rich import send_view
 from plantnurse.bot.registry import registry_of
 from plantnurse.bot.ui.callbacks import screen_callback
+from plantnurse.bot.ui.copy import status_word
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.out import TelegramOut
 from plantnurse.bot.ui.paging import page_row, paginate
 from plantnurse.bot.ui.text import esc
-from plantnurse.bot.ui.theme import STATUS_MARK, STATUS_WORD
+from plantnurse.bot.ui.theme import STATUS_MARK
 from plantnurse.container import Container
 from plantnurse.domain.bot_framework import (
     BotDeps,
@@ -32,47 +34,41 @@ from plantnurse.domain.bot_framework import (
     View,
 )
 from plantnurse.domain.care_advisor import MonthlyReport, ReportRisk
-from plantnurse.domain.enums import ReportTrend, StandingRiskKind
+from plantnurse.domain.enums import Language, ReportTrend, StandingRiskKind
+from plantnurse.i18n import fmt_date
 
-TREND_WORD = {
-    ReportTrend.recovering: "recovering",
-    ReportTrend.stable: "stable",
-    ReportTrend.declining: "declining",
-}
+TREND_WORD = {t: COPY.t(Language.en, f"report.trend.{t.value}") for t in ReportTrend}  # English
 TREND_MARK = {ReportTrend.recovering: "📈", ReportTrend.stable: "▫️", ReportTrend.declining: "📉"}
-RISK_WORD = {
-    StandingRiskKind.no_drainage: "no drainage hole",
-    StandingRiskKind.pot_too_large: "pot too large",
-    StandingRiskKind.too_dark: "too dark",
-    StandingRiskKind.scorch_risk: "scorch risk",
-    StandingRiskKind.radiator: "next to a radiator",
-    StandingRiskKind.cold_draught: "cold draught",
-    StandingRiskKind.species_unknown: "species not identified",
-    StandingRiskKind.chronically_wet: "stays too wet",
-    StandingRiskKind.dries_too_fast: "dries out too fast",
-    StandingRiskKind.new_to_home: "new to the home",
-    StandingRiskKind.outgrown_pot: "outgrown its pot",
-}
+RISK_WORD = {k: COPY.t(Language.en, f"report.risk.{k.value}") for k in StandingRiskKind}  # English
 
 
 class ReportParams(ScreenParams):
     page: int = 0
 
 
-def month_label(month: str) -> str:
+def month_label(month: str, lang: Language = Language.en) -> str:
     year, number = month.split("-")
-    return date(int(year), int(number), 1).strftime("%B %Y")
+    return fmt_date(lang, date(int(year), int(number), 1), "month")
 
 
 def report_lines(
-    report: MonthlyReport, names: dict[int, str], page: int
+    report: MonthlyReport, names: dict[int, str], page: int, lang: Language = Language.en
 ) -> tuple[list[str], int, int]:
     """The report as HTML lines for one page of plants: (lines, page, pages)."""
     counts = {t: sum(1 for p in report.plants if p.trend is t) for t in ReportTrend}
     lines = [
-        f"📋 <b>Health report · {esc(month_label(report.month))}</b>",
+        COPY.t(lang, "report.title", month=esc(month_label(report.month, lang))),
         esc(report.headline),
-        " · ".join(f"{TREND_MARK[t]} {counts[t]} {TREND_WORD[t]}" for t in ReportTrend),
+        " · ".join(
+            COPY.t(
+                lang,
+                "report.trend_count",
+                mark=TREND_MARK[t],
+                n=counts[t],
+                word=COPY.t(lang, f"report.trend.{t.value}"),
+            )
+            for t in ReportTrend
+        ),
     ]
     shown = paginate(report.plants, page, REPORT_PLANTS_PER_PAGE)
     if shown.items:
@@ -81,49 +77,66 @@ def report_lines(
         change = (
             ""
             if p.status_start is p.status_end
-            else f" · {STATUS_WORD[p.status_start]} to {STATUS_WORD[p.status_end]}"
+            else COPY.t(
+                lang,
+                "report.change",
+                a=status_word(lang, p.status_start),
+                b=status_word(lang, p.status_end),
+            )
         )
-        flag = " · declining for two months" if p.declining_two_months else ""
+        flag = COPY.t(lang, "report.declining2") if p.declining_two_months else ""
         name = names.get(int(p.plant_id), p.name)
         lines.append(
-            f"{TREND_MARK[p.trend]} <b>{esc(name)}</b>: {TREND_WORD[p.trend]}"
-            f" {STATUS_MARK[p.status_end]}{change}{flag}"
+            COPY.t(
+                lang,
+                "report.plant",
+                mark=TREND_MARK[p.trend],
+                name=esc(name),
+                trend=COPY.t(lang, f"report.trend.{p.trend.value}"),
+                status=STATUS_MARK[p.status_end],
+                change=change,
+                flag=flag,
+            )
         )
     if shown.page == 0:
-        lines += ["", "<b>Risks</b>"]
-        lines.append(f"Opened: {_risks(report.risks_opened)}")
-        lines.append(f"Closed: {_risks(report.risks_closed)}")
-        lines += ["", "<b>Care items</b>"]
+        lines += ["", COPY.t(lang, "report.risks")]
+        lines.append(COPY.t(lang, "report.opened", risks=_risks(report.risks_opened, lang)))
+        lines.append(COPY.t(lang, "report.closed", risks=_risks(report.risks_closed, lang)))
+        lines += ["", COPY.t(lang, "report.items")]
         lines.append(
-            f"Done on time: {report.done_on_time} · done late: {report.done_late}"
-            f" · skipped: {report.skipped}"
+            COPY.t(
+                lang,
+                "report.items_line",
+                a=report.done_on_time,
+                b=report.done_late,
+                c=report.skipped,
+            )
         )
     return lines, shown.page, shown.pages
 
 
-def _risks(risks: tuple[ReportRisk, ...]) -> str:
+def _risks(risks: tuple[ReportRisk, ...], lang: Language = Language.en) -> str:
     if not risks:
-        return "none"
-    words = [RISK_WORD[r.kind] for r in risks]
-    return f"{len(words)} ({esc(', '.join(sorted(set(words))))})"
+        return COPY.t(lang, "report.none")
+    words = [COPY.t(lang, f"report.risk.{r.kind.value}") for r in risks]
+    return COPY.t(lang, "report.risk_count", n=len(words), words=esc(", ".join(sorted(set(words)))))
 
 
 async def report_view(container: Container, ctx: ScreenContext, page: int) -> View:
     deps = ctx.deps
-    report = await deps.care_advisor.latest_report()
+    lang = ctx.lang
+    report = await deps.care_advisor.latest_report(lang=lang)
     if report is None:
-        text = (
-            "📋 <b>Health report</b>\nNo report yet. The first one is built on the 1st of next "
-            "month, and I will mention it in a care message."
-        )
+        text = COPY.t(lang, "report.empty")
         return View(text=text, photo=await art_photo(deps, "ui:empty.report"))
     plants = {int(p.id): p.nickname for p in await deps.inventory.plants()}
-    lines, page, _pages = report_lines(report, plants, page)
+    lines, page, _pages = report_lines(report, plants, page, lang)
     reg = registry_of(container)
     rows: list[tuple[Button, ...]] = []
     nav_row = page_row(
         paginate(report.plants, page, REPORT_PLANTS_PER_PAGE),
         lambda n: screen_callback(reg, "health_report", ReportParams(page=n)),
+        lang,
     )
     if nav_row:
         rows.append(nav_row)
@@ -131,7 +144,7 @@ async def report_view(container: Container, ctx: ScreenContext, page: int) -> Vi
         rows.append(
             (
                 Button(
-                    label="📄 Send as a rich message",
+                    label=COPY.t(lang, "report.rich"),
                     intent=ButtonIntent.main,
                     callback_data=RichCb().pack(),
                 ),
@@ -162,7 +175,7 @@ async def badge_lines(ctx: ScreenContext) -> tuple[str, ...]:
     member = ctx.actor.member_id
     if member is None or not await ctx.deps.care_advisor.report_unseen(member):
         return ()
-    return (REPORT_BADGE,)
+    return (COPY.t(ctx.lang, "help.badge_report"),)
 
 
 def build_router(container: Container) -> Router:
@@ -177,7 +190,7 @@ def build_router(container: Container) -> Router:
         while True:
             view = await report_view(container, ctx, page)
             await send_view(out, deps.settings, query.from_user.id, View(text=view.text))
-            report = await deps.care_advisor.latest_report()
+            report = await deps.care_advisor.latest_report(lang=ctx.lang)
             pages = paginate(report.plants if report else (), page, REPORT_PLANTS_PER_PAGE).pages
             page += 1
             if page >= pages:

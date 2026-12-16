@@ -22,7 +22,7 @@ from PIL import Image, ImageDraw
 
 from plantnurse.clock import Clock
 from plantnurse.domain.canonical import content_hash
-from plantnurse.domain.enums import RenderKind
+from plantnurse.domain.enums import Language, RenderKind
 from plantnurse.domain.errors import NotFound, ValidationFailed
 from plantnurse.domain.ids import AttachmentId, PlantId, RoomId
 from plantnurse.domain.render import RENDER_SIZES, Render, RenderResult
@@ -137,7 +137,10 @@ class FakeRender:
         data: dict[str, object],
         plant_id: PlantId | None,
         attachments: tuple[AttachmentId, ...],
+        lang: Language = Language.en,
     ) -> RenderResult:
+        if lang is not Language.en:  # English keys stay as they were (i18n.md section 4)
+            data = {**data, "language": lang}
         key = content_hash(
             {
                 "kind": kind,
@@ -166,7 +169,7 @@ class FakeRender:
             telegram_file_id=row.telegram_file_id,
         )
 
-    async def plant_card(self, plant_id: PlantId) -> RenderResult:
+    async def plant_card(self, plant_id: PlantId, *, lang: Language = Language.en) -> RenderResult:
         self.calls.append("plant_card")
         p = self._plant(plant_id)
         return await self._result(
@@ -179,9 +182,10 @@ class FakeRender:
             },
             plant_id,
             (p.photo,) if p.photo is not None else (),
+            lang,
         )
 
-    async def room_map(self, room_id: RoomId) -> RenderResult:
+    async def room_map(self, room_id: RoomId, *, lang: Language = Language.en) -> RenderResult:
         self.calls.append("room_map")
         room = self._rooms.get(room_id)
         if room is None:
@@ -191,9 +195,10 @@ class FakeRender:
             {"room_id": room_id, "room": room, "sun_path": self._location},
             None,
             (),
+            lang,
         )
 
-    async def sun_chart(self, plant_id: PlantId) -> RenderResult:
+    async def sun_chart(self, plant_id: PlantId, *, lang: Language = Language.en) -> RenderResult:
         self.calls.append("sun_chart")
         p = self._plant(plant_id)
         return await self._result(
@@ -205,9 +210,12 @@ class FakeRender:
             },
             plant_id,
             (),
+            lang,
         )
 
-    async def health_timeline(self, plant_id: PlantId, days: int = 90) -> RenderResult:
+    async def health_timeline(
+        self, plant_id: PlantId, days: int = 90, *, lang: Language = Language.en
+    ) -> RenderResult:
         self.calls.append("health_timeline")
         p = self._plant(plant_id)
         if not 1 <= days <= 365:
@@ -218,6 +226,7 @@ class FakeRender:
             {"plant_id": plant_id, "nickname": p.nickname, "days": days, "end_on": today},
             plant_id,
             (p.photo,) if p.photo is not None else (),
+            lang,
         )
 
     async def set_file_id(self, key: str, file_id: str) -> None:

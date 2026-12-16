@@ -9,6 +9,7 @@ from aiogram import Router
 
 from plantnurse.bot.flows import (
     join,
+    language,
     members,
     my_nudges,
     onboarding,
@@ -26,5 +27,5 @@ def register_bot(ext: BotExtensions) -> None:
     register_cancel(common)
     ext.routers.add(common)
     ext.callbacks.add(FlowCancel)
-    for module in (setup_city, members, onboarding, rooms, join, my_nudges, settings):
+    for module in (setup_city, members, onboarding, rooms, join, my_nudges, settings, language):
         module.register(ext)

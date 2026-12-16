@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 from aiogram import BaseMiddleware
 from aiogram.types import TelegramObject, Update
 
-from plantnurse.bot.ui.constants import STALE_BUTTON_LINE
+from plantnurse.bot.ui.copy import line
 from plantnurse.domain.ids import MAX_ID
 
 if TYPE_CHECKING:
@@ -40,5 +40,6 @@ class StaleData(BaseMiddleware):
         chat = data.get("event_chat")
         if query is None or not query.data or chat is None or not forged(query.data):
             return await handler(event, data)
-        await self._rt.navigator(data["actor"], chat.id).refresh(notice=STALE_BUTTON_LINE)
+        lang = await self._rt.language(data["actor"])
+        await self._rt.navigator(data["actor"], chat.id).refresh(notice=line(lang, "stale_button"))
         return None

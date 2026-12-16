@@ -19,16 +19,13 @@ from plantnurse.bot.plants.common import (
     photo_failure_line,
     photo_op_id,
     photo_part,
+    shown,
 )
-from plantnurse.bot.plants.constants import (
-    CANCEL_LABEL,
-    IDENTIFY_MAX_PHOTOS,
-    NAME_MAX,
-    NAME_TOO_LONG_LINE,
-    NOT_A_PHOTO_LINE,
-)
+from plantnurse.bot.plants.constants import IDENTIFY_MAX_PHOTOS, NAME_MAX
+from plantnurse.bot.plants.copy import COPY
 from plantnurse.bot.plants.states import AddStates
 from plantnurse.bot.screens.plant_card import mark_card_opened
+from plantnurse.bot.ui.copy import COPY as UI
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.out import TelegramOut
 from plantnurse.bot.ui.text import esc
@@ -45,24 +42,22 @@ from plantnurse.domain.bot_framework import (
     ScreenContext,
     View,
 )
-from plantnurse.domain.enums import LazyFact, PhotoSource
+from plantnurse.domain.enums import Language, LazyFact, PhotoSource
 from plantnurse.domain.errors import AIError, ValidationFailed
 from plantnurse.domain.ids import AttachmentId, PlantId, RoomId, SpeciesKey
 from plantnurse.domain.services import NewPlant, Plant
 
 logger = logging.getLogger(__name__)
 GROUP = "AddStates"
-SOURCE_SUFFIX = {"both": " · Pl@ntNet agrees", "plantnet": " · from Pl@ntNet"}
-PLANTNET_ASKED = "Pl@ntNet was asked too."
-PLANTNET_SILENT = "Pl@ntNet did not answer this time."
+SOURCE_SUFFIX = {"both": "add.src_both", "plantnet": "add.src_plantnet"}  # catalog keys by source
 
 
 def _cb(act: str, ref_id: int = 0) -> str:
     return AddCb(act=act, ref_id=ref_id).pack()
 
 
-def _cancel() -> tuple[Button, ...]:
-    return (Button(label=CANCEL_LABEL, callback_data=_cb("cancel")),)
+def _cancel(lang: Language) -> tuple[Button, ...]:
+    return (Button(label=UI.t(lang, "nav.cancel"), callback_data=_cb("cancel")),)
 
 
 async def _plantnet_line(ctx: ScreenContext, data: dict[str, Any]) -> str | None:
@@ -71,7 +66,9 @@ async def _plantnet_line(ctx: ScreenContext, data: dict[str, Any]) -> str | None
         return None
     if not (await ctx.deps.household.settings()).plantnet_on:
         return None
-    return PLANTNET_ASKED if data.get("consulted") else PLANTNET_SILENT
+    return COPY.t(
+        ctx.lang, "add.plantnet_asked" if data.get("consulted") else "add.plantnet_silent"
+    )
 
 
 class AddPlantScreen(Screen[NoParams]):
@@ -91,32 +88,30 @@ class AddPlantScreen(Screen[NoParams]):
 
     async def render(self, ctx: ScreenContext, params: NoParams) -> View:
         step, data = await self._flows.step(ctx.chat_id, GROUP)
-        head = "🌱 <b>Add a plant</b>"
+        lang = ctx.lang
+        head = COPY.t(lang, "add.head")
         if step == "busy":
-            return View(text=f"{head}\nLooking at your photos…", rows=(_cancel(),))
+            return View(text=f"{head}\n{COPY.t(lang, 'add.busy')}", rows=(_cancel(lang),))
         if step == "pick":
-            return self._pick(head, data)
+            return self._pick(lang, head, data)
         if step == "cands":
             return await self._cands(ctx, head, data)
         if step == "typing":
-            return View(text=f"{head}\nType the plant's name.", rows=(_cancel(),))
+            return View(text=f"{head}\n{COPY.t(lang, 'add.typing')}", rows=(_cancel(lang),))
         if step == "room":
             return await self._room(ctx, head, data)
         if step == "done":
             return await self._done(ctx, head, data)
         return View(
-            text=(
-                f"{head}\nSend a photo, or up to ten in one album for one plant, "
-                "and I will try to tell what it is."
-            ),
+            text=f"{head}\n{COPY.t(lang, 'add.start')}",
             rows=(
-                (Button(label="📝 Add without a photo", callback_data=_cb("nophoto")),),
-                _cancel(),
+                (Button(label=COPY.t(lang, "add.no_photo"), callback_data=_cb("nophoto")),),
+                _cancel(lang),
             ),
         )
 
     @staticmethod
-    def _pick(head: str, data: dict[str, Any]) -> View:
+    def _pick(lang: Language, head: str, data: dict[str, Any]) -> View:
         chosen: list[int] = data.get("pick", [])
         atts: list[int] = data.get("atts", [])
         buttons = tuple(
@@ -131,60 +126,68 @@ class AddPlantScreen(Screen[NoParams]):
             rows.append(
                 (
                     Button(
-                        label=f"Identify with {len(chosen)}",
+                        label=COPY.t(lang, "add.identify_with", count=len(chosen)),
                         intent=ButtonIntent.main,
                         callback_data=_cb("go"),
                     ),
                 )
             )
-        text = (
-            f"{head}\nYou sent {len(atts)} photos. Pick up to {IDENTIFY_MAX_PHOTOS} that show the "
-            "plant best; all of them are kept."
-        )
-        return View(text=text, rows=(*rows, _cancel()))
+        text = f"{head}\n{COPY.n(lang, 'add.pick', len(atts), max=IDENTIFY_MAX_PHOTOS)}"
+        return View(text=text, rows=(*rows, _cancel(lang)))
 
     @staticmethod
     async def _cands(ctx: ScreenContext, head: str, data: dict[str, Any]) -> View:
+        lang = ctx.lang
         lines = [head]
         rows: list[tuple[Button, ...]] = []
         if data.get("unavailable"):
-            lines.append("I cannot identify plants right now.")
-            rows.append((Button(label="⌨ Type the name instead", callback_data=_cb("name")),))
+            lines.append(COPY.t(lang, "add.cannot_identify"))
+            rows.append(
+                (Button(label=COPY.t(lang, "add.type_instead"), callback_data=_cb("name")),)
+            )
             if data.get("atts"):
-                rows.append((Button(label="🔁 Try again", callback_data=_cb("retry")),))
+                rows.append((Button(label=COPY.t(lang, "add.retry"), callback_data=_cb("retry")),))
         else:
             cands: list[dict[str, Any]] = data.get("cands", [])
             if cands:
-                lines.append("Is it one of these? These are guesses, not facts.")
+                lines.append(COPY.t(lang, "add.guesses"))
+                # the common names are model-written English: shown in the reader's language, stored as they are
+                named = iter(
+                    await shown(ctx.deps, lang, *(c["common"] for c in cands if c["common"]))
+                )
                 for cand in cands:
-                    label = f"{cand['common'] or cand['sci']} · {round(cand['conf'] * 100)}%"
-                    label += SOURCE_SUFFIX.get(cand.get("src", ""), "")
+                    common = next(named) if cand["common"] else None
+                    label = f"{common or cand['sci']} · {round(cand['conf'] * 100)}%"
+                    if suffix := SOURCE_SUFFIX.get(cand.get("src", "")):
+                        label += COPY.t(lang, suffix)
                     rows.append((Button(label=label, callback_data=_cb("cand", cand["id"])),))
                 if line := await _plantnet_line(ctx, data):
                     lines.append(line)
                 rows.append(
-                    (Button(label="None of these (type a name)", callback_data=_cb("none")),)
+                    (Button(label=COPY.t(lang, "add.none_of_these"), callback_data=_cb("none")),)
                 )
             else:
-                lines.append("I could not tell what this is.")
+                lines.append(COPY.t(lang, "add.could_not_tell"))
                 if data.get("advice"):
-                    lines.append(esc(data["advice"]))
-                rows.append((Button(label="⌨ Type the name", callback_data=_cb("none")),))
-            rows.append((Button(label="Not sure yet", callback_data=_cb("unsure")),))
+                    lines.append(esc((await shown(ctx.deps, lang, data["advice"]))[0]))
+                rows.append(
+                    (Button(label=COPY.t(lang, "add.type_name"), callback_data=_cb("none")),)
+                )
+            rows.append((Button(label=COPY.t(lang, "add.not_sure"), callback_data=_cb("unsure")),))
         if data.get("problems"):
-            lines.append("⚠️ I can see signs of trouble in the photo.")
-        return View(text="\n".join(lines), rows=(*rows, _cancel()))
+            lines.append(COPY.t(lang, "add.trouble"))
+        return View(text="\n".join(lines), rows=(*rows, _cancel(lang)))
 
     @staticmethod
     async def _room(ctx: ScreenContext, head: str, data: dict[str, Any]) -> View:
         deps = ctx.deps
+        lang = ctx.lang
         species = data.get("species")
-        what = esc(species["name"]) if species and species.get("name") else "this plant"
         rooms = await deps.inventory.rooms()
         if not rooms:
             return View(
-                text=f"{head}\nThere is no room yet. Ask the admin to add one under Rooms.",
-                rows=(_cancel(),),
+                text=f"{head}\n{COPY.t(lang, 'add.no_room')}",
+                rows=(_cancel(lang),),
             )
         rows: list[tuple[Button, ...]] = []
         last = (
@@ -193,34 +196,47 @@ class AddPlantScreen(Screen[NoParams]):
             else None
         )
         if last is not None:
-            rows.append((Button(label="↩ Same as the last plant", callback_data=_cb("last")),))
+            rows.append(
+                (Button(label=COPY.t(lang, "add.same_as_last"), callback_data=_cb("last")),)
+            )
         rows += [
             (Button(label=room.name, callback_data=_cb("room", int(room.id))),) for room in rooms
         ]
-        return View(text=f"{head}\nWhere does {what} live?", rows=(*rows, _cancel()))
+        if species and species.get("name"):
+            where = COPY.t(lang, "add.where", what=esc(species["name"]))
+        else:
+            where = COPY.t(lang, "add.where_plain")
+        return View(text=f"{head}\n{where}", rows=(*rows, _cancel(lang)))
 
     @staticmethod
     async def _done(ctx: ScreenContext, head: str, data: dict[str, Any]) -> View:
         deps = ctx.deps
+        lang = ctx.lang
         plant = await deps.inventory.plant(data["plant_id"])
-        lines = [f"{head}\n✅ Added <b>{esc(plant.nickname)}</b>."]
+        lines = [f"{head}\n{COPY.t(lang, 'add.added', name=esc(plant.nickname))}"]
         if await deps.inventory.next_missing_fact(plant.id) is not None:
-            lines.append("I will ask the rest later.")
+            lines.append(COPY.t(lang, "add.ask_rest"))
         rows: list[tuple[Button, ...]] = []
         if data.get("problems"):
-            lines.append("⚠️ I saw signs of trouble in the photo. Want a closer look?")
+            lines.append(COPY.t(lang, "add.trouble_done"))
             rows.append(
                 (
                     Button(
-                        label="🩺 Triage",
+                        label=COPY.t(lang, "log.triage"),
                         intent=ButtonIntent.main,
                         callback_data=TriCb(act="start", plant_id=plant.id).pack(),
                     ),
                 )
             )
-        rows.append((Button(label="🪴 Open plant", callback_data=_cb("open", int(plant.id))),))
-        rows.append((Button(label="🌱 Add several", callback_data=_cb("more")),))
-        rows.append((Button(label="Done", callback_data=_cb("cancel")),))
+        rows.append(
+            (
+                Button(
+                    label=COPY.t(lang, "add.open_plant"), callback_data=_cb("open", int(plant.id))
+                ),
+            )
+        )
+        rows.append((Button(label=COPY.t(lang, "add.several"), callback_data=_cb("more")),))
+        rows.append((Button(label=COPY.t(lang, "add.done"), callback_data=_cb("cancel")),))
         return View(text="\n".join(lines), rows=tuple(rows))
 
 
@@ -232,11 +248,12 @@ async def ingest(
     nav: Navigator,
     out: TelegramOut,
     state: FSMContext,
+    lang: Language,
 ) -> None:
     """Store a batch of photos as unlinked uploads, then identify (or let the member pick three)."""
     parts = [(m, found) for m in batch.messages if (found := photo_part(m)) is not None]
     if not parts:
-        await nav.refresh(notice=NOT_A_PHOTO_LINE)
+        await nav.refresh(notice=COPY.t(lang, "line.not_a_photo"))
         return
     ops = [photo_op_id(m, found[1]) for m, found in parts]
     data = await state.get_data()
@@ -267,7 +284,7 @@ async def ingest(
     except (ValidationFailed, PhotoFetchFailed) as exc:
         await state.set_state(None)
         await state.set_data({"seen": [*seen, *ops]})
-        await nav.refresh(notice=photo_failure_line(exc))
+        await nav.refresh(notice=photo_failure_line(exc, lang))
         return
     await state.set_state(AddStates.pick if len(ids) > IDENTIFY_MAX_PHOTOS else AddStates.cands)
     await nav.refresh()
@@ -352,6 +369,7 @@ def build_router(container: Container) -> Any:
         query: CallbackQuery,
         callback_data: AddCb,
         actor: Actor,
+        ctx: ScreenContext,
         deps: BotDeps,
         nav: Navigator,
         state: FSMContext,
@@ -423,7 +441,7 @@ def build_router(container: Container) -> Any:
                 state,
                 plant.id,
                 {"done": done, "problems": bool(data.get("problems"))},
-                notice=f"Added {plant.nickname}. Answer what you know; skip the rest.",
+                notice=COPY.t(ctx.lang, "add.notice", name=plant.nickname),
             )
         elif act == "more" and step == "done":
             await state.set_data({"seen": data.get("seen", [])})
@@ -442,16 +460,17 @@ def build_router(container: Container) -> Any:
     @router.message(AddStates.typing, F.text)
     async def on_name(
         message: Message,
+        ctx: ScreenContext,
         deps: BotDeps,
         nav: Navigator,
         state: FSMContext,
     ) -> None:
         name = (message.text or "").strip()
         if not name:
-            await nav.refresh(notice="Please type a name.")
+            await nav.refresh(notice=COPY.t(ctx.lang, "line.unknown_name"))
             return
         if len(name) > NAME_MAX:
-            await nav.refresh(notice=NAME_TOO_LONG_LINE)
+            await nav.refresh(notice=COPY.t(ctx.lang, "line.name_too_long"))
             return
         key: SpeciesKey | None = None
         try:

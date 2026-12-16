@@ -36,6 +36,7 @@ from plantnurse.domain.enums import (
     HeightPreset,
     HeightSource,
     IssueKey,
+    Language,
     LastWateringBand,
     LazyFact,
     NudgeSwitch,
@@ -148,6 +149,7 @@ class Member(BaseModel):
     urgent_alerts_on: bool
     joined_at: AwareDatetime
     removed_at: AwareDatetime | None
+    language: Language = Language.en  # i18n.md section 1
 
 
 class Invite(BaseModel):
@@ -175,6 +177,7 @@ class Users(Protocol):
     async def admin(self) -> Member: ...
     async def ensure_admin(self, telegram_user_id: int) -> Member: ...
     async def touch_profile(self, telegram_user_id: int, display_name: str) -> None: ...
+    async def set_language(self, actor: Actor, language: Language) -> Member: ...
     async def create_invite(self, actor: Actor) -> NewInvite: ...
     async def pending_invites(self, actor: Actor) -> tuple[Invite, ...]: ...
     async def revoke_invite(self, actor: Actor, invite_id: InviteId) -> None: ...

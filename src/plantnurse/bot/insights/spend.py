@@ -8,7 +8,8 @@ from aiogram import Router
 from aiogram.types import CallbackQuery
 
 from plantnurse.bot.insights.callbacks import SpendCb, SpendChoice
-from plantnurse.bot.insights.constants import NOT_ALLOWED_LINE, SPEND_PRESETS
+from plantnurse.bot.insights.constants import SPEND_PRESETS
+from plantnurse.bot.insights.copy import COPY
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.container import Container
 from plantnurse.domain.actor import Actor
@@ -24,6 +25,7 @@ from plantnurse.domain.bot_framework import (
     View,
 )
 from plantnurse.domain.services import SettingsUpdate
+from plantnurse.i18n import fmt_number
 
 CHOICES = {
     SpendChoice.d5: SPEND_PRESETS[0],
@@ -47,21 +49,25 @@ class SpendScreen(Screen[NoParams]):
         settings = await deps.household.settings()
         current = settings.spend_soft_threshold_usd
         spent = await deps.ledger.month_to_date_spend(await deps.household.time_zone())
+        lang = ctx.lang
         lines = [
-            "💸 <b>Spend alert</b>",
-            "I tell you once when this month's AI cost passes the amount you pick.",
-            f"Now: {'off' if current is None else f'${current:.0f} a month'}",
-            f"This month so far: ${spent.cost_micros / 1_000_000:.2f}",
+            COPY.t(lang, "spend.title"),
+            COPY.t(lang, "spend.line"),
+            COPY.t(lang, "spend.now_off")
+            if current is None
+            else COPY.t(lang, "spend.now", amount=fmt_number(lang, float(current), 0)),
+            COPY.t(lang, "spend.so_far", amount=fmt_number(lang, spent.cost_micros / 1_000_000, 2)),
         ]
         buttons = [
             Button(
-                label=f"{'✓ ' if current == Decimal(CHOICES[c]) else ''}${CHOICES[c]} a month",
+                label=f"{'✓ ' if current == Decimal(CHOICES[c]) else ''}"
+                + COPY.t(lang, "spend.choice", amount=CHOICES[c]),
                 callback_data=SpendCb(choice=c).pack(),
             )
             for c in CHOICES
         ]
         off = Button(
-            label=f"{'✓ ' if current is None else ''}Off",
+            label=f"{'✓ ' if current is None else ''}{COPY.t(lang, 'spend.off')}",
             intent=ButtonIntent.neutral,
             callback_data=SpendCb(choice=SpendChoice.off).pack(),
         )
@@ -73,10 +79,15 @@ def build_router() -> Router:
 
     @router.callback_query(SpendCb.filter())
     async def on_spend(
-        query: CallbackQuery, callback_data: SpendCb, actor: Actor, deps: BotDeps, nav: Navigator
+        query: CallbackQuery,
+        callback_data: SpendCb,
+        actor: Actor,
+        deps: BotDeps,
+        nav: Navigator,
+        ctx: ScreenContext,
     ) -> None:
         if not actor.is_admin:  # a button this member never saw
-            await nav.refresh(notice=NOT_ALLOWED_LINE)
+            await nav.refresh(notice=COPY.t(ctx.lang, "line.not_allowed"))
             return
         amount = (
             None
@@ -84,7 +95,7 @@ def build_router() -> Router:
             else Decimal(CHOICES[callback_data.choice])
         )
         await deps.household.update_settings(actor, SettingsUpdate(spend_soft_threshold_usd=amount))
-        await nav.refresh(notice="Saved.")
+        await nav.refresh(notice=COPY.t(ctx.lang, "spend.saved"))
 
     return router
 

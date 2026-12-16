@@ -230,6 +230,7 @@ class MeOut(BaseModel):
     is_admin: bool
     time_zone: str                     # Household.time_zone()
     today: date                        # household-local date by the injected clock
+    language: Language                 # the member's language; the Mini App follows it (i18n.md §6)
 ```
 Calls: `Users.member(actor.member_id)`, `Household.time_zone()`. 200; 401; 403.
 

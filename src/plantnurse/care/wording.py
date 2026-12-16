@@ -1,7 +1,7 @@
-# ruff: noqa: RUF001  (the normative strings of care-advisor.md use en dashes)
 """Display-ready texts of the care package: risks, check wording, technique notes (care-advisor.md 1).
 
-Section 4 strings and the outdoor not_available text are normative; the rest is starting wording.
+The words live in `care/copy.py`; this module picks them for a reader's language. Section 4 strings and
+the outdoor not_available text are normative in English; the rest is starting wording.
 """
 
 from __future__ import annotations
@@ -9,63 +9,30 @@ from __future__ import annotations
 from datetime import date
 
 from plantnurse.care import constants as k
+from plantnurse.care.copy import CARE
 from plantnurse.domain.care_advisor import CheckAnswer, CheckWording
 from plantnurse.domain.enums import (
     CheckKind,
     GrowingMedium,
+    Language,
     ReadingLevel,
     ReadingMeaning,
     StandingRiskKind,
     WateringSensitivity,
 )
+from plantnurse.i18n import fmt_date
 
+EN = Language.en  # what is stored, hashed or sent to the AI is English (i18n.md rule 3.8)
 K = StandingRiskKind
-RISK_TEXT: dict[StandingRiskKind, tuple[str, str]] = {
-    K.no_drainage: (
-        "Water cannot drain out of this pot, so the roots can sit in water.",
-        "Repot into a pot with a drainage hole, or water in small measured amounts.",
-    ),
-    K.pot_too_large: (
-        "The pot is much larger than the plant, so the soil stays wet for long (estimate).",
-        "Repot into a pot about 2–5 cm wider than the root ball at the next repot.",
-    ),
-    K.too_dark: (
-        "Even in the brightest months this spot gets less light than the plant needs to survive (estimate).",
-        "Move it to a brighter spot; see Light for where.",
-    ),
-    K.scorch_risk: (
-        "Strong direct sun here can burn the leaves (estimate).",
-        "Move it back from the window or shade it at midday; see Light.",
-    ),
-    K.radiator: (
-        "It stands next to a radiator during the heating season: hot, dry air.",
-        "Move it at least a metre away from the radiator until spring.",
-    ),
-    K.cold_draught: (
-        "Frost is forecast and a window that is opened for airing is close by (estimate).",
-        "Keep that window closed or move the plant away from it while it is freezing.",
-    ),
-    K.species_unknown: (
-        "The species is unknown, so care uses cautious general rules.",
-        "Send a clear photo or type its name to identify it.",
-    ),
-    K.chronically_wet: (
-        "The soil was still wet at the due day in two cycles in a row (estimate).",
-        "Check drainage and pot size; water only when the check says dry.",
-    ),
-    K.dries_too_fast: (
-        "The soil dried out early twice in recent cycles (estimate).",
-        "Check whether the pot is too small or the spot too hot; a larger pot may help.",
-    ),
-    K.new_to_home: (
-        "New plants can bring pests with them.",
-        "Keep it a little apart and check it for pests at one and two weeks.",
-    ),
-    K.outgrown_pot: (
-        "The plant is more than three times as tall as its pot is wide, so the roots have likely filled the pot (estimate).",
-        "Repot into a pot about 2–5 cm wider in spring, when it starts growing again.",
-    ),
-}
+
+
+def risk_text(lang: Language, kind: StandingRiskKind) -> tuple[str, str]:
+    """(explanation, fix) of a standing risk."""
+    return CARE.t(lang, f"risk.{kind.value}.explanation"), CARE.t(lang, f"risk.{kind.value}.fix")
+
+
+# English texts, for the places that store them (task payloads) and for the tests that name them
+RISK_TEXT: dict[StandingRiskKind, tuple[str, str]] = {kind: risk_text(EN, kind) for kind in K}
 # is_estimate per kind (care-advisor.md 2.1); a diagnosis-noticed risk is always an estimate
 ESTIMATE_KINDS = frozenset(
     {
@@ -79,119 +46,54 @@ ESTIMATE_KINDS = frozenset(
     }
 )
 
-GNAT_NOTE = "Fungus gnats: let the top 2–3 cm dry before watering."
-OUTDOOR_TEXT = "Spot comparison is for indoor plants."
-UNAVAILABLE_TEXT = "Light advice is not available yet."
-REPORT_LINE = "Your monthly plant report is ready — open it from Home."
-REPOT_HELD = "Repotting adds stress to a struggling plant."
-MOVE_HELD = "Keep it in one place for the first two weeks."
-WATER_HELD = "Check the soil first"
-FEED_HELD = "No feeding for now"
-CHECKPOINT_WORDING = "Check how it looks."
-PHOTO_TEXT = "Progress photo, same angle as last time."
-RISK_PHOTO_TEXT = "Monthly photo, same angle as last time, to see how it copes."
-AMOUNT_UP = "Amount tuned up {p}%: it dried out early before."
-AMOUNT_DOWN = "Amount tuned down {p}%: the soil stayed wet too long."
-PATTERN_LEAD = "Several plants here show problems at once."
+PATTERN_LEAD = CARE.t(EN, "pattern.lead")
 PATTERN_TEXT = {
-    "radiator": "The likely cause is the radiator: move them at least a metre away until spring.",
-    "cold_draught": "The likely cause is cold air from the window: keep it closed while it is freezing.",
-    "too_dark": "The likely cause is too little light: see Light for brighter spots.",
-    "scorch_risk": "The likely cause is strong sun: move them back from the window at midday.",
-    "dry_heated_air": "The likely cause is dry heated air: group them and raise the humidity.",
-    "unknown": "Look for a shared cause: heating, draughts, light or pests.",
+    cause: CARE.t(EN, f"pattern.{cause}")
+    for cause in (*k.PATTERN_CAUSES, "dry_heated_air", "unknown")
 }
+REPOT_HELD = CARE.t(EN, "plan.repot_held")
 
 
-def date_text(day: date) -> str:
+def pattern_text(lang: Language, cause: str) -> str:
+    return f"{CARE.t(lang, 'pattern.lead')} {CARE.t(lang, f'pattern.{cause}')}"
+
+
+def date_text(lang: Language, day: date) -> str:
     """ "Thu 3 Dec", household-local (care-advisor.md 1 rule 1)."""
-    return f"{day:%a} {day.day} {day:%b}"
+    return fmt_date(lang, day, "day")
 
 
-def month_name(month: int) -> str:
-    return date(2000, month, 1).strftime("%B")
+def month_name(lang: Language, month: int) -> str:
+    """The month alone, as a name: "December", "грудень"."""
+    return fmt_date(lang, date(2000, month, 1), "month_name")
+
+
+def month_of(lang: Language, month: int) -> str:
+    """The month alone after "from": "July", "липня"."""
+    return fmt_date(lang, date(2000, month, 1), "month_of")
 
 
 _L, _M = ReadingLevel, ReadingMeaning
-
-
-def _row(
-    rows: list[tuple[ReadingLevel, ReadingMeaning, str, str | None]],
-) -> tuple[CheckAnswer, CheckAnswer, CheckAnswer]:
-    a, b, c = (
-        CheckAnswer(level=lv, meaning=m, label=label, not_yet_label=nyl)
-        for lv, m, label, nyl in rows
-    )
-    return a, b, c
-
-
-_WET = (_L.wet, _M.veto, "Wet", "Not yet: wet")
-ROWS: dict[CheckKind, tuple[str, str, tuple[CheckAnswer, CheckAnswer, CheckAnswer]]] = {
-    CheckKind.top_2cm: (
-        "Top 2 cm",
-        "How does the top 2 cm of soil feel?",
-        _row(
-            [
-                (_L.dry, _M.ready, "Dry", None),
-                (_L.still_moist, _M.not_ready, "Still moist", "Not yet: still moist"),
-                _WET,
-            ]
-        ),
-    ),
-    CheckKind.finger_depth: (
-        "A finger deep",
-        "How does the soil feel a finger deep (the top third of the pot)?",
-        _row(
-            [
-                (_L.dry, _M.ready, "Dry", None),
-                (_L.moist, _M.not_ready, "Moist", "Not yet: moist"),
-                _WET,
-            ]
-        ),
-    ),
+# (level, meaning) of the three answers of each check, in order (care-rules.md 1)
+ROWS: dict[CheckKind, tuple[tuple[ReadingLevel, ReadingMeaning], ...]] = {
+    CheckKind.top_2cm: ((_L.dry, _M.ready), (_L.still_moist, _M.not_ready), (_L.wet, _M.veto)),
+    CheckKind.finger_depth: ((_L.dry, _M.ready), (_L.moist, _M.not_ready), (_L.wet, _M.veto)),
     CheckKind.whole_pot: (
-        "Whole pot",
-        "Is the soil dry all the way to the bottom of the pot?",
-        _row(
-            [
-                (_L.dry_through, _M.ready, "Dry through", None),
-                (_L.moist_below, _M.not_ready, "Moist below", "Not yet: moist below"),
-                _WET,
-            ]
-        ),
+        (_L.dry_through, _M.ready),
+        (_L.moist_below, _M.not_ready),
+        (_L.wet, _M.veto),
     ),
     CheckKind.bark_weight: (
-        "Pot weight and roots",
-        "How heavy is the pot, and what colour are the roots?",
-        _row(
-            [
-                (_L.light_silvery, _M.ready, "Light and silvery", None),
-                (
-                    _L.heavy_or_green,
-                    _M.not_ready,
-                    "Still heavy or green",
-                    "Not yet: still heavy or green",
-                ),
-                _WET,
-            ]
-        ),
+        (_L.light_silvery, _M.ready),
+        (_L.heavy_or_green, _M.not_ready),
+        (_L.wet, _M.veto),
     ),
-    CheckKind.reservoir: (
-        "Reservoir",
-        "How full is the reservoir?",
-        _row(
-            [
-                (_L.empty, _M.ready, "Empty", None),
-                (_L.low, _M.ready, "Low", None),
-                (_L.fine, _M.veto, "Fine", "Not yet: reservoir fine"),
-            ]
-        ),
-    ),
+    CheckKind.reservoir: ((_L.empty, _M.ready), (_L.low, _M.ready), (_L.fine, _M.veto)),
 }
 FIXED_HINTS = {
-    CheckKind.whole_pot: "Push a wooden skewer to the bottom, or lift the pot.",
-    CheckKind.bark_weight: "Lift the pot and look at the roots through the clear pot.",
-    CheckKind.reservoir: "Look at the water level indicator.",
+    CheckKind.whole_pot: "hint.whole_pot",
+    CheckKind.bark_weight: "hint.bark_weight",
+    CheckKind.reservoir: "hint.reservoir",
 }
 
 
@@ -212,34 +114,46 @@ def check_kind_of(
     return CheckKind.finger_depth
 
 
-def method_hint(kind: CheckKind, diameter: float | None) -> str:
+def method_hint(kind: CheckKind, diameter: float | None, lang: Language = EN) -> str:
     if kind in FIXED_HINTS:
-        return FIXED_HINTS[kind]
+        return CARE.t(lang, FIXED_HINTS[kind])
     if diameter is None:
-        return "Use a finger, or a wooden skewer in a deep pot."
+        return CARE.t(lang, "hint.finger_or_skewer")
     if diameter < k.HINT_SHALLOW_CM:
-        return "Use a finger."
+        return CARE.t(lang, "hint.finger")
     if diameter <= k.HINT_DEEP_CM:
-        return "Use a wooden skewer."
-    return "Use a wooden skewer, or lift the pot."
+        return CARE.t(lang, "hint.skewer")
+    return CARE.t(lang, "hint.skewer_or_lift")
 
 
 def wording_for(
     medium: GrowingMedium,
     sensitivity: WateringSensitivity | None,
     diameter: float | None,
-    note: str | None = None,
+    *,
+    gnats: bool = False,
+    lang: Language = EN,
 ) -> CheckWording | None:
     kind = check_kind_of(medium, sensitivity)
     if kind is None:
         return None
-    short, question, answers = ROWS[kind]
+    a, b, c = (
+        CheckAnswer(
+            level=level,
+            meaning=meaning,
+            label=CARE.t(lang, f"answer.{level.value}"),
+            not_yet_label=None
+            if meaning is ReadingMeaning.ready
+            else CARE.t(lang, f"not_yet.{level.value}"),
+        )
+        for level, meaning in ROWS[kind]
+    )
     return CheckWording(
         check_kind=kind,
         key=f"check.{kind.value}",
-        short=short,
-        question=question,
-        answers=answers,
-        method_hint=method_hint(kind, diameter),
-        note=note,
+        short=CARE.t(lang, f"check.{kind.value}.short"),
+        question=CARE.t(lang, f"check.{kind.value}.question"),
+        answers=(a, b, c),
+        method_hint=method_hint(kind, diameter, lang),
+        note=CARE.t(lang, "gnat_note") if gnats else None,
     )

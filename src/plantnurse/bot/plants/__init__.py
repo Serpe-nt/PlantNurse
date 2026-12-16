@@ -42,6 +42,7 @@ from plantnurse.bot.plants.callbacks import (
     WateredTooCb,
 )
 from plantnurse.bot.plants.constants import NEW_PHOTO, PHOTO_PRIORITY
+from plantnurse.bot.plants.copy import COPY
 from plantnurse.bot.registry import registry_of
 from plantnurse.bot.ui.callbacks import screen_callback
 from plantnurse.bot.ui.nav import Navigator
@@ -94,9 +95,7 @@ async def facts_line(ctx: ScreenContext) -> tuple[str, ...]:
     count = await ctx.deps.inventory.missing_fact_count()
     if count == 0:
         return ()
-    if count == 1:
-        return ("🌱 1 plant has facts still to add",)
-    return (f"🌱 {count} plants have facts still to add",)
+    return (COPY.n(ctx.lang, "home.facts", count),)
 
 
 def may_edit(ctx: ScreenContext, plant: Plant) -> bool:
@@ -140,7 +139,7 @@ async def photo_fallback(
             state=state,
         )
         return True
-    await intake.ingest(batch, actor=actor, deps=deps, nav=nav, out=out, state=state)
+    await intake.ingest(batch, actor=actor, deps=deps, nav=nav, out=out, state=state, lang=ctx.lang)
     return True
 
 

@@ -1,5 +1,6 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
+import { t } from '../i18n';
 
 interface Props {
   open: boolean;
@@ -34,7 +35,7 @@ export function Sheet({ open, title, onClose, children }: Props): JSX.Element | 
       >
         <div class="sheet-header">
           <h2 class="sheet-title">{title}</h2>
-          <button type="button" class="icon-button" aria-label="Close" onClick={onClose}>
+          <button type="button" class="icon-button" aria-label={t('ui.close')} onClick={onClose}>
             ×
           </button>
         </div>

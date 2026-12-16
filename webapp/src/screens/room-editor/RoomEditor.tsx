@@ -24,7 +24,7 @@ import { firstProblem } from '../../editor/validate';
 import { checkWindows, compassText, WALLS, wallLabel } from '../../geometry/frame';
 import { hasRoute, type RouteProps } from '../../routes';
 import { useMainButton } from '../../shell/buttons';
-import { plural } from '../../shell/format';
+import { dateLocale, fmtNum, lookup, t, tn } from '../../i18n';
 import { haptic } from '../../shell/haptics';
 import { Link } from '../../shell/router';
 import { useNoVerticalSwipes } from '../../shell/swipes';
@@ -59,8 +59,8 @@ export function RoomEditor({ params }: RouteProps): JSX.Element {
   const roomId = Number(params.id);
   const valid = Number.isInteger(roomId) && roomId > 0;
   const me = useResource(getMe);
-  const room = useResource(() => (valid ? getRoom(roomId) : Promise.reject(new ApiError('not_found', 'Not found.', 404))), [roomId]);
-  if (!valid) return <EmptyState title="No such room" />;
+  const room = useResource(() => (valid ? getRoom(roomId) : Promise.reject(new ApiError('not_found', t('err.notFound'), 404))), [roomId]);
+  if (!valid) return <EmptyState title={t('ed.noRoom')} />;
   if (me.data && room.data) return <Editor key={room.data.room_id} me={me.data} initial={room.data} />;
   const failed = room.status === 'error' ? room : me.status === 'error' ? me : null;
   return (
@@ -72,7 +72,7 @@ export function RoomEditor({ params }: RouteProps): JSX.Element {
 
 function when(iso: string, zone: string): string {
   try {
-    return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: zone }).format(new Date(iso));
+    return new Intl.DateTimeFormat(dateLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: zone }).format(new Date(iso));
   } catch {
     return iso;
   }
@@ -156,12 +156,12 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
       setSelection(null);
       await store.clear();
       haptic.success();
-      setNotice({ error: false, text: 'Saved.' });
+      setNotice({ error: false, text: t('out.saved') });
     } catch (error) {
       haptic.error();
       if (error instanceof ConflictError) {
         setConflict(error.current as RoomOut);
-        setNotice({ error: true, text: 'Someone else changed this room. Your edits are kept.' });
+        setNotice({ error: true, text: t('ed.changedByOther') });
       } else {
         // A 401 lands here too: nothing is cleared, so the draft survives until a save succeeds.
         setNotice({ error: true, text: validationMessage(error) ?? describeError(error) });
@@ -187,19 +187,19 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
     setNotice(null);
   };
 
-  useMainButton(editable && dirty ? { text: 'Save', onClick: () => void save(), disabled: busy || problem !== null, loading: busy } : null);
+  useMainButton(editable && dirty ? { text: t('ui.save'), onClick: () => void save(), disabled: busy || problem !== null, loading: busy } : null);
 
   if (initial.kind === 'outdoor') {
     return (
       <main>
         <h1>{initial.name}</h1>
-        <p class="hint">An outdoor spot is set up plant by plant: which way it faces, the slab above and the railing.</p>
+        <p class="hint">{t('ed.outdoorHint')}</p>
         <div class="list">
           {draft.plants.map((p) => (
-            <ListRow key={p.plant_id} title={p.nickname} subtitle={`Faces ${compassText(initial.rotation_deg)}`} href={`/plants/${p.plant_id}/outdoor`} trailing="›" />
+            <ListRow key={p.plant_id} title={p.nickname} subtitle={t('ed.facesCompass', { compass: compassText(initial.rotation_deg) })} href={`/plants/${p.plant_id}/outdoor`} trailing="›" />
           ))}
         </div>
-        <p><Link href="/rooms" class="back-link">All rooms</Link></p>
+        <p><Link href="/rooms" class="back-link">{t('ui.allRooms')}</Link></p>
       </main>
     );
   }
@@ -219,7 +219,7 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
     const created = newWindow(draft, draft.windows, wall);
     setAddSheet(false);
     if (!created) {
-      setNotice({ error: true, text: `There is no free place on wall ${wall}.` });
+      setNotice({ error: true, text: t('ed.noFreePlace', { wall }) });
       return;
     }
     change({ ...draft, windows: [...draft.windows, created] });
@@ -229,27 +229,26 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
   return (
     <main class="editor">
       <div class="editor-header">
-        <h1>{draft.name || 'Room'}</h1>
-        <span class="role">{editable ? 'Admin' : 'View only'}</span>
+        <h1>{draft.name || t('ed.room')}</h1>
+        <span class="role">{t(editable ? 'home.admin' : 'ed.viewOnly')}</span>
       </div>
 
       {restore && (
         <div class="banner" role="alert">
           <p>
-            Restore unsaved changes from {when(restore.saved_at, me.time_zone)}?
+            {t('ed.restoreQ', { when: when(restore.saved_at, me.time_zone) })}
           </p>
           {restore.start_revision !== base.revision && (
             <p>
-              This room was changed on the server after you started these edits (revision {restore.start_revision}, now {base.revision}). Restoring keeps
-              your edits and replaces the server's geometry.
+              {t('ed.restoreStale', { from: restore.start_revision, to: base.revision })}
             </p>
           )}
           <div class="banner-buttons">
             <button type="button" class="button" onClick={doRestore}>
-              {restore.start_revision !== base.revision ? 'Restore anyway' : 'Restore'}
+              {t(restore.start_revision !== base.revision ? 'ed.restoreAnyway' : 'ed.restore')}
             </button>
             <button type="button" class="button secondary" onClick={discardDraft}>
-              Discard
+              {t('ed.discard')}
             </button>
           </div>
         </div>
@@ -257,13 +256,13 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
 
       {conflict && (
         <div class="banner" role="alert">
-          <p>This room is now at revision {conflict.revision}. Choose what to keep.</p>
+          <p>{t('ed.conflictQ', { n: conflict.revision })}</p>
           <div class="banner-buttons">
             <button type="button" class="button" onClick={keepMine}>
-              Keep my edits on top
+              {t('ed.keepMine')}
             </button>
             <button type="button" class="button secondary" onClick={takeTheirs}>
-              Use their version
+              {t('ed.useTheirs')}
             </button>
           </div>
         </div>
@@ -272,13 +271,13 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
       {editable && (
         <div class="toolbar">
           <button type="button" class="button secondary" disabled={hist.past.length === 0} onClick={() => setHist(undo)}>
-            Undo
+            {t('ui.undo')}
           </button>
           <button type="button" class="button secondary" onClick={() => setAddSheet(true)}>
-            Add window
+            {t('ed.addWindow')}
           </button>
           <button type="button" class="button secondary" onClick={() => setRoomSheet(true)}>
-            Room…
+            {t('ed.roomMenu')}
           </button>
         </div>
       )}
@@ -301,7 +300,7 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
         onView={setView}
       />
       <p class="hint">
-        {draft.width_m} × {draft.depth_m} m, ceiling {draft.height_m} m. Wall A faces {compassText(draft.rotation_deg)}.
+        {t('ed.summary', { width: fmtNum(draft.width_m), depth: fmtNum(draft.depth_m), height: fmtNum(draft.height_m), compass: compassText(draft.rotation_deg) })}
       </p>
 
       {problem && editable && (
@@ -316,27 +315,27 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
       )}
       {editable && (
         <button type="button" class="button wide" disabled={!dirty || busy || problem !== null} onClick={() => void save()}>
-          {busy ? 'Saving…' : 'Save'}
+          {busy ? t('ui.saving') : t('ui.save')}
         </button>
       )}
 
-      <h2 class="section">Windows ({draft.windows.length})</h2>
+      <h2 class="section">{t('ed.windowsHeading', { count: draft.windows.length })}</h2>
       <div class="list">
-        {draft.windows.length === 0 && <div class="row"><span class="row-subtitle">No windows yet.</span></div>}
+        {draft.windows.length === 0 && <div class="row"><span class="row-subtitle">{t('ed.noWindows')}</span></div>}
         {draft.windows.map((w) => (
           <ListRow
             key={w.key}
-            title={`Window ${wallLabel(draft.rotation_deg, w.wall)}`}
-            subtitle={`${w.width_m} m wide, ${w.offset_m} m from the corner, sill ${w.sill_m} m`}
+            title={t('ed.windowRow', { label: wallLabel(draft.rotation_deg, w.wall) })}
+            subtitle={t('ed.windowSub', { width: fmtNum(w.width_m), offset: fmtNum(w.offset_m), sill: fmtNum(w.sill_m) })}
             onClick={editable ? () => setSelection({ kind: 'window', key: w.key }) : undefined}
             trailing={editable ? '›' : undefined}
           />
         ))}
       </div>
 
-      <h2 class="section">Plants ({plural(draft.plants.length, 'plant')})</h2>
+      <h2 class="section">{t('ed.plantsHeading', { plants: tn('plant.count', draft.plants.length) })}</h2>
       <div class="list">
-        {draft.plants.length === 0 && <div class="row"><span class="row-subtitle">No plants in this room.</span></div>}
+        {draft.plants.length === 0 && <div class="row"><span class="row-subtitle">{t('ed.noPlants')}</span></div>}
         {draft.plants.map((p) => (
           <ListRow
             key={p.plant_id}
@@ -349,10 +348,10 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
       </div>
       {hasRoute(HEATMAP_ROUTE) && (
         <div class="list">
-          <ListRow title="Light map" subtitle="Where the light falls in this room" href={`/rooms/${base.room_id}/heatmap`} trailing="›" />
+          <ListRow title={t('ed.lightMap')} subtitle={t('ed.lightMapSub')} href={`/rooms/${base.room_id}/heatmap`} trailing="›" />
         </div>
       )}
-      <p><Link href="/rooms" class="back-link">All rooms</Link></p>
+      <p><Link href="/rooms" class="back-link">{t('ui.allRooms')}</Link></p>
 
       {editable && roomSheet && <RoomSheet room={draft} onChange={change} onClose={() => setRoomSheet(false)} />}
       {editable && selectedWindow && (
@@ -372,10 +371,10 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
         <PlantSheet room={draft} plant={selectedPlant} savedHeight={baseOf(selectedPlant)} onChange={change} onClose={() => setSelection(null)} />
       )}
       {editable && (
-        <Sheet open={addSheet} title="Add a window" onClose={() => setAddSheet(false)}>
+        <Sheet open={addSheet} title={t('ed.addWindowTitle')} onClose={() => setAddSheet(false)}>
           <div class="sheet-body">
             <Choice
-              label="On which wall?"
+              label={t('ed.whichWall')}
               value={null}
               options={WALLS.map((wall) => ({ value: wall, label: wallLabel(draft.rotation_deg, wall) }))}
               onChange={addWindow}
@@ -392,14 +391,15 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
  * yet (`presetPending`) the old number would be wrong, so the line says what the sheet says.
  */
 export function plantLine(p: PlantDraft, presetPending = false): string {
-  const place = p.x_m === null || p.y_m === null ? 'position not set' : `x ${p.x_m} m, y ${p.y_m} m`;
+  const place = p.x_m === null || p.y_m === null ? t('ed.posNotSet') : t('ed.pos', { x: fmtNum(p.x_m), y: fmtNum(p.y_m) });
+  const preset = lookup(`ed.heightWord.${p.height_preset}`) ?? p.height_preset;
   const height = presetPending
-    ? `height ${p.height_preset}, set from the preset when you save`
+    ? t('ed.hPending', { preset })
     : p.height_preset === 'exact' || p.height_source === 'entered'
-      ? `height ${p.canopy_height_m} m`
+      ? t('ed.hExact', { n: fmtNum(p.canopy_height_m) })
       : p.height_is_estimate
-        ? `height about ${p.canopy_height_m} m, estimated`
-        : `height ${p.height_preset}, ${p.canopy_height_m} m`;
-  const width = p.width_is_estimate ? `width about ${p.canopy_width_m ?? 0.3} m, estimated` : `width ${p.canopy_width_m} m`;
+        ? t('ed.hEstimate', { n: fmtNum(p.canopy_height_m) })
+        : t('ed.hPreset', { preset, n: fmtNum(p.canopy_height_m) });
+  const width = p.width_is_estimate ? t('ed.wEstimate', { n: fmtNum(p.canopy_width_m ?? 0.3) }) : t('ed.w', { n: fmtNum(p.canopy_width_m ?? 0) });
   return `${place} · ${height} · ${width}`;
 }
