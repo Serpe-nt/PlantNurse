@@ -34,6 +34,7 @@ def start_argument(text: str | None) -> str | None:
 class ActorResolution(BaseMiddleware):
     def __init__(self, rt: BotRuntime) -> None:
         self._rt = rt
+        self._names: dict[int, str] = {}
 
     async def __call__(
         self,
@@ -50,6 +51,9 @@ class ActorResolution(BaseMiddleware):
         actor = await deps.users.resolve(user.id)
         if actor.kind is not ActorKind.none:
             data["actor"] = actor
+            if chat.type == "private" and self._names.get(user.id) != user.full_name:
+                await deps.users.touch_profile(user.id, user.full_name)  # a no-op when unchanged
+                self._names[user.id] = user.full_name  # once per name per process
             await rt.out.member_seen(chat.id)
             return await handler(event, data)
         arg = start_argument(event.message.text if event.message is not None else None)

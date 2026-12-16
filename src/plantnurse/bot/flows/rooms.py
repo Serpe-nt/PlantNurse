@@ -249,6 +249,7 @@ def register(ext: BotExtensions) -> None:
             if exc.field == "name":  # only the name is asked again; the rest is kept
                 draft.pop("name", None)
                 await state.update_data(room=draft)
+                await state.set_state(SetupFlow.room_name)  # the next text is the new name
                 await nav.refresh(notice=NAME_PROBLEM.get(exc.reason, "I can't use that name."))
                 return
             raise

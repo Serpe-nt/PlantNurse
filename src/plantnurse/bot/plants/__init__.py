@@ -182,6 +182,7 @@ def register_bot(ext: BotExtensions) -> None:
             label="👆 Check soil",
             order=20,
             callback=lambda plant: CheckCb(plant_id=plant.id).pack(),
+            visible=lambda ctx, plant: plant.archived_at is None,
         )
     )
     ext.card_actions.add(
@@ -199,6 +200,7 @@ def register_bot(ext: BotExtensions) -> None:
             label="🩺 Diagnose",
             order=40,
             callback=lambda plant: TriCb(act="start", plant_id=plant.id).pack(),
+            visible=lambda ctx, plant: plant.archived_at is None,
         )
     )
     ext.card_actions.add(

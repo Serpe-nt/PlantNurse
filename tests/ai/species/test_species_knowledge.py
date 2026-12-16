@@ -58,10 +58,22 @@ def edited(**changes: Any) -> SpeciesProfileOutput:
         (f"Z{U_UMLAUT}rich plant", "zurich plant"),
         ("12345", ""),
         ("  ", ""),
+        # QA5 ai-cyrillic-1: letters of every script are kept
+        ("Монстера", "монстера"),
+        ("  Фікус   Бенджаміна ", "фікус бенджаміна"),
+        ("Йодистий 'Сорт'", "йодистий"),  # the breve of a Cyrillic letter is kept
+        (f"Monstera {TIMES} Ficus", "monstera ficus"),
+        (f"Ficus {chr(233)}lastica", "ficus elastica"),  # a Latin accent still folds away
+        ("Ficus elastica", "ficus elastica"),
     ],
 )
 def test_normalise(name: str, key: str) -> None:
     assert normalise(name) == key
+
+
+async def test_a_cyrillic_name_resolves_and_is_not_refused(species: SqlSpeciesKnowledge) -> None:
+    assert await species.resolve("Монстера") == "монстера"
+    assert await species.resolve("Monstera deliciosa") == "monstera deliciosa"
 
 
 async def test_synonyms_are_stored_in_the_table_and_resolve(

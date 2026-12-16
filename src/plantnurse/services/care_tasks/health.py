@@ -274,7 +274,8 @@ class HealthService:
             if row.closed_at is not None:  # closing a closed symptom changes nothing
                 tx.no_event()
                 return symptom_of(row)
-            row.closed_at = check_when(tx.now, closed_at, "closed_at")
+            # a symptom cannot be gone before it was seen (services.md §2, QA round 5)
+            row.closed_at = max(check_when(tx.now, closed_at, "closed_at"), row.observed_at)
             row.closed_recorded_at = tx.now
             row.closed_by = actor.member_id
             await tx.session.flush()

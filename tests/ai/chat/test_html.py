@@ -9,6 +9,13 @@ import pytest
 from plantnurse.ai.html import plain_text, sanitise
 
 CASES = [
+    # a ">" inside a quoted attribute stays inside the tag and goes with it (QA5 html-escape-1)
+    ('<a href="https://x.com/" title="a>b">x</a>', '<a href="https://x.com/">x</a>'),
+    ("<b title='a>b'>x</b>", "<b>x</b>"),
+    (
+        '<a href="https://x.com/" title="oops>x</a>',
+        '<a href="https://x.com/">x</a>',
+    ),  # lone quote: still a tag
     ("plain text stays", "plain text stays"),
     (
         "<b>bold</b> and <i>it</i> <u>u</u> <s>s</s> <code>c</code>",
@@ -71,6 +78,14 @@ def test_the_output_is_always_balanced_and_uses_only_the_subset() -> None:
             stack.append(name)
     assert stack == []
     assert sanitise(out) == out  # sanitising twice changes nothing
+
+
+def test_unbalanced_quotes_do_not_blow_up() -> None:
+    import time
+
+    start = time.perf_counter()
+    sanitise("<a " + "x\" '" * 3000 + " no end")
+    assert time.perf_counter() - start < 2
 
 
 def test_plain_text_drops_tags_and_unescapes() -> None:

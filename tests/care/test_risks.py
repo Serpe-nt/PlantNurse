@@ -134,6 +134,17 @@ async def test_cold_draught_ignores_far_plants_and_closes_when_the_frost_passes(
     assert K.cold_draught not in await kinds(w, near)
 
 
+async def test_cold_draught_stays_open_when_the_position_becomes_unknown(world: CareWorld) -> None:
+    w = world
+    room = await w.room(airing=True)
+    pid = await w.plant(room_id=room)
+    await w.place(pid, room, 1.75, 3.2)
+    w.weather.forecast_min = -2.0
+    assert K.cold_draught in await kinds(w, pid)
+    await w.place(pid, room, None, None)  # room only: unknown, not known absent
+    assert K.cold_draught in await kinds(w, pid)
+
+
 # -- cycles -----------------------------------------------------------------------------------------
 
 

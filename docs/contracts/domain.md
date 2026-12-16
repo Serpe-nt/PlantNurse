@@ -15,7 +15,7 @@ String identifiers:
 | Type | Form |
 |---|---|
 | `BatchId` | 22 characters, base64url without padding, from 16 random bytes (`secrets.token_urlsafe(16)`) |
-| `SpeciesKey` | Normalised name: lower case, ASCII, single spaces, no leading or trailing space, 1–64 characters, equal to its own normalisation, e.g. `monstera deliciosa`, `goeppertia`; genus-level keys are the genus alone |
+| `SpeciesKey` | Normalised name: lower case, letters of any script with Latin accents folded to ASCII (so every key that was ASCII stays the same; a Cyrillic name keeps its letters) (QA round 5, 2026-12-16), single spaces, no leading or trailing space, 1–64 characters, equal to its own normalisation, e.g. `monstera deliciosa`, `goeppertia`; genus-level keys are the genus alone |
 | `AssetKey` | Art key grammar in `art.md` |
 | `OperationId` | Caller-supplied idempotency token, 1–64 characters of `A–Z a–z 0–9 _ - : .`. Importable from `plantnurse.domain.ids` as `OperationId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_:.-]{1,64}$")]`, so request models validate it at the boundary |
 

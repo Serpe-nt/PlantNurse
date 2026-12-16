@@ -246,6 +246,7 @@ class HouseholdOut(BaseModel):
     plants: StatusCounts               # non-archived plants
     rooms: int
     due_today: int                     # len(Tasks.due_on(today))
+    # next_care_day below: the first care day after today, never today itself, as /api/dashboard (QA round 5, 2026-12-16)
     must_do_today: int                 # of those, latest_on <= today
     attention: int                     # len(Engine.attention())
     next_care_day: date | None
@@ -528,7 +529,7 @@ class DashboardOut(BaseModel):
     alerts: tuple[AlertOut, ...]              # open urgent alerts, newest first
 ```
 Rules:
-1. `due` = `Tasks.due_on(today)` (open and snoozed occurrences whose window includes today), without those for which `Occurrence.on_today_list(today)` is false (owner decision 2026-12-15, combined care days), each composed as §11.
+1. `due` = `Tasks.due_on(today)` (open and snoozed occurrences whose window includes today), without those for which `Occurrence.on_today_list(today)` is false (owner decision 2026-12-15, combined care days), each composed as §11. The next care day shown with it is the first care day after today, never today itself, as in the bot's `today` screen (QA round 5, 2026-12-16). The next care day is the first care day after today with at least one plant that is not in `due`; its plant count counts only those plants (QA round 5, 2026-12-16).
 2. Order of `due` (and of every `items` list): `must_do` first, then plant nickname (casefold), then `kind` value, then `occurrence_id`.
 3. Calls: `Tasks.due_on(today)`, `Engine.upcoming(today, 14)`, `Weather.summary(today)` (`NotAvailable` gives `state = not_available` with its reason), `Engine.attention()`, `NudgeStore.open_alerts(today)`, plus §11's calls per item, and `Inventory.plants` / `Inventory.rooms` / `Users.member` for names.
 4. With nothing due, the frontend shows "Nothing to do today. Next care day: <weekday> (<n> plants)." from `upcoming`; with no next care day, "Nothing to do today."

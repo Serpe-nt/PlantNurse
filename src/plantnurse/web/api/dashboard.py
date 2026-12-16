@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
 
-from plantnurse.domain.engine import UpcomingDay
+from plantnurse.domain.engine import Upcoming, UpcomingDay
 from plantnurse.domain.enums import AttentionReason, TaskKind, UnavailableReason
 from plantnurse.domain.errors import NotAvailable
 from plantnurse.domain.light_weather import Weather, WeatherSummary
 from plantnurse.domain.nudges import NudgeStore
+from plantnurse.domain.services import Occurrence
 from plantnurse.web.deps import local_today, provide
 from plantnurse.web.models import PlantRef
 from plantnurse.web.screen_models import AlertOut, Composer, OccurrenceItem, composer
@@ -72,7 +74,20 @@ async def weather_line(weather: Weather, today: date) -> WeatherLineOut:
         return WeatherLineOut(state="not_available", summary=None, reason=unavailable.reason)
 
 
-async def upcoming_out(c: Composer) -> UpcomingOut:
+def next_care_after(
+    upcoming: Upcoming, today: date, due: Collection[Occurrence]
+) -> tuple[date | None, int]:
+    """The first care day after today holding a plant that is not already due, and the count of those
+    plants only; never today (an early item on a care day is on that day's message: care-rules 7)."""
+    due_plants = {o.plant_id for o in due}
+    for d in upcoming.days:
+        fresh = [p for p in d.plant_ids if p not in due_plants]
+        if d.is_care_day and d.day > today and fresh:
+            return d.day, len(fresh)
+    return None, 0
+
+
+async def upcoming_out(c: Composer, due: Collection[Occurrence]) -> UpcomingOut:
     upcoming = await c.engine.upcoming(c.today, 14)
     rows = [(p, await c.plant_ref(p.plant_id)) for p in upcoming.plants]
     rows.sort(
@@ -83,9 +98,10 @@ async def upcoming_out(c: Composer) -> UpcomingOut:
             r[0].plant_id,
         )
     )
+    next_day, next_count = next_care_after(upcoming, c.today, due)
     return UpcomingOut(
-        next_care_day=upcoming.next_care_day,
-        next_care_day_plant_count=upcoming.next_care_day_plant_count,
+        next_care_day=next_day,
+        next_care_day_plant_count=next_count,
         per_plant=tuple(
             UpcomingPlantOut(
                 plant=ref, next_kind=p.next_kind, next_on=p.next_on, is_estimate=p.is_estimate
@@ -103,10 +119,11 @@ async def dashboard(
     weather: Annotated[Weather, Depends(provide(Weather))],
     nudges: Annotated[NudgeStore, Depends(provide(NudgeStore))],
 ) -> DashboardOut:
+    due = [o for o in await c.tasks.due_on(today) if o.on_today_list(today)]
     return DashboardOut(
         today=today,
-        due=await c.items([o for o in await c.tasks.due_on(today) if o.on_today_list(today)]),
-        upcoming=await upcoming_out(c),
+        due=await c.items(due),
+        upcoming=await upcoming_out(c, due),
         weather=await weather_line(weather, today),
         attention=tuple(
             [

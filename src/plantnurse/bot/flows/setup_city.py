@@ -41,9 +41,7 @@ logger = logging.getLogger(__name__)
 
 NOT_FOUND_NOTICE: Final = "I could not find that place. Try the city name on its own."
 BAD_TEXT_NOTICE: Final = "Send a city name, up to 100 characters."
-DOWN_NOTICE: Final = (
-    "City search is not available right now. Try again in a minute, or skip for now."
-)
+DOWN_NOTICE: Final = "City search is not available right now. Try again in a minute, or cancel."
 CITY_LINE: Final = "I use your city for the weather and the sun. Nothing else is sent."
 
 

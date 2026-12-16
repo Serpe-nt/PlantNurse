@@ -179,5 +179,8 @@ describe('every care write goes through the write queue', () => {
   it('words a refused undo', () => {
     expect(careError(new ApiError('refused', 'undo_expired', 409))).toBe('Too late to undo: the ten minutes have passed.');
     expect(careError(new ApiError('refused', 'not_open_yet', 409))).toBe('This task is not due yet.');
+    for (const code of ['no_claim', 'unchanged', 'one_level_at_a_time', 'system_cannot_improve', 'not_pending']) {
+      expect(careError(new ApiError('refused', code, 409))).not.toBe(code);
+    }
   });
 });

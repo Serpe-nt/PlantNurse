@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import itertools
+from datetime import timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from plantnurse.bot.ui.text import esc
 from plantnurse.bot.ui.theme import LIGHT_MARK, LIGHT_WORD, SCORCH_MARK
+from plantnurse.domain.actor import SYSTEM
 from plantnurse.domain.engine import AdviceAlert
-from plantnurse.domain.enums import TaskKind
+from plantnurse.domain.enums import TaskKind, TaskOrigin
 from plantnurse.domain.ids import PlantId
+from plantnurse.domain.services import NewOccurrence
 from tests.bot.conftest import ADMIN, HELPER, Harness
 from tests.bot.framework import pkg_slots
 from tests.bot.framework.test_navigation import PKG
@@ -52,6 +56,19 @@ async def test_today_groups_by_room_annotates_and_lists_upcoming(make_harness: A
     h: Harness = await make_harness(subpackages=PKG)
     await h.make_due("fern")
     await h.make_due("aloe", days_late=2)
+    tomorrow = h.clock.now().astimezone(ZoneInfo("Europe/Berlin")).date() + timedelta(days=1)
+    await h.world.services.tasks.create(  # not due today: it makes tomorrow the next care day
+        SYSTEM,
+        NewOccurrence(
+            plant_id=PlantId(h.ids["monstera"]),
+            kind=TaskKind.water,
+            origin=TaskOrigin.recurrence,
+            due_on=tomorrow,
+            earliest_on=tomorrow,
+            latest_on=tomorrow,
+            idempotency_key="test:monstera:tomorrow",
+        ),
+    )
     await start(h)
     await h.tap_and_pump(ADMIN, "Today")
     text = h.screen(ADMIN).text
@@ -60,6 +77,7 @@ async def test_today_groups_by_room_annotates_and_lists_upcoming(make_harness: A
     assert "overdue since" in text
     assert "<b>Upcoming</b>" in text and "Coming up" not in text
     assert "Next care day:" in text and "(estimate)" in text
+    assert "Next care day: Wed 2 Dec · 1 plant (estimate)" in text  # tomorrow, and only Monstera
     labels = [b.text for b in h.buttons(ADMIN)]
     assert "Today tool" in labels
 

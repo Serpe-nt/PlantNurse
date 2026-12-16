@@ -325,6 +325,11 @@ class JobRunnerImpl:
         if existing is not None and existing.outcome is not JobOutcome.running:
             return existing.outcome  # type: ignore[no-any-return]
         running = self._active.get(slot.key)
+        if running is None and existing is not None and existing.attempts >= JOB_MAX_ATTEMPTS:
+            await self._finish(
+                slot.key, JobOutcome.interrupted, now, "interrupted again; not retried"
+            )
+            return JobOutcome.interrupted  # same limit as a tick
         if running is None:
             async with self._lock:
                 running = self._active.get(slot.key)  # a tick may have started it meanwhile

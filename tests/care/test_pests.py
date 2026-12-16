@@ -11,10 +11,12 @@ from plantnurse.db.models.services import TaskOccurrenceRow
 from plantnurse.domain.enums import (
     CareKind,
     CheckResult,
+    DiagnosisAction,
     HeightPreset,
     IssueKey,
     PestPhase,
     PestType,
+    PlantStatus,
     ProtocolKind,
     ProtocolState,
     TaskKind,
@@ -24,7 +26,13 @@ from plantnurse.domain.enums import (
     UrgentAlertKind,
 )
 from plantnurse.domain.ids import OccurrenceId, PlantId, RoomId
-from plantnurse.domain.services import CareInput, CompletionInput, Occurrence, UndoTarget
+from plantnurse.domain.services import (
+    CareInput,
+    CompletionInput,
+    DiagnosisActionItem,
+    Occurrence,
+    UndoTarget,
+)
 from tests.care.conftest import DAY, CareWorld
 
 K = TaskKind
@@ -65,6 +73,23 @@ async def finish(
 async def infect(w: CareWorld, pid: PlantId, pest: PestType) -> None:
     await w.diagnose(pid, issue_key=IssueKey.pests, pest_type=pest)
     await w.drain()
+
+
+async def test_a_pest_diagnosis_with_an_isolate_action_leaves_one_isolate_item(
+    world: CareWorld,
+) -> None:
+    w = world
+    pid = await w.plant()
+    await w.diagnose(
+        pid,
+        issue_key=IssueKey.pests,
+        pest_type=PestType.spider_mites,
+        suggested_status=PlantStatus.stressed,  # a staged plan is made only for a struggling plant
+        actions=(DiagnosisActionItem(action=DiagnosisAction.isolate, wording="Isolate it."),),
+    )
+    await w.drain()
+    isolates = [o for o in await w.tasks.open_for_plant(pid) if o.kind is K.isolate]
+    assert [o.origin for o in isolates] == [TaskOrigin.pest_protocol]
 
 
 async def put(

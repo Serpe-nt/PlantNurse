@@ -27,6 +27,7 @@ REGION = Box(140, 250, 940, 800)
 MARKER_R = 20  # radius of a plant marker on the plan
 LEGEND_ROWS = 11  # entries per legend column
 LEGEND_COLUMNS = 3
+LEGEND_MIN_NAME = 64  # px a legend row must keep for the plant name before its suffix is shortened
 ROW_H = 32
 STRIP_TOP = 430  # top of the white panel listing outdoor plants
 STRIP_ROW_H = 38  # outdoor legend rows are taller: larger text and markers
@@ -55,8 +56,11 @@ def sun_direction(azimuth_deg: float, rotation_deg: float) -> tuple[float, float
     return (math.sin(t), -math.cos(t))
 
 
-def band_word(band: LightBand | None) -> str:
-    return theme.VERDICT_WORD[band] if band else "light not available"
+def band_word(band: LightBand | None, short: bool = False) -> str:
+    """The verdict word; `short` is the legend's fallback for a column too narrow for the full one."""
+    if band:
+        return theme.VERDICT_WORD[band]
+    return "no data" if short else "light not available"
 
 
 def relax_markers(
@@ -239,8 +243,12 @@ def _legend(
             )
             continue
         _marker(b, x + r + 2, y + row_h / 2 + 0.15 * r, r, number, plant, "legend_marker")
-        suffix = f" · {band_word(plant.band)}" + (" · scorch" if plant.scorch else "")
-        avail = col_w - 2 * r - 22 - text_width(suffix, size)
+        room_w = col_w - 2 * r - 14
+        for short in (False, True):  # the name comes first: shorten the suffix before the name
+            suffix = f" · {band_word(plant.band, short)}" + (" · scorch" if plant.scorch else "")
+            avail = room_w - text_width(suffix, size)
+            if avail >= LEGEND_MIN_NAME:
+                break
         name = ellipsize(text, size, max(avail, text_width("…", size)))
         b.text(
             x + 2 * r + 12,

@@ -88,7 +88,15 @@ def local_date(instant: datetime, zone: tzinfo) -> date:
 
 
 def local_to_utc(day: date, at: time, zone: tzinfo) -> datetime:
-    """A household-local wall time as a UTC instant. A time skipped by a clock change maps to the
-    instant the clock would have shown (fold 0, so just after the gap); a repeated time maps to its
-    first occurrence."""
-    return datetime.combine(day, at, tzinfo=zone).astimezone(UTC)
+    """A household-local wall time as a UTC instant. A time skipped by a clock change maps to the next
+    valid minute (the clock change itself); a repeated time maps to its first occurrence
+    (engine.md, local-date jobs; nudges.md §2)."""
+    wall = datetime.combine(day, at)
+    instant = wall.replace(tzinfo=zone).astimezone(UTC)
+    if instant.astimezone(zone).replace(tzinfo=None) == wall:
+        return instant
+    # In a gap: fold 1 reads the wall time with the later offset, which lands before the change.
+    instant = wall.replace(tzinfo=zone, fold=1).astimezone(UTC).replace(second=0, microsecond=0)
+    while instant.astimezone(zone).replace(tzinfo=None) < wall:
+        instant += timedelta(minutes=1)
+    return instant

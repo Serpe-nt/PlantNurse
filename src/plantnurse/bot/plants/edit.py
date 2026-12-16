@@ -224,9 +224,7 @@ def build_router() -> Any:
                     PlacementInput(
                         room_id=RoomId(callback_data.ref_id),
                         x_m=None,
-                        y_m=None,
-                        height_preset=placement.height_preset,
-                        canopy_height_m=placement.canopy_height_m,
+                        y_m=None,  # no height given: place keeps the preset, its source and the estimate
                     ),
                 )
                 notice = "Moved."

@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import partial
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from plantnurse.bot.nudges.cadence import answer_key
 from plantnurse.bot.nudges.callbacks import NaAck, NaBulk, NaCad, NaItem, NaMore, NaUndo
@@ -364,7 +365,12 @@ async def item_shown(
         return shown
     phrase, extras = await head_phrase(c, occ, plant)
     shown.lines = [f"{lead(n)}{TASK_MARK[occ.kind]} <b>{esc(name)}</b>{suffix} - {phrase}", *extras]
-    if occ.state is TaskState.snoozed and occ.snoozed_until is not None:
+    today = c.deps.clock.now().astimezone(ZoneInfo(c.zone)).date()
+    if (
+        occ.state is TaskState.snoozed
+        and occ.snoozed_until is not None
+        and occ.snoozed_until > today
+    ):
         shown.lines.append(f"   ↳ snoozed to {fmt_date(occ.snoozed_until)}")
     if claim is not None:
         shown.lines.append(claim)

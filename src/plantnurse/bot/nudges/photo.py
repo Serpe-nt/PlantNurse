@@ -125,9 +125,12 @@ def photo_fallback(rt: Nudges) -> Callable[..., Awaitable[bool]]:
         try:
             async with await hold(rt, nav, actor, page, occ.id, out, batch.chat_id):
                 found_result = await deps.photo_comparison.compare(plant.id, later.id)
-            outcome = PhotoResult(
-                found_result.outcome.value, found_result.evidence, found_result.retake_hint
-            )
+            if found_result.inconclusive_reason in ("unavailable", "invalid_output"):
+                pass  # the API was not usable: that is not the photo's fault, so "failed" (with Retake)
+            else:
+                outcome = PhotoResult(
+                    found_result.outcome.value, found_result.evidence, found_result.retake_hint
+                )
         except Exception as exc:  # the photo is saved; the comparison is the part that may fail
             logger.error("photo comparison failed", extra={"error_type": type(exc).__name__})
         rt.mem.photos[(batch.chat_id, occ.id)] = outcome

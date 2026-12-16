@@ -12,7 +12,8 @@ import html
 import re
 
 ALLOWED = frozenset({"b", "i", "u", "s", "code", "pre", "a", "blockquote"})
-_TAG = re.compile(r"<(/?)([A-Za-z][A-Za-z0-9-]*)((?:\s[^<>]*)?)/?>")
+# a quoted attribute value may hold ">"; a lone quote still ends the tag (possessive: no backtracking blow-up)
+_TAG = re.compile(r"""<(/?)([A-Za-z][A-Za-z0-9-]*)((?:\s(?:[^<>"']|"[^"]*"|'[^']*'|["'])*+)?)/?>""")
 _ENTITY = re.compile(r"&(?:amp|lt|gt|quot|#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6});")
 _HREF = re.compile(r"""\bhref\s*=\s*(?:"([^"<>]*)"|'([^'<>]*)')""", re.IGNORECASE)
 _SCHEMES = ("http://", "https://", "tg://")

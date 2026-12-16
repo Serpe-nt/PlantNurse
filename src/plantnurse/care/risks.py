@@ -131,8 +131,10 @@ class Risks:
 
     async def _j_cold_draught(self, plant: Plant) -> Judgement:
         place = plant.placement
-        if plant.outdoor or place is None or place.x_m is None or place.y_m is None:
+        if plant.outdoor:
             return Judgement(False)
+        if place is None or place.x_m is None or place.y_m is None:
+            return Judgement(None)  # an unknown position never closes a risk (care-advisor.md §2.2)
         near = [
             w
             for w in await self.d.inventory.nearest_windows(plant.id)

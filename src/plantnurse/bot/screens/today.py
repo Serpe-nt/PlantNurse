@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 from functools import partial
+from typing import Annotated
+
+from pydantic import Field
 
 from plantnurse.bot.registry import registry_of
 from plantnurse.bot.screens import due_today, next_action_text, soft_call, soft_visible
-from plantnurse.bot.ui.callbacks import screen_button
+from plantnurse.bot.ui.callbacks import screen_button, screen_callback
+from plantnurse.bot.ui.paging import Page, page_row
 from plantnurse.bot.ui.text import esc, rendered_length
 from plantnurse.bot.ui.theme import (
     ESTIMATE_WORD,
@@ -18,10 +22,10 @@ from plantnurse.bot.ui.theme import (
 from plantnurse.container import Container
 from plantnurse.domain.bot_framework import (
     Button,
-    NoParams,
     PlantParams,
     Screen,
     ScreenContext,
+    ScreenParams,
     View,
 )
 from plantnurse.domain.care_advisor import RoomPattern
@@ -33,15 +37,19 @@ TEXT_BUDGET = 3200  # UTF-16 units kept for the due list; Upcoming and the foot 
 UPCOMING_PLANTS = 8
 
 
-class TodayScreen(Screen[NoParams]):
+class TodayParams(ScreenParams):
+    page: Annotated[int, Field(ge=0, le=999)] = 0
+
+
+class TodayScreen(Screen[TodayParams]):
     name = "today"
     code = "ct"
-    params_model = NoParams
+    params_model = TodayParams
 
     def __init__(self, container: Container) -> None:
         self._c = container
 
-    async def render(self, ctx: ScreenContext, params: NoParams) -> View:
+    async def render(self, ctx: ScreenContext, params: TodayParams) -> View:
         reg = registry_of(self._c)
         deps = ctx.deps
         plants = {p.id: p for p in await deps.inventory.plants()}
@@ -94,37 +102,57 @@ class TodayScreen(Screen[NoParams]):
             lines.append(f"🏠 {esc(rooms.get(p.room_id, NO_ROOM_WORD))} ({names}): {esc(p.text)}")
         sheet = reg.single("task_sheet")
         sheet_screen = reg.screen(sheet) if sheet is not None else None
-        rows: list[tuple[Button, ...]] = []
-        hidden = 0
         if not shown:
             lines.append("Nothing is due. Enjoy the green.")
+
+        def room_header(room_id: RoomId | None) -> str:
+            name = esc(rooms.get(room_id, NO_ROOM_WORD)) if room_id is not None else NO_ROOM_WORD
+            return f"\n<b>{name}</b>"
+
+        # pages fill in order; one ends at the button cap or the text budget, never inside an item
+        pages: list[tuple[list[Occurrence], list[str]]] = [([], [])]
         for room_id in order:
-            header = f"\n<b>{esc(rooms.get(room_id, NO_ROOM_WORD)) if room_id is not None else NO_ROOM_WORD}</b>"
-            block: list[str] = []
             for o in groups[room_id]:
                 plant = plants[o.plant_id]
                 line = f"{TASK_MARK[o.kind]} {TASK_WORD[o.kind]} · <b>{esc(plant.nickname)}</b>"
                 if o.latest_on < ctx.today:
                     line += f" · overdue since {fmt_date(o.latest_on)}"
-                extra = "".join(f"\n    ↳ {esc(n)}" for n in notes.get(o.id, []))
-                candidate = "\n".join([*lines, header, *block, line + extra])
-                if len(rows) >= MAX_DUE_BUTTONS or rendered_length(candidate) > TEXT_BUDGET:
-                    hidden += 1
-                    continue
-                block.append(line + extra)
-                label = f"{TASK_MARK[o.kind]} {TASK_WORD[o.kind]} · {plant.nickname}"
-                if sheet is not None and sheet_screen is not None:
-                    opened = sheet_screen.params_model.model_validate({"occurrence_id": int(o.id)})
-                    rows.append((screen_button(reg, label, sheet, opened),))
-                else:
-                    rows.append(
-                        (screen_button(reg, label, "plant_card", PlantParams(plant_id=plant.id)),)
-                    )
-            if block:
-                lines.extend([header, *block])
-        if hidden:
-            lines.append(f"\n…and {hidden} more. Open Plants to see them.")
-        lines.extend(await self._upcoming(ctx, plants))
+                line += "".join(f"\n    ↳ {esc(n)}" for n in notes.get(o.id, []))
+                items, body = pages[-1]
+                new_room = not items or room_of(plants[items[-1].plant_id]) != room_id
+                added = [room_header(room_id), line] if new_room else [line]
+                candidate = "\n".join([*(lines if len(pages) == 1 else lines[:1]), *body, *added])
+                if items and (
+                    len(items) >= MAX_DUE_BUTTONS or rendered_length(candidate) > TEXT_BUDGET
+                ):
+                    pages.append(([], []))
+                    items, body = pages[-1]
+                    added = [room_header(room_id), line]
+                items.append(o)
+                body.extend(added)
+        page_no = min(max(params.page, 0), len(pages) - 1)
+        if page_no:
+            del lines[1:]  # later pages carry the title only
+        lines.extend(pages[page_no][1])
+        rows: list[tuple[Button, ...]] = []
+        for o in pages[page_no][0]:
+            plant = plants[o.plant_id]
+            label = f"{TASK_MARK[o.kind]} {TASK_WORD[o.kind]} · {plant.nickname}"
+            if sheet is not None and sheet_screen is not None:
+                opened = sheet_screen.params_model.model_validate({"occurrence_id": int(o.id)})
+                rows.append((screen_button(reg, label, sheet, opened),))
+            else:
+                rows.append(
+                    (screen_button(reg, label, "plant_card", PlantParams(plant_id=plant.id)),)
+                )
+        nav_row = page_row(
+            Page((), page_no, len(pages), len(shown)),
+            lambda n: screen_callback(reg, "today", TodayParams(page=n)),
+        )
+        if nav_row:
+            rows.append(nav_row)
+        if not page_no:
+            lines.extend(await self._upcoming(ctx, plants, {o.plant_id for o in shown}))
         for action in reg.entries("today_actions"):
             if action.visible is not None and not soft_visible(
                 "today_actions", action.key, partial(action.visible, ctx)
@@ -147,18 +175,25 @@ class TodayScreen(Screen[NoParams]):
         return View(text="\n".join(lines), rows=tuple(rows))
 
     @staticmethod
-    async def _upcoming(ctx: ScreenContext, plants: dict[PlantId, Plant]) -> list[str]:
+    async def _upcoming(
+        ctx: ScreenContext, plants: dict[PlantId, Plant], due: set[PlantId]
+    ) -> list[str]:
+        """Looking ahead: the first care day after today, and plants whose item is not in the due list."""
         up = await ctx.deps.engine.upcoming(ctx.today)
         lines = ["", "<b>Upcoming</b>"]
-        if up.next_care_day is None:
+        day, n = None, 0
+        for d in up.days:  # plants in the due list above are not counted again
+            fresh = [p for p in d.plant_ids if p not in due]
+            if d.is_care_day and d.day > ctx.today and fresh:
+                day, n = d.day, len(fresh)
+                break
+        if day is None:
             lines.append("No care day planned yet.")
         else:
-            n = up.next_care_day_plant_count
             lines.append(
-                f"Next care day: {fmt_date(up.next_care_day)} · {n} plant{'' if n == 1 else 's'}"
-                f" ({ESTIMATE_WORD})"
+                f"Next care day: {fmt_date(day)} · {n} plant{'' if n == 1 else 's'} ({ESTIMATE_WORD})"
             )
-        planned = [p for p in up.plants if p.next_on is not None]
+        planned = [p for p in up.plants if p.next_on is not None and p.plant_id not in due]
         for u in planned[:UPCOMING_PLANTS]:
             if u.plant_id in plants:
                 lines.append(f"• {esc(plants[u.plant_id].nickname)}: {esc(next_action_text(u))}")

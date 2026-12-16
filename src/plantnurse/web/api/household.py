@@ -14,6 +14,7 @@ from plantnurse.domain.engine import Engine
 from plantnurse.domain.enums import PlantStatus
 from plantnurse.domain.light_weather import ATTRIBUTION_COPERNICUS, ATTRIBUTION_OPEN_METEO
 from plantnurse.domain.services import Household, Inventory, Tasks
+from plantnurse.web.api.dashboard import next_care_after
 from plantnurse.web.deps import current_actor, local_today, provide
 
 router = APIRouter()
@@ -63,7 +64,7 @@ async def household_summary(
     assert actor.member_id is not None
     plants = await inventory.plants()
     due = [o for o in await tasks.due_on(today) if o.on_today_list(today)]
-    upcoming = await engine.upcoming(today, 14)
+    next_day, next_count = next_care_after(await engine.upcoming(today, 14), today, due)
     return HouseholdOut(
         plants=StatusCounts(
             total=len(plants),
@@ -75,8 +76,8 @@ async def household_summary(
         due_today=len(due),
         must_do_today=sum(o.latest_on <= today for o in due),
         attention=len(await engine.attention()),
-        next_care_day=upcoming.next_care_day,
-        next_care_day_plant_count=upcoming.next_care_day_plant_count,
+        next_care_day=next_day,
+        next_care_day_plant_count=next_count,
         missing_facts=await inventory.missing_fact_count(),
         location_set=await household.location() is not None,
         report_unseen=await advisor.report_unseen(actor.member_id),

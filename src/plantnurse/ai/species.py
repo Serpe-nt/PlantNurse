@@ -46,18 +46,26 @@ MAX_NOTE_CHARS: Final = FENCE_CAPS["admin_note"]  # 500: the admin's note, in ch
 _QUOTED = re.compile(
     r"""['"`\u00b4\u2018\u2019\u201c\u201d].*?['"`\u00b4\u2018\u2019\u201c\u201d]"""
 )
-_TOKEN = re.compile(r"[a-z]+(?:-[a-z]+)*")
+_TOKEN = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")  # letters of any script
 _NOT_AN_EPITHET = frozenset({"sp", "spp", "cf", "aff", "var", "subsp", "ssp", "hybrid", "hort"})
 
 type Emit = Callable[[AsyncSession, Event], Awaitable[int]]
 type Reason = Literal["generated", "regenerated", "seed_loaded"]
 
 
+def _fold_char(ch: str) -> str:
+    """A Latin letter without its accent; any other character unchanged (a non-Latin base keeps its mark)."""
+    decomposed = unicodedata.normalize("NFKD", ch)
+    return decomposed.encode("ascii", "ignore").decode("ascii") if decomposed[0].isascii() else ch
+
+
 def normalise(name: str) -> str:
-    """Rule 1: ASCII, lower case, quoted cultivar names and the hybrid sign gone, words after the species
-    epithet dropped, single spaces: a genus, or a genus and its epithet. `""` when nothing is left."""
+    """Rule 1: lower case, quoted cultivar names and the hybrid sign gone, words after the species
+    epithet dropped, single spaces: a genus, or a genus and its epithet. Latin letters lose their accents
+    (so keys that were ASCII stay the same); letters of other scripts (Cyrillic) are kept as they are.
+    `""` when nothing is left."""
     text = _QUOTED.sub(" ", name.replace("\u00d7", " "))
-    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii").lower()
+    text = "".join(_fold_char(c) for c in unicodedata.normalize("NFC", text)).casefold()
     tokens = [t for t in _TOKEN.findall(text) if t != "x"]
     if not tokens:
         return ""

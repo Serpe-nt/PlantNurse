@@ -66,6 +66,14 @@ def test_zone_helpers_on_a_clock_change_day() -> None:
     assert local_to_utc(date(2026, 10, 25), time(2, 30), zone) == datetime(
         2026, 10, 25, 0, 30, tzinfo=UTC
     )
+    # A skipped time maps to the next valid minute, 03:00 CEST (QA round 5).
+    for skipped in (time(2, 0), time(2, 30), time(2, 59)):
+        assert local_to_utc(date(2026, 3, 29), skipped, zone) == datetime(
+            2026, 3, 29, 1, 0, tzinfo=UTC
+        )
+    assert local_to_utc(date(2026, 3, 29), time(1, 59), zone) == datetime(
+        2026, 3, 29, 0, 59, tzinfo=UTC
+    )
     late = datetime(2026, 12, 2, 23, 30, tzinfo=UTC)
     assert local_date(late, zone) == date(2026, 12, 3)
     assert to_local(late, zone).hour == 0

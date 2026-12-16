@@ -237,8 +237,8 @@ class TelegramOut:
         return to_markup(view.rows, styles=self._settings.tg_button_styles)
 
     @staticmethod
-    def _check(view: View) -> None:
-        limit = CAPTION_LIMIT if view.photo is not None else MESSAGE_LIMIT
+    def _check(view: View, caption: bool = False) -> None:
+        limit = CAPTION_LIMIT if caption or view.photo is not None else MESSAGE_LIMIT
         if rendered_length(view.text) > limit:
             raise ValidationFailed(field="text", reason="too_long")
 
@@ -489,13 +489,13 @@ class TelegramOut:
     ) -> asyncio.Future[EditOutcome]:
         """Queue an edit; edits of one message within the coalescing window collapse to the last."""
         c = self._chat(chat_id)
-        self._check(view)
-        markup = self._markup(view)
         photo = (
             was_photo
             if was_photo is not None
             else any(k.message_id == message_id and k.photo for k in c.keyboards)
         )
+        self._check(view, caption=photo)  # a text edit of a photo message is a caption edit
+        markup = self._markup(view)
         future: asyncio.Future[EditOutcome] = self._new_future()
         self._record(c, message_id, view, future)
         for pending in c.queue:

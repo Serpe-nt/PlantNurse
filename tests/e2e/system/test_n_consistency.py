@@ -21,6 +21,7 @@ from aiogram.methods import (
     SendPhoto,
 )
 
+from plantnurse.bot.screens.today import TEXT_BUDGET
 from plantnurse.domain.actor import SYSTEM
 from plantnurse.domain.enums import (
     CareKind,
@@ -318,7 +319,8 @@ async def test_pages_near_the_limit(e2e_factory: HarnessFactory) -> None:
     A care-message page is sized for each item's worst state (a done line and a claim line with 64-unit names
     on top of the open lines), so a real page stays well under 4,096 units by design: the best a real page
     reaches here is about 1,160. Today has no such reserve, and with this many items it comes to about 3,975
-    units and cuts the list ("and N more"), which is what keeps the 4,096 limit under test.
+    units, so Today pages: a page ends at 30 item buttons or at TEXT_BUDGET (3,200 units), whichever comes first
+    (bot-framework.md section 11), and Next walks the rest.
     """
     async with e2e_factory(load=False) as h:
         alex = h.alex
@@ -358,10 +360,23 @@ async def test_pages_near_the_limit(e2e_factory: HarnessFactory) -> None:
             sum(p.text.count("is on it") for p in pages) == 14
         )  # every claim shows, on its own page
         today = await alex.today()
-        assert 3000 < utf16(today) <= MESSAGE_LIMIT, utf16(
-            today
-        )  # near the limit, and over it never
-        assert "…and" in today and "more in Plants" in today  # the list is cut, not the message
+        texts = [today]
+        while any(b.text == "Next →" for b in alex.buttons(alex.screen())):
+            await alex.tap(alex.screen(), "Next →")
+            texts.append(alex.screen().text)
+        assert len(texts) >= 2, [utf16(t) for t in texts]  # the 14 items do not fit one page
+        assert all(utf16(t) <= MESSAGE_LIMIT for t in texts), [utf16(t) for t in texts]
+        # An item entry (a line, a claim note with a 64-unit name) is well under 500 units, and a page ends
+        # only when the next entry would pass TEXT_BUDGET, so every page but the last is within 500 of it.
+        assert all(utf16(t) > TEXT_BUDGET - 500 for t in texts[:-1]), [utf16(t) for t in texts]
+        for i in range(
+            14
+        ):  # every water item exactly once over the pages (a plant has other items too)
+            assert sum(t.count(f"💧 Water · <b>{long_name(i)}</b>") for t in texts) == 1, (
+                i,
+                [utf16(t) for t in texts],
+            )
+        assert "more in Plants" not in "".join(texts)
         for member in (alex, h.anna):
             assert all(
                 utf16(m.text) <= MESSAGE_LIMIT for m in h.session.messages(member.telegram_id)

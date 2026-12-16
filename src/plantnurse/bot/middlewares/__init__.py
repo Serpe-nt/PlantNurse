@@ -1,7 +1,8 @@
 """The update pipeline (bot-framework.md section 7), installed on dispatcher.update in this order:
 
 1 error boundary and in-flight tracking, 2 private-chat gate, 3 incoming recording, 4 answer the callback,
-5 throttle and per-member text queue, 6 actor resolution and stranger refusal, 7 handler data injection.
+5 throttle and per-member text queue, 6 actor resolution and stranger refusal, 6b forged-ID check,
+7 handler data injection.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from plantnurse.bot.middlewares.errors import ErrorBoundary
 from plantnurse.bot.middlewares.gate import PrivateGate
 from plantnurse.bot.middlewares.incoming import IncomingRecording
 from plantnurse.bot.middlewares.inject import HandlerData
+from plantnurse.bot.middlewares.stale import StaleData
 from plantnurse.bot.middlewares.throttle import Throttle
 
 if TYPE_CHECKING:
@@ -31,6 +33,7 @@ def install(dispatcher: Dispatcher, rt: BotRuntime) -> None:
         AnswerCallback(rt),
         Throttle(rt),
         ActorResolution(rt),
+        StaleData(rt),
         HandlerData(rt),
     ):
         dispatcher.update.outer_middleware(middleware)

@@ -7,6 +7,7 @@ import pytest
 from plantnurse.domain.enums import ClaimState, TaskKind, TaskOrigin, UrgentAlertKind
 from plantnurse.domain.ids import OccurrenceId, PlantId
 from plantnurse.domain.nudges import FrostPayload
+from plantnurse.domain.services import SettingsUpdate
 from tests.fakes.household import HouseholdIds
 from tests.fakes.plugin_core import FakeWorld
 from tests.web.conftest import Web
@@ -199,3 +200,38 @@ async def test_the_dashboard_is_open_to_any_member_and_closed_to_everyone_else(
         assert (await http.get("/api/dashboard")).status_code == 401
         stranger = await http.get("/api/dashboard", headers=web.auth(999_999))
     assert stranger.status_code == 403 and stranger.json() == {"error": "not_a_member"}
+
+
+async def test_next_care_day_is_never_today_when_an_early_item_hides_from_today(
+    screens: Screens,
+) -> None:
+    admin = await screens.world.admin()
+    await screens.world.services.household.update_settings(
+        admin, SettingsUpdate(preferred_care_days=(TODAY.isoweekday(),))
+    )
+    early = await make_task(screens, "monstera", TaskKind.water, TODAY + timedelta(days=1))
+    async with screens.session() as api:
+        body = await api.ok(await api.get("/api/dashboard"))
+    assert early not in [i["occurrence_id"] for i in body["due"]]
+    async with screens.session() as api:
+        household = await api.ok(await api.get("/api/household"))
+    # the early item's own window opens on a later care day (2026-12-03); today is skipped
+    for shown in (body["upcoming"], household):
+        assert shown["next_care_day"] == "2026-12-03"
+        assert shown["next_care_day_plant_count"] == 1
+
+
+async def test_next_care_day_skips_a_day_holding_only_plants_already_due(screens: Screens) -> None:
+    due_id = await make_task(screens, "monstera", TaskKind.water, TODAY)
+    await make_task(screens, "sansevieria", TaskKind.water, TODAY + timedelta(days=6))
+    engine_days = (await screens.world.engine.upcoming(TODAY, 14)).days
+    async with screens.session() as api:
+        body = await api.ok(await api.get("/api/dashboard"))
+        household = await api.ok(await api.get("/api/household"))
+    assert [i["occurrence_id"] for i in body["due"]] == [due_id]
+    # the engine's first care days after today (12-02 to 12-04) hold only the plant already due
+    assert [d.plant_ids for d in engine_days[1:4]] == [(1,)] * 3
+    # 12-07 holds both plants; only the one not in due counts
+    for shown in (body["upcoming"], household):
+        assert shown["next_care_day"] == "2026-12-07"
+        assert shown["next_care_day_plant_count"] == 1

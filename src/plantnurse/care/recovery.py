@@ -506,8 +506,8 @@ class Recovery:
             return Outcome(TaskKind.rescue_checkpoint)
         if action in NO_OCCURRENCE:
             return Outcome(None)
-        if action is DiagnosisAction.isolate:
-            return Outcome(TaskKind.isolate)
+        if action is DiagnosisAction.isolate:  # the pest protocol owns its own isolate (QA round 5)
+            return Outcome(None if ctx["pest"] else TaskKind.isolate)
         if action is DiagnosisAction.treat_pests:
             return Outcome(None if ctx["pest"] else TaskKind.pest_treatment)
         return Outcome(TaskKind.rescue_checkpoint)

@@ -200,6 +200,29 @@ async def test_a_run_that_died_twice_is_not_retried_again(bare_world: EngineWorl
     assert (await runs(w))["daily"] is JobOutcome.interrupted
 
 
+async def test_run_now_does_not_start_a_third_attempt(bare_world: EngineWorld) -> None:
+    w = bare_world
+    registry = JobRegistry()
+    calls: list[tuple[str, datetime]] = []
+    registry.add("daily", Daily(time(6, 0)), (), recorder("daily", calls))
+    scheduled = local(DAY1, 6, 0)
+    async with w.db.transaction() as session:
+        session.add(
+            JobRunRow(
+                job="daily",
+                run_key="daily:2026-12-01",
+                scheduled_for=scheduled,
+                started_at=scheduled,
+                outcome=JobOutcome.running,
+                attempts=2,
+            )
+        )
+    outcome = await runner_for(w, registry).run_now("daily", local(DAY1, 6, 5))
+    assert outcome is JobOutcome.interrupted
+    assert calls == []
+    assert (await runs(w))["daily"] is JobOutcome.interrupted
+
+
 # -- daylight saving, with restarts ------------------------------------------------------------
 
 

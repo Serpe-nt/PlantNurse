@@ -22,6 +22,11 @@ const REFUSED: Record<string, string> = {
   not_claimable: 'This task cannot be claimed.',
   not_an_alert: 'This is not an alert.',
   cancelled: 'This alert was cancelled.',
+  no_claim: 'Nobody holds this task any more.',
+  unchanged: 'Nothing changed.',
+  one_level_at_a_time: 'Change it one level at a time.',
+  system_cannot_improve: 'Only a person can mark this as better.',
+  not_pending: 'This was already dealt with.',
 };
 
 export function careError(error: unknown): string {

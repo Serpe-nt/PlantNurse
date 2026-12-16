@@ -336,6 +336,16 @@ async def test_a_status_change_writes_one_event_with_old_and_new_and_a_symptom_k
     assert closed.observed_at == seen and closed.recorded_at == symptom.recorded_at
 
 
+async def test_closing_a_symptom_before_it_was_observed_moves_closed_at_up_to_observed_at(
+    care_world: CareWorld,
+) -> None:
+    w, health = care_world, care_world.bundle.health
+    key = plant(w, "monstera")
+    symptom = await health.record_symptom(w.helper, key, SymptomKind.drooping)
+    closed = await health.close_symptom(w.admin, symptom.id, closed_at=w.clock.now() - 24 * HOUR)
+    assert closed.closed_at == symptom.observed_at
+
+
 # -- events -----------------------------------------------------------------------------------------
 
 

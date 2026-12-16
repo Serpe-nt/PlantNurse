@@ -232,7 +232,7 @@ class Planner:
 
     async def _watered_since(self, plant_id: PlantId, made_at: datetime) -> bool:
         """A non-voided watering of any origin was recorded after the decision was made. A tie counts as
-        older: the watering queues a re-evaluation, and that decision is the newer one."""
+        later: one clock reading for both means the decision was made without seeing the watering."""
         # 31 days back by happened_at is enough: the re-evaluation the entry queued corrects anything older
         entries = await self.deps.get(Care).entries(plant_id, since=made_at - timedelta(days=31))
         return any(

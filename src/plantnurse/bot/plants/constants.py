@@ -34,3 +34,5 @@ TOO_LATE_UNDO_LINE: Final = "Too late to undo. The admin can still correct it."
 ARCHIVED_LINE: Final = "This plant is archived."
 NOT_CHECKED_LINE: Final = "Not checked: this plant's task is a water change or top-up."
 UNKNOWN_NAME_LINE: Final = "Please type a name."
+NAME_MAX: Final = 80  # longest typed species name taken at intake, so the room question always fits
+NAME_TOO_LONG_LINE: Final = "Please use a shorter name."

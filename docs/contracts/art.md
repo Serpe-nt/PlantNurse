@@ -106,7 +106,7 @@ AssetKey := "species:" SpeciesKey                  -> species_illustration
           | "splash:" n     (1 ≤ n ≤ SPLASH_CANDIDATES)  -> splash
 ```
 
-- `SpeciesKey` as in `domain.md` §1: lower case, ASCII, single spaces, no leading or trailing space, 1–64 characters, equal to its own normalisation. `n` is a decimal integer without leading zeros. Nothing else is a key.
+- `SpeciesKey` as in `domain.md` §1, and ASCII only here: a plant whose key has other letters (Cyrillic) gets no species illustration (QA round 5, 2026-12-16). Lower case, single spaces, no leading or trailing space, 1–64 characters, equal to its own normalisation. `n` is a decimal integer without leading zeros. Nothing else is a key.
 - `UI_ASSETS` (fixed; used by T50 on onboarding, the welcome tour and empty states):
 
 | Area | Names, in order |

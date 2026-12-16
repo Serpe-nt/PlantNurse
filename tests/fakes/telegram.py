@@ -211,11 +211,16 @@ class RecordingSession(BaseSession):
         return "private" if chat_id > 0 else "supergroup"
 
     def _user(self, user_id: int) -> dict[str, Any]:
+        from tests.fakes.household import (
+            MEMBERS,  # the bot renames members from this (touch_profile)
+        )
+
         bot = user_id == self._bot_id
+        names = {telegram_id: name for _, name, telegram_id in MEMBERS}
         return {
             "id": user_id,
             "is_bot": bot,
-            "first_name": "PlantNurse" if bot else f"Member {user_id}",
+            "first_name": "PlantNurse" if bot else names.get(user_id, f"Member {user_id}"),
         }
 
     def _message_dict(self, chat_id: int, rec: _Rec) -> dict[str, Any]:

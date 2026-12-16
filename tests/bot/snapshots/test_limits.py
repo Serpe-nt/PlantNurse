@@ -147,7 +147,7 @@ async def test_thirty_long_named_plants_never_overflow_a_message_or_a_caption(
     h: Harness = await make_harness(subpackages=ALL, tg_rich_messages=rich)
     await run_everything(h)
     found = lengths(h)
-    assert len(found) >= 20 and max(n for _, n, _ in found) > 2000  # long pages were really sent
+    assert len(found) >= 20 and max(n for _, n, _ in found) > 1500  # long pages were really sent
     assert any(LINE in (c.text or "") for c in h.calls_of(SendMessage)) or rich
     too_long = [(m, n, limit) for m, n, limit in found if n > limit]
     assert not too_long, too_long

@@ -20,7 +20,13 @@ from plantnurse.bot.plants.common import (
     photo_op_id,
     photo_part,
 )
-from plantnurse.bot.plants.constants import CANCEL_LABEL, IDENTIFY_MAX_PHOTOS, NOT_A_PHOTO_LINE
+from plantnurse.bot.plants.constants import (
+    CANCEL_LABEL,
+    IDENTIFY_MAX_PHOTOS,
+    NAME_MAX,
+    NAME_TOO_LONG_LINE,
+    NOT_A_PHOTO_LINE,
+)
 from plantnurse.bot.plants.states import AddStates
 from plantnurse.bot.screens.plant_card import mark_card_opened
 from plantnurse.bot.ui.nav import Navigator
@@ -443,6 +449,9 @@ def build_router(container: Container) -> Any:
         name = (message.text or "").strip()
         if not name:
             await nav.refresh(notice="Please type a name.")
+            return
+        if len(name) > NAME_MAX:
+            await nav.refresh(notice=NAME_TOO_LONG_LINE)
             return
         key: SpeciesKey | None = None
         try:

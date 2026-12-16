@@ -73,7 +73,7 @@ async def alert_view(c: Ctx, nudge: Nudge) -> View:
         )
         title, body = (
             "❄️ <b>Frost warning</b>",
-            f"Forecast: down to {p.forecast_min_c:.0f} °C from {when(c, p.first_cold_hour)}. {limit}",
+            f"Forecast: down to {round(p.forecast_min_c)} °C from {when(c, p.first_cold_hour)}. {limit}",
         )
     elif isinstance(p, HeatPayload):
         title, body = (
