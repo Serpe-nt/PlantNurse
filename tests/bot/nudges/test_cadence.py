@@ -168,9 +168,6 @@ async def test_a_nickname_with_markup_is_escaped_on_every_chores_surface(runner:
     await runner.world.services.inventory.update_facts(
         admin, runner.plant("fern"), PlantFactsUpdate(nickname=raw)
     )
-    await runner.world.engine.set_chore_cadence(
-        admin, runner.plant("fern"), TaskKind.rotate, ChoreCadence.stopped
-    )
     await send(runner, question(runner, "fern"))
     assert f"Rotate ({safe}) was left 3 times." in runner.text(HELPER)
     await runner.tap(HELPER, "Half as often")  # the answered line is escaped too

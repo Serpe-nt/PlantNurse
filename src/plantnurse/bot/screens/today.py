@@ -127,11 +127,15 @@ class TodayScreen(Screen[TodayParams]):
                     lang,
                     "today.row",
                     mark=TASK_MARK[o.kind],
-                    task=task_word(lang, o.kind),
+                    task=task_word(lang, o.kind, plant.medium),
                     name=esc(plant.nickname),
                 )
                 if o.latest_on < ctx.today:
-                    line += COPY.t(lang, "today.overdue", date=fmt_date(lang, o.latest_on))
+                    # "з" takes the genitive: "з 28 листопада" (i18n.md section 2.4)
+                    date_text = fmt_date(
+                        lang, o.latest_on, "day" if lang is Language.en else "day_long"
+                    )
+                    line += COPY.t(lang, "today.overdue", date=date_text)
                 line += "".join(f"\n    ↳ {esc(n)}" for n in notes.get(o.id, []))
                 items, body = pages[-1]
                 new_room = not items or room_of(plants[items[-1].plant_id]) != room_id
@@ -152,7 +156,9 @@ class TodayScreen(Screen[TodayParams]):
         rows: list[tuple[Button, ...]] = []
         for o in pages[page_no][0]:
             plant = plants[o.plant_id]
-            label = f"{TASK_MARK[o.kind]} {task_word(lang, o.kind)} · {plant.nickname}"
+            label = (
+                f"{TASK_MARK[o.kind]} {task_word(lang, o.kind, plant.medium)} · {plant.nickname}"
+            )
             if sheet is not None and sheet_screen is not None:
                 opened = sheet_screen.params_model.model_validate({"occurrence_id": int(o.id)})
                 rows.append((screen_button(reg, label, sheet, opened),))
@@ -228,7 +234,7 @@ class TodayScreen(Screen[TodayParams]):
         for u in planned[:UPCOMING_PLANTS]:
             if u.plant_id in plants:
                 lines.append(
-                    f"• {esc(plants[u.plant_id].nickname)}: {esc(next_action_text(u, lang))}"
+                    f"• {esc(plants[u.plant_id].nickname)}: {esc(next_action_text(u, lang, plants[u.plant_id].medium))}"
                 )
         if len(planned) > UPCOMING_PLANTS:
             lines.append(COPY.t(lang, "today.more", n=len(planned) - UPCOMING_PLANTS))

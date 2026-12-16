@@ -43,6 +43,9 @@ from plantnurse.events import emit as emit_event
 logger = logging.getLogger(__name__)
 
 MAX_NOTE_CHARS: Final = FENCE_CAPS["admin_note"]  # 500: the admin's note, in characters
+# an apostrophe between two Cyrillic letters belongs to the word (Сансев'єрія, м'ясна): gone before quotes are
+# cut. Latin stays a quote ("Ficus benghalensis'Audrey'" is a cultivar).
+_WORD_APOSTROPHE = re.compile(r"(?<=[\u0400-\u04ff])['\u2019\u02bc](?=[\u0400-\u04ff])")
 _QUOTED = re.compile(
     r"""['"`\u00b4\u2018\u2019\u201c\u201d].*?['"`\u00b4\u2018\u2019\u201c\u201d]"""
 )
@@ -64,7 +67,7 @@ def normalise(name: str) -> str:
     epithet dropped, single spaces: a genus, or a genus and its epithet. Latin letters lose their accents
     (so keys that were ASCII stay the same); letters of other scripts (Cyrillic) are kept as they are.
     `""` when nothing is left."""
-    text = _QUOTED.sub(" ", name.replace("\u00d7", " "))
+    text = _QUOTED.sub(" ", _WORD_APOSTROPHE.sub("", name).replace("\u00d7", " "))
     text = "".join(_fold_char(c) for c in unicodedata.normalize("NFC", text)).casefold()
     tokens = [t for t in _TOKEN.findall(text) if t != "x"]
     if not tokens:

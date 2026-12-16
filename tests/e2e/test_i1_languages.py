@@ -16,6 +16,7 @@ from aiogram.methods import (
     SetChatMenuButton,
     SetMyCommands,
 )
+from aiogram.types import MenuButtonDefault
 from sqlalchemy import select
 
 from plantnurse.ai.translatable import texts_of
@@ -143,9 +144,12 @@ async def test_anna_switches_to_ukrainian_and_alex_stays_english(e2e: Harness) -
     (menu,) = per_chat(SetChatMenuButton, anna.telegram_id)
     assert menu.menu_button.text == "Відкрити застосунок"
 
-    # Alex's stay English: nothing set for his chat, his screens English
-    assert not per_chat(SetMyCommands, alex.telegram_id) + per_chat(
-        SetChatMenuButton, alex.telegram_id
+    # Alex's stay English: no commands of his own, at most the default button (startup resets
+    # every English chat, QA round 6), his screens English
+    assert not per_chat(SetMyCommands, alex.telegram_id)
+    assert all(
+        isinstance(c.menu_button, MenuButtonDefault)
+        for c in per_chat(SetChatMenuButton, alex.telegram_id)
     )
     await alex.send_text("/home")
     assert "Due today" in alex.screen().text

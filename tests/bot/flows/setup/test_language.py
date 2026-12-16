@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
+from aiogram.exceptions import TelegramNetworkError
 from aiogram.methods import DeleteMyCommands, SetChatMenuButton, SetMyCommands
 from aiogram.types import BotCommandScopeChat, MenuButtonDefault, MenuButtonWebApp
 
@@ -22,6 +23,7 @@ APP = "https://app.example.test/"
 async def uk_home(make_harness: Callable[..., Any]) -> Harness:
     """The canonical household with the flows package and a Mini App address (so a menu button exists)."""
     h: Harness = await make_harness(subpackages=FLOWS, miniapp_url=APP)
+    del h.session.calls[:]  # the startup hook already set every member's commands and button
     return h
 
 
@@ -140,6 +142,7 @@ async def test_without_a_mini_app_address_only_the_commands_change(
     make_harness: Callable[..., Any],
 ) -> None:
     h: Harness = await make_harness(subpackages=FLOWS, miniapp_url="")
+    del h.session.calls[:]
     await say(h, HELPER, "/home")
     await tap(h, HELPER, "My nudges")
     await tap(h, HELPER, "Language")
@@ -161,4 +164,36 @@ async def test_at_startup_each_non_english_member_gets_their_own_commands_and_bu
     await startup_hook(h.app.container)()
     await h.pump()
     assert [type(c) for c in menu_calls(h, HELPER)] == [SetMyCommands, SetChatMenuButton]
-    assert menu_calls(h, ADMIN) == []  # an English member keeps the bot-wide list
+    # an English member's own list and button are dropped, so a failed switch back is repaired
+    assert [type(c) for c in menu_calls(h, ADMIN)] == [DeleteMyCommands, SetChatMenuButton]
+
+
+async def test_a_failed_command_reset_still_resets_the_button_and_startup_repairs_the_chat(
+    uk_home: Harness,
+) -> None:
+    h = uk_home
+    await say(h, HELPER, "/home")
+    await tap(h, HELPER, "My nudges")
+    await tap(h, HELPER, "Language")
+    await tap(h, HELPER, "Українська")
+    # the fake matches chat_id on method.chat_id, which DeleteMyCommands lacks: no chat_id here
+    h.session.script_error(
+        DeleteMyCommands,
+        TelegramNetworkError(method=DeleteMyCommands(), message="network down"),
+        times=1,
+    )
+    await tap(h, HELPER, "Мова")
+    await tap(h, HELPER, "English")
+    assert await language_of(h, HELPER) is Language.en
+    calls = menu_calls(h, HELPER)
+    # the button went back to the default although the command reset failed
+    assert isinstance(calls[-1], SetChatMenuButton)
+    assert isinstance(calls[-1].menu_button, MenuButtonDefault)
+    before = len(h.session.calls)
+    await startup_hook(h.app.container)()
+    await h.pump()
+    again = [c for c in h.session.calls[before:] if isinstance(c, DeleteMyCommands)]
+    assert {c.scope.chat_id for c in again if isinstance(c.scope, BotCommandScopeChat)} == {
+        HELPER,
+        ADMIN,
+    }

@@ -152,7 +152,9 @@ class Resolver:
         if not archived:
             try:
                 advice = await p.engine().guarded_advice(plant_id)
-                next_action = NextAction(action=advice.action, amount_ml=advice.amount_ml)
+                next_action = NextAction(
+                    action=advice.action, amount_ml=advice.amount_ml, medium=plant.medium
+                )
             except (NotFound, NotAvailable):
                 next_action = None
 

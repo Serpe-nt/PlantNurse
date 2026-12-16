@@ -25,6 +25,9 @@ from plantnurse.engine.constants import STATUS_TREND_MAX_AGE
 from plantnurse.engine.guards.facts import Deps, Facts
 
 _WATERING_KINDS = (CareKind.water, CareKind.refill, CareKind.water_change)
+_TREND_FOR_HASH = (
+    "_trend_for_hash"  # core-only key: the unaged trend, so a review ageing out re-decides nothing
+)
 _TIME_ONLY = frozenset({"hours_ago", "days_ago"})  # fields that change only because time passed
 
 
@@ -41,6 +44,7 @@ def state_hash(core: dict[str, Any]) -> str:
     plain = json.loads(canonical_json({k: v for k, v in core.items() if k != "guards"}))
     plain.pop("local_date", None)
     plain.pop("days_since_watering", None)
+    plain["status_trend"] = plain.pop(_TREND_FOR_HASH)  # the review's trend, not its aged reading
     plain.pop("humidity_need", None)  # read by chore planning only: a change re-runs no decision
     plain.get("estimate", {}).pop("ready_on", None)
     return content_hash(_strip(plain))
@@ -75,8 +79,13 @@ async def core_state(
     health = deps.get(Health)
     review = await health.latest_review(plant.id)
     trend = ReviewTrend.unclear
-    if review is not None and review.payload and now - review.happened_at <= STATUS_TREND_MAX_AGE:
+    if review is not None and review.payload:
         trend = ReviewTrend(review.payload.get("trend", ReviewTrend.unclear.value))
+    shown_trend = (
+        trend
+        if review is not None and now - review.happened_at <= STATUS_TREND_MAX_AGE
+        else ReviewTrend.unclear
+    )
     notes = deps.opt(Notes)
     texts = tuple(n.text for n in (await notes.list(plant.id))[:5]) if notes else ()
     advisor = deps.opt(CareAdvisor)
@@ -112,7 +121,8 @@ async def core_state(
         "feeding_months": profile.feeding_months if known and profile else (),
         "dormant_now": facts.dormant,
         "status": plant.status,
-        "status_trend": trend,
+        "status_trend": shown_trend,
+        _TREND_FOR_HASH: trend,
         "recently_upgraded": facts.recently_upgraded,
         "new": facts.start is None,
         "calibrating": facts.completed_cycles < DEFAULTS.calibration_cycles,
@@ -157,4 +167,5 @@ async def core_state(
 
 
 def make_state(core: dict[str, Any], guards: GuardedAdvice) -> EvaluationState:
-    return EvaluationState(**core, guards=guards)
+    shown = {name: v for name, v in core.items() if name != _TREND_FOR_HASH}
+    return EvaluationState(**shown, guards=guards)

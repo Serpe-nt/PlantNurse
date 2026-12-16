@@ -255,7 +255,7 @@ export const uk: Record<keyof typeof en, Entry> = {
   'home.none': 'Немає',
   'home.nextCareDay': 'наступний день догляду',
   'home.reportReady': 'Новий місячний звіт готовий.',
-  'home.missingFacts': { one: 'Бракує {count} відомості про ваші рослини.', few: 'Бракує {count} відомостей про ваші рослини.', many: 'Бракує {count} відомостей про ваші рослини.' },
+  'home.missingFacts': { one: 'Бракує {count} відомості про ваші рослини.', few: 'Бракує {count} відомості про ваші рослини.', many: 'Бракує {count} відомостей про ваші рослини.' },
   'home.noLocation': 'Місце розташування домогосподарства ще не задано.',
   'home.noPlants': 'Рослин ще немає',
   'home.noPlantsHint': 'Надішліть боту фото рослини, щоб додати її.',

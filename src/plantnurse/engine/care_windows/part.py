@@ -97,6 +97,9 @@ class CareWindowsImpl:
     async def chore_cadences(self, plant_id: PlantId) -> dict[TaskKind, ChoreCadence]:
         return await self._planner().chore_cadences(plant_id)
 
+    async def cadence_answered(self, plant_id: PlantId, kind: TaskKind) -> bool:
+        return await self._planner().cadence_answered(plant_id, kind)
+
     async def set_chore_cadence(
         self, actor: Actor, plant_id: PlantId, kind: TaskKind, cadence: ChoreCadence
     ) -> None:

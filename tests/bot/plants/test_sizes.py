@@ -23,6 +23,11 @@ from plantnurse.bot.plants.sizes import parse_cm, parse_pot
         ("18,5 x 16.5", (18.5, 16.5)),
         ("1", (1.0, None)),
         ("200 x 200", (200.0, 200.0)),
+        ("18 \u0445 16", (18.0, 16.0)),  # Cyrillic kha as the sign
+        ("18\u042516", (18.0, 16.0)),
+        ("18 \u0441\u043c", (18.0, None)),
+        ("18 × 16 \u0441\u043c", (18.0, 16.0)),  # noqa: RUF001
+        ("18\u0441\u043c", (18.0, None)),
     ],
 )
 def test_a_round_pot_is_a_width_and_an_optional_height(

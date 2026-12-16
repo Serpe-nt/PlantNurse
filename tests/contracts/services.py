@@ -195,6 +195,14 @@ class UsersConformance:
         await subject.impl.touch_profile(100001, "N" * 100)
         assert len((await subject.impl.member(admin.id)).display_name) == 64
 
+    async def test_ensure_admin_reports_the_admin_it_demotes(self, subject: Subject[Users]) -> None:
+        arr = arr_of(subject)
+        before = len(await arr.events("member_updated"))
+        promoted = await subject.impl.ensure_admin(100002)  # the helper becomes the admin
+        assert promoted.role is Role.admin
+        assert (await subject.impl.member(cast(MemberId, arr.admin.member_id))).role is Role.helper
+        assert len(await arr.events("member_updated")) == before + 2  # promoted and demoted
+
     async def test_role_matrix_for_admin_only_operations(self, subject: Subject[Users]) -> None:
         arr = arr_of(subject)
         invite = await subject.impl.create_invite(arr.admin)
@@ -2094,6 +2102,25 @@ class TasksConformance:
             len(await subject.impl.open_for_plant(pid(arr, "monstera"))) == 1
         )  # the same one, no second
 
+    async def test_undoing_a_snoozed_completion_brings_back_the_window_before_the_snooze(
+        self, subject: Subject[Tasks]
+    ) -> None:
+        arr = arr_of(subject)
+        occ, seen = await self._ready_watering(subject)
+        before = await subject.impl.get(occ)
+        await subject.impl.snooze(arr.helper, occ, today(subject) + DAYS)
+        assert "pre_snooze" in ((await subject.impl.get(occ)).payload or {})
+        done = await subject.impl.complete(
+            arr.helper, occ, seen, self._watered(), operation_id=op(1)
+        )
+        assert isinstance(done, Completed) and done.record_ref is not None
+        entry_id = int(done.record_ref.split(":")[1])
+        await arr.bundle.care.undo(arr.helper, UndoTarget(kind="care", id=entry_id))
+        reopened = await subject.impl.get(occ)
+        assert reopened.state is TaskState.open and reopened.snoozed_until is None
+        assert (reopened.earliest_on, reopened.latest_on) == (before.earliest_on, before.latest_on)
+        assert "pre_snooze" not in (reopened.payload or {})
+
     async def test_undoing_a_completion_on_an_archived_plant_reopens_nothing(
         self, subject: Subject[Tasks]
     ) -> None:
@@ -2610,6 +2637,11 @@ class TasksConformance:
         assert expired.state is TaskState.open
         assert len(await arr.events("claim_expired")) == 1
         assert await arr.bundle.care.entries(plant) == ()
+        with pytest.raises(Refused) as unconfirmed:  # never taken over, only renewed (QA round 6)
+            await subject.impl.claim(arr.admin, occ)
+        assert unconfirmed.value.code == "already_claimed"
+        renewed = await subject.impl.claim(arr.helper, occ)
+        assert renewed.claim is not None and renewed.claim.state is ClaimState.active
 
     async def test_only_waterings_are_claimable(self, subject: Subject[Tasks]) -> None:
         arr = arr_of(subject)

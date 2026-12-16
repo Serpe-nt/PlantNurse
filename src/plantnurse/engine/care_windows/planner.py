@@ -184,7 +184,9 @@ class Planner:
                     f"decision:{decision.id}",
                 )
             else:  # a guard's skip or an alert: no task; a "not yet" skip gives its item early
-                want = await self._early(plant, decision, today)
+                want = await self._after_guard(plant, decision) or await self._early(
+                    plant, decision, today
+                )
                 if want is None:
                     return "drop"
         elif floor is not None and mine:  # a healthy plant's open item, after "Not yet"
@@ -198,6 +200,30 @@ class Planner:
                 f"reading:{floor[1]}",  # undoing the reading cancels the item made from it
             )
         return want
+
+    async def _after_guard(self, plant: Plant, decision: Decision) -> _Want | None:
+        """A skip a guard made has no say once the guards agree with what was proposed: a watering voided
+        after the decision lifts its 12-hour hold, and the item the decision asked for comes back
+        (services.md care undo rule 4; care-rules.md 9 rule 3, 10)."""
+        proposed = {
+            o.from_action for o in decision.guard_overrides if o.to_action is decision.action
+        }
+        kinds = {
+            DecisionAction.water: self._watering_kind(plant),
+            DecisionAction.check_first: self._check_kind(plant),
+        }
+        if not proposed & kinds.keys():
+            return None
+        advice = await self.deps.get(Engine).guarded_advice(plant.id)
+        if advice.action not in proposed or advice.action not in kinds:
+            return None
+        kind = kinds[advice.action]
+        return _Want(
+            kind,
+            advice.next_on or decision.due_on,
+            f"engine:decision:{decision.id}:{kind.value}",
+            f"decision:{decision.id}",
+        )
 
     async def _early(self, plant: Plant, decision: Decision, today: date) -> _Want | None:
         """A "not yet" skip (no guard made it) gives its watering or check from the earliest day of the
@@ -602,6 +628,12 @@ class Planner:
         if await self._plant(plant_id) is None:
             raise NotFound("plant", plant_id)
         return await self.cadences.all(plant_id)
+
+    async def cadence_answered(self, plant_id: PlantId, kind: TaskKind) -> bool:
+        """True once any set_chore_cadence was made for the plant and kind, Keep included."""
+        if await self._plant(plant_id) is None:
+            raise NotFound("plant", plant_id)
+        return await self.cadences.chosen(plant_id, kind)
 
     async def set_chore_cadence(
         self, actor: Actor, plant_id: PlantId, kind: TaskKind, cadence: ChoreCadence

@@ -347,3 +347,14 @@ async def test_a_new_glossary_version_translates_every_text_again_once(
     ]
     await second.run_job()
     assert fake.calls("translate") == 2
+
+
+async def test_an_outage_on_a_retry_keeps_the_paid_for_items_after_it(
+    translations: SqlTranslations, fake: FakeClaudeClient, db: Database
+) -> None:
+    await queue(translations, WATER, MIST)
+    fake.script("translate", answer(LONG, GOOD_MIST))  # item 1 fails its check, item 2 is valid
+    fake.script("translate", unavailable())  # the retry of item 1 alone meets an outage
+    report = await translations.run_job()
+    assert report.stopped and report.translated == 1
+    assert [(r.text, r.attempts) for r in await rows(db)] == [(None, 1), (GOOD_MIST, 1)]

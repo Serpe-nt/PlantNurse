@@ -304,10 +304,14 @@ class SqlTranslations:
             await self._count_try([r.id for r in rows])
             return True
         model, texts = first
-        for row, text in zip(rows, texts, strict=True):
+        for row, text in zip(
+            rows, texts, strict=True
+        ):  # store every paid-for item before any retry can stop the run
             if text is not None:
                 await self._finish(row, text, model, tries=1)
                 report.translated += 1
+        for row, text in zip(rows, texts, strict=True):
+            if text is not None:
                 continue
             await self._count_try([row.id])
             try:

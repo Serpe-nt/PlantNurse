@@ -17,8 +17,12 @@ POT_WIDTH_CONFIRM_BELOW_CM: Final = 4.0  # likewise a typed pot width
 
 _NUMBER = r"(\d+(?:[.,]\d+)?)"
 _THOUSANDS = re.compile(r"\d,\d{3}(?!\d)")  # 1,000 read as a decimal would be 1 cm
-_POT = re.compile(rf"{_NUMBER}(?:\s*[x\u00d7*]\s*{_NUMBER}){{0,2}}\s*(?:cm)?", re.IGNORECASE)
-_ONE = re.compile(rf"{_NUMBER}\s*(?:cm)?", re.IGNORECASE)
+# separators: Latin x, the multiplication sign, *, Cyrillic kha; units: cm and Cyrillic sm
+_POT = re.compile(
+    rf"{_NUMBER}(?:\s*[x\u00d7*\u0445]\s*{_NUMBER}){{0,2}}\s*(?:cm|\u0441\u043c)?",
+    re.IGNORECASE,
+)
+_ONE = re.compile(rf"{_NUMBER}\s*(?:cm|\u0441\u043c)?", re.IGNORECASE)
 
 
 def has_separator(text: str) -> bool:

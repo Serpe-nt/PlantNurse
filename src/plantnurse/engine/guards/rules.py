@@ -148,7 +148,10 @@ def water_verdict(i: WaterInputs) -> WaterVerdict:
             )
         if current.meaning is not ReadingMeaning.ready:
             return WaterVerdict(
-                DecisionAction.skip, G_LATEST_NOT_READY, "verdict.latest_not_ready", current
+                DecisionAction.skip,
+                G_LATEST_NOT_READY,
+                f"verdict.latest_not_ready.{word}",
+                current,
             )
     else:
         recent = [
@@ -161,14 +164,14 @@ def water_verdict(i: WaterInputs) -> WaterVerdict:
             return WaterVerdict(
                 DecisionAction.skip,
                 G_NOT_READY_RECENT,
-                "verdict.not_ready_recent",
+                f"verdict.not_ready_recent.{word}",
                 recent[-1],
             )
     if i.rain_blocks:
         return WaterVerdict(
             DecisionAction.check_first,
             G_RAIN,
-            "verdict.rain",
+            f"verdict.rain.{word}",
             None,
         )
     return WaterVerdict(DecisionAction.water, None, None, None)

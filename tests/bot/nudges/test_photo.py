@@ -58,7 +58,7 @@ def bridge_comparison(runner: Runner, gate: asyncio.Event | None = None) -> None
     h.ai.comparison.compare = compare  # type: ignore[method-assign,assignment]
 
 
-async def test_send_photo_attaches_it_and_an_inconclusive_comparison_offers_a_retake(
+async def test_send_photo_attaches_it_and_a_first_photo_offers_a_retake(
     runner: Runner,
 ) -> None:
     gate = asyncio.Event()
@@ -87,7 +87,7 @@ async def test_send_photo_attaches_it_and_an_inconclusive_comparison_offers_a_re
     attachments = list(runner.world.services.store.attachments.values())
     assert len(attachments) == 1 and attachments[0].source is PhotoSource.photo_request
     assert (await runner.world.services.tasks.get(item.occurrence_id)).state is TaskState.done
-    assert "could not tell" in text and "No status was changed" in text
+    assert "First photo saved" in text and "could not tell" not in text  # nothing to compare yet
     assert any("Retake" in label for label in runner.labels(HELPER))
     assert (await runner.world.services.inventory.plant(item.plant_id)).status is status_before
 

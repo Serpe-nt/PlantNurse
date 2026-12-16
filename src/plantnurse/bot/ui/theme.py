@@ -68,6 +68,14 @@ TASK_MARK: Final[Mapping[TaskKind, str]] = {
     TaskKind.risk_fix: "🛠️",
     TaskKind.seasonal_advice: "🍂",
 }
+ACTION_MARK: Final[
+    Mapping[DecisionAction, str]
+] = {  # the mark follows the advice, not always the drop
+    DecisionAction.water: TASK_MARK[TaskKind.water],
+    DecisionAction.check_first: TASK_MARK[TaskKind.check],
+    DecisionAction.skip: "⏸",
+    DecisionAction.alert: "⚠️",
+}
 TASK_WORD: Final[Mapping[TaskKind, str]] = {k: task_word(EN, k) for k in TaskKind}  # English
 WAITING_FOR: Final[Mapping[TaskKind, str]] = {
     k: waiting_for(EN, k) for k in TaskKind

@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from plantnurse.domain.enums import (
     CareKind,
     DecisionAction,
+    GrowingMedium,
     HeightSource,
     Language,
     LightBand,
@@ -120,6 +121,7 @@ class NextAction(BaseModel):  # from Engine.guarded_advice
 
     action: DecisionAction
     amount_ml: int | None = None
+    medium: GrowingMedium = GrowingMedium.unknown  # the plant's, for the check wording (QA round 6)
 
 
 class LastWatering(BaseModel):  # from Care.last_watering(plant_id, include_intake=True)

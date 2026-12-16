@@ -50,6 +50,7 @@ from plantnurse.services.care_tasks.constants import (
     METER_MIDDLE_UP_TO,
     METER_MIN,
     OPEN_STATES,
+    PRE_SNOOZE_KEY,
     READY_KEY_PREFIX,
     SOIL_CHECK_KINDS,
     TASK_FOR_CARE,
@@ -145,6 +146,12 @@ def drop_claim(row: TaskOccurrenceRow) -> bool:
         row.claim_state = ClaimState.released
         return True
     return False
+
+
+def forget_pre_snooze(row: TaskOccurrenceRow) -> None:
+    """Drop the saved pre-snooze window once the occurrence has a window of its own again."""
+    if row.payload and PRE_SNOOZE_KEY in row.payload:
+        row.payload = {k: v for k, v in row.payload.items() if k != PRE_SNOOZE_KEY} or None
 
 
 async def resolve_row(

@@ -41,7 +41,7 @@ from plantnurse.domain.bot_framework import (
     View,
 )
 from plantnurse.domain.care_advisor import UpgradeSuggestion
-from plantnurse.domain.enums import StatusSource
+from plantnurse.domain.enums import Language, StatusSource
 from plantnurse.domain.errors import AIError, NotAvailable, NotFound, Refused, ValidationFailed
 from plantnurse.domain.ids import PlantId
 from plantnurse.domain.services import Plant
@@ -192,7 +192,9 @@ def build_router() -> Router:
             await nav.refresh(notice=COPY.t(lang, "line.not_allowed"))
             return
         plant_id = PlantId(callback_data.plant_id)
-        suggestion = await deps.care_advisor.upgrade_suggestion(plant_id, lang=lang)
+        suggestion = await deps.care_advisor.upgrade_suggestion(
+            plant_id, lang=Language.en
+        )  # stored text is English
         if suggestion is None or suggestion.to_status is not callback_data.to:
             await nav.refresh(
                 notice=COPY.t(lang, "upgrade.changed")
@@ -204,7 +206,7 @@ def build_router() -> Router:
                 plant_id,
                 suggestion.to_status,
                 reason=suggestion.text,
-                source=StatusSource.admin,
+                source=StatusSource.suggestion,
             )
         except Refused:  # the status moved under us
             await nav.refresh(notice=COPY.t(lang, "upgrade.changed"))

@@ -97,6 +97,20 @@ def test_derived_paths_and_miniapp_url(make_settings: Callable[..., Settings]) -
     assert make_settings(miniapp_url="https://x.org/m").miniapp_url == "https://x.org/m/"
 
 
+def test_a_blank_optional_key_counts_as_unset(make_settings: Callable[..., Settings]) -> None:
+    s = make_settings(meta_api_key="   ", plantnet_api_key=" \t")
+    assert not s.has_meta_key and not s.has_plantnet_key
+    assert make_settings(meta_api_key="k").has_meta_key
+
+
+@pytest.mark.parametrize("url", ["https://", "https:///app", "http://example.org", "example.org"])
+def test_a_public_url_needs_https_and_a_host(
+    make_settings: Callable[..., Settings], url: str
+) -> None:
+    with pytest.raises(SettingsError):
+        make_settings(public_base_url=url)
+
+
 def test_variable_defaults(make_settings: Callable[..., Settings]) -> None:
     s = make_settings()
     assert (s.web_host, s.web_port, s.app_port) == ("0.0.0.0", 8080, 8087)

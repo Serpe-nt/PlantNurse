@@ -193,7 +193,9 @@ async def test_ensure_admin_moves_the_role_to_the_configured_user(world: World) 
     old = await world.users.member(cast(MemberId, world.admin.member_id))
     assert old.role is Role.helper
     assert (await world.events("member_joined"))[-1].member_id == other.id
-    assert len(await world.events("member_updated")) == updated_before  # one event: the join
+    # the join, plus a member_updated for the demoted admin (services.md Users 3)
+    updated = (await world.events("member_updated"))[updated_before:]
+    assert [e.member_id for e in updated] == [world.admin.member_id]
 
 
 async def test_touch_profile_is_silent_when_nothing_changed(world: World) -> None:

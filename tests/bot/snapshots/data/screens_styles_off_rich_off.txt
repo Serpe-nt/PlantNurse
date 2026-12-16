@@ -37,7 +37,6 @@ No report yet. The first one is built on the 1st of next month, and I will menti
 === report
 📋 <b>Health report · November 2026</b>
 November: 1 recovering, 1 stable, 1 declining.
-📈 1 recovering · ▫️ 1 stable · 📉 1 declining
 
 📈 <b>Monstera</b>: recovering 🟢 · stressed to healthy
 📉 <b>Fern</b>: declining 🔴 · stressed to critical · declining for two months
@@ -1251,7 +1250,7 @@ Yes, watered | callback | style=None | disabled=no ; Not yet | callback | style=
 
 === admin notice: spend threshold [pushed]
 💸 <b>Spend notice</b>
-AI spend for December 2026 is $10.40, over the $10.00 threshold.
+AI spend for December 2026 is $10.40, which has reached the $10.00 threshold.
 --- keyboard
 📊 Open stats | callback | style=None | disabled=no
 

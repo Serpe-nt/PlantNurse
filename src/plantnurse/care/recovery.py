@@ -25,6 +25,7 @@ from plantnurse.domain.enums import (
     ComparisonOutcome,
     DecisionAction,
     DiagnosisAction,
+    GrowingMedium,
     IssueKey,
     Language,
     ObservationKind,
@@ -662,7 +663,13 @@ class Recovery:
             out = self._decide(st, ctx, hold_until, starts_on)
             held, key = out.held, out.key or st.own  # key: the wording care wrote, else the model's
             if st.action is DiagnosisAction.water and advice.action is not DecisionAction.water:
-                held, key = True, "plan.water_held"
+                held = True
+                # a bark plant's check looks at the bark; soil and unknown keep the soil wording
+                key = (
+                    "plan.water_held.bark"
+                    if plant.medium is GrowingMedium.bark
+                    else "plan.water_held"
+                )
             elif st.action in FEED_ACTIONS and advice.feed.value == "held":
                 held, key = True, "plan.feed_held"
             rows.append((st, held, out.key, key))

@@ -10,6 +10,7 @@ from typing import Final
 from plantnurse.domain.enums import (
     ChoreCadence,
     DecisionAction,
+    GrowingMedium,
     Language,
     LightBand,
     PlantStatus,
@@ -63,11 +64,13 @@ _EN: dict[str, Entry] = {
     "light.very_bright": "very bright",
     "action.water": "Water",
     "action.check_first": "Check the soil first",
+    "action.check_first_bark": "Check the bark first",
     "action.skip": "No watering needed",
     "action.alert": "Needs a look",
     # tasks: the name of the task, and what a plant "has been waiting for"
     "task.water": "Water",
     "task.check": "Check the soil",
+    "task.check_bark": "Check the bark",
     "task.refill": "Refill",
     "task.reservoir_check": "Check the reservoir",
     "task.water_change": "Change the water",
@@ -200,8 +203,10 @@ _UK: dict[str, Entry] = {
     "light.very_bright": "дуже яскраве",
     "action.water": "Полити",
     "action.check_first": "Спершу перевірити ґрунт",
+    "action.check_first_bark": "Спершу перевірити кору",
     "action.skip": "Поливати не треба",
     "action.alert": "Потрібен огляд",
+    "task.check_bark": "Перевірити кору",
     **{f"task.{k}": v[0] for k, v in _UK_TASK.items()},
     **{f"waiting.{k}": v[1] for k, v in _UK_TASK.items()},
     **{f"chore.{k}": v[2] for k, v in _UK_TASK.items()},
@@ -221,6 +226,8 @@ _UK: dict[str, Entry] = {
 # the task in a sentence: "Suggestion: water in 3 days" (English is the task word in lower case)
 _EN.update({f"tasklc.{k.value}": str(_EN[f"task.{k.value}"]).lower() for k in TaskKind})
 _UK.update({f"tasklc.{k}": v[2] for k, v in _UK_TASK.items()})
+_EN["tasklc.check_bark"] = "check the bark"
+_UK["tasklc.check_bark"] = "перевірити кору"
 
 COPY: Final = Catalog("bot.ui", _EN, _UK)
 EN: Final = Language.en
@@ -246,13 +253,18 @@ def line(lang: Language, name: str) -> str:
     return COPY.t(lang, f"line.{name}")
 
 
-def task_word(lang: Language, kind: TaskKind) -> str:
-    return COPY.t(lang, f"task.{kind.value}")
+def _kind_key(kind: TaskKind, medium: GrowingMedium | None) -> str:
+    """A check of bark is not a check of soil (care-rules.md section 12): it has its own wording."""
+    return "check_bark" if kind is TaskKind.check and medium is GrowingMedium.bark else kind.value
 
 
-def task_in_sentence(lang: Language, kind: TaskKind) -> str:
+def task_word(lang: Language, kind: TaskKind, medium: GrowingMedium | None = None) -> str:
+    return COPY.t(lang, f"task.{_kind_key(kind, medium)}")
+
+
+def task_in_sentence(lang: Language, kind: TaskKind, medium: GrowingMedium | None = None) -> str:
     """The task word as it reads inside a sentence (lower case in English, an infinitive in Ukrainian)."""
-    return COPY.t(lang, f"tasklc.{kind.value}")
+    return COPY.t(lang, f"tasklc.{_kind_key(kind, medium)}")
 
 
 def waiting_for(lang: Language, kind: TaskKind) -> str:
@@ -268,8 +280,9 @@ def light_word(lang: Language, band: LightBand) -> str:
     return COPY.t(lang, f"light.{band.value}")
 
 
-def action_word(lang: Language, action: DecisionAction) -> str:
-    return COPY.t(lang, f"action.{action.value}")
+def action_word(lang: Language, action: DecisionAction, medium: GrowingMedium | None = None) -> str:
+    bark = action is DecisionAction.check_first and medium is GrowingMedium.bark
+    return COPY.t(lang, "action.check_first_bark" if bark else f"action.{action.value}")
 
 
 def chore_word(lang: Language, kind: TaskKind) -> str:

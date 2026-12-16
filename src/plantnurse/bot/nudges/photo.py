@@ -128,6 +128,8 @@ def photo_fallback(rt: Nudges) -> Callable[..., Awaitable[bool]]:
                 found_result = await deps.photo_comparison.compare(plant.id, later.id)
             if found_result.inconclusive_reason in ("unavailable", "invalid_output"):
                 pass  # the API was not usable: that is not the photo's fault, so "failed" (with Retake)
+            elif found_result.inconclusive_reason == "no_earlier_photo":
+                outcome = PhotoResult("first", "", None)  # nothing was compared: say so
             else:
                 outcome = PhotoResult(
                     found_result.outcome.value, found_result.evidence, found_result.retake_hint

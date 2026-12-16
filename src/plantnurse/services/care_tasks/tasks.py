@@ -67,6 +67,7 @@ from plantnurse.services.care_tasks.constants import (
     OP_COMPLETE,
     OP_COMPLETE_BULK,
     OPEN_STATES,
+    PRE_SNOOZE_KEY,
 )
 from plantnurse.services.care_tasks.deps import Deps
 from plantnurse.services.care_tasks.health import add_growth, close_for_follow_up
@@ -76,6 +77,7 @@ from plantnurse.services.care_tasks.ops import (
     add_reading,
     check_when,
     drop_claim,
+    forget_pre_snooze,
     insert_occurrence,
     occurrence_row,
     open_rows,
@@ -203,6 +205,7 @@ class TasksService:
             row.due_on, row.earliest_on, row.latest_on = due_on, earliest_on, latest_on
             row.state = TaskState.open
             row.snoozed_until = None
+            forget_pre_snooze(row)
             if reset_original:
                 row.original_latest_on = latest_on
             await tx.session.flush()
@@ -684,6 +687,11 @@ class TasksService:
             row = await occurrence_row(tx, occurrence_id)
             if row.state not in OPEN_STATES:
                 raise Conflict("occurrence_not_open", current=occurrence_of(row))
+            if PRE_SNOOZE_KEY not in (row.payload or {}):  # undo restores the first window
+                row.payload = {
+                    **(row.payload or {}),
+                    PRE_SNOOZE_KEY: [row.earliest_on.isoformat(), row.latest_on.isoformat()],
+                }
             row.state = TaskState.snoozed
             row.snoozed_until = until
             row.earliest_on = until
@@ -707,7 +715,10 @@ class TasksService:
                 raise Refused("not_claimable")
             if row.state not in OPEN_STATES:
                 raise Conflict("occurrence_not_open", current=occurrence_of(row))
-            if row.claim_state is ClaimState.active and row.claimant_id != actor.member_id:
+            if (
+                row.claim_state in (ClaimState.active, ClaimState.expired_unconfirmed)
+                and row.claimant_id != actor.member_id
+            ):  # an unconfirmed claim stays its claimant's until they answer (care-rules 9.5)
                 raise Refused("already_claimed")
             row.claimant_id = actor.member_id
             row.claimed_at = tx.now

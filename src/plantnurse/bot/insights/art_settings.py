@@ -19,7 +19,12 @@ from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
 from plantnurse.container import Container
 from plantnurse.domain.actor import Actor
-from plantnurse.domain.art import APPROVAL_NOTE, APPROVAL_NOTE_TEXT, ART_IMAGE_COST_USD
+from plantnurse.domain.art import (
+    APPROVAL_NOTE,
+    APPROVAL_NOTE_TEXT,
+    ART_IMAGE_COST_USD,
+    UI_ASSETS,
+)
 from plantnurse.domain.bot_framework import (
     BotDeps,
     BotExtensions,
@@ -48,6 +53,7 @@ REFUSAL_CODES = (
     "not_in_catalogue",
     "not_pending",
 )
+UI_KEYS = frozenset(f"{area}.{name}" for area, name in UI_ASSETS)
 REFUSAL_TEXT = {c: COPY.t(Language.en, f"art.r.{c}") for c in REFUSAL_CODES}  # English
 
 
@@ -56,6 +62,8 @@ def asset_label(key: str, lang: Language = Language.en) -> str:
     kind, _, rest = key.partition(":")
     if kind in ("species", "backdrop", "avatar", "splash"):
         return COPY.t(lang, f"asset.{kind}", name=rest.replace("_", " "))
+    if kind == "ui" and rest in UI_KEYS:
+        return COPY.t(lang, f"asset.ui.{rest}")
     return key.replace(":", " ").replace("_", " ")
 
 
@@ -96,7 +104,13 @@ class ArtSettingsScreen(Screen[ArtParams]):
         if not usage.key_configured:
             lines.append(COPY.t(lang, "art.no_key"))
             return View(text="\n".join(lines))
-        counts = COPY.t(lang, "art.counts", g=usage.generated, cap=usage.cap, p=usage.pending)
+        counts = COPY.t(
+            lang,
+            "art.counts",
+            g=usage.generated,
+            cap=usage.cap,
+            p=COPY.n(lang, "art.pending", usage.pending),
+        )
         if params.confirm is not Confirm.none:
             return self._confirm(params, counts, usage.missing, lang)
         lines.append(counts)
@@ -137,14 +151,16 @@ class ArtSettingsScreen(Screen[ArtParams]):
                     ),
                 )
             )
-            second = [
-                screen_button(
-                    reg,
-                    COPY.t(lang, "art.regen"),
-                    "art_settings",
-                    ArtParams(page=index, confirm=Confirm.regenerate, asset_id=aid),
+            second = []
+            if usage.generation_available:  # a regenerate that cannot draw would only reject
+                second.append(
+                    screen_button(
+                        reg,
+                        COPY.t(lang, "art.regen"),
+                        "art_settings",
+                        ArtParams(page=index, confirm=Confirm.regenerate, asset_id=aid),
+                    )
                 )
-            ]
             if len(pending) > 1:
                 second.append(
                     screen_button(
@@ -198,7 +214,7 @@ class ArtSettingsScreen(Screen[ArtParams]):
         params: ArtParams, counts: str, missing: int, lang: Language = Language.en
     ) -> View:
         what = (
-            COPY.t(lang, "art.confirm_generate", n=missing)
+            COPY.n(lang, "art.confirm_generate", missing)
             if params.confirm is Confirm.generate
             else COPY.t(lang, "art.confirm_regen")
         )
@@ -255,10 +271,18 @@ def build_router() -> Router:
             elif act is ArtAct.generate_ok:
                 async with nav.working():
                     report = await deps.art.generate_missing(actor)
-                notice = COPY.t(lang, "art.generated", n=len(report.generated))
+                notice = COPY.n(lang, "art.generated", len(report.generated))
                 await nav.back(notice=notice)
                 return
             elif act is ArtAct.regenerate_ok:
+                usage = await deps.art.usage()  # refuse before rejecting: a refusal changes nothing
+                for ok, code in (
+                    (usage.key_configured, "no_key"),
+                    (usage.art_on, "art_off"),
+                    (usage.generated < usage.cap, "cap_reached"),
+                ):
+                    if not ok:
+                        raise Refused(code)
                 async with nav.working():
                     with suppress(Refused):  # already decided: a new version is still wanted
                         await deps.art.reject(actor, asset_id)

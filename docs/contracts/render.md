@@ -96,6 +96,7 @@ class LightSummary(BaseModel):     # from Light.light_verdict
 class NextAction(BaseModel):        # from Engine.guarded_advice
     action: DecisionAction
     amount_ml: int | None = None
+    medium: GrowingMedium = GrowingMedium.unknown  # the plant's growing medium: a bark plant's check names the bark (QA round 6, 2026-12-16)
 
 class LastWatering(BaseModel):      # from Care.last_watering(plant_id, include_intake=True)
     on: date                        # household-local date of happened_at

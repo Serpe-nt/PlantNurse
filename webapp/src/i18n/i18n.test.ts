@@ -6,6 +6,22 @@ import { uk } from './uk';
 
 afterEach(() => setLanguage('en'));
 
+describe('regression: Ukrainian sentence ends', () => {
+  it('drops a sentence dot right after a value that ends in a dot, in Ukrainian only', () => {
+    setLanguage('uk');
+    expect(t('care.snoozedTo', { day: 'пт, 18 груд.' })).toBe('Відкладено до пт, 18 груд.');
+    expect(t('care.snoozedTo', { day: 'пт, 18' })).toBe('Відкладено до пт, 18.');
+    setLanguage('en');
+    expect(t('care.snoozedTo', { day: 'Fri 18 Dec.' })).toBe('Snoozed to Fri 18 Dec..');
+  });
+
+  it('uses the nominative plural for 2 to 4 missing facts and the genitive from 5', () => {
+    setLanguage('uk');
+    expect(tn('home.missingFacts', 2)).toBe('Бракує 2 відомості про ваші рослини.');
+    expect(tn('home.missingFacts', 5)).toBe('Бракує 5 відомостей про ваші рослини.');
+  });
+});
+
 const CATALOGS: Record<'en' | 'uk', Record<string, Entry>> = { en, uk };
 const FORMS = { en: ['one', 'other'], uk: ['one', 'few', 'many'] } as const;
 const forms = (entry: Entry): string[] => (typeof entry === 'string' ? [entry] : Object.values(entry).filter((x): x is string => x !== undefined));

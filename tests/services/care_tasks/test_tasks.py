@@ -541,6 +541,28 @@ async def test_a_helper_cannot_undo_another_members_entry(care_world: CareWorld)
         await w.bundle.care.undo(w.helper, UndoTarget(kind="care", id=logged.entry.id))
 
 
+async def test_undo_of_a_snoozed_then_completed_task_restores_the_pre_snooze_window(
+    care_world: CareWorld,
+) -> None:
+    w, tasks, care = care_world, care_world.bundle.tasks, care_world.bundle.care
+    occ = await new_occurrence(w, "w", plant_key="aloe", earliest=-2, latest=0)
+    before = await tasks.get(occ)
+    day = await today(w)
+    await tasks.snooze(w.helper, occ, day + DAY)
+    w.clock.advance(DAY)
+    await tasks.snooze(w.helper, occ, day + 2 * DAY)  # a second snooze keeps the first window
+    done = await tasks.complete(w.helper, occ, 0, WATERED, operation_id="op-1")
+    assert isinstance(done, Completed) and done.record_ref is not None
+    result = await care.undo(
+        w.helper, UndoTarget(kind="care", id=int(done.record_ref.split(":")[1]))
+    )
+    assert result.reopened_occurrence_ids == (occ,)
+    after = await tasks.get(occ)
+    assert after.state is TaskState.open and after.snoozed_until is None
+    assert (after.earliest_on, after.latest_on) == (before.earliest_on, before.latest_on)
+    assert occ in [o.id for o in await tasks.due_on(await today(w))]
+
+
 # -- snooze -----------------------------------------------------------------------------------------
 
 
@@ -626,6 +648,21 @@ async def test_another_members_completion_releases_the_claim(care_world: CareWor
     done = await tasks.complete(w.admin, occ, seen, WATERED, operation_id="op-1")
     assert isinstance(done, Completed)
     assert done.occurrence.claim is not None and done.occurrence.claim.state is ClaimState.released
+
+
+async def test_an_expired_unconfirmed_claim_cannot_be_taken_over(care_world: CareWorld) -> None:
+    w, tasks = care_world, care_world.bundle.tasks
+    occ = await new_occurrence(w, "w")
+    await tasks.claim(w.helper, occ)
+    w.clock.advance(2 * HOUR + MIN)
+    assert await tasks.expire_claims(w.clock.now()) == (occ,)
+    with pytest.raises(Refused) as taken:  # a stale "I'll water this" button
+        await tasks.claim(w.admin, occ)
+    assert taken.value.code == "already_claimed"
+    claim = (await tasks.get(occ)).claim
+    assert claim is not None and claim.state is ClaimState.expired_unconfirmed
+    assert claim.member_id == w.helper.member_id
+    await tasks.claim(w.helper, occ)  # the claimant may renew their own claim
 
 
 async def test_expiring_twice_writes_one_event(care_world: CareWorld) -> None:

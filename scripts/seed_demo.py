@@ -9,7 +9,8 @@ Everything goes through the real services and protocols (no SQL). History is wri
 with a manual clock that starts 14 days ago and ends at the real now, so every entry carries
 both times: when it happened and, a little later, when it was recorded.
 
-A second run changes nothing (the demo marker in package_state). A database that holds plants and
+A second run changes nothing (the demo marker in package_state). A seed that dies midway on a database
+it created leaves a "seeding" marker; the next run deletes that database file and starts over. A database that holds plants and
 no marker, and ENV=production, are refused unless --force is given. The canonical household makes
 Telegram ID 100001 the admin and 100002 a helper, so ADMIN_USER_ID must be 100001: the script
 refuses anything else even with --force, because it would demote the real admin.
@@ -153,6 +154,8 @@ async def seed(settings: Settings, now: datetime, *, force: bool = False) -> See
         raise SeedRefused(
             f"ADMIN_USER_ID must be {ADMIN_TELEGRAM_ID} (the demo admin); another admin would be demoted"
         )
+    created = not settings.db_path.exists()  # only a file this run creates may be deleted later
+    wipe = False  # an interrupted seed of our own database: delete the file, then start over
     clock = ManualClock(now - timedelta(days=HISTORY_DAYS))
     # The AI package wants a client. Seeding must never reach Claude: the fake is switched off, so a
     # call the engine tries on an event fails as "unavailable" and its delivery is retried later.
@@ -171,20 +174,35 @@ async def seed(settings: Settings, now: datetime, *, force: bool = False) -> See
             async with c.db.session() as session:
                 marker = await state.get(session, MARKER_KEY)
             plants = await services.inventory.plants(include_archived=True)
-            if marker is not None:
+            if isinstance(marker, dict) and marker.get("status") == "seeding":
+                wipe = True
+            elif marker is not None:
                 return SeedResult(seeded=False, plants=len(plants))
-            if plants and not force:
+            elif plants and not force:
                 raise SeedRefused(
                     f"the database holds {len(plants)} plants and no demo marker: it is not a demo "
                     "database; use --force to try anyway"
                 )
-        await app.prepare()
-        await _seed(c, services, clock, now)
-        async with c.db.transaction() as session:
-            await state.set(session, MARKER_KEY, {"seeded_at": now.isoformat(), "version": 1})
-        return SeedResult(seeded=True, plants=len(CANONICAL_HOUSEHOLD.plants))
+        if not wipe:
+            await app.prepare()
+            # Marked before the first write, only on a database this run created: an interrupted run
+            # is then known to be ours and safe to delete. A database that was already there gets no mark.
+            if created:
+                async with c.db.transaction() as session:
+                    await state.set(session, MARKER_KEY, {"status": "seeding"})
+            await _seed(c, services, clock, now)
+            async with c.db.transaction() as session:
+                await state.set(session, MARKER_KEY, {"seeded_at": now.isoformat(), "version": 1})
+            return SeedResult(seeded=True, plants=len(CANONICAL_HOUSEHOLD.plants))
     finally:
         await app.stop()
+    _wipe_database(settings.db_path)
+    return await seed(settings, now, force=force)
+
+
+def _wipe_database(db_path: Path) -> None:
+    for suffix in ("-wal", "-shm", ""):  # the database last: a crash never leaves a WAL without it
+        Path(f"{db_path}{suffix}").unlink(missing_ok=True)
 
 
 async def _seed(c: Container, services: ServicesBundle, clock: ManualClock, now: datetime) -> None:

@@ -289,6 +289,9 @@ class EngineImpl:
     async def chore_cadences(self, plant_id: PlantId) -> dict[TaskKind, ChoreCadence]:
         return await (await self._part()).chore_cadences(plant_id)
 
+    async def cadence_answered(self, plant_id: PlantId, kind: TaskKind) -> bool:
+        return await (await self._part()).cadence_answered(plant_id, kind)
+
     async def set_chore_cadence(
         self, actor: Actor, plant_id: PlantId, kind: TaskKind, cadence: ChoreCadence
     ) -> None:

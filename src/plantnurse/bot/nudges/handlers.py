@@ -30,7 +30,14 @@ from plantnurse.bot.nudges.callbacks import (
 )
 from plantnurse.bot.nudges.copy import COPY
 from plantnurse.bot.nudges.pages import put, rerender_nudge, show_list, show_sheet
-from plantnurse.bot.nudges.render import OPEN, WATERINGS, answered_code, more_items, said_word
+from plantnurse.bot.nudges.render import (
+    OPEN,
+    WATERINGS,
+    answered_code,
+    more_items,
+    said_word,
+    units_of,
+)
 from plantnurse.bot.nudges.runtime import Nudges, PhotoWait
 from plantnurse.bot.nudges.sheets import OBSERVATIONS, stale_changed
 from plantnurse.bot.ui.chores import chore_word
@@ -311,6 +318,7 @@ def build_router(rt: Nudges) -> Router:
         else:
             response = CompletionInput(response=SIMPLE[cb.act])
         lang = tap.lang
+        medium = (await deps.inventory.plant(occ.plant_id)).medium
         check = await deps.engine.can_complete(oid, cb.rev, lang=lang)
         if (
             cb.force
@@ -322,7 +330,7 @@ def build_router(rt: Nudges) -> Router:
             await tap.draw(oid, stay=False, notice=COPY.t(lang, "line.thanks_recorded"))
             return
         if isinstance(check, AdviceChanged) and not cb.force:
-            rt.mem.stale[(tap.chat, oid)] = stale_changed(check, lang)
+            rt.mem.stale[(tap.chat, oid)] = stale_changed(check, lang, medium)
             await tap.draw(oid, stay=True)
             return
         result: Any = (
@@ -333,7 +341,7 @@ def build_router(rt: Nudges) -> Router:
             )
         )
         if isinstance(result, AdviceChanged):
-            rt.mem.stale[(tap.chat, oid)] = stale_changed(result, lang)
+            rt.mem.stale[(tap.chat, oid)] = stale_changed(result, lang, medium)
             await tap.draw(oid, stay=True)
         elif isinstance(result, Completed):
             await tap.draw(oid, stay=False)
@@ -390,7 +398,15 @@ def build_router(rt: Nudges) -> Router:
         if callback_data.act == "ask":
             ids: list[OccurrenceId] = []
             names: list[str] = []
+            content = (await deps.nudge_store.get(page.nudge_id)).content
+            hidden = (  # behind a More button: the button counts only what the page shows
+                {i for u in units_of(content) if u.more is not None for i in u.ids}
+                if isinstance(content, CareMessageContent | EveningReminderContent)
+                else set()
+            )
             for oid in page.occurrence_ids:
+                if oid in hidden:
+                    continue
                 try:
                     occ = await deps.tasks.get(oid)
                     if occ.kind in WATERINGS and occ.state in OPEN:
@@ -530,12 +546,16 @@ def build_router(rt: Nudges) -> Router:
             return
         who = f"{chore_word(kind, lang).capitalize()} ({nickname})"
         key = answer_key(callback_data.plant_id, kind)
-        async with (
-            rt.container.db.transaction() as session
-        ):  # the answer is claimed first: one wins
-            won = await deps.state.set_if_absent(session, key, callback_data.act)
+        before = await answered_code(rt, callback_data.plant_id, kind)  # also an answer from Chores
+        won = False
+        if before is None:
+            async with (
+                rt.container.db.transaction() as session
+            ):  # the answer is claimed first: one wins
+                won = await deps.state.set_if_absent(session, key, callback_data.act)
+            if not won:
+                before = await answered_code(rt, callback_data.plant_id, kind)
         if not won:
-            before = await answered_code(rt, callback_data.plant_id, kind)
             said = said_word(lang, before)
             await tap.list(COPY.t(lang, "cadence.stale", who=who, said=said))
             return

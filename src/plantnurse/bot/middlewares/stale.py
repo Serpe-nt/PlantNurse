@@ -20,7 +20,11 @@ def forged(data: str) -> bool:
 
     shortcut: a 22-character batch token made only of digits would also match, odds about 1 in 10^18.
     """
-    return any(part.lstrip("-").isdigit() and abs(int(part)) > MAX_ID for part in data.split(":"))
+    # isascii: str.isdigit() also accepts "²", which int() rejects
+    return any(
+        part.lstrip("-").isascii() and part.lstrip("-").isdigit() and abs(int(part)) > MAX_ID
+        for part in data.split(":")
+    )
 
 
 class StaleData(BaseMiddleware):

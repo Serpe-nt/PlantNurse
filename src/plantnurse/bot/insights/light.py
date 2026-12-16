@@ -148,7 +148,7 @@ class LightScreen(Screen[PlantParams]):
         placement = plant.placement
         if placement is not None:
             meters = COPY.t(lang, "light.meters", m=fmt_number(lang, placement.canopy_height_m, 1))
-            if verdict.height_source is not HeightSource.entered:
+            if verdict.height_source is HeightSource.default:
                 meters += COPY.t(lang, "light.height_est", estimate=estimate)
             lines.append(COPY.t(lang, "light.height", height=meters))
         return lines

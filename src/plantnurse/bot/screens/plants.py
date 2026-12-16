@@ -96,7 +96,7 @@ class PlantsScreen(Screen[PlantsListParams]):
                     mark=STATUS_MARK[p.status],
                     name=esc(p.nickname),
                     word=status_word(lang, p.status),
-                    next=esc(next_action_text(upcoming.get(p.id), lang)),
+                    next=esc(next_action_text(upcoming.get(p.id), lang, p.medium)),
                 )
             )
             rows.append(

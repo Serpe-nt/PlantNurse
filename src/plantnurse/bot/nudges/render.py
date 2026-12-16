@@ -56,7 +56,9 @@ from plantnurse.domain.bot_framework import (
 from plantnurse.domain.care_advisor import CheckWording
 from plantnurse.domain.engine import GuardedAdvice
 from plantnurse.domain.enums import (
+    ChoreCadence,
     ClaimState,
+    GrowingMedium,
     Language,
     PlantStatus,
     TaskKind,
@@ -131,6 +133,7 @@ class Shown:
     slack: int = (
         0  # units a translation may still add to this unit's lines (a reader in another language)
     )
+    medium: GrowingMedium | None = None  # the plant's, for the words of a check
 
 
 def lead(number: int | None) -> str:
@@ -375,11 +378,11 @@ def verb_of(occ: Occurrence) -> str:
     return "photo" if occ.response is TaskResponse.photo_sent else "done"
 
 
-def phrase_of(lang: Language, kind: TaskKind) -> str:
+def phrase_of(lang: Language, kind: TaskKind, medium: GrowingMedium | None = None) -> str:
     """What the task is, in words and with no closing mark: its own phrase, else its task word in a sentence."""
     if kind is TaskKind.water or kind in PHRASED:
         return COPY.t(lang, f"phrase.{kind.value}")
-    return task_in_sentence(lang, kind)
+    return task_in_sentence(lang, kind, medium)
 
 
 def stop_of(kind: TaskKind) -> str:
@@ -392,18 +395,19 @@ async def head_phrase(c: Ctx, occ: Occurrence, plant: Plant) -> tuple[str, list[
     kind, lang = occ.kind, c.lang
     extras: list[str] = []
     if kind not in ADVISED or plant.archived_at is not None:  # an archived plant has no advice
-        return phrase_of(lang, kind) + stop_of(kind), extras, 0
+        return phrase_of(lang, kind, plant.medium) + stop_of(kind), extras, 0
     advice = await c.advice(plant.id)
     if kind is TaskKind.water or kind in PHRASED:
         text = phrase_of(lang, kind)
     else:
         wording = await c.wording(plant.id)
+        bark = "_bark" if plant.medium is GrowingMedium.bark else ""
         short = (
             wording.short[:1].lower() + wording.short[1:]
             if wording is not None
-            else COPY.t(lang, "phrase.check_fallback")
+            else COPY.t(lang, f"phrase.check_fallback{bark}")
         )
-        text = COPY.t(lang, "phrase.check", short=esc(short))
+        text = COPY.t(lang, f"phrase.check{bark}", short=esc(short))
     text += stop_of(kind)
     slack = 0
     if kind in WATERINGS and advice.technique:
@@ -430,7 +434,7 @@ async def item_shown(
     except NotFound:
         return None
     n, name = unit.number, plant.nickname
-    shown = Shown(unit, [], occ, name)
+    shown = Shown(unit, [], occ, name, medium=plant.medium)
     lang = c.lang
     if occ.state is TaskState.done and not force_open:
         who = await c.who(occ.resolved_by)
@@ -446,7 +450,7 @@ async def item_shown(
     )
     claim = await claim_core_of(c, occ)
     if compact:
-        state = claim if claim else phrase_of(lang, occ.kind)
+        state = claim if claim else phrase_of(lang, occ.kind, plant.medium)
         shown.lines = [COPY.t(lang, "item.compact", lead=lead(n), name=esc(name), state=state)]
         return shown
     phrase, extras, shown.slack = await head_phrase(c, occ, plant)
@@ -539,7 +543,7 @@ class QuestionShown:
     kind: TaskKind
     name: str
     answer: str | None
-    label: str  # "" for a lone question, else "Q1" (it tells the buttons of two apart)
+    label: str  # "" for a lone question, else "Q1" or "П1" (it tells the buttons of two apart)
     lang: Language = EN
 
     @property
@@ -573,7 +577,18 @@ async def answered_code(rt: Nudges, plant_id: PlantId, kind: TaskKind) -> str | 
     """The answer given to a plant's cadence question of this kind; one answer shows in every copy."""
     async with rt.container.db.session() as session:
         found = await rt.deps.state.get(session, answer_key(plant_id, kind))
-    return found if isinstance(found, str) else None
+    if isinstance(found, str):
+        return found
+    # an answer given on the Chores screen is the engine's alone: its cadence says which one it was
+    try:
+        if not await rt.deps.engine.cadence_answered(plant_id, kind):
+            return None
+        set_to = (await rt.deps.engine.chore_cadences(plant_id)).get(kind)
+    except NotFound:
+        return None
+    return {ChoreCadence.half: "half", ChoreCadence.stopped: "stop"}.get(
+        set_to or ChoreCadence.normal, "keep"
+    )
 
 
 async def question_items(
@@ -596,7 +611,7 @@ async def question_items(
             )
     many = len(found) > 1
     return [
-        QuestionShown(p, k, n, a, f"Q{i}" if many else "", c.lang)
+        QuestionShown(p, k, n, a, COPY.t(c.lang, "cadence.q", n=i) if many else "", c.lang)
         for i, (p, k, n, a) in enumerate(found, 1)
     ]
 
@@ -610,7 +625,9 @@ async def question_sizes(
     sizes: list[tuple[CadenceQuestion, int]] = []
     for q in (q for q in questions if (q.plant_id, q.kind) in wanted):
         worst = [
-            QuestionShown(q.plant_id, q.kind, WORST_NAME, a, "Q99", c.lang).line
+            QuestionShown(
+                q.plant_id, q.kind, WORST_NAME, a, COPY.t(c.lang, "cadence.q", n=99), c.lang
+            ).line
             for a in (None, *ANSWERS, "other")
         ]
         sizes.append((q, max(rendered_length(line) for line in worst) + 1))
@@ -791,7 +808,7 @@ async def undo_rows(c: Ctx, shown: list[Shown]) -> list[tuple[Button, ...]]:
             label = (
                 COPY.t(c.lang, "undo.n", n=s.unit.number)
                 if s.unit.number is not None
-                else COPY.t(c.lang, "undo.task", task=task_in_sentence(c.lang, occ.kind))
+                else COPY.t(c.lang, "undo.task", task=task_in_sentence(c.lang, occ.kind, s.medium))
             )
         if await soft_call(
             "undo", "can_undo", partial(deps.care.can_undo, c.viewer, target), False
@@ -807,7 +824,7 @@ def item_button(s: Shown, lang: Language = EN) -> Button:
     label = (
         f"{s.unit.number} {TASK_MARK[s.occ.kind]}"
         if s.unit.number is not None
-        else f"{TASK_MARK[s.occ.kind]} {task_word(lang, s.occ.kind)}"
+        else f"{TASK_MARK[s.occ.kind]} {task_word(lang, s.occ.kind, s.medium)}"
     )
     return Button(label=label, callback_data=NaItem(occurrence_id=s.occ.id).pack())
 
@@ -918,16 +935,20 @@ async def more_view(
     *,
     compact: bool = False,
     notice: str | None = None,
-) -> View:
-    """The list a More button opens: its items with their current state, each with its sheet button."""
+) -> View | None:
+    """The list a More button opens: its items with their current state, each with its sheet button.
+
+    None when none of its items is left (a purged plant, withdrawn tasks): the caller shows the page itself.
+    """
     content = nudge.content
     assert isinstance(content, CareMessageContent | EveningReminderContent)
     items = more_items(content, frozenset(page.occurrence_ids), plant_id)
     units = [Unit("rooms", i.room_id, item=i) for i in items]
     shown = [s for s in [await unit_shown(c, u, compact=compact) for u in units] if s is not None]
-    name = shown[0].plant_name if shown else COPY.t(c.lang, "more.this_plant")
+    if not shown:
+        return None
     lines = [esc(notice), ""] if notice else []
-    lines.append(COPY.t(c.lang, "more.title", mark=MORE_MARK, name=esc(name)))
+    lines.append(COPY.t(c.lang, "more.title", mark=MORE_MARK, name=esc(shown[0].plant_name)))
     for s in shown:
         lines += s.lines
     buttons = [item_button(s, c.lang) for s in shown if s.occ is not None and s.is_open]

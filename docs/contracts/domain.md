@@ -82,7 +82,7 @@ All are `StrEnum` with snake_case values (the value is the member name unless sh
 | `PestPhase` | `rounds`, `traps`, `inspections` (`care-advisor.md`, pest protocol) |
 | `HealthLogKind` | `status_change`, `plan`, `second_opinion`, `weekly_review` |
 | `PlanKind` | `staged`, `rescue`, `second_opinion` |
-| `StatusSource` | `admin`, `diagnosis`, `rescue`, `review` |
+| `StatusSource` | `admin`, `diagnosis`, `rescue`, `review`, `suggestion` (an admin accepted an upgrade suggestion; the reason is machine-written English, i18n.md §5 rule 6) |
 | `ComparisonOutcome` | `better`, `same`, `worse`, `inconclusive` |
 | `SecondOpinionReason` | `stalled_recovery`, `admin_request` |
 | `NudgeKind` | `care_message`, `evening_reminder`, `urgent_alert`, `quiet_week_note`, `claim_question`, `admin_notice` |

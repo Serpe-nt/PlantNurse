@@ -23,12 +23,12 @@ from plantnurse.bot.ui.links import plant_app_url
 from plantnurse.bot.ui.nav import Redirect
 from plantnurse.bot.ui.text import esc
 from plantnurse.bot.ui.theme import (
+    ACTION_MARK,
     ARCHIVED_MARK,
     LIGHT_MARK,
     SCORCH_MARK,
     STATUS_MARK,
     SUGGESTION_MARK,
-    TASK_MARK,
 )
 from plantnurse.container import Container
 from plantnurse.domain.bot_framework import (
@@ -294,8 +294,8 @@ class PlantCardScreen(Screen[PlantParams]):
         head = COPY.t(
             lang,
             "card.next",
-            mark=TASK_MARK[TaskKind.water],
-            action=action_word(lang, advice.action),
+            mark=ACTION_MARK[advice.action],
+            action=action_word(lang, advice.action, plant.medium),
         )
         if advice.next_on is not None:
             head += COPY.t(
@@ -365,7 +365,7 @@ class PlantCardScreen(Screen[PlantParams]):
                     lang,
                     "card.suggestion_task",
                     mark=SUGGESTION_MARK,
-                    task=task_in_sentence(lang, task.kind),
+                    task=task_in_sentence(lang, task.kind, plant.medium),
                     days=COPY.n(lang, "days.count", task.due_in_days),
                     note=esc(note),
                 )

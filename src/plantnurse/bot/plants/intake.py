@@ -157,7 +157,11 @@ class AddPlantScreen(Screen[NoParams]):
                 )
                 for cand in cands:
                     common = next(named) if cand["common"] else None
-                    label = f"{common or cand['sci']} · {round(cand['conf'] * 100)}%"
+                    label = common or cand["sci"]
+                    if (
+                        cand.get("src") != "plantnet"
+                    ):  # Pl@ntNet's score is on its own scale: never shown as a percentage
+                        label += f" · {round(cand['conf'] * 100)}%"
                     if suffix := SOURCE_SUFFIX.get(cand.get("src", "")):
                         label += COPY.t(lang, suffix)
                     rows.append((Button(label=label, callback_data=_cb("cand", cand["id"])),))
@@ -277,11 +281,17 @@ async def ingest(
                     album_id=batch.media_group_id,
                 )
                 ids.append(int(att.id))
+            if await state.get_state() != AddStates.busy.state:
+                return  # Cancel was tapped while the photos were fetched
             many = len(ids) > IDENTIFY_MAX_PHOTOS
             await state.update_data(atts=ids, pick=[] if many else ids)
             if not many:
                 await _identify(actor, deps, state, ids)
+            if await state.get_state() != AddStates.busy.state:
+                return  # Cancel was tapped while identification ran: leave the flow closed
     except (ValidationFailed, PhotoFetchFailed) as exc:
+        if await state.get_state() != AddStates.busy.state:
+            return
         await state.set_state(None)
         await state.set_data({"seen": [*seen, *ops]})
         await nav.refresh(notice=photo_failure_line(exc, lang))

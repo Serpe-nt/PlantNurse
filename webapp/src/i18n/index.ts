@@ -42,8 +42,15 @@ export function useLanguage(): Lang {
   return current;
 }
 
+// Outside English a sentence dot right after a value that already ends in one ("пт, 18 груд.") is dropped (i18n.md 2.4).
 const fill = (text: string, params?: Params): string =>
-  params ? text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in params ? String(params[name]) : whole)) : text;
+  params
+    ? text.replace(/\{(\w+)\}(\.?)/g, (whole, name: string, dot: string) => {
+        if (!(name in params)) return whole;
+        const value = String(params[name]);
+        return dot && current !== 'en' && value.endsWith('.') ? value : value + dot;
+      })
+    : text;
 
 export const hasKey = (key: string): key is Key => key in CATALOGS[current];
 

@@ -76,15 +76,26 @@ async def page_view(
     notice: str | None = None,
     compact: bool = False,
     look: Lookups | None = None,
+    kept_notice: bool = False,
 ) -> View:
-    """The list view of one page, from its pinned occurrences and the current state."""
+    """The list view of one page, from its pinned occurrences and the current state.
+
+    kept_notice: the notice is one kept from an earlier tap, not one this draw brings.
+    """
     nudge = await rt.deps.nudge_store.get(page.nudge_id)
     kind = nudge.kind
     c = await make_ctx(rt, viewer, reminder=kind is NudgeKind.evening_reminder, look=look)
     if kind in (NudgeKind.care_message, NudgeKind.evening_reminder):
         listed = rt.mem.more.get((page.chat_id, page.message_id))
         if listed is not None:  # this copy is showing a More list
-            return await more_view(c, nudge, page, listed, compact=compact, notice=notice)
+            view = await more_view(c, nudge, page, listed, compact=compact, notice=notice)
+            if view is not None:
+                return view
+            # nothing left behind it: the list; a notice kept from the open one goes, a fresh one stays
+            rt.mem.more.pop((page.chat_id, page.message_id), None)
+            if kept_notice:
+                rt.mem.notices.pop((page.chat_id, page.message_id), None)
+                notice = None
         questions = await page_questions(rt, nudge, page)
         if questions is None:
             questions = await fit_questions(c, nudge, page, compact=compact, notice=notice)
@@ -99,7 +110,9 @@ async def page_view(
             questions=questions,
         )
         if rendered_length(view.text) > MESSAGE_LIMIT and not compact:
-            return await page_view(rt, page, viewer, notice=notice, compact=True, look=look)
+            return await page_view(
+                rt, page, viewer, notice=notice, compact=True, look=look, kept_notice=kept_notice
+            )
         return view
     single = {
         NudgeKind.urgent_alert: alert_view,
@@ -132,13 +145,21 @@ async def put(
     return outcome
 
 
-def keep_notice(rt: Nudges, page: NudgePage, notice: str | None) -> str | None:
-    """A notice stays on its page across redraws that other people's changes cause; a tap there clears it."""
+async def keep_notice(rt: Nudges, page: NudgePage, viewer: Actor, notice: str | None) -> str | None:
+    """A notice stays on its page across redraws that other people's changes cause; a tap there clears it.
+
+    The text is kept as drawn, so it is dropped once its reader's language is no longer the one it was drawn in.
+    """
     key = (page.chat_id, page.message_id)
+    lang = await rt.language(viewer)
     if notice is not None:
-        rt.mem.notices[key] = notice
+        rt.mem.notices[key] = (lang, notice)
         return notice
-    return rt.mem.notices.get(key)
+    kept = rt.mem.notices.get(key)
+    if kept is not None and kept[0] is not lang:
+        del rt.mem.notices[key]
+        return None
+    return kept[1] if kept is not None else None
 
 
 async def show_list(
@@ -150,12 +171,15 @@ async def show_list(
     look: Lookups | None = None,
 ) -> EditOutcome:
     rt.mem.sheets.pop((page.chat_id, page.message_id), None)
-    notice = keep_notice(rt, page, notice)
+    kept = notice is None
+    notice = await keep_notice(rt, page, viewer, notice)
     return await put(
         rt,
         page.chat_id,
         page.message_id,
-        lambda compact: page_view(rt, page, viewer, notice=notice, compact=compact, look=look),
+        lambda compact: page_view(
+            rt, page, viewer, notice=notice, compact=compact, look=look, kept_notice=kept
+        ),
     )
 
 
@@ -169,7 +193,7 @@ async def show_sheet(
     look: Lookups | None = None,
 ) -> EditOutcome:
     rt.mem.sheets[(page.chat_id, page.message_id)] = occurrence_id
-    notice = keep_notice(rt, page, notice)
+    notice = await keep_notice(rt, page, viewer, notice)
 
     async def build(_compact: bool) -> View:
         c = await make_ctx(rt, viewer, look=look)

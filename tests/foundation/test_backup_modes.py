@@ -10,6 +10,7 @@ import pytest
 
 from plantnurse.clock import ManualClock
 from plantnurse.config import Settings
+from plantnurse.db import backup as backup_module
 from plantnurse.db.backup import create_backup, restore_backup
 
 
@@ -86,3 +87,44 @@ def test_a_file_deleted_before_linking_is_skipped_and_not_counted(
     assert result.files_linked == 2 and result.files_copied == 0
     assert not (result.path / "photos" / "two.jpg").exists()
     assert json.loads((result.path / "manifest.json").read_text())["file_count"] == 2
+
+
+def test_a_file_removed_after_the_snapshot_makes_the_backup_start_again(
+    settings: Settings, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings.data_dir.mkdir(parents=True)
+    make_nested(settings)
+    gone = settings.data_dir / "photos" / "two.jpg"
+    real = backup_module.backup_database
+    snapshots: list[Path] = []
+
+    def snapshot_then_release(db_path: Path, dest_path: Path) -> None:
+        real(db_path, dest_path)
+        snapshots.append(dest_path)
+        if gone.exists():  # a photo released between the snapshot and the file listing
+            gone.unlink()
+
+    monkeypatch.setattr(backup_module, "backup_database", snapshot_then_release)
+    result = create_backup(settings, clock, "manual")
+    assert len(snapshots) == 2  # the first snapshot may still name the released photo
+    assert result.files_linked == 2 and not (result.path / "photos" / "two.jpg").exists()
+
+
+def test_the_backup_starts_again_only_once(
+    settings: Settings, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings.data_dir.mkdir(parents=True)
+    make_nested(settings)
+    real = backup_module.backup_database
+    data = settings.data_dir
+    victims = [data / "photos" / "two.jpg", data / "photos" / "ab" / "one.jpg"]
+    snapshots: list[Path] = []
+
+    def snapshot_then_release(db_path: Path, dest_path: Path) -> None:
+        real(db_path, dest_path)
+        snapshots.append(dest_path)
+        victims.pop(0).unlink()
+
+    monkeypatch.setattr(backup_module, "backup_database", snapshot_then_release)
+    result = create_backup(settings, clock, "manual")
+    assert len(snapshots) == 2 and result.files_linked == 1  # kept after the second try

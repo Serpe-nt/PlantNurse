@@ -100,6 +100,33 @@ def _tree_files(settings: Settings, name: str) -> list[Path]:
     return sorted(p for p in root.rglob("*") if p.is_file() and derived not in p.parents)
 
 
+def _link_files(settings: Settings, directory: Path) -> tuple[int, int, set[Path]]:
+    """Hard-link (or copy) every photo and art file into the backup; returns the sources it got."""
+    linked = copied = 0
+    done: set[Path] = set()
+    for tree in _FILE_TREES:
+        for source in _tree_files(settings, tree):
+            target = directory / source.relative_to(settings.data_dir)
+            parent = directory  # mkdir's mode reaches only the last directory, so go one by one
+            for part in target.parent.relative_to(directory).parts:
+                parent = parent / part
+                parent.mkdir(exist_ok=True, mode=0o700)
+            try:
+                try:
+                    os.link(source, target)
+                    linked += 1
+                except FileNotFoundError:
+                    raise
+                except OSError:
+                    shutil.copy2(source, target)
+                    os.chmod(target, 0o600)
+                    copied += 1
+            except FileNotFoundError:
+                continue  # deleted after it was listed: nothing to back up
+            done.add(source)
+    return linked, copied, done
+
+
 def create_backup(
     settings: Settings,
     clock: Clock,
@@ -114,28 +141,17 @@ def create_backup(
     directory = settings.backups_dir / f"{now.strftime(STAMP_FORMAT)}-{reason}"
     directory.mkdir(mode=0o700)
     try:
-        db_copy = directory / DB_NAME
-        backup_database(settings.db_path, db_copy)
-        linked = copied = 0
-        for tree in _FILE_TREES:
-            for source in _tree_files(settings, tree):
-                target = directory / source.relative_to(settings.data_dir)
-                parent = directory  # mkdir's mode reaches only the last directory, so go one by one
-                for part in target.parent.relative_to(directory).parts:
-                    parent = parent / part
-                    parent.mkdir(exist_ok=True, mode=0o700)
-                try:
-                    try:
-                        os.link(source, target)
-                        linked += 1
-                    except FileNotFoundError:
-                        raise
-                    except OSError:
-                        shutil.copy2(source, target)
-                        os.chmod(target, 0o600)
-                        copied += 1
-                except FileNotFoundError:
-                    continue  # deleted after it was listed: nothing to back up
+        for attempt in (1, 2):
+            before = {p for tree in _FILE_TREES for p in _tree_files(settings, tree) if p.exists()}
+            db_copy = directory / DB_NAME
+            backup_database(settings.db_path, db_copy)
+            linked, copied, done = _link_files(settings, directory)
+            # A file removed while the backup ran may still have its row in the snapshot (a photo
+            # released meanwhile): take the whole backup again once; a second race is kept as it is.
+            if attempt == 2 or not before - done:
+                break
+            shutil.rmtree(directory)
+            directory.mkdir(mode=0o700)
         manifest = {
             "created_at": now.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "database_sha256": _sha256(db_copy),

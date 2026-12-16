@@ -107,6 +107,9 @@ CANCEL_ARCHIVED = (
 OBSERVED_KEY = (
     "observed"  # occurrence payload key holding the ObservationKind of an observed completion
 )
+PRE_SNOOZE_KEY = (
+    "pre_snooze"  # occurrence payload key holding the window from before the first snooze
+)
 CANCEL_UNDONE = "undone"  # cancel_reason when an undo cancels what a record created
 OP_COMPLETE = "Tasks.complete"  # operations.method of a completion
 OP_COMPLETE_BULK = "Tasks.complete_bulk"  # operations.method of a bulk completion

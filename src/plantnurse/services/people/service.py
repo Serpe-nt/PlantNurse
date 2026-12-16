@@ -128,7 +128,9 @@ class UsersService:
         stmt = select(UserRow).where(UserRow.role == Role.admin, UserRow.id != admin_id)
         for other in (await tx.session.execute(stmt)).scalars():
             other.role = Role.helper
-        await tx.session.flush()
+            await tx.session.flush()
+            tx.expected_events += 1  # one more event than the promotion's own
+            await tx.emit(ev.MemberUpdatedEvent, member_id=other.id)  # services.md Users 3
 
     async def touch_profile(self, telegram_user_id: int, display_name: str) -> None:
         name = display_name[: limits.MEMBER_DISPLAY_NAME]

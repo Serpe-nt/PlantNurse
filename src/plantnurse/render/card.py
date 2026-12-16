@@ -52,7 +52,7 @@ def next_text(inp: PlantCardInput, lang: Language = Language.en) -> str | None:
     n = inp.next_action
     if n is None:
         return None
-    text = copy.t(lang, "card.next", action=copy.action_word(lang, n.action))
+    text = copy.t(lang, "card.next", action=copy.action_word(lang, n.action, n.medium))
     if n.action is DecisionAction.water and n.amount_ml:
         text += copy.t(lang, "card.next_amount", ml=n.amount_ml)
     return text

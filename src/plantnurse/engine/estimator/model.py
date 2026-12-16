@@ -69,7 +69,7 @@ def unlearned_interval(i: UnlearnedInputs) -> tuple[float, dict[str, float]]:
 def observation(cycle: CycleHistory, unlearned_days: float) -> float | None:
     """What one cycle says about the plant: the days it took divided by the unlearned estimate.
 
-    A ready reading counts at its first one. Without one, a not-ready (or veto) reading at or after
+    A ready reading counts at its first one. Without one, a not-ready reading (never a veto) at or after
     the estimate counts at its latest, plus a day. Otherwise the cycle says nothing."""
     start = cycle.watering.happened_at
 
@@ -82,7 +82,7 @@ def observation(cycle: CycleHistory, unlearned_days: float) -> float | None:
     late = [
         r
         for r in cycle.readings
-        if r.meaning is not ReadingMeaning.ready and days(r.happened_at) >= unlearned_days
+        if r.meaning is ReadingMeaning.not_ready and days(r.happened_at) >= unlearned_days
     ]
     if late:
         return (days(late[-1].happened_at) + k.OVERDUE_NOT_READY_EXTRA_DAYS) / unlearned_days

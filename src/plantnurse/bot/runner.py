@@ -213,28 +213,33 @@ async def apply_member_menu(rt: BotRuntime, chat_id: int, lang: Language) -> Non
     if rt.settings.telegram_offline:
         return
     english = lang is Language.en
+    scope = BotCommandScopeChat(chat_id=chat_id)
     try:
-        scope = BotCommandScopeChat(chat_id=chat_id)
         if english:
             await rt.out.call(chat_id, DeleteMyCommands(scope=scope))
         else:
             await rt.out.call(chat_id, SetMyCommands(commands=commands_in(lang), scope=scope))
-        url = app_url(rt.settings)
-        if url is not None:
-            button = (
-                MenuButtonDefault()
-                if english
-                else MenuButtonWebApp(text=COPY.t(lang, "menu.button"), web_app=WebAppInfo(url=url))
-            )
-            await rt.out.call(chat_id, SetChatMenuButton(chat_id=chat_id, menu_button=button))
     except Exception as exc:  # the menu is a convenience; the language is already saved
-        logger.error("member menu failed", extra={"error_type": type(exc).__name__})
+        logger.error("member commands failed", extra={"error_type": type(exc).__name__})
+    url = app_url(rt.settings)
+    if url is None:
+        return
+    # its own try: a failed command call must not leave the old language's button in the chat
+    try:
+        button = (
+            MenuButtonDefault()
+            if english
+            else MenuButtonWebApp(text=COPY.t(lang, "menu.button"), web_app=WebAppInfo(url=url))
+        )
+        await rt.out.call(chat_id, SetChatMenuButton(chat_id=chat_id, menu_button=button))
+    except Exception as exc:
+        logger.error("member menu button failed", extra={"error_type": type(exc).__name__})
 
 
 def startup_hook(container: Container) -> Callable[[], Awaitable[None]]:
     """The command list for private chats and, with a Mini App URL, the menu button (section 1.3).
 
-    Members whose language is not English then get their own list and button in their chat.
+    Every member's chat then gets its language's list and button (English drops the chat's own).
     """
 
     async def hook() -> None:
@@ -263,9 +268,8 @@ def startup_hook(container: Container) -> Callable[[], Awaitable[None]]:
         except Exception as exc:
             logger.error("members not read", extra={"error_type": type(exc).__name__})
             return
-        for member in members:
-            if member.language is not Language.en:
-                await apply_member_menu(rt, member.telegram_user_id, member.language)
+        for member in members:  # English too: a failed switch back to English is repaired here
+            await apply_member_menu(rt, member.telegram_user_id, member.language)
 
     return hook
 

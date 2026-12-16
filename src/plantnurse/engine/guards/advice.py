@@ -85,7 +85,7 @@ def _next_on(
         return today
     if facts.plant.medium is GrowingMedium.water_culture:
         return (
-            local_date(facts.start.happened_at, facts.zone) + timedelta(days=7)
+            max(local_date(facts.start.happened_at, facts.zone) + timedelta(days=7), today)
             if facts.start
             else today
         )

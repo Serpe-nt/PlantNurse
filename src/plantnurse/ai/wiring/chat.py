@@ -40,7 +40,6 @@ def register(container: Container) -> None:
             gateway=gateway,
             ports=ports,
             clock=container.clock,
-            users=users,
         ),
         guard_checker=GuardChecker(gateway),
         gateway=gateway,

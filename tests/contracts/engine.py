@@ -1023,6 +1023,21 @@ class EngineWindowsConformance:
             await subject.impl.set_chore_cadence(admin, pid, TaskKind.water, ChoreCadence.half)
         assert (bad.value.field, bad.value.reason) == ("kind", "not_a_chore")
         assert await subject.impl.chore_cadences(pid) == {}
+        with pytest.raises(NotFound):
+            await subject.impl.cadence_answered(PlantId(999_999), TaskKind.rotate)
+        assert not await subject.impl.cadence_answered(pid, TaskKind.rotate)
+
+    async def test_keep_answers_the_cadence_question_without_a_cadence(
+        self, subject: Subject[Engine]
+    ) -> None:
+        arrange = cast(CompletionArrange, subject.arrange)
+        admin = await arrange.admin()
+        pid, _ = await self._chore(subject, TaskKind.rotate)
+        assert not await subject.impl.cadence_answered(pid, TaskKind.rotate)
+        await subject.impl.set_chore_cadence(admin, pid, TaskKind.rotate, ChoreCadence.normal)
+        assert await subject.impl.chore_cadences(pid) == {}
+        assert await subject.impl.cadence_answered(pid, TaskKind.rotate)
+        assert not await subject.impl.cadence_answered(pid, TaskKind.mist)
 
     async def test_a_stopped_chore_is_withdrawn_and_none_is_created_until_normal(
         self, subject: Subject[Engine]

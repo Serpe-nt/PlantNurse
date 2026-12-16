@@ -485,6 +485,7 @@ class FakeEngine:
         self.advisor = advisor
         self.sensitivity_override: dict[PlantId, WateringSensitivity | None] = {}
         self.cadences: dict[tuple[PlantId, TaskKind], ChoreCadence] = {}  # only non-normal ones
+        self.cadence_chosen: set[tuple[PlantId, TaskKind]] = set()  # answered, Keep included
         self._chore_n = 0
         self.lapse_since: date | None = None  # the cut-over day of the lapse rule (set by planning)
         self.tasks: Any = (
@@ -1326,6 +1327,10 @@ class FakeEngine:
         self._active(plant_id)
         return {k: c for (p, k), c in sorted(self.cadences.items()) if p == plant_id}
 
+    async def cadence_answered(self, plant_id: PlantId, kind: TaskKind) -> bool:
+        self._active(plant_id)
+        return (plant_id, kind) in self.cadence_chosen
+
     async def set_chore_cadence(
         self, actor: Actor, plant_id: PlantId, kind: TaskKind, cadence: ChoreCadence
     ) -> None:
@@ -1334,6 +1339,7 @@ class FakeEngine:
         self._active(plant_id)
         if kind not in CHORE_KINDS:
             raise ValidationFailed("kind", "not_a_chore")
+        self.cadence_chosen.add((plant_id, kind))
         old = self.cadences.get((plant_id, kind), ChoreCadence.normal)
         if cadence is ChoreCadence.normal:
             self.cadences.pop((plant_id, kind), None)

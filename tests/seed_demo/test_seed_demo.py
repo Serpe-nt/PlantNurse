@@ -18,7 +18,13 @@ from typing import Any
 import pytest
 from scripts import seed_demo
 
+from plantnurse.app import build_app
+from plantnurse.clock import ManualClock
 from plantnurse.config import Settings
+from plantnurse.domain.actor import member_actor
+from tests.fakes import household
+from tests.fakes.claude_client import FakeClaudeClient
+from tests.fakes.household import load_household
 
 from .conftest import BOT_TOKEN
 
@@ -159,6 +165,31 @@ def test_twelve_photos_stored_once_each(seeded: Settings) -> None:
     assert scalar(seeded, "SELECT COUNT(*) FROM photo_blobs") == 12
 
 
+async def test_interrupted_seed_is_wiped_and_redone_on_the_next_run(
+    make_settings: MakeSettings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = make_settings()
+    real = household.seed_cycles
+    calls = 0
+
+    async def flaky(*args: Any, **kwargs: Any) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 5:
+            raise RuntimeError("simulated crash mid-history")
+        await real(*args, **kwargs)
+
+    monkeypatch.setattr("scripts.seed_demo.seed_cycles", flaky)
+    with pytest.raises(RuntimeError):
+        await seed_demo.seed(settings, NOW)
+    monkeypatch.setattr("scripts.seed_demo.seed_cycles", real)
+    assert scalar(settings, "SELECT COUNT(*) FROM plants") > 0  # half a seed is really there
+    assert (await seed_demo.seed(settings, NOW)).seeded
+    assert scalar(settings, "SELECT COUNT(*) FROM plants") == 12
+    assert scalar(settings, "SELECT COUNT(*) FROM photo_attachments") == 12
+    assert not (await seed_demo.seed(settings, NOW)).seeded  # and now it is a finished demo
+
+
 async def test_second_run_changes_nothing(copy_of_seeded: MakeSettings) -> None:
     settings = copy_of_seeded()
     before = row_counts(settings)
@@ -192,9 +223,35 @@ async def test_force_on_a_non_demo_database_still_cannot_load_over_rooms(
     conn.commit()
     conn.close()
     before = row_counts(settings)
-    with pytest.raises(seed_demo.SeedRefused, match="cannot be loaded"):
-        await seed_demo.seed(settings, NOW, force=True)
-    assert row_counts(settings) == before
+    for _ in range(2):  # a forced run on real data is never marked, so never wiped
+        with pytest.raises(seed_demo.SeedRefused, match="cannot be loaded"):
+            await seed_demo.seed(settings, NOW, force=True)
+        assert row_counts(settings) == before
+    assert scalar(settings, "SELECT COUNT(*) FROM package_state WHERE package='seed_demo'") == 0
+
+
+async def test_household_without_plants_is_never_marked_or_wiped(
+    make_settings: MakeSettings,
+) -> None:
+    settings = make_settings()
+    app = build_app(
+        settings, ManualClock(NOW), None, FakeClaudeClient(), packages=seed_demo.PACKAGES
+    )
+    try:
+        await app.prepare()
+        services = seed_demo._bundle(app.container)
+        admin = await services.users.admin()
+        await load_household(services, member_actor(admin.id, admin.role), only=[])
+        await app.container.events.drain()
+    finally:
+        await app.stop()
+    before = row_counts(settings)
+    assert before["rooms"] > 0
+    for _ in range(2):  # the second run must refuse again, not delete what the first left
+        with pytest.raises(seed_demo.SeedRefused, match="cannot be loaded"):
+            await seed_demo.seed(settings, NOW)
+        assert row_counts(settings) == before
+    assert scalar(settings, "SELECT COUNT(*) FROM package_state WHERE package='seed_demo'") == 0
 
 
 async def test_refuses_production_without_force_and_touches_nothing(

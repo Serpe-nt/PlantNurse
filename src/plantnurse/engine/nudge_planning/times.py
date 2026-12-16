@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from plantnurse.clock import local_date, local_to_utc
@@ -48,7 +48,12 @@ class Rules:
         day = self.date_of(instant)
         candidate = self.local(day, self.settings.quiet_hours_end)
         if candidate <= instant:
-            candidate = self.local(day + timedelta(days=1), self.settings.quiet_hours_end)
+            # The wall time may repeat (clocks fall back): its second occurrence can still be ahead.
+            end = self.settings.quiet_hours_end
+            second = datetime.combine(day, end).replace(tzinfo=self.zone, fold=1).astimezone(UTC)
+            if second > instant and second.astimezone(self.zone).time() == end:
+                return second
+            candidate = self.local(day + timedelta(days=1), end)
         return candidate
 
     def quiet_end_after(self, instant: datetime) -> datetime:

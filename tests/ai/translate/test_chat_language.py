@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+from typing import Any
 
 from plantnurse.ai.copy import AI
 from plantnurse.ai.guard_check import FEED_CORRECTION, WATER_CORRECTION
@@ -199,6 +200,13 @@ def test_the_correction_catalog_has_both_languages_and_no_latin_letters() -> Non
 
 
 # --- rolling summaries stay English ---------------------------------------------------------------
+def assert_summary_asked_in_english(body: dict[str, Any]) -> None:
+    """The summarise prompt (v2) itself says English, whoever the member is; no per-request line."""
+    text = json.dumps(body, ensure_ascii=False)
+    assert "in English, whatever language the member wrote in" in text
+    assert "language the member used" not in text and "WRITE THE SUMMARY" not in text
+
+
 async def test_a_ukrainian_members_summary_is_asked_for_in_english(rig: Rig) -> None:
     await set_language(rig, HELPER, UK)
     plant = await rig.plant("Fern")
@@ -209,7 +217,6 @@ async def test_a_ukrainian_members_summary_is_asked_for_in_english(rig: Rig) -> 
         gateway=rig.gateway,
         ports=rig.ports,
         clock=rig.clock,
-        users=lambda: rig.services.users,
     )
     conv = await rig.conversations.get_or_create(HELPER.member_id, plant)  # type: ignore[arg-type]
     from tests.fakes.factories_edges import summarise_output
@@ -217,10 +224,10 @@ async def test_a_ukrainian_members_summary_is_asked_for_in_english(rig: Rig) -> 
     rig.fake.script("summarise", ok(summarise_output(summary="They asked about the fern.")))
     assert await summariser.close(conv) == "ok"
     (body,) = rig.requests("summarise")
-    assert "WRITE THE SUMMARY IN ENGLISH." in json.dumps(body)
+    assert_summary_asked_in_english(body)
 
 
-async def test_an_english_members_summary_request_is_unchanged(rig: Rig) -> None:
+async def test_an_english_members_summary_request_asks_for_english(rig: Rig) -> None:
     plant = await rig.plant("Fern")
     rig.fake.script("chat", ok("Fine."))
     await rig.final(HELPER, plant)
@@ -229,7 +236,7 @@ async def test_an_english_members_summary_request_is_unchanged(rig: Rig) -> None
     rig.fake.script("summarise", ok(summarise_output(summary="They asked about the fern.")))
     await rig.idle()
     (body,) = rig.requests("summarise")
-    assert "ENGLISH" not in json.dumps(body)
+    assert_summary_asked_in_english(body)
 
 
 def test_an_old_stored_session_without_a_language_reads_as_english() -> None:

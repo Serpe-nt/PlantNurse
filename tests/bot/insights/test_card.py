@@ -120,7 +120,7 @@ async def test_pressing_the_suggestion_sets_the_status_once_with_the_text_as_rea
     assert plant.status is PlantStatus.stressed
     assert await status_changes(ih) == before + 1
     (latest,) = (await ih.world.services.health.status_history(PlantId(MONSTERA)))[:1]
-    assert latest.reason == SUGGESTION_TEXT and latest.source is StatusSource.admin
+    assert latest.reason == SUGGESTION_TEXT and latest.source is StatusSource.suggestion
     await press(ih, ADMIN, data)  # the same button again: the suggestion is spent
     assert await status_changes(ih) == before + 1
     assert UPGRADE_CHANGED in ih.screen(ADMIN).text

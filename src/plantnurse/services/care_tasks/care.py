@@ -7,7 +7,7 @@ Actor, writes one event in its own transaction, and never refuses real care beca
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -62,6 +62,7 @@ from plantnurse.services.care_tasks.constants import (
     CYCLE_ORIGINS,
     INTAKE_BAND_DAYS,
     OBSERVED_KEY,
+    PRE_SNOOZE_KEY,
     READY_KEY_PREFIX,
     WATERING_KINDS,
 )
@@ -71,6 +72,7 @@ from plantnurse.services.care_tasks.ops import (
     add_care_entry,
     add_reading,
     check_when,
+    forget_pre_snooze,
     need_plant,
     occurrence_row,
     open_rows,
@@ -479,8 +481,12 @@ class CareService:
                 )
                 cancelled.append(OccurrenceId(occ.id))
                 continue
-            occ.state = TaskState.open  # the window is untouched: it comes back as it was
+            occ.state = TaskState.open
             occ.snoozed_until = None
+            pre = (occ.payload or {}).get(PRE_SNOOZE_KEY)
+            if pre:  # a snooze moved the window: it comes back as it was before (care-rules 9.3)
+                occ.earliest_on, occ.latest_on = (date.fromisoformat(d) for d in pre)
+                forget_pre_snooze(occ)
             occ.resolved_at = occ.resolved_by = occ.resolved_via = None
             occ.response = occ.resolved_record = occ.batch_id = None
             occ.claimant_id = occ.claimed_at = occ.claim_expires_at = occ.claim_state = None

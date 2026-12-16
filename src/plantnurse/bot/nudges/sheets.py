@@ -66,7 +66,7 @@ OBSERVATIONS: tuple[tuple[str, ObservationKind], ...] = (  # the button code and
     ("growth", ObservationKind.new_growth),
     ("gone", ObservationKind.symptom_gone),
 )
-PHOTO_OUTCOMES = ("better", "same", "worse", "inconclusive")  # the rest read as "failed"
+PHOTO_OUTCOMES = ("better", "same", "worse", "inconclusive", "first")  # the rest read as "failed"
 
 
 def act(
@@ -88,11 +88,13 @@ def already_watered(occ: Occurrence, rev: int, lang: Language = EN) -> Button:
     return act(COPY.t(lang, "btn.already"), "wat", occ, rev, intent=ButtonIntent.done, force=True)
 
 
-def stale_changed(check: AdviceChanged, lang: Language = EN) -> Stale:
+def stale_changed(
+    check: AdviceChanged, lang: Language = EN, medium: GrowingMedium | None = None
+) -> Stale:
     """What a stale tap found, worded for the one who tapped (the check came from the engine in their language)."""
     return Stale(
         kind="changed",
-        text=COPY.t(lang, "stale.changed", action=action_word(lang, check.current_action)),
+        text=COPY.t(lang, "stale.changed", action=action_word(lang, check.current_action, medium)),
         evidence=tuple(e.summary for e in check.evidence),
     )
 
@@ -101,12 +103,13 @@ async def advice_changed_lines(deps: BotDeps, plant_id: PlantId, lang: Language 
     """The current position of a plant whose watering was superseded: the engine's own words."""
     try:
         advice = await deps.engine.guarded_advice(plant_id, lang=lang)
+        medium = (await deps.inventory.plant(plant_id)).medium
     except NotFound:  # an archived plant has no advice
         return []
     changed = AdviceChanged(
         current_action=advice.action, evidence=(*advice.evidence, *advice.estimates)
     )
-    return stale_lines(stale_changed(changed, lang))
+    return stale_lines(stale_changed(changed, lang, medium))
 
 
 def stale_lines(stale: Stale) -> list[str]:
@@ -312,7 +315,7 @@ async def render_sheet(
         f" ({status_word(lang, plant.status)})" if plant.status is not PlantStatus.healthy else ""
     )
     lines = [
-        f"{TASK_MARK[occ.kind]} <b>{esc(plant.nickname)}</b>{suffix} · {task_word(lang, occ.kind)}"
+        f"{TASK_MARK[occ.kind]} <b>{esc(plant.nickname)}</b>{suffix} · {task_word(lang, occ.kind, plant.medium)}"
     ]
     if notice:
         lines.insert(0, esc(notice) + "\n")
@@ -328,7 +331,7 @@ async def render_sheet(
             evidence, hint = await shown_texts(c, photo.evidence, photo.hint)
             if evidence:
                 lines.append(esc(evidence))
-            if photo.outcome in ("inconclusive", "failed"):
+            if photo.outcome in ("inconclusive", "failed", "first"):
                 if hint:
                     lines.append(esc(hint))
                 rows.append((act(COPY.t(lang, "btn.retake"), "retake", occ, rev),))

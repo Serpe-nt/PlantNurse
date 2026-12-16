@@ -11,10 +11,16 @@ from datetime import time, timedelta
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _is_https_url(value: str) -> bool:
+    parts = urlsplit(value)
+    return parts.scheme == "https" and bool(parts.hostname)
 
 
 class SettingsError(ValueError):
@@ -86,7 +92,8 @@ class Settings(BaseSettings):
     @field_validator("meta_api_key", "plantnet_api_key", mode="before")
     @classmethod
     def _blank_secret_is_unset(cls, value: object) -> object:
-        return None if value == "" else value
+        text = value.get_secret_value() if isinstance(value, SecretStr) else value
+        return None if isinstance(text, str) and not text.strip() else value
 
     @field_validator("default_time_zone")
     @classmethod
@@ -108,8 +115,8 @@ class Settings(BaseSettings):
     @field_validator("public_base_url")
     @classmethod
     def _https(cls, value: str) -> str:
-        if not value.startswith("https://"):
-            raise ValueError("must be an https URL")
+        if not _is_https_url(value):
+            raise ValueError("must be an https URL with a host")
         return value.rstrip("/")
 
     @model_validator(mode="after")

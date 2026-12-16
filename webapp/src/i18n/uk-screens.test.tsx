@@ -119,7 +119,7 @@ describe('the main screens in Ukrainian', () => {
     expect(text).toContain('Адміністратор');
     expect(text).toContain('здорових: 3, у стресі: 1, у критичному стані: 1');
     expect(text).toContain('3 рослини');
-    expect(text).toContain('Бракує 2 відомостей про ваші рослини.');
+    expect(text).toContain('Бракує 2 відомості про ваші рослини.');
     expect(text).toContain('Новий місячний звіт готовий.');
     expect(stray(text, home)).toEqual([]);
   });

@@ -228,7 +228,7 @@ def register_bot(ext: BotExtensions) -> None:
             label="🔎 Second opinion",
             order=80,
             callback=lambda plant: SoCb(plant_id=plant.id).pack(),
-            visible=lambda ctx, plant: ctx.actor.is_admin,
+            visible=lambda ctx, plant: ctx.actor.is_admin and plant.archived_at is None,
         )
     )
     ext.room_actions.add(

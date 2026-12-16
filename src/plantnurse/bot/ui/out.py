@@ -18,6 +18,7 @@ from typing import Any, Literal, TypeVar
 from aiogram import Bot
 from aiogram.exceptions import (
     TelegramAPIError,
+    TelegramBadRequest,
     TelegramForbiddenError,
     TelegramNetworkError,
     TelegramRetryAfter,
@@ -50,6 +51,7 @@ from plantnurse.bot.ui.constants import (
     SHOWN_KEPT,
 )
 from plantnurse.bot.ui.keyboard import to_markup
+from plantnurse.bot.ui.photo import StoredPhotoRef
 from plantnurse.bot.ui.text import CAPTION_LIMIT, MESSAGE_LIMIT, rendered_length
 from plantnurse.clock import Clock
 from plantnurse.config import DEFAULTS, Settings
@@ -259,6 +261,35 @@ class TelegramOut:
         except Exception as exc:
             logger.error("remember failed", extra={"error_type": type(exc).__name__})
 
+    async def _photo_call(
+        self, ref: PhotoRef, build: Callable[[PhotoRef], TelegramMethod[Any]]
+    ) -> Any:
+        """Send or edit with a photo. A rejected stored file ID is forgotten and the file uploaded once more."""
+        try:
+            result = await self._bot(build(ref))
+        except TelegramBadRequest as exc:
+            if not (
+                isinstance(ref, StoredPhotoRef)
+                and ref.file_id is not None
+                and ref.reload is not None
+                and any(m in str(exc).lower() for m in ("file identifier", "file_id"))
+            ):
+                raise
+            logger.info("stored file id rejected")
+            if ref.forget is not None:
+                try:
+                    await ref.forget()
+                except Exception as forget_exc:
+                    logger.error("forget failed", extra={"error_type": type(forget_exc).__name__})
+            try:
+                ref = ref.reload()
+            except Exception as reload_exc:  # the file is gone: the first error stands
+                logger.error("reload failed", extra={"error_type": type(reload_exc).__name__})
+                raise exc from reload_exc
+            result = await self._bot(build(ref))
+        await self._remember(ref, result)
+        return result
+
     # -- the queue -----------------------------------------------------------------------------
     def _enqueue(self, c: _Chat, op: _Op) -> None:
         c.queue.append(op)
@@ -414,7 +445,11 @@ class TelegramOut:
             self._finish(c, op, True)
         elif op.kind == "call":
             if isinstance(result, Message):
-                self._note_sent(c, result, keyboard=False, photo=bool(result.photo))
+                markup = getattr(
+                    op.method, "reply_markup", None
+                )  # a rich page keeps its buttons on record
+                keyboard = isinstance(markup, InlineKeyboardMarkup) and bool(markup.inline_keyboard)
+                self._note_sent(c, result, keyboard=keyboard, photo=bool(result.photo))
                 await self._persist(c)
             self._finish(c, op, result)
         else:
@@ -455,18 +490,18 @@ class TelegramOut:
                         disable_notification=silent or None,
                     )
                 )
-            message = await self._bot(
-                SendPhoto(
+            message: Message = await self._photo_call(
+                view.photo,
+                lambda ref: SendPhoto(
                     chat_id=chat_id,
-                    photo=self._file(view.photo),
+                    photo=self._file(ref),
                     caption=view.text,
                     parse_mode=HTML,
                     reply_markup=markup,
                     reply_parameters=params,
                     disable_notification=silent or None,
-                )
+                ),
             )
-            await self._remember(view.photo, message)
             return message
 
         op = _Op(
@@ -512,14 +547,17 @@ class TelegramOut:
             assert v is not None
             m = self._markup(v)
             if v.photo is not None:
-                media = InputMediaPhoto(media=self._file(v.photo), caption=v.text, parse_mode=HTML)
-                result = await self._bot(
-                    EditMessageMedia(
-                        chat_id=chat_id, message_id=message_id, media=media, reply_markup=m
-                    )
+                return await self._photo_call(
+                    v.photo,
+                    lambda ref: EditMessageMedia(
+                        chat_id=chat_id,
+                        message_id=message_id,
+                        media=InputMediaPhoto(
+                            media=self._file(ref), caption=v.text, parse_mode=HTML
+                        ),
+                        reply_markup=m,
+                    ),
                 )
-                await self._remember(v.photo, result)
-                return result
             if op.photo_hint:
                 return await self._bot(
                     EditMessageCaption(

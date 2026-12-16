@@ -438,7 +438,7 @@ async def list_candidates(h: Harness) -> list[str]:
     script_identify(h)
     h.session.photo(ADMIN)
     await go(h)
-    return [b.text for b in h.buttons(ADMIN) if "%" in b.text]
+    return [b.text for b in h.buttons(ADMIN) if "%" in b.text or "from Pl@ntNet" in b.text]
 
 
 async def test_candidates_say_where_pl_at_ntnet_agrees_or_found_them(
@@ -449,7 +449,9 @@ async def test_candidates_say_where_pl_at_ntnet_agrees_or_found_them(
     mark(h, ("both", "plantnet"), consulted=True)
     labels = await list_candidates(h)
     assert labels[0].endswith("82% · Pl@ntNet agrees")
-    assert labels[1].endswith("10% · from Pl@ntNet")
+    assert (
+        labels[1].endswith(" · from Pl@ntNet") and "%" not in labels[1]
+    )  # its score is on its own scale
     assert "Pl@ntNet was asked too." in h.screen(ADMIN).text
     data = await FlowStore(h.app.container).data(ADMIN)
     assert [c["src"] for c in data["cands"]] == ["both", "plantnet"] and data["consulted"] is True

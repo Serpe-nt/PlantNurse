@@ -37,7 +37,6 @@ from plantnurse.domain.care_advisor import MonthlyReport, ReportRisk
 from plantnurse.domain.enums import Language, ReportTrend, StandingRiskKind
 from plantnurse.i18n import fmt_date
 
-TREND_WORD = {t: COPY.t(Language.en, f"report.trend.{t.value}") for t in ReportTrend}  # English
 TREND_MARK = {ReportTrend.recovering: "📈", ReportTrend.stable: "▫️", ReportTrend.declining: "📉"}
 RISK_WORD = {k: COPY.t(Language.en, f"report.risk.{k.value}") for k in StandingRiskKind}  # English
 
@@ -55,20 +54,9 @@ def report_lines(
     report: MonthlyReport, names: dict[int, str], page: int, lang: Language = Language.en
 ) -> tuple[list[str], int, int]:
     """The report as HTML lines for one page of plants: (lines, page, pages)."""
-    counts = {t: sum(1 for p in report.plants if p.trend is t) for t in ReportTrend}
     lines = [
         COPY.t(lang, "report.title", month=esc(month_label(report.month, lang))),
         esc(report.headline),
-        " · ".join(
-            COPY.t(
-                lang,
-                "report.trend_count",
-                mark=TREND_MARK[t],
-                n=counts[t],
-                word=COPY.t(lang, f"report.trend.{t.value}"),
-            )
-            for t in ReportTrend
-        ),
     ]
     shown = paginate(report.plants, page, REPORT_PLANTS_PER_PAGE)
     if shown.items:

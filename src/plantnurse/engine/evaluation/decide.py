@@ -133,6 +133,8 @@ def build_decision(
             )
         )
         reason = cut(why, k.REASON_MAX)
+        if reason != why:
+            clamps.append("reason")
         due_on = advice.next_on or today
     else:
         reason = cut(proposal.reason, k.REASON_MAX)

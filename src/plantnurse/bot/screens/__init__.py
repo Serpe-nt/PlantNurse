@@ -15,7 +15,7 @@ from plantnurse.bot.ui.copy import COPY as UI
 from plantnurse.bot.ui.copy import task_word
 from plantnurse.domain.bot_framework import BotDeps, Button, HomeMenuEntry
 from plantnurse.domain.engine import PlantUpcoming
-from plantnurse.domain.enums import Language
+from plantnurse.domain.enums import GrowingMedium, Language
 from plantnurse.domain.services import Occurrence
 from plantnurse.i18n import fmt_date, labelled_estimate
 
@@ -63,12 +63,16 @@ def grid(buttons: Iterable[Button], per_row: int = 2) -> tuple[tuple[Button, ...
     return tuple(tuple(items[i : i + per_row]) for i in range(0, len(items), per_row))
 
 
-def next_action_text(upcoming: PlantUpcoming | None, lang: Language = Language.en) -> str:
+def next_action_text(
+    upcoming: PlantUpcoming | None,
+    lang: Language = Language.en,
+    medium: GrowingMedium | None = None,
+) -> str:
     """'Water Tue 1 Dec (estimate)', from the Engine's Upcoming."""
     if upcoming is None or upcoming.next_on is None:
         return COPY.t(lang, "next.nothing")
     word = (
-        task_word(lang, upcoming.next_kind)
+        task_word(lang, upcoming.next_kind, medium)
         if upcoming.next_kind is not None
         else UI.t(lang, "word.care")
     )

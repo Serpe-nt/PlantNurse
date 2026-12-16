@@ -108,7 +108,7 @@ async def uk_home(w: CareWorld) -> tuple[RoomId, int]:
 
 def test_every_ukrainian_entry_is_ukrainian_and_fits() -> None:
     tables = CARE._tables[UK]
-    assert len(tables) == len(CARE.keys()) == 137
+    assert len(tables) == len(CARE.keys()) == 138
     for key, entry in tables.items():
         for form in [entry] if isinstance(entry, str) else entry.values():
             bare = PLACEHOLDER.sub("", form)
@@ -674,3 +674,26 @@ async def test_spots_that_read_the_same_collapse_by_what_they_say_not_by_their_t
     for lang in (EN, UK):
         advice = await w.advisor.best_spot(pid, lang=lang)
         assert [s.place.growing_season_dli for s in advice.spots] == [4.0, 3.0]
+
+
+@pytest.mark.parametrize(
+    ("medium", "en", "uk"),
+    [
+        (GrowingMedium.bark, "Check the bark first", "Спершу перевірте кору"),
+        (GrowingMedium.soil, "Check the soil first", "Спершу перевірте ґрунт"),
+        (GrowingMedium.unknown, "Check the soil first", "Спершу перевірте ґрунт"),
+    ],
+)
+async def test_the_held_water_step_names_the_bark_only_for_bark(
+    world: CareWorld, medium: GrowingMedium, en: str, uk: str
+) -> None:
+    w = world
+    w.ai.rescue_script = plan_of((0, A.water, "Water lightly."))
+    pid = await w.plant(status=PlantStatus.critical, medium=medium)
+    await w.watering(pid, w.clock.now())  # just watered: the guarded advice is not to water
+    await jobs(w)
+    for lang, expected in ((EN, en), (UK, uk)):
+        plan = await w.advisor.current_plan(pid, lang=lang)
+        assert plan is not None
+        step = plan.steps[0]
+        assert step.held and step.wording == expected

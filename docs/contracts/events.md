@@ -9,7 +9,7 @@ Code: `plantnurse.events` (T01): the `Event` base model (frozen; `event_id: int 
 3. **The subscriber rule.** A handler may receive the same event more than once and must reach the same end state (use the event ID, an idempotency key, or a state check). A handler never assumes another subscriber has already run, and never relies on delivery order across different event types: where order matters, read current state through the owner's protocol.
 4. **Naming.** `subscribe(EventType, "<package>.<purpose>", handler)`; subscriber names are unique. Handlers are `async def handler(event: EventType) -> None` and open their own transactions.
 5. **Payload rules.** IDs and enum values only, never user-written text. Every event carries `event_id` (the outbox ID, filled on delivery) and `occurred_at` (UTC, the clock's now at emit).
-6. **Who emits.** Only the package that owns the change emits its event. Services emits exactly one event per mutating call (`services.md` §1); its clean-up job writes one event per record it removes. Records resolved or released as a side effect of a call are listed in that call's event, never as an event of their own.
+6. **Who emits.** Only the package that owns the change emits its event. Services emits exactly one event per mutating call (`services.md` §1), except `ensure_admin`, which adds one `member_updated` per admin it demotes (`services.md` Users rule 3); its clean-up job writes one event per record it removes. Records resolved or released as a side effect of a call are listed in that call's event, never as an event of their own.
 
 ## 2. Events
 

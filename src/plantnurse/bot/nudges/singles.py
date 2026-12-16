@@ -23,7 +23,14 @@ from plantnurse.domain.bot_framework import (
     PlantParams,
     View,
 )
-from plantnurse.domain.enums import CareKind, ClaimState, Language, TaskKind, TaskState
+from plantnurse.domain.enums import (
+    CareKind,
+    ClaimState,
+    GrowingMedium,
+    Language,
+    TaskKind,
+    TaskState,
+)
 from plantnurse.domain.errors import NotFound
 from plantnurse.domain.ids import PlantId
 from plantnurse.domain.nudges import (
@@ -53,6 +60,13 @@ def when(c: Ctx, at: datetime) -> str:
 async def plant_name(c: Ctx, plant_id: PlantId) -> str | None:
     try:
         return (await c.deps.inventory.plant(plant_id)).nickname
+    except NotFound:
+        return None
+
+
+async def plant_medium(c: Ctx, plant_id: PlantId) -> GrowingMedium | None:
+    try:
+        return (await c.deps.inventory.plant(plant_id)).medium
     except NotFound:
         return None
 
@@ -154,7 +168,11 @@ async def alert_view(c: Ctx, nudge: Nudge) -> View:
         rows.append(
             screen_row(
                 c,
-                COPY.t(lang, "btn.open_task", task=task_word(lang, p.task_kind)),
+                COPY.t(
+                    lang,
+                    "btn.open_task",
+                    task=task_word(lang, p.task_kind, await plant_medium(c, content.plant_ids[0])),
+                ),
                 "action_sheet",
                 OccurrenceParams(occurrence_id=p.occurrence_id),
             )

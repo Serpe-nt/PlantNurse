@@ -445,3 +445,28 @@ async def test_the_profile_changed_event_is_in_the_outbox(
     async with db.session() as session:
         events = (await session.execute(select(OutboxRow.event_type))).scalars().all()
     assert list(events) == ["species_profile_changed"]
+
+
+@pytest.mark.parametrize("mark", ["'", chr(0x2019), chr(0x2BC)])
+def test_an_apostrophe_inside_a_ukrainian_word_is_not_a_word_break(mark: str) -> None:
+    assert normalise(f"Сансев{mark}єрія") == normalise("Сансевєрія") == "сансевєрія"
+    assert (
+        normalise(f"Сансев{mark}єрія м{mark}ясна") == "сансевєрія мясна"
+    )  # two apostrophes eat nothing
+
+
+@pytest.mark.parametrize(
+    ("name", "key"),
+    [
+        ("Ficus benghalensis'Audrey'", "ficus benghalensis"),
+        ("Dracaena fragrans'Lemon Lime'", "dracaena fragrans"),
+        ("Ficus benghalensis" + chr(0x2019) + "Audrey" + chr(0x2019), "ficus benghalensis"),
+    ],
+)
+def test_a_quoted_latin_cultivar_glued_to_the_name_is_still_cut(name: str, key: str) -> None:
+    assert normalise(name) == key
+
+
+def test_a_real_quote_pair_is_still_cut_beside_a_word_apostrophe() -> None:
+    assert normalise("Monstera 'Thai Constellation'") == "monstera"
+    assert normalise("Сансев'єрія 'Moonshine'") == "сансевєрія"

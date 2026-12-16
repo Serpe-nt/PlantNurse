@@ -214,6 +214,25 @@ async def test_timeline_reasons_written_by_a_person_are_not_translated(lang: Lan
     assert (Language.uk, "drooping") not in translations.queued
 
 
+async def test_an_accepted_suggestion_reason_is_translated_for_a_ukrainian_reader(
+    lang: Lang,
+) -> None:
+    world, translations = lang.screens.world, lang.ai.translations
+    pid = PlantId(lang.screens.ids["monstera"])
+    await world.services.health.set_status(
+        await world.admin(),
+        pid,
+        PlantStatus.stressed,
+        reason="Upgrade accepted.",
+        source=StatusSource.suggestion,
+    )
+    translations.stored[(Language.uk, "Upgrade accepted.")] = "Покращення прийнято."
+    await lang.speak("helper", Language.uk)
+    async with lang.screens.session("helper") as anna:
+        body = await anna.ok(await anna.get(f"/api/plants/{pid}/timeline"))
+    assert [i["reason"] for i in body["items"]] == ["Покращення прийнято."]
+
+
 async def test_a_stale_completion_answers_in_the_readers_language(lang: Lang) -> None:
     world, pid = lang.screens.world, PlantId(lang.screens.ids["monstera"])
     water = await make_task(lang.screens, "monstera", TaskKind.water)

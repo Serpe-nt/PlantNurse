@@ -789,6 +789,7 @@ class FakeUsers:
             for other in list(s.members.values()):
                 if other.id != m.id and other.role is Role.admin:
                     s.members[other.id] = other.model_copy(update={"role": Role.helper})
+                    s.emit(ev.MemberUpdatedEvent, member_id=other.id)  # Users rule 3
             s.emit(ev.MemberJoinedEvent, member_id=m.id, role=Role.admin)
             return m
         if m.role is not Role.admin or m.removed_at is not None:
@@ -797,6 +798,7 @@ class FakeUsers:
             for other in list(s.members.values()):
                 if other.id != m.id and other.role is Role.admin:
                     s.members[other.id] = other.model_copy(update={"role": Role.helper})
+                    s.emit(ev.MemberUpdatedEvent, member_id=other.id)  # Users rule 3
             s.emit(ev.MemberUpdatedEvent, member_id=m.id)
         return m
 
@@ -2782,7 +2784,19 @@ class FakeCare:
                         cancelled.append(occ.id)
                         continue
                     prior = s.prior[occ.id]
-                    s.occurrences[occ.id] = prior.model_copy(update={"claim": None})
+                    back: dict[str, Any] = {
+                        "claim": None,
+                        "state": TaskState.open,
+                        "snoozed_until": None,
+                    }
+                    if pre := (prior.payload or {}).get(
+                        "pre_snooze"
+                    ):  # the window before the snooze
+                        back["earliest_on"], back["latest_on"] = map(date.fromisoformat, pre)
+                        back["payload"] = {
+                            k: v for k, v in (prior.payload or {}).items() if k != "pre_snooze"
+                        } or None
+                    s.occurrences[occ.id] = prior.model_copy(update=back)
                     reopened.append(occ.id)
             for occ in sorted(s.open_occurrences(plant_id), key=lambda o: o.id):
                 if (
@@ -3442,6 +3456,10 @@ class FakeTasks:
         }
         if reset_original:
             changes["original_latest_on"] = latest_on
+        if "pre_snooze" in (occ.payload or {}):
+            changes["payload"] = {
+                k: v for k, v in (occ.payload or {}).items() if k != "pre_snooze"
+            } or None
         occ = occ.model_copy(update=changes)
         s.occurrences[occurrence_id] = occ
         s.emit(
@@ -3847,8 +3865,11 @@ class FakeTasks:
         claim = occ.claim
         if claim is not None and claim.state is not ClaimState.released:
             claim = claim.model_copy(update={"state": ClaimState.released})
+        payload = dict(occ.payload or {})
+        payload.setdefault("pre_snooze", [occ.earliest_on.isoformat(), occ.latest_on.isoformat()])
         occ = occ.model_copy(
             update={
+                "payload": payload,
                 "state": TaskState.snoozed,
                 "snoozed_until": until,
                 "earliest_on": until,
@@ -3876,7 +3897,7 @@ class FakeTasks:
         current = occ.claim
         if (
             current is not None
-            and current.state is ClaimState.active
+            and current.state in (ClaimState.active, ClaimState.expired_unconfirmed)
             and current.member_id != actor.member_id
         ):
             raise Refused("already_claimed")

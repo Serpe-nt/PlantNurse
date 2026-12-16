@@ -152,7 +152,7 @@ class StatsScreen(Screen[StatsParams]):
             )
             for s in await ledger.router_stage_counts(month)
         ]
-        plants = {int(p.id): p.nickname for p in await deps.inventory.plants()}
+        plants = {int(p.id): p.nickname for p in await deps.inventory.plants(include_archived=True)}
         costs = await ledger.cost_per_plant(month)
         if costs:
             lines += ["", COPY.t(lang, "stats.per_plant")]

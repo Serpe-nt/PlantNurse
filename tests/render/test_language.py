@@ -8,6 +8,7 @@ import re
 from collections.abc import Awaitable, Callable
 from datetime import date, timedelta
 from functools import partial
+from typing import Any
 
 import pytest
 from PIL import Image, ImageDraw, ImageFont
@@ -17,6 +18,8 @@ from plantnurse.domain.canonical import content_hash
 from plantnurse.domain.enums import (
     CareKind,
     Compass8,
+    DecisionAction,
+    GrowingMedium,
     HeightSource,
     Language,
     LightBand,
@@ -27,12 +30,14 @@ from plantnurse.domain.enums import (
     UnavailableReason,
     Wall,
 )
+from plantnurse.domain.ids import PlantId
 from plantnurse.domain.render import (
     RENDER_SIZES,
     CareTick,
     LastWatering,
     LightSummary,
     NextAction,
+    PlantCardInput,
     RenderResult,
     SpeciesLabel,
     StatusMark,
@@ -441,3 +446,56 @@ async def test_the_english_card_is_unchanged_by_a_ukrainian_one(world: World) ->
     await world.render.plant_card(pid, lang=UK)
     after = await world.render.plant_card(pid)
     assert after == before and after.path.read_bytes() == before.path.read_bytes()
+
+
+@pytest.mark.parametrize(
+    ("lang", "medium", "words"),
+    [
+        (Language.en, GrowingMedium.bark, "check the bark first"),
+        (Language.uk, GrowingMedium.bark, "спершу перевірити кору"),
+        (Language.en, GrowingMedium.soil, "check the soil first"),
+        (Language.en, GrowingMedium.unknown, "check the soil first"),
+        (Language.uk, GrowingMedium.soil, "спершу перевірити ґрунт"),
+        (Language.uk, GrowingMedium.unknown, "спершу перевірити ґрунт"),
+    ],
+)
+def test_a_bark_check_names_the_bark_on_the_card(
+    lang: Language, medium: GrowingMedium, words: str
+) -> None:
+    assert copy.action_word(lang, DecisionAction.check_first, medium) == words
+    inp = f.card(next_action=NextAction(action=DecisionAction.check_first, medium=medium))
+    assert words in str(texts_of(build_plant_card(inp, lang), "next"))
+
+
+def test_the_medium_leaves_other_actions_alone() -> None:
+    for lang in (Language.en, Language.uk):
+        assert copy.action_word(lang, DecisionAction.water, GrowingMedium.bark) == copy.action_word(
+            lang, DecisionAction.water
+        )
+
+
+@pytest.mark.parametrize(
+    ("medium", "words"),
+    [
+        (GrowingMedium.bark, "Next: check the bark first"),
+        (GrowingMedium.soil, "Next: check the soil first"),
+        (GrowingMedium.unknown, "Next: check the soil first"),
+    ],
+)
+async def test_the_resolver_hands_the_plants_medium_to_the_card(
+    world: World, monkeypatch: pytest.MonkeyPatch, medium: GrowingMedium, words: str
+) -> None:
+    pid = world.ids["monstera"]
+    world.services.store.set_plant(pid, medium=medium)
+    engine = world.fake.engine
+    real = engine.guarded_advice
+
+    async def check_first(plant_id: PlantId, **kw: Any) -> Any:
+        advice = await real(plant_id, **kw)
+        return advice.model_copy(update={"action": DecisionAction.check_first})
+
+    monkeypatch.setattr(engine, "guarded_advice", check_first)
+    resolved = await world.render._resolver.plant_card(pid)
+    assert isinstance(resolved.data, PlantCardInput) and resolved.data.next_action is not None
+    assert resolved.data.next_action.medium is medium
+    assert texts_of(build_plant_card(resolved.data), "next") == [words]
