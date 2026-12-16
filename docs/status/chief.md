@@ -505,7 +505,7 @@ Results of the owner-choices and speed round (2026-12-15 and 16), every task rev
 - P7b (bot: render once, batched lookups, no 1 s coalescing wait, answer the callback without blocking, page 1 sent when drawn): FAIL, then PASS. The fix records the view of each message when its edit is queued, inside `TelegramOut.edit`, so a redraw back to the shown view is never skipped while another edit waits.
 - P7c (care: faster `room_patterns`): PASS. About 84 to 48–57 ms.
 
-Tap times after P7b, before the review fixes (ms, before to after): Today 134 to 118; card 225 to 191; one item 86 to 71; Watered, first change 251 to 186; Watered, all pages 915 to 455; a 3-page care message 554 to 185. Home went 38 to 45 (the shared Today filter reads the plants a second time).
+Tap times after the whole round (ms, median, `tap_timing.py` on the 12-plant world, before to after): Home 38 to 38; Today 134 to 99; plant card 225 to 163; one care item 86 to 63; Watered, first change visible 251 to 167; Watered, every copy redrawn 915 to 408 (the 1 s wait is gone); a 3-page care message 554 to 169 (part of it the cap: half as many items); the last setup step 583 to 435. No tap has a coalescing wait any more. Telegram round trips come on top in real use.
 
 Probe after P4 (60 days from 2027-10-12): the perfect run has care messages on 21 days (40 before), with no watering before its window, none early for a drought-tolerant or stressed plant, and no phantom or same-day second watering. The standard run (seed 0) has 41 care days (48 before) and at most 15 items a message (21 before).
 
