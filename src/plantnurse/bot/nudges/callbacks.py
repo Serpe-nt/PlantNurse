@@ -19,6 +19,13 @@ class NaItem(CallbackData, prefix="nai"):
     occurrence_id: OccurrenceId
 
 
+class NaMore(CallbackData, prefix="nmo"):
+    """A plant's More button on a page (act open), and Back from the list it opens (act back)."""
+
+    plant_id: PlantId
+    act: Code8
+
+
 class NaBack(CallbackData, prefix="nab"):
     """Back from a sheet (or a preview) to the page's list."""
 

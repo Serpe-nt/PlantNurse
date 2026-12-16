@@ -12,6 +12,7 @@ PER_PAGE: Final = 8  # rows per list page
 KEYBOARD_RECORD_DAYS: Final = 30  # how long a sent keyboard message stays on record
 KEYBOARD_RECORD_MAX: Final = 500  # keyboard messages kept per chat
 RETRY_AFTER_MAX_ATTEMPTS: Final = 5  # tries after a 429 before an operation fails
+SHOWN_KEPT: Final = 500  # messages per chat whose last queued view is remembered
 CARE_LINE_MAX_UNITS: Final = 200  # UTF-16 units of one extra care-message line
 MAX_KEYBOARD_BUTTONS: Final = 100  # Telegram's limit per keyboard
 MAX_ROW_BUTTONS: Final = 8  # Telegram's limit per row

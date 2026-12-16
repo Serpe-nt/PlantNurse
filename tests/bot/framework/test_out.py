@@ -7,7 +7,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from aiogram.methods import EditMessageText, SendMessage
+from aiogram.methods import EditMessageText, SendMessage, SendPhoto
 
 from plantnurse.bot.ui.out import EditOutcome, SendState, TelegramOut
 from plantnurse.bot.ui.text import CAPTION_LIMIT, MESSAGE_LIMIT
@@ -147,3 +147,15 @@ async def test_working_on_a_nearly_full_screen_still_runs_the_work(
     async with working(out, ADMIN, message_id=sent.message_id, view=view):
         ran.append("work")
     assert ran == ["work"]
+
+
+async def test_silent_sets_disable_notification_on_a_message_and_on_a_photo(
+    harness: Harness,
+) -> None:
+    out = out_of(harness)
+    await out.send(ADMIN, View(text="quiet"), silent=True)
+    await out.send(ADMIN, View(text="quiet photo", photo=PhotoRef(file_id="AgACfake")), silent=True)
+    await out.send(ADMIN, View(text="loud"))
+    await out.send(ADMIN, View(text="loud photo", photo=PhotoRef(file_id="AgACfake")))
+    sent = [c for c in harness.session.calls if isinstance(c, SendMessage | SendPhoto)]
+    assert [bool(c.disable_notification) for c in sent] == [True, True, False, False]

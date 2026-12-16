@@ -16,7 +16,7 @@ from plantnurse.bot.ui.out import TelegramOut
 from plantnurse.container import Container
 from plantnurse.domain.actor import Actor, member_actor
 from plantnurse.domain.bot_framework import BotDeps
-from plantnurse.domain.ids import MemberId, OccurrenceId
+from plantnurse.domain.ids import MemberId, OccurrenceId, PlantId
 from plantnurse.domain.services import Evidence
 
 Key = tuple[int, int]  # (chat_id, message_id)
@@ -53,6 +53,7 @@ class Memory:
     stale: dict[tuple[int, OccurrenceId], Stale] = field(default_factory=dict)
     photos: dict[tuple[int, OccurrenceId], PhotoResult] = field(default_factory=dict)
     waits: dict[int, PhotoWait] = field(default_factory=dict)
+    more: dict[Key, PlantId] = field(default_factory=dict)  # the More list a message is showing
     notices: dict[Key, str] = field(
         default_factory=dict
     )  # the last notice on a page, kept until the next tap there

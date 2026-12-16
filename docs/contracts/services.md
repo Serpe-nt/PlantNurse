@@ -738,6 +738,7 @@ class Occurrence(BaseModel):
     batch_id: BatchId | None
     claim: Claim | None
     def is_must_do(self, today: date) -> bool: ...     # open or snoozed and today >= latest_on
+    def on_today_list(self, today: date) -> bool: ...   # False for an early decision item: origin decision and today < due_on (owner decision 2026-12-15, combined care days)
     def includes(self, day: date) -> bool: ...          # earliest_on <= day <= latest_on
 
 class NewOccurrence(BaseModel):

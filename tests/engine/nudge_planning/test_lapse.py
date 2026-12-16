@@ -22,6 +22,7 @@ from plantnurse.domain.nudges import CareMessageContent
 from plantnurse.domain.services import NewOccurrence, Occurrence
 from plantnurse.engine.care_windows.cadence import Cadences
 from plantnurse.engine.care_windows.lapse import can_lapse
+from plantnurse.engine.nudge_planning.content import occurrence_plants
 from tests.engine.nudge_planning.conftest import NudgeWorld, occurrences_of_content
 from tests.engine.nudge_planning.test_backoff import only
 from tests.engine.support import AVG, past_calibration
@@ -104,7 +105,10 @@ async def test_a_40_day_walk_each_ignored_item_lapses_after_3_messages(
     tracked: list[OccurrenceId] = [water, *chores.values(), *questions, fix, photo]
     await only_holding(nw, gardener, *tracked)
 
-    listed: dict[OccurrenceId, list[int]] = {i: [] for i in tracked}
+    listed: dict[OccurrenceId, list[int]] = {i: [] for i in tracked}  # named by the message
+    seen: dict[OccurrenceId, list[int]] = {
+        i: [] for i in tracked
+    }  # shown, not behind a More button
     asked: list[tuple[int, TaskKind, int]] = []
     for n in range(DAYS):
         d: date = first + n * day
@@ -113,10 +117,13 @@ async def test_a_40_day_walk_each_ignored_item_lapses_after_3_messages(
         assert message is not None and message.state is NudgeState.released, n
         assert isinstance(message.content, CareMessageContent)
         ids = set(occurrences_of_content(message))
+        shown = {o for o, _ in occurrence_plants(message.content, shown_only=True)}
         assert sum(1 for q in questions if q in ids) <= 2, n  # two intake questions at most
         for i in tracked:
             if i in ids:
                 listed[i].append(n)
+            if i in shown:
+                seen[i].append(n)
         asked += [(int(q.plant_id), q.kind, n) for q in message.content.cadence_questions]
         await nw.set_clock_time(19, day=d)
 
@@ -135,7 +142,9 @@ async def test_a_40_day_walk_each_ignored_item_lapses_after_3_messages(
     # the second lapse counts from the due day (17), not the window's start: listed 10 to 19, gone on 20
     assert {17, 18, 19} <= set(rotate_days) and 20 not in rotate_days
     # one cadence question per plant and kind, on the day of the first lapse
-    asked_of_chores = [a for a in asked if a[0] == int(gardener) and a[1] in chores]
+    mine = [a for a in asked if a[0] == int(gardener) and a[1] in chores]
+    assert any(a[2] > 5 for a in mine)  # nobody answered: asked again when a chore lapses again
+    asked_of_chores = [a for a in mine if a[2] <= 5]
     # at most two questions in a message, oldest first: the third kind waits for the next one
     assert sorted(asked_of_chores) == [
         (int(gardener), TaskKind.clean_leaves, 3),
@@ -145,9 +154,11 @@ async def test_a_40_day_walk_each_ignored_item_lapses_after_3_messages(
     # intake questions rotate: the first two lapse after 3 messages, the next two get their turn
     assert [listed[q][:3] for q in questions] == [[0, 1, 2], [0, 1, 2], [3, 4, 5], [3, 4, 5]]
     assert all(listed[q] for q in questions)
-    assert listed[fix][:3] == [0, 1, 2] and 3 not in listed[fix]
-    assert min(i for i in listed[fix] if i > 2) >= 30  # the risk fix returns 30 days later
-    assert listed[photo] == [0, 1, 2]  # withdrawn, the next monthly one is care's
+    # the gardener's three chores fill its three places: the risk fix and the risk photo ride behind a More
+    # button (nudges.md 3 rule 11) and are not an ignored round until the chores lapse and they are shown
+    assert seen[fix][:3] == [3, 4, 5] and 6 not in seen[fix]  # lapsed after 3 shown messages
+    assert min(i for i in seen[fix] if i > 5) >= 30  # the risk fix returns 30 days later
+    assert seen[photo] == [3, 4, 5]  # withdrawn, the next monthly one is care's
     assert listed[water] == list(range(DAYS))  # waterings never lapse
 
 

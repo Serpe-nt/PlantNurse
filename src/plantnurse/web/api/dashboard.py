@@ -105,7 +105,7 @@ async def dashboard(
 ) -> DashboardOut:
     return DashboardOut(
         today=today,
-        due=await c.items(await c.tasks.due_on(today)),
+        due=await c.items([o for o in await c.tasks.due_on(today) if o.on_today_list(today)]),
         upcoming=await upcoming_out(c),
         weather=await weather_line(weather, today),
         attention=tuple(

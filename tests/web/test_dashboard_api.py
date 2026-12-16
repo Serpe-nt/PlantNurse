@@ -4,13 +4,13 @@ from datetime import date, timedelta
 
 import pytest
 
-from plantnurse.domain.enums import ClaimState, TaskKind, UrgentAlertKind
+from plantnurse.domain.enums import ClaimState, TaskKind, TaskOrigin, UrgentAlertKind
 from plantnurse.domain.ids import OccurrenceId, PlantId
 from plantnurse.domain.nudges import FrostPayload
 from tests.fakes.household import HouseholdIds
 from tests.fakes.plugin_core import FakeWorld
 from tests.web.conftest import Web
-from tests.web.screen_fixtures import Json, Screens, make_screens, weather_day
+from tests.web.screen_fixtures import Json, Screens, make_screens, make_task, weather_day
 
 TODAY = date(2026, 12, 1)
 
@@ -59,6 +59,27 @@ async def test_due_items_are_the_open_occurrences_of_today_with_their_own_respon
     assert items["water"]["care_state_revision"] == revision
     assert items["water"]["snooze_to"] == "2026-12-02"  # the engine allows a snooze here
     assert (items["water"]["can_claim"], items["rotate"]["can_claim"]) == (True, False)
+
+
+async def test_early_decision_item_stays_off_today_until_its_due_day(screens: Screens) -> None:
+    early = await make_task(screens, "monstera", TaskKind.water, TODAY + timedelta(days=1))
+    chore = await make_task(
+        screens,
+        "sansevieria",
+        TaskKind.rotate,
+        TODAY + timedelta(days=1),
+        origin=TaskOrigin.recurrence,
+    )
+    occ = await screens.world.services.tasks.get(early)
+    assert occ.includes(TODAY)  # the window alone would list it: only on_today_list leaves it out
+    async with screens.session() as api:
+        before = await api.ok(await api.get("/api/dashboard"))
+        household = await api.ok(await api.get("/api/household"))
+        screens.web.clock.advance(timedelta(days=1))
+        after = await api.ok(await api.get("/api/dashboard"))
+    assert {i["occurrence_id"] for i in before["due"]} == {chore}
+    assert household["due_today"] == 1
+    assert early in {i["occurrence_id"] for i in after["due"]}
 
 
 async def test_due_items_list_must_do_first_then_by_plant_name(screens: Screens) -> None:

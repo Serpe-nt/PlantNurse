@@ -22,7 +22,9 @@ from plantnurse.engine.nudge_planning.content import occurrence_plants
 
 
 def listed_ids(message: Nudge) -> frozenset[OccurrenceId]:
-    return frozenset(o for o, _ in occurrence_plants(message.content))
+    """What the message showed: an item behind a More button was not shown, so it is no ignored round
+    (care-rules.md 7.11; content stored before the cap has no `more`, all of it was shown)."""
+    return frozenset(o for o, _ in occurrence_plants(message.content, shown_only=True))
 
 
 async def sent_care_messages(
@@ -85,5 +87,5 @@ async def carried_ids(store: NudgeStore, day: date) -> frozenset[OccurrenceId]:
             message.state is NudgeState.cancelled
             and message.cancel_reason is DeliveryReason.cut_off
         ):
-            return listed_ids(message)
+            return frozenset(o for o, _ in occurrence_plants(message.content))  # all it named
     return frozenset()

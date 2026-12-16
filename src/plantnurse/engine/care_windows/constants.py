@@ -92,6 +92,7 @@ CADENCE_PREFIX = (
 CADENCE_ASKED_PREFIX = (
     "cadence_asked:"  # "<plant>:<kind>": the cadence question was carried or answered
 )
+CADENCE_CHOSEN_PREFIX = "cadence_chosen:"  # "<plant>:<kind>": a member answered the question (any set_chore_cadence): final
 CADENCE_PENDING_PREFIX = (
     "cadence_pending:"  # "<plant>:<kind>": {"since": date}, waits for a care message
 )

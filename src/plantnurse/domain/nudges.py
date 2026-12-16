@@ -46,11 +46,21 @@ class CareItem(BaseModel):
     care_state_revision: int  # Plant.care_state_revision at planning (the revision the list showed)
 
 
+class MoreLink(BaseModel):
+    """A plant's items past the per-plant cap, behind one "More for <plant>" button (nudges.md section 3 rule 11)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    plant_id: PlantId
+    items: tuple[CareItem, ...]  # ranked as rule 11 orders them
+
+
 class RoomGroup(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     room_id: RoomId | None  # None: plants with no placement
     items: tuple[CareItem, ...]
+    more: tuple[MoreLink, ...] = ()  # one per plant with items past the cap, by plant_id
 
 
 class SoilWalkLink(BaseModel):

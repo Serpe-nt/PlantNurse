@@ -7,17 +7,28 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable, Iterable
+from datetime import date
 from typing import TYPE_CHECKING
 
 from plantnurse.bot.ui.theme import ESTIMATE_WORD, TASK_WORD, fmt_date
-from plantnurse.domain.bot_framework import Button, HomeMenuEntry
+from plantnurse.domain.bot_framework import BotDeps, Button, HomeMenuEntry
 from plantnurse.domain.engine import PlantUpcoming
+from plantnurse.domain.services import Occurrence
 
 if TYPE_CHECKING:
     from plantnurse.container import Container
     from plantnurse.domain.bot_framework import BotExtensions
 
 logger = logging.getLogger(__name__)
+
+
+async def due_today(deps: BotDeps, today: date) -> list[Occurrence]:
+    """What Today lists and Home counts: due items of plants still in the inventory (an archived plant's
+    are left out), without an early decision item before its due day (care-rules.md 7.2)."""
+    plants = {p.id for p in await deps.inventory.plants()}
+    return [
+        o for o in await deps.tasks.due_on(today) if o.plant_id in plants and o.on_today_list(today)
+    ]
 
 
 async def soft_call[T](slot: str, key: str, call: Callable[[], Awaitable[T]], default: T) -> T:

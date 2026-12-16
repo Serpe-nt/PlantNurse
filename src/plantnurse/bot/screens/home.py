@@ -6,7 +6,7 @@ from collections import Counter
 from functools import partial
 
 from plantnurse.bot.registry import registry_of
-from plantnurse.bot.screens import grid, soft_call
+from plantnurse.bot.screens import due_today, grid, soft_call
 from plantnurse.bot.ui.callbacks import screen_button
 from plantnurse.bot.ui.links import app_url
 from plantnurse.bot.ui.theme import STATUS_MARK, STATUS_WORD
@@ -32,7 +32,7 @@ class HomeScreen(Screen[NoParams]):
     async def render(self, ctx: ScreenContext, params: NoParams) -> View:
         reg = registry_of(self._c)
         plants = await ctx.deps.inventory.plants()  # archived plants are left out
-        due = await ctx.deps.tasks.due_on(ctx.today)
+        due = await due_today(ctx.deps, ctx.today)  # the same list Today shows
         counts = Counter(p.status for p in plants)
         lines = ["🌿 <b>PlantNurse</b>"]
         if plants:

@@ -41,6 +41,7 @@ def state_hash(core: dict[str, Any]) -> str:
     plain = json.loads(canonical_json({k: v for k, v in core.items() if k != "guards"}))
     plain.pop("local_date", None)
     plain.pop("days_since_watering", None)
+    plain.pop("humidity_need", None)  # read by chore planning only: a change re-runs no decision
     plain.get("estimate", {}).pop("ready_on", None)
     return content_hash(_strip(plain))
 
@@ -107,6 +108,7 @@ async def core_state(
         "light_class": profile.light_class if known and profile else None,
         "sun_tolerance": profile.sun_tolerance if known and profile else None,
         "misting_helps": profile.misting_helps if known and profile else None,
+        "humidity_need": profile.humidity_need if known and profile else None,
         "feeding_months": profile.feeding_months if known and profile else (),
         "dormant_now": facts.dormant,
         "status": plant.status,

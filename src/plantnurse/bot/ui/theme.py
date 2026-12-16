@@ -125,6 +125,7 @@ ACTION_WORD: Final[Mapping[DecisionAction, str]] = {
 }
 
 LOCK_MARK: Final = "🔒"
+MORE_MARK: Final = "📋"  # a plant's items behind its More button
 SUGGESTION_MARK: Final = "💡"
 ESTIMATE_WORD: Final = "estimate"
 NO_ROOM_WORD: Final = "No room yet"

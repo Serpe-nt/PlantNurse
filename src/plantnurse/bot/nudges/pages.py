@@ -6,8 +6,19 @@ import logging
 from collections.abc import Awaitable, Callable, Iterable
 
 from plantnurse.bot.nudges.cadence import page_questions
-from plantnurse.bot.nudges.constants import LIST_CHANGED_LINE, NOTICE_RESERVE, QUESTIONS_PER_PAGE
-from plantnurse.bot.nudges.render import Ctx, care_page, make_ctx, question_sizes
+from plantnurse.bot.nudges.constants import (
+    LIST_CHANGED_LINE,
+    NOTICE_RESERVE,
+    QUESTIONS_PER_PAGE,
+)
+from plantnurse.bot.nudges.render import (
+    Ctx,
+    Lookups,
+    care_page,
+    make_ctx,
+    more_view,
+    question_sizes,
+)
 from plantnurse.bot.nudges.runtime import Nudges
 from plantnurse.bot.nudges.sheets import render_sheet
 from plantnurse.bot.nudges.singles import admin_view, alert_view, claim_view, quiet_view
@@ -61,13 +72,22 @@ async def fit_questions(
 
 
 async def page_view(
-    rt: Nudges, page: NudgePage, viewer: Actor, *, notice: str | None = None, compact: bool = False
+    rt: Nudges,
+    page: NudgePage,
+    viewer: Actor,
+    *,
+    notice: str | None = None,
+    compact: bool = False,
+    look: Lookups | None = None,
 ) -> View:
     """The list view of one page, from its pinned occurrences and the current state."""
     nudge = await rt.deps.nudge_store.get(page.nudge_id)
     kind = nudge.kind
-    c = await make_ctx(rt, viewer, reminder=kind is NudgeKind.evening_reminder)
+    c = await make_ctx(rt, viewer, reminder=kind is NudgeKind.evening_reminder, look=look)
     if kind in (NudgeKind.care_message, NudgeKind.evening_reminder):
+        listed = rt.mem.more.get((page.chat_id, page.message_id))
+        if listed is not None:  # this copy is showing a More list
+            return await more_view(c, nudge, page, listed, compact=compact, notice=notice)
         questions = await page_questions(rt, nudge, page)
         if questions is None:
             questions = await fit_questions(c, nudge, page, compact=compact, notice=notice)
@@ -82,7 +102,7 @@ async def page_view(
             questions=questions,
         )
         if rendered_length(view.text) > MESSAGE_LIMIT and not compact:
-            return await page_view(rt, page, viewer, notice=notice, compact=True)
+            return await page_view(rt, page, viewer, notice=notice, compact=True, look=look)
         return view
     single = {
         NudgeKind.urgent_alert: alert_view,
@@ -100,7 +120,12 @@ async def put(
     outcome = EditOutcome.failed
     for compact in (False, True):
         try:
-            outcome = await rt.out.edit(chat_id, message_id, await build(compact))
+            view = await build(compact)
+            if rt.out.shown(chat_id, message_id) == view:
+                # already on its way or on the message: one edit per change, not a second one that waits
+                # out the coalescing window
+                return EditOutcome.not_modified
+            outcome = await rt.out.edit(chat_id, message_id, view)
         except ValidationFailed:
             outcome = EditOutcome.too_long
         if outcome is not EditOutcome.too_long:
@@ -120,7 +145,12 @@ def keep_notice(rt: Nudges, page: NudgePage, notice: str | None) -> str | None:
 
 
 async def show_list(
-    rt: Nudges, page: NudgePage, viewer: Actor, *, notice: str | None = None
+    rt: Nudges,
+    page: NudgePage,
+    viewer: Actor,
+    *,
+    notice: str | None = None,
+    look: Lookups | None = None,
 ) -> EditOutcome:
     rt.mem.sheets.pop((page.chat_id, page.message_id), None)
     notice = keep_notice(rt, page, notice)
@@ -128,7 +158,7 @@ async def show_list(
         rt,
         page.chat_id,
         page.message_id,
-        lambda compact: page_view(rt, page, viewer, notice=notice, compact=compact),
+        lambda compact: page_view(rt, page, viewer, notice=notice, compact=compact, look=look),
     )
 
 
@@ -139,18 +169,24 @@ async def show_sheet(
     occurrence_id: OccurrenceId,
     *,
     notice: str | None = None,
+    look: Lookups | None = None,
 ) -> EditOutcome:
     rt.mem.sheets[(page.chat_id, page.message_id)] = occurrence_id
     notice = keep_notice(rt, page, notice)
 
     async def build(_compact: bool) -> View:
-        c = await make_ctx(rt, viewer)
+        c = await make_ctx(rt, viewer, look=look)
         return await render_sheet(c, page.chat_id, occurrence_id, surface="page", notice=notice)
 
     return await put(rt, page.chat_id, page.message_id, build)
 
 
-async def rerender_page(rt: Nudges, page: NudgePage, touched: frozenset[OccurrenceId]) -> None:
+async def rerender_page(
+    rt: Nudges,
+    page: NudgePage,
+    touched: frozenset[OccurrenceId],
+    look: Lookups | None = None,
+) -> None:
     """Redraw one copy after a change. A sheet open on an item that someone else just handled goes back to
     the list with a one-line notice; a sheet on another item stays as it is. A missing copy is skipped."""
     key = (page.chat_id, page.message_id)
@@ -158,37 +194,40 @@ async def rerender_page(rt: Nudges, page: NudgePage, touched: frozenset[Occurren
         return  # flows/members stubbed this copy once; it is never edited again
     viewer = await rt.viewer(page.member_id)
     if rt.mem.bulk.pop(key, None) is not None:  # the preview is stale now: drop it and say so
-        await show_list(rt, page, viewer, notice=LIST_CHANGED_LINE)
+        await show_list(rt, page, viewer, notice=LIST_CHANGED_LINE, look=look)
         return
     sheet = rt.mem.sheets.get(key)
     if sheet is None or sheet not in touched:
         if sheet is not None:
             return
-        await show_list(rt, page, viewer)
+        await show_list(rt, page, viewer, look=look)
         return
     occ = await rt.deps.tasks.get(sheet)
     own = occ.resolved_by is not None and occ.resolved_by == viewer.member_id
     if occ.state in (TaskState.open, TaskState.snoozed) or own:
-        await show_sheet(rt, page, viewer, sheet)
+        await show_sheet(rt, page, viewer, sheet, look=look)
         return
     plant = await rt.deps.inventory.plant(occ.plant_id)
     if occ.state in (
         TaskState.cancelled,
         TaskState.superseded,
     ):  # nobody handled it: it was withdrawn
-        await show_list(rt, page, viewer, notice=f"That was withdrawn: {plant.nickname}.")
+        await show_list(
+            rt, page, viewer, notice=f"That was withdrawn: {plant.nickname}.", look=look
+        )
         return
     who = await rt.deps.users.member(occ.resolved_by) if occ.resolved_by is not None else None
     by = f"{who.display_name} already handled" if who is not None else "That was already handled:"
-    await show_list(rt, page, viewer, notice=f"{by} {plant.nickname}.")
+    await show_list(rt, page, viewer, notice=f"{by} {plant.nickname}.", look=look)
 
 
 async def rerender_pages(
     rt: Nudges, pages: Iterable[tuple[NudgePage, frozenset[OccurrenceId]]]
 ) -> None:
+    look = Lookups()  # every copy of one change reads the occurrences and plants once
     for page, touched in pages:
         try:
-            await rerender_page(rt, page, touched)
+            await rerender_page(rt, page, touched, look)
         except (NotFound, ValidationFailed) as exc:
             logger.info("nudge page skipped", extra={"error_type": type(exc).__name__})
         except Exception as exc:  # one broken copy never stops the others

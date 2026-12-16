@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable, Hashable
 from contextlib import AbstractAsyncContextManager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import select
 
@@ -15,6 +17,7 @@ from plantnurse.container import Container
 from plantnurse.db.models.engine import JobRunRow
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.ai import AdvisorFailure, DecisionAdvisor, DecisionProposal
+from plantnurse.domain.care_advisor import CareAdvisor
 from plantnurse.domain.engine import (
     AttentionItem,
     CareWindow,
@@ -39,6 +42,7 @@ from plantnurse.domain.enums import (
 from plantnurse.domain.errors import AIError, NotFound
 from plantnurse.domain.events import EvaluationCompletedEvent
 from plantnurse.domain.ids import OccurrenceId, PlantId
+from plantnurse.domain.light_weather import Weather
 from plantnurse.domain.services import (
     AdviceChanged,
     AlreadyResolved,
@@ -74,15 +78,64 @@ WATERING_TASKS = (TaskKind.water, TaskKind.refill)
 OPEN_STATES = (TaskState.open, TaskState.snoozed)
 
 
+# Read-only provider calls a snapshot asks twice (the state and the advice both want the technique,
+# the estimator and the state both want the heating season): asked once per snapshot.
+_ASKED_ONCE: dict[type, frozenset[str]] = {
+    CareAdvisor: frozenset({"technique_for"}),
+    Weather: frozenset({"heating_season", "dark_months"}),
+}
+
+# The plant whose input hash a snapshot already holds the facts for, and how to build it on demand.
+_HASH_ON_DEMAND: ContextVar[tuple[PlantId, Callable[[], Awaitable[str]]] | None] = ContextVar(
+    "hash_on_demand", default=None
+)
+
+
+class _Once:
+    """A provider whose listed read methods answer once per snapshot for the same arguments."""
+
+    def __init__(self, inner: Any, names: frozenset[str], memo: dict[Hashable, Any]) -> None:
+        self._inner, self._names, self._memo = inner, names, memo
+
+    def __getattr__(self, name: str) -> Any:
+        attr = getattr(self._inner, name)
+        if name not in self._names:
+            return attr
+
+        async def once(*args: Hashable, **kwargs: Hashable) -> Any:
+            key = (id(self._inner), name, args, tuple(sorted(kwargs.items())))
+            if key not in self._memo:
+                self._memo[key] = await attr(*args, **kwargs)
+            return self._memo[key]
+
+        return once
+
+
+class SnapshotDeps(Deps):
+    """Deps for the length of one snapshot: the reads in `_ASKED_ONCE` are not repeated within it."""
+
+    def __init__(self, container: Container) -> None:
+        super().__init__(container)
+        self._memo: dict[Hashable, Any] = {}
+
+    def opt[T](self, protocol: type[T]) -> T | None:
+        real = super().opt(protocol)
+        if real is None or protocol not in _ASKED_ONCE:
+            return real
+        return cast(T, _Once(real, _ASKED_ONCE[protocol], self._memo))
+
+
 @dataclass(frozen=True)
 class Snapshot:
-    """One consistent read of a plant: facts, estimate and the advice they give."""
+    """One consistent read of a plant: facts, estimate and the advice they give. `core` (the
+    EvaluationState without its guards) is read only when the caller needs it or a carried decision
+    has to be checked against the plant's input hash."""
 
     facts: Facts
     estimate: EstimatorOutput
     advice: GuardedAdvice
     verdict: WaterVerdict
-    core: dict[str, Any]
+    core: dict[str, Any] | None
 
 
 def proposal_of(result: DecisionProposal) -> Proposal:
@@ -122,21 +175,48 @@ class EngineImpl:
         """One read session for the group of reads that make up one snapshot of a plant."""
         return read_scope(self._c.db)
 
-    async def _snapshot(self, plant_id: PlantId, extra: Reading | None = None) -> Snapshot:
+    async def _snapshot(
+        self, plant_id: PlantId, extra: Reading | None = None, *, need_core: bool = True
+    ) -> Snapshot:
+        """`need_core` False is the advice-only read: the state's other facts (notes, symptoms, risks,
+        recent entries) are read only if a carried decision must be matched against the input hash."""
         async with self._reads():
-            facts = await load_facts(self.deps, plant_id, extra=extra)
-            light = await self.estimator.light_summary(facts)
-            estimate = await self.estimator.estimate(facts, light)
-            heating = await self.estimator.heating()
-            core = await core_state(self.deps, facts, estimate, light, heating)
-            # the hash of these very facts, unless a reading not yet committed is mixed in
-            fresh = state_hash(core) if extra is None else None
-            decision = await self.store.current(plant_id, facts.today, fresh_hash=fresh)
-            advice, verdict = await build_advice(self.deps, facts, estimate, light, decision)
+            deps = SnapshotDeps(self._c)
+            estimator = EstimatorService(deps)
+            facts = await load_facts(deps, plant_id, extra=extra)
+            light = await estimator.light_summary(facts)
+            estimate = await estimator.estimate(facts, light)
+            heating = await estimator.heating()
+            core: dict[str, Any] | None = None
+
+            async def build_core() -> str:
+                nonlocal core
+                core = await core_state(deps, facts, estimate, light, heating)
+                return state_hash(core)
+
+            fresh: str | None = None
+            token = None
+            if extra is not None:
+                if need_core:
+                    await build_core()  # the hash of committed facts only: the store recomputes it
+            elif need_core:
+                fresh = await build_core()  # the hash of these very facts
+            else:
+                token = _HASH_ON_DEMAND.set((plant_id, build_core))
+            try:
+                decision = await self.store.current(plant_id, facts.today, fresh_hash=fresh)
+            finally:
+                if token is not None:
+                    _HASH_ON_DEMAND.reset(token)
+            advice, verdict = await build_advice(deps, facts, estimate, light, decision)
         return Snapshot(facts, estimate, advice, verdict, core)
 
     async def input_hash(self, plant_id: PlantId) -> str:
         """The plant's input hash now (no guards, so no decision lookup: no recursion)."""
+        pending = _HASH_ON_DEMAND.get()
+        if pending is not None and pending[0] == plant_id:
+            _HASH_ON_DEMAND.set(None)  # once: the facts of the snapshot in progress
+            return await pending[1]()
         async with self._reads():
             facts = await load_facts(self.deps, plant_id)
             light = await self.estimator.light_summary(facts)
@@ -149,12 +229,13 @@ class EngineImpl:
     # -- Engine ----------------------------------------------------------------------------------
 
     async def guarded_advice(self, plant_id: PlantId) -> GuardedAdvice:
-        return (await self._snapshot(plant_id)).advice
+        return (await self._snapshot(plant_id, need_core=False)).advice
 
     async def water_allowed(
         self, plant_id: PlantId, *, with_reading: Reading | None = None
     ) -> bool:
-        return (await self._snapshot(plant_id, with_reading)).advice.action is DecisionAction.water
+        snap = await self._snapshot(plant_id, with_reading, need_core=False)
+        return snap.advice.action is DecisionAction.water
 
     async def can_complete(
         self, occurrence_id: OccurrenceId, seen_care_revision: int
@@ -220,6 +301,7 @@ class EngineImpl:
 
     async def evaluation_state(self, plant_id: PlantId) -> EvaluationState:
         snap = await self._snapshot(plant_id)
+        assert snap.core is not None
         return make_state(snap.core, snap.advice)
 
     async def evaluate_now(self, plant_id: PlantId) -> Decision:
@@ -270,6 +352,7 @@ class EngineImpl:
 
     async def _evaluate(self, plant_id: PlantId) -> Decision:
         before = await self._snapshot(plant_id)
+        assert before.core is not None
         state = make_state(before.core, before.advice)
         advisor = self.deps.opt(DecisionAdvisor)
         result: DecisionProposal | AdvisorFailure | None = None

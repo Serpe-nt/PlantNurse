@@ -244,6 +244,7 @@ class Defaults:
     nudge_retry_delay: timedelta = timedelta(seconds=60)  # starting value
     alert_open_days: int = 3  # starting value
     soil_walk_threshold: int = 5  # starting value
+    items_per_plant: int = 3  # items a plant shows in a care message or reminder before a More button (owner decision 2026-12-15)
     render_coalesce: timedelta = timedelta(seconds=1)
     outbox_attempts: int = 5
     outbox_handler_timeout: timedelta = timedelta(minutes=30)  # hang guard per handler call

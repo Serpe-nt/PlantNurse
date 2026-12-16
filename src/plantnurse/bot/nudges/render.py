@@ -12,7 +12,7 @@ from functools import partial
 from typing import Literal
 
 from plantnurse.bot.nudges.cadence import answer_key
-from plantnurse.bot.nudges.callbacks import NaAck, NaBulk, NaCad, NaItem, NaUndo
+from plantnurse.bot.nudges.callbacks import NaAck, NaBulk, NaCad, NaItem, NaMore, NaUndo
 from plantnurse.bot.nudges.constants import (
     CADENCE_ANSWERED,
     CADENCE_ASK,
@@ -32,7 +32,7 @@ from plantnurse.bot.ui.constants import CARE_LINE_MAX_UNITS
 from plantnurse.bot.ui.links import app_url
 from plantnurse.bot.ui.text import MESSAGE_LIMIT, esc, rendered_length
 from plantnurse.bot.ui.theme import (
-    ESTIMATE_WORD,
+    MORE_MARK,
     NO_ROOM_WORD,
     STATUS_WORD,
     TASK_MARK,
@@ -51,6 +51,7 @@ from plantnurse.domain.bot_framework import (
     SoilWalkParams,
     View,
 )
+from plantnurse.domain.care_advisor import CheckWording
 from plantnurse.domain.engine import GuardedAdvice
 from plantnurse.domain.enums import ClaimState, PlantStatus, TaskKind, TaskResponse, TaskState
 from plantnurse.domain.errors import NotFound
@@ -61,7 +62,9 @@ from plantnurse.domain.nudges import (
     CareItem,
     CareMessageContent,
     EveningReminderContent,
+    MoreLink,
     Nudge,
+    NudgePage,
     SoilWalkLink,
 )
 from plantnurse.domain.services import Occurrence, Plant, UndoTarget
@@ -83,18 +86,21 @@ PHRASE = {
 
 @dataclass(frozen=True)
 class Unit:
-    """One thing on a page: a numbered item, or a soil-walk link with its occurrences."""
+    """One thing on a page: a numbered item, a soil-walk link, or a More link; the last two pin all their occurrences."""
 
     section: Literal["trouble", "rooms", "walk", "photos"]
     room_id: RoomId | None
     number: int | None = None
     item: CareItem | None = None
     link: SoilWalkLink | None = None
+    more: MoreLink | None = None  # a plant's items past the cap, behind one button
 
     @property
     def ids(self) -> tuple[OccurrenceId, ...]:
         if self.item is not None:
             return (self.item.occurrence_id,)
+        if self.more is not None:
+            return tuple(i.occurrence_id for i in self.more.items)
         assert self.link is not None
         return self.link.occurrence_ids
 
@@ -108,6 +114,16 @@ class Shown:
     occ: Occurrence | None = None
     plant_name: str = ""
     is_open: bool = False
+    count: int = 0  # a More link: the items still open behind it
+
+
+def plural(count: int) -> str:
+    return "" if count == 1 else "s"
+
+
+def lead(number: int | None) -> str:
+    """The "3. " in front of a numbered item; items behind a More button have none."""
+    return f"{number}. " if number is not None else ""
 
 
 def units_of(content: CareMessageContent | EveningReminderContent) -> list[Unit]:
@@ -128,6 +144,8 @@ def units_of(content: CareMessageContent | EveningReminderContent) -> list[Unit]
             for item in group.items:  # type: ignore[attr-defined]
                 number += 1
                 units.append(Unit(section, group.room_id, number, item=item))  # type: ignore[attr-defined]
+            for link in getattr(group, "more", ()):  # not numbered
+                units.append(Unit(section, group.room_id, more=link))  # type: ignore[attr-defined]
     for link in walks:
         units.append(Unit("walk", link.room_id, link=link))
     for item in photos:
@@ -140,11 +158,33 @@ def unit_of(units: list[Unit], occurrence_id: OccurrenceId) -> Unit | None:
     return next((u for u in units if occurrence_id in u.ids), None)
 
 
+class Lookups:
+    """What a render reads from the services, kept for the life of one build (or one redraw of several
+    copies): an occurrence, a plant, its advice and check wording are each fetched once, so sizing a page and
+    drawing it share the work. A new build starts with a new one: nothing here outlives a change."""
+
+    def __init__(self) -> None:
+        self.occs: dict[OccurrenceId, Occurrence | NotFound] = {}
+        self.plants: dict[PlantId, Plant | NotFound] = {}
+        self.active: dict[PlantId, Plant] | None = None  # one Inventory.plants() for all of them
+        self.advice: dict[PlantId, GuardedAdvice] = {}
+        self.wording: dict[PlantId, CheckWording | None] = {}
+        self.rooms: dict[RoomId, str] | None = None
+        self.zone: str | None = None
+
+
 class Ctx:
     """What one render needs: the viewer, the household zone, room names and a name cache."""
 
     def __init__(
-        self, rt: Nudges, viewer: Actor, zone: str, rooms: dict[RoomId, str], *, reminder: bool
+        self,
+        rt: Nudges,
+        viewer: Actor,
+        zone: str,
+        rooms: dict[RoomId, str],
+        *,
+        reminder: bool,
+        look: Lookups | None = None,
     ) -> None:
         self.rt, self.viewer, self.zone, self.rooms, self.reminder = (
             rt,
@@ -153,7 +193,47 @@ class Ctx:
             rooms,
             reminder,
         )
+        self.look = look or Lookups()
         self._names: dict[MemberId, str] = {}
+
+    async def occ(self, occurrence_id: OccurrenceId) -> Occurrence:
+        found = self.look.occs.get(occurrence_id)
+        if found is None:
+            try:
+                found = await self.deps.tasks.get(occurrence_id)
+            except NotFound as exc:
+                found = exc
+            self.look.occs[occurrence_id] = found
+        if isinstance(found, NotFound):
+            raise found
+        return found
+
+    async def plant(self, plant_id: PlantId) -> Plant:
+        look = self.look
+        found = look.plants.get(plant_id)
+        if found is None:
+            if look.active is None:  # the first plant asked for loads every active one in one call
+                look.active = {p.id: p for p in await self.deps.inventory.plants()}
+            found = look.active.get(plant_id)
+            if found is None:  # archived, or gone
+                try:
+                    found = await self.deps.inventory.plant(plant_id)
+                except NotFound as exc:
+                    found = exc
+            look.plants[plant_id] = found
+        if isinstance(found, NotFound):
+            raise found
+        return found
+
+    async def advice(self, plant_id: PlantId) -> GuardedAdvice:
+        if plant_id not in self.look.advice:
+            self.look.advice[plant_id] = await self.deps.engine.guarded_advice(plant_id)
+        return self.look.advice[plant_id]
+
+    async def wording(self, plant_id: PlantId) -> CheckWording | None:
+        if plant_id not in self.look.wording:
+            self.look.wording[plant_id] = await self.deps.care_advisor.check_wording(plant_id)
+        return self.look.wording[plant_id]
 
     @property
     def deps(self) -> BotDeps:
@@ -167,15 +247,27 @@ class Ctx:
         return self._names[member_id]
 
 
-async def make_ctx(rt: Nudges, viewer: Actor, *, reminder: bool = False) -> Ctx:
-    rooms = {r.id: r.name for r in await rt.deps.inventory.rooms()}
-    return Ctx(rt, viewer, await rt.zone(), rooms, reminder=reminder)
+async def make_ctx(
+    rt: Nudges, viewer: Actor, *, reminder: bool = False, look: Lookups | None = None
+) -> Ctx:
+    look = look or Lookups()
+    if look.rooms is None:
+        look.rooms = {r.id: r.name for r in await rt.deps.inventory.rooms()}
+        look.zone = await rt.zone()
+    assert look.zone is not None
+    return Ctx(rt, viewer, look.zone, look.rooms, reminder=reminder, look=look)
 
 
 def estimate_sentence(text: str) -> str:
     text = text.rstrip(". ")
     text = text[:1].upper() + text[1:]  # it follows the fact's own sentence
     return labelled_estimate(text)
+
+
+def technique_text(advice: GuardedAdvice) -> str:
+    """The technique, labelled as an estimate once: the Engine's own wording may already say so."""
+    technique = advice.technique or ""
+    return labelled_estimate(technique) if advice.estimate_flags else technique
 
 
 def evidence_line(advice: GuardedAdvice) -> str | None:
@@ -187,7 +279,7 @@ def evidence_line(advice: GuardedAdvice) -> str | None:
 
 def done_line(number: int | None, name: str, verb: str, who: str, at: str | None) -> str:
     when = f" at {at}" if at else ""
-    return f"{number}. ✅ <b>{esc(name)}</b> - {verb} by {esc(who)}{when}"
+    return f"{lead(number)}✅ <b>{esc(name)}</b> - {verb} by {esc(who)}{when}"
 
 
 def claim_line(who: str, *, confirmed_only: bool) -> str:
@@ -214,23 +306,21 @@ def verb_of(occ: Occurrence) -> str:
 
 async def head_phrase(c: Ctx, occ: Occurrence, plant: Plant) -> tuple[str, list[str]]:
     """The task in words, and the extra lines under it (evidence, holds, alerts)."""
-    deps = c.deps
     kind = occ.kind
     extras: list[str] = []
     if kind not in ADVISED or plant.archived_at is not None:  # an archived plant has no advice
         return PHRASE.get(kind, f"{TASK_WORD[kind].lower()}."), extras
-    advice = await deps.engine.guarded_advice(plant.id)
+    advice = await c.advice(plant.id)
     if kind is TaskKind.water:
         text = "water."
     elif kind in PHRASE:
         text = PHRASE[kind]
     else:
-        wording = await deps.care_advisor.check_wording(plant.id)
+        wording = await c.wording(plant.id)
         short = wording.short[:1].lower() + wording.short[1:] if wording is not None else "soil"
         text = f"check the soil first: {esc(short)}."
     if kind in WATERINGS and advice.technique:
-        mark = f" ({ESTIMATE_WORD})" if advice.estimate_flags else ""
-        text += f" {esc(advice.technique)}{mark}"
+        text += f" {esc(technique_text(advice))}"
     line = evidence_line(advice)
     if line is not None:
         extras.append(f"   {esc(line)}")
@@ -246,10 +336,9 @@ async def item_shown(
 ) -> Shown | None:
     """An item as it stands now; None when its occurrence or plant is gone (left out when rendering)."""
     assert unit.item is not None
-    deps = c.deps
     try:
-        occ = await deps.tasks.get(unit.item.occurrence_id)
-        plant = await deps.inventory.plant(unit.item.plant_id)
+        occ = await c.occ(unit.item.occurrence_id)
+        plant = await c.plant(unit.item.plant_id)
     except NotFound:
         return None
     n, name = unit.number, plant.nickname
@@ -260,7 +349,7 @@ async def item_shown(
         shown.lines = [done_line(n, name, verb_of(occ), who, at)]
         return shown
     if occ.state in (TaskState.cancelled, TaskState.superseded) and not force_open:
-        shown.lines = [f"{n}. <b>{esc(name)}</b> - no longer needed"]
+        shown.lines = [f"{lead(n)}<b>{esc(name)}</b> - no longer needed"]
         return shown
     shown.is_open = occ.state in OPEN
     suffix = f" ({STATUS_WORD[plant.status]})" if plant.status is not PlantStatus.healthy else ""
@@ -271,10 +360,10 @@ async def item_shown(
             if claim
             else PHRASE.get(occ.kind, TASK_WORD[occ.kind].lower()).rstrip(".")
         )
-        shown.lines = [f"{n}. {esc(name)} - {state}"]
+        shown.lines = [f"{lead(n)}{esc(name)} - {state}"]
         return shown
     phrase, extras = await head_phrase(c, occ, plant)
-    shown.lines = [f"{n}. {TASK_MARK[occ.kind]} <b>{esc(name)}</b>{suffix} - {phrase}", *extras]
+    shown.lines = [f"{lead(n)}{TASK_MARK[occ.kind]} <b>{esc(name)}</b>{suffix} - {phrase}", *extras]
     if occ.state is TaskState.snoozed and occ.snoozed_until is not None:
         shown.lines.append(f"   ↳ snoozed to {fmt_date(occ.snoozed_until)}")
     if claim is not None:
@@ -287,7 +376,7 @@ async def walk_shown(c: Ctx, unit: Unit) -> Shown | None:
     total = left = 0
     for oid in unit.link.occurrence_ids:
         try:
-            occ = await c.deps.tasks.get(oid)
+            occ = await c.occ(oid)
         except NotFound:
             continue
         total += 1
@@ -301,9 +390,39 @@ async def walk_shown(c: Ctx, unit: Unit) -> Shown | None:
     return Shown(unit, [text], None, "", left > 0)
 
 
+async def more_shown(c: Ctx, unit: Unit, *, force_open: bool = False) -> Shown | None:
+    """The line for a plant's More button; force_open sizes the longest form."""
+    assert unit.more is not None
+    total = left = 0
+    for item in unit.more.items:
+        try:
+            occ = await c.occ(item.occurrence_id)
+        except NotFound:
+            continue
+        total += 1
+        left += occ.state in OPEN
+    try:
+        name = (await c.plant(unit.more.plant_id)).nickname
+    except NotFound:
+        return None
+    if not total:
+        return None
+    if force_open:
+        total, left = max(total, 2), 1
+    if left == 0:
+        text = f"✅ <b>{esc(name)}</b> - {total} more task{plural(total)}, all done"
+    else:
+        text = f"{MORE_MARK} <b>{esc(name)}</b> - {left} more task{plural(left)}"
+        if left < total:
+            text += f" ({total - left} of {total} done)"
+    return Shown(unit, [text], None, name, left > 0, left)
+
+
 async def unit_shown(
     c: Ctx, unit: Unit, *, force_open: bool = False, compact: bool = False
 ) -> Shown | None:
+    if unit.more is not None:
+        return await more_shown(c, unit, force_open=force_open)
     if unit.item is None:
         return await walk_shown(c, unit)
     return await item_shown(c, unit, force_open=force_open, compact=compact)
@@ -345,7 +464,7 @@ async def question_items(
     found: list[tuple[PlantId, TaskKind, str, str | None]] = []
     for q in questions:
         try:
-            plant = await c.deps.inventory.plant(q.plant_id)
+            plant = await c.plant(q.plant_id)
         except NotFound:
             continue
         if plant.archived_at is None and plant.added_at <= nudge.created_at:
@@ -527,13 +646,28 @@ async def undo_rows(c: Ctx, shown: list[Shown]) -> list[tuple[Button, ...]]:
                 continue
             target = UndoTarget(kind=ref[0], id=int(ref[1]))
             data = NaUndo(kind=ref[0], target_id=int(ref[1])).pack()
-            label = f"↩ Undo {s.unit.number}"
+            label = (
+                f"↩ Undo {s.unit.number}"
+                if s.unit.number is not None
+                else f"↩ Undo {TASK_WORD[occ.kind].lower()}"
+            )
         if await soft_call(
             "undo", "can_undo", partial(deps.care.can_undo, c.viewer, target), False
         ):
             out.append(Button(label=label, callback_data=data))
     out = out[:UNDO_BUTTONS_MAX]
     return [tuple(out[i : i + 2]) for i in range(0, len(out), 2)]
+
+
+def item_button(s: Shown) -> Button:
+    """Number and mark on a page; the items behind a More button have no number, so the task's word."""
+    assert s.occ is not None
+    label = (
+        f"{s.unit.number} {TASK_MARK[s.occ.kind]}"
+        if s.unit.number is not None
+        else f"{TASK_MARK[s.occ.kind]} {TASK_WORD[s.occ.kind]}"
+    )
+    return Button(label=label, callback_data=NaItem(occurrence_id=s.occ.id).pack())
 
 
 def chunk(buttons: list[Button], size: int) -> list[tuple[Button, ...]]:
@@ -575,14 +709,7 @@ async def care_page(
     asked = await question_items(c, nudge, questions)
     if asked:
         lines += ["", *[q.line for q in asked]]
-    buttons = [
-        Button(
-            label=f"{s.unit.number} {TASK_MARK[s.occ.kind]}",
-            callback_data=NaItem(occurrence_id=s.occ.id).pack(),
-        )
-        for s in shown
-        if s.occ is not None and s.is_open
-    ]
+    buttons = [item_button(s) for s in shown if s.occ is not None and s.is_open]
     rows = chunk(buttons, ITEM_BUTTONS_PER_ROW)
     for s in shown:
         if s.unit.link is not None and s.is_open and c.rt.registry.screen("soil_walk") is not None:
@@ -598,6 +725,16 @@ async def care_page(
                         f"🧭 Soil walk · {room}",
                         "soil_walk",
                         SoilWalkParams(room_id=s.unit.room_id),
+                    ),
+                )
+            )
+    for s in shown:
+        if s.unit.more is not None and s.is_open:
+            data = NaMore(plant_id=s.unit.more.plant_id, act="open").pack()
+            rows.append(
+                (
+                    Button(
+                        label=f"{MORE_MARK} More for {s.plant_name} ({s.count})", callback_data=data
                     ),
                 )
             )
@@ -618,6 +755,46 @@ async def care_page(
     if url is not None and page_no == 1:
         rows.append((Button(label="📱 Open app", web_app=url),))
     return View(text="\n".join(lines).rstrip(), rows=tuple(rows), back=False)
+
+
+def more_items(
+    content: CareMessageContent | EveningReminderContent,
+    pinned: frozenset[OccurrenceId],
+    plant_id: PlantId,
+) -> list[CareItem]:
+    """The items of a plant's More link that are pinned to this page, exactly."""
+    for unit in units_of(content):
+        if unit.more is not None and unit.more.plant_id == plant_id:
+            return [i for i in unit.more.items if i.occurrence_id in pinned]
+    return []
+
+
+async def more_view(
+    c: Ctx,
+    nudge: Nudge,
+    page: NudgePage,
+    plant_id: PlantId,
+    *,
+    compact: bool = False,
+    notice: str | None = None,
+) -> View:
+    """The list a More button opens: its items with their current state, each with its sheet button."""
+    content = nudge.content
+    assert isinstance(content, CareMessageContent | EveningReminderContent)
+    items = more_items(content, frozenset(page.occurrence_ids), plant_id)
+    units = [Unit("rooms", i.room_id, item=i) for i in items]
+    shown = [s for s in [await unit_shown(c, u, compact=compact) for u in units] if s is not None]
+    name = shown[0].plant_name if shown else "this plant"
+    lines = [esc(notice), ""] if notice else []
+    lines.append(f"{MORE_MARK} <b>More for {esc(name)}</b>")
+    for s in shown:
+        lines += s.lines
+    buttons = [item_button(s) for s in shown if s.occ is not None and s.is_open]
+    rows = chunk(buttons, 2)
+    rows += await undo_rows(c, shown)
+    back = NaMore(plant_id=plant_id, act="back").pack()
+    rows.append((Button(label="← Back", callback_data=back),))
+    return View(text="\n".join(lines), rows=tuple(rows), back=False)
 
 
 def ack_button(nudge_id: NudgeId) -> Button:

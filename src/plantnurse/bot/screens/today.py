@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import partial
 
 from plantnurse.bot.registry import registry_of
-from plantnurse.bot.screens import next_action_text, soft_call, soft_visible
+from plantnurse.bot.screens import due_today, next_action_text, soft_call, soft_visible
 from plantnurse.bot.ui.callbacks import screen_button
 from plantnurse.bot.ui.text import esc, rendered_length
 from plantnurse.bot.ui.theme import (
@@ -44,10 +44,9 @@ class TodayScreen(Screen[NoParams]):
     async def render(self, ctx: ScreenContext, params: NoParams) -> View:
         reg = registry_of(self._c)
         deps = ctx.deps
-        due = await deps.tasks.due_on(ctx.today)
         plants = {p.id: p for p in await deps.inventory.plants()}
         rooms = {r.id: r.name for r in await deps.inventory.rooms()}
-        shown = tuple(o for o in due if o.plant_id in plants)
+        shown = tuple(await due_today(deps, ctx.today))
         notes: dict[OccurrenceId, list[str]] = {}
         for entry in reg.entries("today_annotations"):
             found: dict[OccurrenceId, str] = await soft_call(

@@ -35,7 +35,8 @@ class UtcDateTime(TypeDecorator[datetime]):
     def process_result_value(self, value: Any, dialect: Dialect) -> datetime | None:
         if value is None:
             return None
-        return datetime.strptime(value, self._FORMAT).replace(tzinfo=UTC)
+        # fromisoformat is about 40x faster than strptime; values are always written in _FORMAT
+        return datetime.fromisoformat(value).astimezone(UTC)
 
 
 class LocalDate(TypeDecorator[date]):

@@ -448,7 +448,7 @@ Clear bugs, fixed in N1 (bot), N2 (care and services) and N3 (engine):
 - **Watering done through a task not re-evaluated**: the stale morning decision made a new "water today" item and an evening reminder (11 of 41 evening reminders in 120 simulated days).
 - Lapsed feeds re-dated into months without feeding; chores resolved as a side effect restarting as first chores; a repeated resume key; Upcoming ignoring carried items; undo reopening an occurrence of an archived plant; Back stuck on a dead stack entry; the Today setup-question redirect; stale setup-question items; the helper's first card open; the "waiting for check the soil" grammar; the doubled "(estimate)"; "already handled" for a cancelled item; the cadence-answer race; a purged plant's answer showing on the next plant with its ID; fake parity (atomicity, not_for_fact, helper fields, Household validation, outgrown_pot after an undone repot, next_chore applicability, Upcoming cap and lapse, canonical profile source); documents (package_state keys, the delegation list, rule 13 wording, bot-framework method blocks, PLAN recurrence, ACCEPTANCE order).
 
-Defaults built on 2026-12-15 while the owner was away (asked 2026-12-14 22:00, no answer in 2 hours), each the recommended option, to confirm:
+Defaults built on 2026-12-15 while the owner was away (asked 2026-12-14 22:00, no answer in 2 hours), each the recommended option; the owner confirmed all six on 2026-12-15:
 1. A care message counts toward a lapse only on or after the item's due day (not from its window start).
 2. The new-to-home pest watch lapses like a chore and ends when the new-to-home risk closes.
 3. Seasonal advice rides along (never makes a care day by itself) and is withdrawn after 3 messages.
@@ -456,13 +456,28 @@ Defaults built on 2026-12-15 while the owner was away (asked 2026-12-14 22:00, n
 5. An archived plant's card shows no Log care and no Ask.
 6. A helper gets a Chores button on the card to undo a chore they stopped.
 
-Open product choices, not built (ask the owner):
+Open product choices, asked on 2026-12-15 (answers below the list):
 - A stressed plant's ride-along items and episode photos become urgent alerts after two days (nudges §7 rule 3 escalates any open item).
 - Humidity care comes weekly in the heating season even for drought-tolerant plants (snake plant, aloe).
 - Every page of a care message is its own notifying Telegram message; later pages could be sent silently.
 - A household that does everything on time still gets care messages on 40 of 60 days: an estimator watering exists only from its due day, so neighbouring due dates are never combined.
 - The first care message after setup lists every chore of every plant (53 items for 11 plants).
 - A holiday uses up the one-time cadence questions (no vacation mode).
+
+Owner answers (2026-12-15), built in P1 (engine) and P2 (bot) unless said otherwise:
+1. Urgent alerts: photo requests (risk and episode photos), risk fixes, intake questions and seasonal advice never become urgent alerts. Chores and every other item of a stressed or critical plant still escalate after two days.
+2. Humidity care: "humidity lovers, and the ones that should also be humidified for not to cause issues". The Chief's reading: humidity care goes to plants whose species profile's humidity need is medium or high, never to low-need plants (succulents, snake plant, aloe). A low-need plant's open humidity care item is superseded at the next planning. `humidity_need` joined `EvaluationState` and is left out of the input hash, so the update re-runs no decision.
+3. Pages after the first page of a care message are sent silently.
+4. Combining neighbouring care days: design first, shown to the owner before anything is built. Proposal: `docs/proposals/combine-care-days.md` (not a contract).
+5. The first care message after setup stays as it is (not built).
+6. Holiday: no holiday mode. A cadence question delivered but never answered is asked again the next time that chore lapses; any answer, Keep included, is final (`cadence_chosen`).
+
+Owner decisions, 2026-12-15 evening:
+- **VPS build:** the VPS still runs the first deployed release, so 369d378 never ran there. The owner's screenshot (seven items for one plant) and the "answered many questions, error, same questions again" report come from that build.
+- **Per-plant cap** (owner): a plant shows at most 3 items in a care message or evening reminder, most important first; the rest sit behind one "More for <plant>" button (`nudges.md` §3 rule 11). The Chief's default, to report: an item behind More does not count as shown for the lapse rule. The cap also bounds the first message after setup, which otherwise stays as it is.
+- **Combined care days** (owner): built as `docs/proposals/combine-care-days.md` proposes, with choice 2(b): early items only in care messages.
+- **Go, dropped the same evening** (owner): first decided (spec, then the Telegram bot layer in Go), then dropped after the tap timing (`/tmp/claude-1000/s/757701967501/scratchpad/qa4/timing/`). Bot code is 3–19 ms of a tap; the wait is the Python core (`guarded_advice` 58 ms per call, every care-message item rendered twice, one database thread hop per statement), Telegram round trips and a 1 s wait when one tap edits the same message twice. A Go bot would save about 15 ms a tap and add a hop per core call. The bot stays Python; a speed round fixes the measured hot spots.
+- **Test bot** (owner): live tests use a second Telegram bot whose token the owner keeps in `.env.gotest` (gitignored, mode 600; the Chief never opens it, only loads it into the app's environment). AI is off in those runs (a dummy Anthropic key, so no cost), and the household starts from the demo seed.
 
 Results of the fix round (2026-12-15): N1 bot, N2 care and services, N3 engine all PASS on review, with follow-ups done; a new end-to-end test (`tests/e2e/test_qa3_lapse_flow.py`, not separately reviewed) runs the real engine, services and bot sink for 8 days after an upgrade: every care message is delivered to both members, no message carries more than 2 cadence questions, every page stays within 4,096 units and 100 buttons, and answers given through the bot reach the engine and the card. Its 30-day stored history does not by itself prove the cut-over (moving the cut-over into the past still passes it); the unit test `test_the_first_planning_after_the_upgrade_lapses_nothing` and the N3 review cover that. Full check green: 5306 passed, 3 skipped; web 266.
 
@@ -474,7 +489,39 @@ Recorded, not fixed (QA round 3):
 - The cadence question text says "3 times" literally (`bot/nudges/constants.py`); changing `LAPSE_AFTER_ROUNDS` would need the text changed too.
 - `GENERIC_PROFILE` in `tests/fakes/engine.py` has `source=generic`; copies of it that carry a class must set `source=seed` (`tests/fakes/care_advisor.py:1500`, `tests/care/conftest.py`), or the fake engine reads them as unknown class. A class override in the fake care advisor masks this today.
 - The fake care advisor creates both pest-watch inspections up front; the real one makes the second only after the first is answered.
-- A cadence question can be asked twice: when its first message is still retrying at the next planning, or when it was carried just before an upgrade (does not apply: 369d378 never ran on the VPS, as far as the Chief knows).
+- A cadence question can be asked twice: when its first message is still retrying at the next planning, or when it was carried just before an upgrade (does not apply: 369d378 never ran on the VPS, as far as the Chief knows). Since the re-ask change, a question answered on a build before it has no `cadence_chosen` and can be asked once more at its next lapse.
 - A message planned before the bot's page record existed shows fewer questions on its last page after a redraw; the answers still count.
 - An ignored setup question comes back about every 17 days (3 messages, then the 14-day gap), for as long as it is ignored.
 - A household that ignores many chores at once drains its cadence questions at 2 per message, over one or two weeks.
+
+Results of the owner-choices and speed round (2026-12-15 and 16), every task reviewed:
+- P1 (engine: no escalation for ride-along items, humidity care only for medium or high need, re-ask after a lapse with `cadence_chosen`): PASS.
+- P2 (bot: later pages silent for every nudge): PASS.
+- P3 (engine: a decision older than the latest watering gives no item): PASS; its three gaps folded into P4.
+- P4 (engine: per-plant cap of 3 with a More link, lapse counts only shown items, combined care days, withdrawal of chores known not to apply): FAIL, then PASS. The Chief ruled that an unknown heating season or species class withdraws nothing (`care-rules.md` §10 recurrence row). The first version withdrew Monstera's rotate chore because its class was unknown in the e2e world; that was the 9 e2e failures seen mid-round.
+- P5 (bot: More button and list, shared Today filter): FAIL, then PASS.
+- P6 (web: Today list without early items): PASS.
+- P7a (engine: `guarded_advice` reads the state only when a carried decision needs its hash; reads asked once per snapshot): PASS. 64 to 40 ms per call, no cross-call cache.
+- P7b (bot: render once, batched lookups, no 1 s coalescing wait, answer the callback without blocking, page 1 sent when drawn): FAIL, then PASS. The fix records the view of each message when its edit is queued, inside `TelegramOut.edit`, so a redraw back to the shown view is never skipped while another edit waits.
+- P7c (care: faster `room_patterns`): PASS. About 84 to 48–57 ms.
+
+Tap times after P7b, before the review fixes (ms, before to after): Today 134 to 118; card 225 to 191; one item 86 to 71; Watered, first change 251 to 186; Watered, all pages 915 to 455; a 3-page care message 554 to 185. Home went 38 to 45 (the shared Today filter reads the plants a second time).
+
+Probe after P4 (60 days from 2027-10-12): the perfect run has care messages on 21 days (40 before), with no watering before its window, none early for a drought-tolerant or stressed plant, and no phantom or same-day second watering. The standard run (seed 0) has 41 care days (48 before) and at most 15 items a message (21 before).
+
+Open requests from this round:
+- **`Decision.facts_at`** (P4): the time the decision's facts were read. A watering back-dated into the AI call's run escapes the stale-decision hold today; the 12-hour guard catches a plain one.
+- **A household data-version counter or an exported `scope_memo`** (P7a), for a cross-call advice cache.
+- **A batch Health read** (P7c), for `room_patterns`.
+
+Full check green (2026-12-16): 5423 passed, 3 skipped; web 266.
+
+Recorded, not fixed (this round):
+- In the standard probe run, 14 early waterings were done on days the plant was not in that day's message (23 in the prototype). Not investigated.
+- A feed chore is withdrawn while feed is held, even for a short hold, and recreated when the hold lifts (as `_drop_stale` did before).
+- Telegram does not promise that the callback answer arrives before the first edit, since they travel on separate connections; the answer is sent first.
+- Edits sent through `out.call` with a raw `EditMessage*` method (chat suggestion keyboards) do not update the shown-view record; nudge pages never use that path.
+- One event's redraw shares one read cache across every member's copy; a tap while an earlier copy waits on its edit can leave a later copy one state behind until the next redraw.
+- No permanent test runs `guarded_advice` concurrently; the reviewer's probe of 90 concurrent calls matched the sequential reads.
+
+**VPS update (owner runs it):** the VPS still runs the first deployed release, where the "answered the questions, error, same questions again" loop happens (reproduced on that build, not on HEAD). Update with `docs/RUNBOOK.md` §7 straight to this round's commit, which also applies migration 0003 from that release. Do not stop at 369d378.

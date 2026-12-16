@@ -1135,6 +1135,10 @@ class Occurrence(BaseModel):
         """Open or snoozed and today >= latest_on (care-rules.md section 7)."""
         return self.state in (TaskState.open, TaskState.snoozed) and today >= self.latest_on
 
+    def on_today_list(self, today: date) -> bool:
+        """False for an early decision item (before its due day): care messages only (care-rules.md 7.2)."""
+        return self.origin is not TaskOrigin.decision or today >= self.due_on
+
     def includes(self, day: date) -> bool:
         """The effective window holds the day: earliest_on <= day <= latest_on."""
         return self.earliest_on <= day <= self.latest_on

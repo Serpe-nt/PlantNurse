@@ -43,6 +43,29 @@ TROUBLE_KINDS = frozenset(
     }
 )
 TROUBLE_STATUSES = frozenset({PlantStatus.stressed, PlantStatus.critical})
+# Per-plant cap (nudges.md 3 rule 11), rank 2: the watering and checking kinds and the pest protocol's items.
+CAP_FIRST_KINDS = frozenset(
+    {
+        TaskKind.water,
+        TaskKind.refill,
+        TaskKind.check,
+        TaskKind.reservoir_check,
+        TaskKind.follow_up,
+        TaskKind.rescue_checkpoint,
+        TaskKind.isolate,
+        TaskKind.pest_treatment,
+        TaskKind.pest_inspection,
+        TaskKind.set_traps,
+    }
+)
+# Per-plant cap, rank 5: what only rides along comes last, whether or not it is due.
+CAP_LAST_KINDS = frozenset(
+    {TaskKind.photo_request, TaskKind.risk_fix, TaskKind.intake_question, TaskKind.seasonal_advice}
+)
+# Items that ride along or are a monthly offer: left open for two days they raise no urgent alert (7.5).
+NO_ESCALATION_KINDS = frozenset(
+    {TaskKind.photo_request, TaskKind.risk_fix, TaskKind.intake_question, TaskKind.seasonal_advice}
+)
 
 
 def care_message_key(day: object) -> str:

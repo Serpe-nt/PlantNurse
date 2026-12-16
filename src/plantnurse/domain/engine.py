@@ -26,6 +26,7 @@ from plantnurse.domain.enums import (
     FeedAdvice,
     GrowingMedium,
     GrowthSeason,
+    HumidityNeed,
     IssueKey,
     LightBand,
     LightClass,
@@ -270,6 +271,8 @@ class EvaluationState(BaseModel):
     light_class: LightClass | None
     sun_tolerance: SunTolerance | None
     misting_helps: bool | None
+    # the profile's humidity need; None: unknown class; not in the input hash
+    humidity_need: HumidityNeed | None
     feeding_months: tuple[int, ...]
     dormant_now: bool
     status: PlantStatus

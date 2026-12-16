@@ -5,7 +5,7 @@ Pure functions over data the planner has already read. Rendering is the bot's.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
@@ -20,6 +20,7 @@ from plantnurse.domain.nudges import (
     CareMessageContent,
     ClaimQuestionContent,
     EveningReminderContent,
+    MoreLink,
     NoRecipientPayload,
     NudgeContent,
     RoomGroup,
@@ -36,20 +37,32 @@ class Entry:
     item: CareItem
     status: PlantStatus
     outdoor: bool  # the room is outdoors; an unplaced plant is not
+    latest_on: date | None = None  # ranks the items of one plant behind a More button (rule 11)
 
 
-def occurrence_plants(content: NudgeContent) -> list[tuple[OccurrenceId, PlantId]]:
-    """Every (occurrence, plant) a care message or reminder names, in display order."""
+def occurrence_plants(
+    content: NudgeContent, *, shown_only: bool = False
+) -> list[tuple[OccurrenceId, PlantId]]:
+    """Every (occurrence, plant) a care message or reminder names, in display order; the items behind a
+    More button come last, and are left out when `shown_only` (the lapse rule counts what was shown)."""
     out: list[tuple[OccurrenceId, PlantId]] = []
     if isinstance(content, CareMessageContent):
         for group in (*content.trouble, *content.rooms):
             out.extend((i.occurrence_id, i.plant_id) for i in group.items)
         out.extend((i.occurrence_id, i.plant_id) for i in content.photo_requests)
-        for link in content.soil_walks:
-            out.extend(zip(link.occurrence_ids, link.plant_ids, strict=True))
+        for walk in content.soil_walks:
+            out.extend(zip(walk.occurrence_ids, walk.plant_ids, strict=True))
+        groups: tuple[RoomGroup, ...] = content.rooms
     elif isinstance(content, EveningReminderContent):
         for group in content.rooms:
             out.extend((i.occurrence_id, i.plant_id) for i in group.items)
+        groups = content.rooms
+    else:
+        return out
+    if not shown_only:
+        for group in groups:
+            for link in group.more:
+                out.extend((i.occurrence_id, i.plant_id) for i in link.items)
     return out
 
 
@@ -82,17 +95,63 @@ def _room_order(entries: Mapping[RoomId | None, bool]) -> list[RoomId | None]:
     return ordered
 
 
-def _groups(entries: Sequence[Entry]) -> tuple[RoomGroup, ...]:
-    outdoor = {e.item.room_id: e.outdoor for e in entries}
+def _rank(e: Entry, in_trouble: bool) -> tuple[int, date, int]:
+    """Nudges.md 3 rule 11: trouble, then the watering and pest kinds, other must-do, other, and last
+    what only rides along; within a rank by latest day, then occurrence ID."""
+    kind = e.item.kind
+    if kind in k.CAP_LAST_KINDS:
+        rank = 5
+    elif in_trouble:
+        rank = 1
+    elif kind in k.CAP_FIRST_KINDS:
+        rank = 2
+    else:
+        rank = 3 if e.item.must_do else 4
+    return (rank, e.latest_on or date.max, int(e.item.occurrence_id))
+
+
+def _cap(
+    candidates: Sequence[Entry], in_trouble: Collection[int]
+) -> tuple[set[int], dict[PlantId, list[Entry]]]:
+    """The occurrence IDs that stay behind a More button, and each such plant's items in rank order."""
+    by_plant: dict[PlantId, list[Entry]] = {}
+    for e in candidates:
+        by_plant.setdefault(e.item.plant_id, []).append(e)
+    behind: set[int] = set()
+    more: dict[PlantId, list[Entry]] = {}
+    for plant, mine in by_plant.items():
+        if len(mine) <= DEFAULTS.items_per_plant:
+            continue
+        ranked = sorted(mine, key=lambda e: _rank(e, int(e.item.occurrence_id) in in_trouble))
+        rest = ranked[DEFAULTS.items_per_plant :]
+        more[plant] = rest
+        behind.update(int(e.item.occurrence_id) for e in rest)
+    return behind, more
+
+
+def _groups(
+    entries: Sequence[Entry],
+    outdoor: Mapping[RoomId | None, bool],
+    more: Mapping[PlantId, Sequence[Entry]] | None = None,
+) -> tuple[RoomGroup, ...]:
     by_room: dict[RoomId | None, list[CareItem]] = {}
     for e in entries:
         by_room.setdefault(e.item.room_id, []).append(e.item)
+    links: dict[RoomId | None, list[MoreLink]] = {}
+    for plant in sorted(more or {}):
+        behind = (more or {})[plant]
+        room = behind[0].item.room_id
+        by_room.setdefault(room, [])
+        links.setdefault(room, []).append(
+            MoreLink(plant_id=plant, items=tuple(e.item for e in behind))
+        )
     return tuple(
         RoomGroup(
             room_id=room,
             items=tuple(sorted(by_room[room], key=lambda i: (i.plant_id, i.occurrence_id))),
+            more=tuple(links.get(room, ())),
         )
-        for room in _room_order(outdoor)
+        for room in _room_order({r: outdoor[r] for r in by_room})
     )
 
 
@@ -134,13 +193,18 @@ def care_message_content(
     if len(first) > DEFAULTS.soil_walk_threshold:
         soil = _soil_walks(first)
         rest = [e for e in rest if e not in first]
+    outdoor = {e.item.room_id: e.outdoor for e in entries}
+    behind, more = _cap([*trouble, *rest, *photos], {int(e.item.occurrence_id) for e in trouble})
+    trouble = [e for e in trouble if int(e.item.occurrence_id) not in behind]
+    rest = [e for e in rest if int(e.item.occurrence_id) not in behind]
+    photos = [e for e in photos if int(e.item.occurrence_id) not in behind]
     return CareMessageContent(
         local_date=day,
         weather=weather,
         report_month=report[0] if report else None,
         report_line=report[1] if report else None,
-        trouble=_groups(trouble),
-        rooms=_groups(rest),
+        trouble=_groups(trouble, outdoor),
+        rooms=_groups(rest, outdoor, more),
         soil_walks=soil,
         photo_requests=tuple(
             sorted((e.item for e in photos), key=lambda i: (i.plant_id, i.occurrence_id))
@@ -151,4 +215,7 @@ def care_message_content(
 
 def evening_reminder_content(day: date, entries: Sequence[Entry]) -> EveningReminderContent:
     """Must-do items only, grouped like any room walk; no trouble section, no soil-walk links."""
-    return EveningReminderContent(local_date=day, rooms=_groups(entries))
+    outdoor = {e.item.room_id: e.outdoor for e in entries}
+    behind, more = _cap(entries, set())
+    shown = [e for e in entries if int(e.item.occurrence_id) not in behind]
+    return EveningReminderContent(local_date=day, rooms=_groups(shown, outdoor, more))

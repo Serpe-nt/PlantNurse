@@ -33,7 +33,7 @@ class HouseholdOut(BaseModel):
 
     plants: StatusCounts  # non-archived plants
     rooms: int
-    due_today: int  # len(Tasks.due_on(today))
+    due_today: int  # len(Tasks.due_on(today)) on the Today list
     must_do_today: int  # of those, latest_on <= today
     attention: int  # len(Engine.attention())
     next_care_day: date | None
@@ -62,7 +62,7 @@ async def household_summary(
 ) -> HouseholdOut:
     assert actor.member_id is not None
     plants = await inventory.plants()
-    due = await tasks.due_on(today)
+    due = [o for o in await tasks.due_on(today) if o.on_today_list(today)]
     upcoming = await engine.upcoming(today, 14)
     return HouseholdOut(
         plants=StatusCounts(

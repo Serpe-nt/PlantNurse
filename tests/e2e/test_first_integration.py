@@ -303,8 +303,9 @@ async def test_first_integration(
             assert await h.care_rows(plant) == []
         for member in (alex, anna):
             today = await member.today()
-            assert "Wed 2 Dec" in today and "Water · <b>Monstera</b>" in today  # inside its window
-            assert "Water · <b>Monstera</b> · overdue" not in today  # but no longer the must-do
+            # a decision item inside its window but before its due day (Thu 3 Dec) is off the Today list
+            # (care-rules 7.2, Occurrence.on_today_list); care messages still carry it
+            assert "Wed 2 Dec" in today and "Water · <b>Monstera</b>" not in today
             assert (
                 "Check the soil · <b>Fern</b>" in today
                 and "Check the soil · <b>Plant 9</b>" in today

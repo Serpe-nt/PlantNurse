@@ -347,6 +347,7 @@ The estimator's learned factor and calibration count are derived from history, n
 | `engine` | `clamps:<YYYY-MM>` | `{"<field>": n}`: the month's clamp count per decision field | `engine.md` §3 |
 | `engine` | `cadence:<plant_id>:<kind>` | `"half"` or `"stopped"`; absent for normal | `engine.md` §1 rule 13 |
 | `engine` | `cadence_asked:<plant_id>:<kind>` | the cadence question was delivered or answered | `engine.md` §1 rule 13 |
+| `engine` | `cadence_chosen:<plant_id>:<kind>` | a member answered that plant's cadence question (any `set_chore_cadence`, Keep included); it is never asked again (owner decision 2026-12-15, QA round 3 choices) | `engine.md` §1 rule 13 |
 | `engine` | `cadence_pending:<plant_id>:<kind>` | `{"since": <date>}`: a cadence question waiting for a care message | `engine.md` §1 rule 13 |
 | `engine` | `cadence_resume:<plant_id>:<kind>` | a counter that makes each back-to-normal's chore key unique; removed when the plant is purged (QA round 3 fixes, 2026-12-15) | `engine.md` §1 rule 13 |
 | `engine` | `lapse_since` | `{"local_date": "<YYYY-MM-DD>"}`: the cut-over day of the lapse rule (QA round 3 fixes, 2026-12-15) | `care-rules.md` §7 rule 11 |

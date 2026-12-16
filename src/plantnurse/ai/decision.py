@@ -46,8 +46,8 @@ NO_LEDGER_ROW = AiCallId(
 
 
 def state_text(state: EvaluationState) -> str:
-    """The state as canonical JSON without `guards`; person-written and model-written values are fenced."""
-    data: dict[str, Any] = state.model_dump(mode="json", exclude={"guards"})
+    """The state as canonical JSON without `guards` and `humidity_need` (ai-routes.md daily_decision rule 2); person-written and model-written values are fenced."""
+    data: dict[str, Any] = state.model_dump(mode="json", exclude={"guards", "humidity_need"})
     if state.species_name is not None:
         data["species_name"] = fence(
             "species_name", "user", state.species_name, FENCE_CAPS["species_name"]

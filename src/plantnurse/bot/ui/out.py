@@ -47,6 +47,7 @@ from plantnurse.bot.ui.constants import (
     KEYBOARD_RECORD_DAYS,
     KEYBOARD_RECORD_MAX,
     RETRY_AFTER_MAX_ATTEMPTS,
+    SHOWN_KEPT,
 )
 from plantnurse.bot.ui.keyboard import to_markup
 from plantnurse.bot.ui.text import CAPTION_LIMIT, MESSAGE_LIMIT, rendered_length
@@ -130,6 +131,9 @@ class _Chat:
     latest: int = 0
     keyboards: list[SentRecord] = field(default_factory=list)
     edited_at: dict[int, datetime] = field(default_factory=dict)  # message_id -> last edit sent
+    shown: dict[int, View] = field(
+        default_factory=dict
+    )  # message_id -> what its last queued edit draws
 
 
 def _swallow(task: asyncio.Future[Any]) -> None:
@@ -428,6 +432,7 @@ class TelegramOut:
         reply_to: int | None = None,
         retry_after: bool = True,
         persist: bool = True,
+        silent: bool = False,
     ) -> SendResult:
         c = self._chat(chat_id)
         self._check(view)
@@ -447,6 +452,7 @@ class TelegramOut:
                         link_preview_options=NO_PREVIEW,
                         reply_markup=markup,
                         reply_parameters=params,
+                        disable_notification=silent or None,
                     )
                 )
             message = await self._bot(
@@ -457,6 +463,7 @@ class TelegramOut:
                     parse_mode=HTML,
                     reply_markup=markup,
                     reply_parameters=params,
+                    disable_notification=silent or None,
                 )
             )
             await self._remember(view.photo, message)
@@ -490,6 +497,7 @@ class TelegramOut:
             else any(k.message_id == message_id and k.photo for k in c.keyboards)
         )
         future: asyncio.Future[EditOutcome] = self._new_future()
+        self._record(c, message_id, view, future)
         for pending in c.queue:
             if pending.kind == "edit" and pending.message_id == message_id:
                 if not pending.future.done():
@@ -546,8 +554,34 @@ class TelegramOut:
         self._enqueue(c, op)
         return future
 
+    def shown(self, chat_id: int, message_id: int) -> View | None:
+        """What the message will show once every edit queued for it is sent; None when unknown (not
+        edited since this process started, or its last edit did not go through)."""
+        c = self._chats.get(chat_id)
+        return None if c is None else c.shown.get(message_id)
+
+    @staticmethod
+    def _record(c: _Chat, message_id: int, view: View, future: asyncio.Future[EditOutcome]) -> None:
+        """Remember the view at queue time, so a redraw of what is already on its way is not a second edit
+        and a redraw back to an older view is never mistaken for one."""
+        c.shown.pop(message_id, None)
+        c.shown[message_id] = view
+        while len(c.shown) > SHOWN_KEPT:
+            c.shown.pop(next(iter(c.shown)))
+
+        def settled(done: asyncio.Future[EditOutcome]) -> None:
+            if c.shown.get(message_id) is not view:
+                return  # a later edit has its own record
+            if done.cancelled() or done.exception() is not None:
+                c.shown.pop(message_id, None)
+            elif done.result() not in (EditOutcome.edited, EditOutcome.not_modified):
+                c.shown.pop(message_id, None)  # not sent, or rejected: what it shows is unknown
+
+        future.add_done_callback(settled)
+
     async def delete(self, chat_id: int, message_id: int) -> bool:
         c = self._chat(chat_id)
+        c.shown.pop(message_id, None)
 
         async def run(op: _Op) -> Any:
             return await self._bot(DeleteMessage(chat_id=chat_id, message_id=message_id))

@@ -25,6 +25,7 @@ from plantnurse.bot.nudges.callbacks import (
     NaCad,
     NaCq,
     NaItem,
+    NaMore,
     NaUndo,
 )
 from plantnurse.bot.nudges.constants import (
@@ -40,7 +41,7 @@ from plantnurse.bot.nudges.constants import (
     UNDONE_LINE,
 )
 from plantnurse.bot.nudges.pages import put, rerender_nudge, show_list, show_sheet
-from plantnurse.bot.nudges.render import OPEN, WATERINGS, answered_code
+from plantnurse.bot.nudges.render import OPEN, WATERINGS, answered_code, more_items
 from plantnurse.bot.nudges.runtime import Nudges, PhotoWait
 from plantnurse.bot.nudges.sheets import OBSERVATIONS, stale_changed
 from plantnurse.bot.ui.chores import chore_word
@@ -70,7 +71,12 @@ from plantnurse.domain.enums import (
 )
 from plantnurse.domain.errors import Conflict, NotFound, PermissionDenied, Refused, ValidationFailed
 from plantnurse.domain.ids import OccurrenceId
-from plantnurse.domain.nudges import CareMessageContent, ClaimQuestionContent, NudgePage
+from plantnurse.domain.nudges import (
+    CareMessageContent,
+    ClaimQuestionContent,
+    EveningReminderContent,
+    NudgePage,
+)
 from plantnurse.domain.services import (
     AdviceChanged,
     AlreadyResolved,
@@ -330,6 +336,33 @@ def build_router(rt: Nudges) -> Router:
                 await tap.nav.open("triage", TriageParams(plant_id=occ.plant_id))
         else:  # already handled: show who, and offer "I watered it too" on a watering
             await tap.draw(oid, stay=True)
+
+    @router.callback_query(NaMore.filter())
+    async def on_more(
+        query: CallbackQuery,
+        callback_data: NaMore,
+        actor: Actor,
+        ctx: ScreenContext,
+        nav: Navigator,
+    ) -> None:
+        """Open a plant's More list on its page, or go back from it; the list is memory only."""
+        tap = await tap_of(rt, query, actor, ctx, nav)
+        if tap.page is None:
+            await nav.refresh()
+            return
+        key = (tap.chat, tap.mid)
+        nudge = await tap.deps.nudge_store.get(tap.page.nudge_id)
+        content = nudge.content
+        pinned = frozenset(tap.page.occurrence_ids)
+        if (
+            callback_data.act == "open"
+            and isinstance(content, CareMessageContent | EveningReminderContent)
+            and more_items(content, pinned, callback_data.plant_id)
+        ):
+            rt.mem.more[key] = callback_data.plant_id
+        else:
+            rt.mem.more.pop(key, None)
+        await show_list(rt, tap.page, actor)
 
     @router.callback_query(NaBulk.filter())
     async def on_bulk(

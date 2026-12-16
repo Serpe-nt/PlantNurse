@@ -122,14 +122,16 @@ async def send_view(
     view: View,
     *,
     retry_after: bool = True,
+    silent: bool = False,
 ) -> SendResult:
     """Send a pushed view: rich when the flag is on and the view has no photo, else (or on an API error) plain HTML."""
     if not settings.tg_rich_messages or view.photo is not None:
-        return await out.send(chat_id, view, retry_after=retry_after)
+        return await out.send(chat_id, view, retry_after=retry_after, silent=silent)
     method = SendRichMessage(
         chat_id=chat_id,
         rich_message=rich_message(view.text),
         reply_markup=to_markup(view.rows, styles=settings.tg_button_styles),
+        disable_notification=silent or None,
     )
     try:
         message = await out.call(chat_id, method, retry_after=retry_after, timed=True)
@@ -139,5 +141,5 @@ async def send_view(
         return SendResult(state=SendState.uncertain, error="network")  # it may have arrived
     except TelegramAPIError as exc:
         logger.info("rich send refused", extra={"error_type": type(exc).__name__})
-        return await out.send(chat_id, view, retry_after=retry_after)
+        return await out.send(chat_id, view, retry_after=retry_after, silent=silent)
     return SendResult(state=SendState.sent, message_id=message.message_id)

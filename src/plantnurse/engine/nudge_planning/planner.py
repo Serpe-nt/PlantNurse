@@ -106,6 +106,9 @@ class Planner:
         self._lock = asyncio.Lock()
         self._alerts: dict[PlantId, tuple[tuple[date, int, int], bool]] = {}
         self._reconciled: date | None = None
+        self._just_reconciled = (
+            False  # this plan() reconciled: the lapse step need not withdraw again
+        )
 
     # -- shared reads --------------------------------------------------------------------------
 
@@ -162,6 +165,7 @@ class Planner:
                     ),
                     status=plant.status,
                     outdoor=room is not None and outdoor[int(room)],
+                    latest_on=occ.latest_on,
                 )
             )
         return out
@@ -211,10 +215,14 @@ class Planner:
                 # but not cheap).
                 if self._reconciled != day:
                     await reconcile_occurrences(self._c, day)
+                    self._just_reconciled = True
                     if await self.evaluation_ready(day):
                         self._reconciled = day
-            await self._isolated(self.plan_care_message, now)
-            await self._isolated(self.escalate, now)
+            try:
+                await self._isolated(self.plan_care_message, now)
+                await self._isolated(self.escalate, now)
+            finally:
+                self._just_reconciled = False
 
     # -- care message --------------------------------------------------------------------------
 
@@ -314,6 +322,11 @@ class Planner:
         """Lapse the items left in 3 delivered care messages; the open items that remain."""
         cadences = Cadences(self._c)
         cut_over = await cadences.ensure_lapse_since(day)
+        if (
+            not self._just_reconciled
+            and await CwPlanner(self._c, self._windows).withdraw_inapplicable()
+        ):
+            open_items = await self._open_items(plants)  # before any of them can lapse
         await self._mark_asked(cut_over)
         lapsing = await lapsing_items(
             self.store, self.deps.opt(CareAdvisor), open_items, day, cut_over
@@ -340,9 +353,9 @@ class Planner:
                 await cadences.get(occ.plant_id, occ.kind) if recurrence else ChoreCadence.normal
             )
             due = day + timedelta(days=interval_days(occ.kind, cadence))
-        if recurrence and not await cadences.asked(occ.plant_id, occ.kind):
-            # first, so a crash before the re-date cannot lose the question (the next planning
-            # lapses the item again); the pest watch asks none
+        if recurrence and not await cadences.chosen(occ.plant_id, occ.kind):
+            # a question that was delivered and never answered waits again; first, so a crash before
+            # the re-date cannot lose it (the next planning lapses the item again); the watch asks none
             await cadences.add_pending(occ.plant_id, occ.kind, day)
         # a recurrence chore is re-dated only where its kind applies on that day, else superseded
         await CwPlanner(self._c, self._windows).move_item(occ, plants[occ.plant_id], due)
@@ -443,7 +456,7 @@ class Planner:
         plants = await self._plants()
         for occ in await self._open_items(plants):
             plant = plants[occ.plant_id]
-            if plant.status not in k.TROUBLE_STATUSES:
+            if plant.status not in k.TROUBLE_STATUSES or occ.kind in k.NO_ESCALATION_KINDS:
                 continue
             if day - occ.original_latest_on < DEFAULTS.escalate_after:
                 continue

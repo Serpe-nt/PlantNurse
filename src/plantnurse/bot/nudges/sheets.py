@@ -14,13 +14,19 @@ from zoneinfo import ZoneInfo
 
 from plantnurse.bot.nudges.callbacks import NaAct, NaBack, NaUndo
 from plantnurse.bot.nudges.constants import BACK_TO_LIST
-from plantnurse.bot.nudges.render import ADVISED, OPEN, WATERINGS, Ctx, evidence_line
+from plantnurse.bot.nudges.render import (
+    ADVISED,
+    OPEN,
+    WATERINGS,
+    Ctx,
+    evidence_line,
+    technique_text,
+)
 from plantnurse.bot.nudges.runtime import Stale
 from plantnurse.bot.plants.callbacks import TriCb
 from plantnurse.bot.ui.text import esc
 from plantnurse.bot.ui.theme import (
     ACTION_WORD,
-    ESTIMATE_WORD,
     STATUS_WORD,
     TASK_MARK,
     TASK_WORD,
@@ -320,8 +326,7 @@ async def render_sheet(
             advice = await deps.engine.guarded_advice(plant.id)
             if occ.kind in WATERINGS:
                 if advice.technique:
-                    mark = f" ({ESTIMATE_WORD})" if advice.estimate_flags else ""
-                    lines.append(f"{esc(advice.technique)}{mark}")
+                    lines.append(esc(technique_text(advice)))
                 lines += [f"⏸ {esc(h.reason)}" for h in advice.holds if h.kind == "water"]
             line = evidence_line(advice)
             if line:

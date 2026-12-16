@@ -1071,6 +1071,7 @@ class FakeEngine:
             light_class=profile.light_class if profile is not None else None,
             sun_tolerance=profile.sun_tolerance if profile is not None else None,
             misting_helps=profile.misting_helps if profile is not None else None,
+            humidity_need=profile.humidity_need if profile is not None else None,
             feeding_months=profile.feeding_months if profile is not None else (),
             dormant_now=profile is not None and now.month in profile.dormancy_months,
             status=plant.status,
@@ -1378,7 +1379,7 @@ class FakeEngine:
 
     async def chore_applies(self, plant_id: PlantId, kind: TaskKind, due: date) -> bool:
         """Where recurrence makes a chore: a class (the unknown class has none), misting only when it
-        helps, humidity care in the heating season, feeding in the feeding months and not held."""
+        helps, humidity care in the heating season unless the humidity need is low, feeding in the feeding months and not held."""
         if kind is TaskKind.water_change:
             return self.s.plant(plant_id).medium is GrowingMedium.water_culture
         if kind is TaskKind.flush:
@@ -1391,7 +1392,7 @@ class FakeEngine:
         if kind is TaskKind.mist:
             return bool(st.misting_helps)
         if kind is TaskKind.humidity_care:
-            return bool(st.heating_season)
+            return bool(st.heating_season) and st.humidity_need is not HumidityNeed.low
         if kind is TaskKind.feed:
             return due.month in st.feeding_months and st.guards.feed is not FeedAdvice.held
         return True

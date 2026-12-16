@@ -69,6 +69,15 @@ class Cadences:
         await self._set(f"{k.CADENCE_ASKED_PREFIX}{tail}", True)
         await self._del(f"{k.CADENCE_PENDING_PREFIX}{tail}")
 
+    async def chosen(self, plant_id: PlantId, kind: TaskKind) -> bool:
+        """A member has answered this plant's question for the kind (Keep included): never asked again."""
+        return await self._get(f"{k.CADENCE_CHOSEN_PREFIX}{self._tail(plant_id, kind)}") is not None
+
+    async def mark_chosen(self, plant_id: PlantId, kind: TaskKind) -> None:
+        """An answer: final, and it clears a question that was waiting to be asked again."""
+        await self._set(f"{k.CADENCE_CHOSEN_PREFIX}{self._tail(plant_id, kind)}", True)
+        await self.mark_asked(plant_id, kind)
+
     async def add_pending(self, plant_id: PlantId, kind: TaskKind, since: date) -> None:
         tail = self._tail(plant_id, kind)
         if await self._get(f"{k.CADENCE_PENDING_PREFIX}{tail}") is None:
@@ -109,6 +118,7 @@ class Cadences:
             k.CADENCE_PREFIX,
             k.CADENCE_ASKED_PREFIX,
             k.CADENCE_PENDING_PREFIX,
+            k.CADENCE_CHOSEN_PREFIX,
             k.CADENCE_RESUME_PREFIX,
         ):
             for key in await self._state.list(f"{prefix}{plant_id}:"):

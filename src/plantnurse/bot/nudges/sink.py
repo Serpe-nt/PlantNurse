@@ -8,6 +8,8 @@ Rendering reads current state through the protocols and makes no AI call.
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
+from functools import partial
 
 from plantnurse.bot.insights.rich import send_view
 from plantnurse.bot.nudges.cadence import record_pages, remaining, sent_codes
@@ -44,8 +46,11 @@ class BotNudgeSink:
 
     async def _views(
         self, nudge: Nudge, delivery: Delivery, chat_id: int
-    ) -> list[tuple[int, tuple[OccurrenceId, ...], View]]:
-        """(page number, pinned occurrences, view) for what this delivery still has to send."""
+    ) -> list[tuple[int, tuple[OccurrenceId, ...], Callable[[], Awaitable[View]]]]:
+        """(page number, pinned occurrences, a call that renders it) for what this delivery still has to send.
+
+        The pages are all planned (sized, numbered, recorded) before the first goes out; each is rendered
+        only when its turn comes, so page 1 does not wait for the others to be drawn."""
         rt = self._rt
         member = await rt.deps.users.member(delivery.member_id)
         viewer = member_actor(member.id, member.role)
@@ -69,12 +74,22 @@ class BotNudgeSink:
                 delivery.member_id,
                 {first + i: qs for i, (_, qs) in enumerate(planned)},
             )
-            out = []
-            for i, (units, qs) in enumerate(planned):
-                ids = tuple(o for u in units for o in u.ids)
-                view = await care_page(c, nudge, chat_id, first + i, frozenset(ids), questions=qs)
-                out.append((first + i, ids, view))
-            return out
+            return [
+                (
+                    first + i,
+                    tuple(o for u in units for o in u.ids),
+                    partial(
+                        care_page,
+                        c,
+                        nudge,
+                        chat_id,
+                        first + i,
+                        frozenset(o for u in units for o in u.ids),
+                        questions=qs,
+                    ),
+                )
+                for i, (units, qs) in enumerate(planned)
+            ]
         single = {
             NudgeKind.urgent_alert: alert_view,
             NudgeKind.quiet_week_note: quiet_view,
@@ -86,7 +101,7 @@ class BotNudgeSink:
             if isinstance(nudge.content, ClaimQuestionContent)
             else ()
         )
-        return [(1, ids, await single(c, nudge))]
+        return [(1, ids, partial(single, c, nudge))]
 
     async def deliver(self, nudge: Nudge, delivery: Delivery) -> DeliveryOutcome:
         rt = self._rt
@@ -94,12 +109,31 @@ class BotNudgeSink:
         chat_id = (await deps.users.member(delivery.member_id)).telegram_user_id
         views = await self._views(nudge, delivery, chat_id)
         sent: list[PageSent] = []
-        for page_no, ids, view in views:
+        for page_no, ids, render in views:
+            try:
+                view = await render()
+            except (
+                Exception
+            ) as exc:  # pages already out are kept, so a retry does not send them again
+                if not sent:
+                    raise
+                logger.error(
+                    "nudge page not rendered",
+                    extra={"nudge_id": int(nudge.id), "error_type": type(exc).__name__},
+                )
+                return DeliveryUncertain(pages=tuple(sent))
             try:
                 if nudge.kind is NudgeKind.care_message:  # the rich variant (flag off: plain)
-                    result = await send_view(out, deps.settings, chat_id, view, retry_after=False)
+                    result = await send_view(
+                        out,
+                        deps.settings,
+                        chat_id,
+                        view,
+                        retry_after=False,
+                        silent=page_no > 1,  # only page 1 makes a sound
+                    )
                 else:
-                    result = await out.send(chat_id, view, retry_after=False)
+                    result = await out.send(chat_id, view, retry_after=False, silent=page_no > 1)
             except ValidationFailed as exc:
                 logger.error(
                     "nudge page not sendable", extra={"nudge_id": int(nudge.id), "field": exc.field}

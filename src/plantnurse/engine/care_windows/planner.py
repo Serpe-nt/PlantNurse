@@ -17,7 +17,7 @@ from plantnurse.config import DEFAULTS
 from plantnurse.container import Container
 from plantnurse.domain import events as ev
 from plantnurse.domain.actor import SYSTEM, Actor
-from plantnurse.domain.engine import DecisionStore, Engine, EvaluationState
+from plantnurse.domain.engine import Decision, DecisionStore, Engine, EvaluationState
 from plantnurse.domain.enums import (
     CHORE_KINDS as DOMAIN_CHORE_KINDS,
 )
@@ -28,6 +28,7 @@ from plantnurse.domain.enums import (
     DecisionAction,
     FeedAdvice,
     GrowingMedium,
+    HumidityNeed,
     PlantStatus,
     ReadingMeaning,
     TaskKind,
@@ -63,6 +64,10 @@ WATERING_CARE = (CareKind.water, CareKind.refill, CareKind.water_change)
 OPEN_STATES = (TaskState.open, TaskState.snoozed)
 CHORE_KINDS = tuple(k.CHORE_INTERVAL_DAYS)
 MEDIUM_CHORES = (TaskKind.water_change, TaskKind.flush)  # decided by the growing medium alone
+
+
+# the open chores whose applicability depends on the profile, the weather or a guard (the rest need no state)
+_STATE_KINDS = frozenset({TaskKind.mist, TaskKind.humidity_care, TaskKind.feed})
 
 
 @dataclass(frozen=True)
@@ -166,17 +171,22 @@ class Planner:
                 check, due, f"engine:recheck:{floor[1]}:{check.value}", f"reading:{floor[1]}"
             )
         want: _Want | None = None
+        if decision is not None and await self._watered_since(plant.id, decision.made_at):
+            return "drop"  # advice made before the watering: no item until a newer decision exists
         if decision is not None:
             kinds = {DecisionAction.water: watering, DecisionAction.check_first: check}
-            if decision.action not in kinds:
-                return "drop"  # skip or alert: no watering or check task
-            kind = kinds[decision.action]
-            want = _Want(
-                kind,
-                decision.due_on,
-                f"engine:decision:{decision.id}:{kind.value}",
-                f"decision:{decision.id}",
-            )
+            if decision.action in kinds:
+                kind = kinds[decision.action]
+                want = _Want(
+                    kind,
+                    decision.due_on,
+                    f"engine:decision:{decision.id}:{kind.value}",
+                    f"decision:{decision.id}",
+                )
+            else:  # a guard's skip or an alert: no task; a "not yet" skip gives its item early
+                want = await self._early(plant, decision, today)
+                if want is None:
+                    return "drop"
         elif floor is not None and mine:  # a healthy plant's open item, after "Not yet"
             want = _Want(mine[0].kind, mine[0].due_on, None)
         if want is not None and floor is not None and floor[0] > want.due:
@@ -188,6 +198,47 @@ class Planner:
                 f"reading:{floor[1]}",  # undoing the reading cancels the item made from it
             )
         return want
+
+    async def _early(self, plant: Plant, decision: Decision, today: date) -> _Want | None:
+        """A "not yet" skip (no guard made it) gives its watering or check from the earliest day of the
+        window of its due day, so a care day inside the window can take it (care-rules.md 7.1, 10; engine.md
+        section 4 rule 1). The kind is the guarded advice's; windows that open on the due day (a stressed
+        or drought-tolerant plant) never come early."""
+        if decision.action is not DecisionAction.skip or decision.guard_overrides:
+            return None
+        if decision.due_on <= today:
+            return None
+        windows = {
+            kind: await self.part.window_for(kind, TaskOrigin.decision, plant.id, decision.due_on)
+            for kind in (self._watering_kind(plant), self._check_kind(plant))
+        }
+        if all(w.earliest_on > today for w in windows.values()):
+            return None  # the usual case: asked before the (costly) guarded advice
+        advice = await self.deps.get(Engine).guarded_advice(plant.id)
+        if advice.action is DecisionAction.check_first:
+            kind = self._check_kind(plant)
+        elif advice.action is DecisionAction.water:  # no guard stands in the way
+            kind = self._watering_kind(plant)
+        else:  # a guard's skip, or an alert: nothing is asked early
+            return None
+        if windows[kind].earliest_on > today:
+            return None
+        return _Want(
+            kind,
+            decision.due_on,
+            f"engine:decision:{decision.id}:{kind.value}",
+            f"decision:{decision.id}",
+        )
+
+    async def _watered_since(self, plant_id: PlantId, made_at: datetime) -> bool:
+        """A non-voided watering of any origin was recorded after the decision was made. A tie counts as
+        older: the watering queues a re-evaluation, and that decision is the newer one."""
+        # 31 days back by happened_at is enough: the re-evaluation the entry queued corrects anything older
+        entries = await self.deps.get(Care).entries(plant_id, since=made_at - timedelta(days=31))
+        return any(
+            e.kind in (CareKind.water, CareKind.refill) and e.recorded_at >= made_at
+            for e in entries
+        )
 
     async def _drop_stale(
         self, plant_id: PlantId, open_: tuple[Occurrence, ...]
@@ -500,7 +551,8 @@ class Planner:
         if kind is TaskKind.mist:
             return bool(st.misting_helps)
         if kind is TaskKind.humidity_care:
-            return bool(st.heating_season)
+            # only where the air matters: a low humidity need (succulents) gets none; None: not known
+            return bool(st.heating_season) and st.humidity_need is not HumidityNeed.low
         if kind is TaskKind.feed:
             return due.month in st.feeding_months and st.guards.feed is not FeedAdvice.held
         return True
@@ -563,7 +615,7 @@ class Planner:
             raise NotFound("plant", plant_id)
         if kind not in DOMAIN_CHORE_KINDS:
             raise ValidationFailed("kind", "not_a_chore")
-        await self.cadences.mark_asked(plant_id, kind)  # an answer, whatever it is
+        await self.cadences.mark_chosen(plant_id, kind)  # an answer, whatever it is: final
         old = await self.cadences.get(plant_id, kind)
         if cadence is old:
             return
@@ -875,9 +927,68 @@ class Planner:
             except Conflict:  # resolved meanwhile
                 continue
 
+    @staticmethod
+    def _known_not_to_apply(
+        kind: TaskKind, plant: Plant, st: EvaluationState | None, due: date
+    ) -> bool:
+        """The inverse of _chore_applies for an open chore: True only when the kind is KNOWN not to apply.
+        An unknown class, profile or weather (None, ()) withdraws nothing; creation still waits for them."""
+        if kind is TaskKind.water_change:
+            return plant.medium is not GrowingMedium.water_culture
+        if kind is TaskKind.flush:
+            return plant.medium is not GrowingMedium.clay_pebbles_reservoir
+        if st is None or st.watering_sensitivity is None:
+            return False
+        if kind is TaskKind.mist:
+            return st.misting_helps is False
+        if kind is TaskKind.humidity_care:
+            return st.heating_season is False or st.humidity_need is HumidityNeed.low
+        if kind is TaskKind.feed:
+            off_season = bool(st.feeding_months) and due.month not in st.feeding_months
+            return off_season or st.guards.feed is FeedAdvice.held
+        return False
+
+    async def withdraw_inapplicable(self) -> bool:
+        """Supersede, by the system, the open recurrence chores whose kind no longer applies (humidity
+        care once the heating season ends, a feed with feeding held, a mist the species does not need)
+        and every open humidity care item of a low-need plant, whatever made it (care-rules.md 7.11,
+        11 rule 7; QA round 3 choices): none lapses or asks a cadence question. True when any was."""
+        chores = frozenset(k.CHORE_INTERVAL_DAYS)
+        items = [
+            o
+            for o in await self.deps.get(Tasks).open_all()
+            if (o.origin is TaskOrigin.recurrence and o.kind in chores)
+            or o.kind is TaskKind.humidity_care
+        ]
+        withdrawn = False
+        for plant_id in sorted({o.plant_id for o in items}):
+            plant = await self._plant(plant_id)
+            if plant is None:
+                continue
+            mine = [o for o in items if o.plant_id == plant_id]
+            # only these kinds depend on the profile, the weather or a guard: the state is read for no other
+            state = (
+                await self.deps.get(Engine).evaluation_state(plant_id)
+                if any(o.kind in _STATE_KINDS for o in mine)
+                else None
+            )
+            for occ in mine:
+                gone = (
+                    state is not None
+                    and state.humidity_need is HumidityNeed.low
+                    and occ.kind is TaskKind.humidity_care
+                    if occ.origin is not TaskOrigin.recurrence
+                    else self._known_not_to_apply(occ.kind, plant, state, occ.due_on)
+                )
+                if gone:
+                    await self._supersede(occ)
+                    withdrawn = True
+        return withdrawn
+
     async def reconcile_occurrences(self, local_day: date) -> None:
         """Idempotent: first checks, each plant's decision item and the calibration spread, so that
         planning never depends on the order events were delivered in (engine.md section 4 rule 2)."""
+        await self.withdraw_inapplicable()
         await self.spring_wake_up(local_day)
         for plant in await self._active():
             await self.ensure_first_check(plant)
