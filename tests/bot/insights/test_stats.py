@@ -39,7 +39,7 @@ async def test_the_figures_equal_the_ledger_exactly(ih: Harness) -> None:
     assert month in text
     assert "29 calls" in text  # this month only: the old call is last month's
     assert (
-        "Tokens: 21,500 in, 2,900 out, 7,500 read from cache" in text
+        "Tokens: 21500 in, 2900 out, 7500 read from cache" in text
     )  # 25 x 700 + 4 x 1000, and so on
     assert "chat: 30.0% of 25 calls" in text  # the cache-read share of input
     assert "daily decision: 0.0% of 4 calls" in text
@@ -73,7 +73,7 @@ async def test_last_month_has_its_own_page(ih: Harness) -> None:
     await open_screen(ih, ADMIN, "is", StatsParams())
     await ih.tap_and_pump(ADMIN, "Last month")
     text = ih.screen(ADMIN).text
-    assert "1 calls" in text and "Care days per week" not in text
+    assert "1 call" in text and "1 calls" not in text and "Care days per week" not in text
 
 
 async def test_the_care_day_chart_counts_match_the_nudge_store(ih: Harness) -> None:

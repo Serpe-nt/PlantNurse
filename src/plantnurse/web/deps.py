@@ -3,18 +3,19 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date
+from typing import Annotated
 from zoneinfo import ZoneInfo
 
-from fastapi import Request
+from fastapi import Depends, Request
 
 from plantnurse.clock import Clock, local_date
 from plantnurse.container import Container
 from plantnurse.domain.actor import STRANGER, Actor, member_actor
 from plantnurse.domain.enums import ActorKind
-from plantnurse.domain.errors import NotFound
+from plantnurse.domain.errors import NotFound, PermissionDenied
 from plantnurse.domain.services import Household, Users
 from plantnurse.web.auth import AuthError, init_data_from_header, validate_init_data
 from plantnurse.web.constants import WRITE_METHODS
@@ -97,3 +98,16 @@ async def current_actor(request: Request) -> Actor:
     state.limiter.admit(actor.member_id, request.method in WRITE_METHODS, now)
     logger.debug("auth ok", extra={"member_id": actor.member_id, "route": _route(request)})
     return actor
+
+
+def admin_only(operation: str) -> Callable[[Actor], Awaitable[Actor]]:
+    """An inventory write is the admin's (web-api.md 12.3). Run as a dependency, this answers a helper
+    403 before the body is validated or anything is looked up, so a helper learns nothing from a 404 or 422;
+    operation is the name the service gives the same refusal."""
+
+    async def dependency(actor: Annotated[Actor, Depends(current_actor)]) -> Actor:
+        if not actor.is_admin:
+            raise PermissionDenied(operation, actor.kind)
+        return actor
+
+    return dependency

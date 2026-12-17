@@ -11,6 +11,7 @@ and the digest to the dossier, once. A failure for one plant never stops the oth
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime, timedelta
@@ -148,22 +149,28 @@ class WeeklyReviewer:
             return
         batch_id, week = str(batch["batch_id"]), str(batch["week"])
         items = _items(batch)
+        old = now - datetime.fromisoformat(str(batch["created_at"])) >= BATCH_MAX_AGE
+        results: dict[str, RouteResult | AIError] = {}
         try:
             ended = await self._gateway.batch_ended(batch_id)
-            results: dict[str, RouteResult | AIError] = {}
             if ended:
                 results = await self._gateway.read_batch(
                     Route.weekly_review,
                     batch_id,
                     {cid: self._batch_item(cid, _plant_of(i)) for cid, i in items.items()},
                 )
-            elif now - datetime.fromisoformat(str(batch["created_at"])) >= BATCH_MAX_AGE:
+            elif old:
                 await self._cancel(batch_id)  # its items are retried directly below
             else:
                 return
-        except AIError as exc:  # the next tick tries again
+        except AIError as exc:
             logger.warning("weekly review batch not read", extra={"error_type": type(exc).__name__})
-            return
+            if not old:
+                return  # the next tick tries again
+            # unreadable for 24 h: give up, or the open batch blocks every later one (_submit)
+            with contextlib.suppress(AIError):
+                await self._cancel(batch_id)
+            results = {}
         for cid, item in items.items():
             try:
                 await self._deliver(cid, item, week, now, results.get(cid))

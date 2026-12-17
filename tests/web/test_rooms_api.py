@@ -377,3 +377,19 @@ async def test_unknown_room_and_missing_credentials(
     assert missing.status_code == 404 and missing.json()["entity"] == "room"
     assert saving.status_code == 404
     assert anonymous.status_code == anonymous_put.status_code == 401
+
+
+async def test_a_helper_gets_403_before_any_lookup_or_validation(
+    web: Web, canonical_household: HouseholdIds
+) -> None:
+    rid = canonical_household["living_room"]
+    await web.helper()
+    app = web.build()
+    async with web.client(app) as http:
+        helper = helper_api(web, http)
+        read = await helper.room(rid)
+        bad_size = await helper.put(f"/api/rooms/{rid}", save_in(read, width_m=-1))
+        missing = await helper.put("/api/rooms/999999", save_in(read))
+    denied = {"error": "permission_denied", "operation": "save_room"}
+    assert (bad_size.status_code, bad_size.json()) == (403, denied)
+    assert (missing.status_code, missing.json()) == (403, denied)

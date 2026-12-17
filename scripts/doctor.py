@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from plantnurse.config import Settings, SettingsError
+from plantnurse.db.backup import sqlite_ro_uri
 from plantnurse.db.migrate import migration_status
 
 TELEGRAM_API = "https://api.telegram.org"
@@ -111,7 +112,7 @@ class Doctor:
         if not path.is_file():
             return Check("database", FAIL, f"no database file at {path} (has the app started?)")
         try:
-            conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5)
+            conn = sqlite3.connect(sqlite_ro_uri(path), uri=True, timeout=5)
             try:
                 rows = conn.execute("PRAGMA integrity_check").fetchall()
             finally:

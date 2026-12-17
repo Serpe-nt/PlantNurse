@@ -235,3 +235,20 @@ async def test_next_care_day_skips_a_day_holding_only_plants_already_due(screens
     for shown in (body["upcoming"], household):
         assert shown["next_care_day"] == "2026-12-07"
         assert shown["next_care_day_plant_count"] == 1
+
+
+async def test_an_unconfirmed_claim_is_not_offered_to_others_but_to_its_claimant(
+    screens: Screens,
+) -> None:
+    occurrence = await task(screens, "monstera", TaskKind.water)
+    services = screens.world.services
+    helper = await services.users.resolve(100002)
+    await services.tasks.claim(helper, occurrence)
+    screens.web.clock.advance(timedelta(hours=2))
+    await services.tasks.expire_claims(screens.web.clock.now())
+    async with screens.session("admin") as admin_api, screens.session("helper") as helper_api:
+        as_admin = (await admin_api.ok(await admin_api.get("/api/dashboard")))["due"][0]
+        as_helper = (await helper_api.ok(await helper_api.get("/api/dashboard")))["due"][0]
+    assert as_admin["claim"]["state"] == ClaimState.expired_unconfirmed
+    assert as_admin["can_claim"] is False
+    assert (as_helper["can_claim"], as_helper["can_release_claim"]) == (True, False)

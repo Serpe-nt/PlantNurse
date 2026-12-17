@@ -94,6 +94,7 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
   const [roomSheet, setRoomSheet] = useState(false);
   const [addSheet, setAddSheet] = useState(false);
   const [busy, setBusy] = useState(false);
+  const saving = useRef(false); // read by handlers made before the save began
   const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
   const [conflict, setConflict] = useState<RoomOut | null>(null);
   const [restore, setRestore] = useState<DraftRecord<RoomDraft> | null>(null);
@@ -106,7 +107,10 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
   const draft = live ?? hist.present;
   const dirty = isDirty(draft, base);
   const problem = firstProblem(draft);
-  const change = (next: RoomDraft, tag?: string): void => setHist((h) => commit(h, next, tag ?? null));
+  // While a save is in flight the screen is read-only: its result replaces the draft, so an edit made now would vanish.
+  const change = (next: RoomDraft, tag?: string): void => {
+    if (!saving.current) setHist((h) => commit(h, next, tag ?? null));
+  };
 
   // On opening: is there an unsaved draft of this room from an earlier session?
   useEffect(() => {
@@ -146,7 +150,8 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
   };
 
   const save = async (): Promise<void> => {
-    if (busy || problem || !dirty) return;
+    if (saving.current || problem || !dirty) return;
+    saving.current = true;
     setBusy(true);
     setNotice(null);
     try {
@@ -167,6 +172,7 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
         setNotice({ error: true, text: validationMessage(error) ?? describeError(error) });
       }
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   };
@@ -270,13 +276,13 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
 
       {editable && (
         <div class="toolbar">
-          <button type="button" class="button secondary" disabled={hist.past.length === 0} onClick={() => setHist(undo)}>
+          <button type="button" class="button secondary" disabled={hist.past.length === 0 || busy} onClick={() => setHist(undo)}>
             {t('ui.undo')}
           </button>
-          <button type="button" class="button secondary" onClick={() => setAddSheet(true)}>
+          <button type="button" class="button secondary" disabled={busy} onClick={() => setAddSheet(true)}>
             {t('ed.addWindow')}
           </button>
-          <button type="button" class="button secondary" onClick={() => setRoomSheet(true)}>
+          <button type="button" class="button secondary" disabled={busy} onClick={() => setRoomSheet(true)}>
             {t('ed.roomMenu')}
           </button>
         </div>
@@ -353,8 +359,8 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
       )}
       <p><Link href="/rooms" class="back-link">{t('ui.allRooms')}</Link></p>
 
-      {editable && roomSheet && <RoomSheet room={draft} onChange={change} onClose={() => setRoomSheet(false)} />}
-      {editable && selectedWindow && (
+      {editable && roomSheet && !busy && <RoomSheet room={draft} onChange={change} onClose={() => setRoomSheet(false)} />}
+      {editable && selectedWindow && !busy && (
         <WindowSheet
           room={draft}
           win={selectedWindow}
@@ -367,11 +373,11 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
           onClose={() => setSelection(null)}
         />
       )}
-      {editable && selectedPlant && (
+      {editable && selectedPlant && !busy && (
         <PlantSheet room={draft} plant={selectedPlant} savedHeight={baseOf(selectedPlant)} onChange={change} onClose={() => setSelection(null)} />
       )}
       {editable && (
-        <Sheet open={addSheet} title={t('ed.addWindowTitle')} onClose={() => setAddSheet(false)}>
+        <Sheet open={addSheet && !busy} title={t('ed.addWindowTitle')} onClose={() => setAddSheet(false)}>
           <div class="sheet-body">
             <Choice
               label={t('ed.whichWall')}

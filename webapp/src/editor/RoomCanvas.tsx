@@ -284,6 +284,12 @@ interface PlantShapeProps {
   selected: boolean;
 }
 
+/** At most 12 characters, cut on code points so an emoji is never split. */
+export function shortLabel(nickname: string): string {
+  const chars = Array.from(nickname);
+  return chars.length > 12 ? chars.slice(0, 11).join('') + '…' : nickname;
+}
+
 function PlantShape({ plant, editable, at, scale, z, selected }: PlantShapeProps): JSX.Element | null {
   if (plant.x_m === null || plant.y_m === null) return null;
   const [cx, cy] = at(plant.x_m, plant.y_m);
@@ -292,7 +298,7 @@ function PlantShape({ plant, editable, at, scale, z, selected }: PlantShapeProps
     <g class={selected ? 'plant selected' : 'plant'}>
       <circle cx={cx} cy={cy} r={radius} class={plant.width_is_estimate ? 'canopy estimate' : 'canopy'} />
       <text x={cx} y={cy + radius + 11 / z} font-size={10 / z} text-anchor="middle" class="plant-label">
-        {plant.nickname.length > 12 ? plant.nickname.slice(0, 11) + '…' : plant.nickname}
+        {shortLabel(plant.nickname)}
       </text>
       {editable && <circle cx={cx} cy={cy} r={HIT_PX / 2 / z} class="hit" data-hit="plant" data-key={String(plant.plant_id)} />}
     </g>

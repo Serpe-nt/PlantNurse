@@ -61,7 +61,7 @@ async def test_a_superseded_refill_is_recorded_as_a_refill(runner: Runner) -> No
     item = await runner.sheet("pothos_reservoir", TaskKind.refill)
     await runner.world.services.tasks.supersede(SYSTEM, item.occurrence_id)
     await runner.tap(HELPER, "Refilled", emit=False)
-    await runner.tap(HELPER, "I already watered it")
+    await runner.tap(HELPER, "I already refilled it")
     assert [e.kind for e in runner.care() if e.voided_at is None] == [CareKind.refill]
 
 

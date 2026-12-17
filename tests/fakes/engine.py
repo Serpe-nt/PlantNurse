@@ -731,8 +731,6 @@ class FakeEngine:
         key = plant.species_key
         profile = await self.profiles.get(key) if key is not None else None
         dormant = profile is not None and self.s.now().month in profile.dormancy_months
-        if plant.medium is GrowingMedium.clay_pebbles_reservoir:
-            return FeedAdvice.full, None  # dilute nutrients with every refill (care-rules.md 4.8 b)
         if plant.status is PlantStatus.healthy and not dormant:
             return FeedAdvice.full, None
         diag = next(
@@ -750,6 +748,10 @@ class FakeEngine:
             and all(c.issue is not IssueKey.overwatering_or_root_rot for c in diag.content.causes)
         ):
             return FeedAdvice.half, None
+        if plant.medium is GrowingMedium.clay_pebbles_reservoir:
+            # care-rules.md 4.8 b: in trouble or dormant, nutrients only with a refill, no chore
+            reason = "No separate feeding now: nutrients come only with a refill, diluted."
+            return FeedAdvice.held, Hold(kind="feed", reason=reason, evidence=())
         reason = "Dormant: no feeding." if dormant else "No feeding while the plant is in trouble."
         return FeedAdvice.held, Hold(kind="feed", reason=reason, evidence=())
 

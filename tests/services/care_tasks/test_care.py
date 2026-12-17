@@ -380,6 +380,32 @@ async def test_a_ready_reading_supersedes_the_open_decision_watering(care_world:
     assert again.opened_watering_id == opened.id
 
 
+async def test_undoing_the_first_ready_reading_keeps_the_second_ones_watering(
+    care_world: CareWorld,
+) -> None:
+    w = care_world
+    first = await read(w, ReadingLevel.dry)
+    w.clock.advance(MIN)
+    second = await read(w, ReadingLevel.dry)
+    assert second.opened_watering_id == first.opened_watering_id  # the shared occurrence
+    result = await w.bundle.care.undo(w.admin, UndoTarget(kind="reading", id=int(first.reading.id)))
+    assert first.opened_watering_id in result.cancelled_occurrence_ids
+    water_open = [
+        o
+        for o in await w.bundle.tasks.open_for_plant(plant(w, "monstera"))
+        if o.kind is TaskKind.water
+    ]
+    assert [o.source_ref for o in water_open] == [f"reading:{second.reading.id}"]
+    assert water_open[0].state is TaskState.open
+    # undoing the only remaining ready reading leaves no watering behind
+    await w.bundle.care.undo(w.admin, UndoTarget(kind="reading", id=int(second.reading.id)))
+    assert not [
+        o
+        for o in await w.bundle.tasks.open_for_plant(plant(w, "monstera"))
+        if o.kind is TaskKind.water
+    ]
+
+
 # -- environment events and time --------------------------------------------------------------------
 
 

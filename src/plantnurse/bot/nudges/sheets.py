@@ -13,6 +13,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from plantnurse.bot.nudges.callbacks import NaAct, NaBack, NaUndo
+from plantnurse.bot.nudges.constants import NOTICE_RESERVE, PHOTO_WAIT
 from plantnurse.bot.nudges.copy import COPY, EN
 from plantnurse.bot.nudges.render import (
     ADVISED,
@@ -26,12 +27,13 @@ from plantnurse.bot.nudges.runtime import Stale
 from plantnurse.bot.plants.callbacks import TriCb
 from plantnurse.bot.ui.copy import COPY as UI
 from plantnurse.bot.ui.copy import action_word, status_word, task_word
-from plantnurse.bot.ui.text import esc
+from plantnurse.bot.ui.text import MESSAGE_LIMIT, esc, rendered_length
 from plantnurse.bot.ui.theme import TASK_MARK, fmt_time
 from plantnurse.config import DEFAULTS
 from plantnurse.domain.bot_framework import BotDeps, Button, ButtonIntent, View
 from plantnurse.domain.care_advisor import CheckWording
 from plantnurse.domain.enums import (
+    DecisionAction,
     GrowingMedium,
     Language,
     ObservationKind,
@@ -85,16 +87,26 @@ def act(
 
 def already_watered(occ: Occurrence, rev: int, lang: Language = EN) -> Button:
     """The forced watering button: the member did it, whatever the advice now says."""
-    return act(COPY.t(lang, "btn.already"), "wat", occ, rev, intent=ButtonIntent.done, force=True)
+    key = "btn.already_refilled" if occ.kind is TaskKind.refill else "btn.already"
+    return act(COPY.t(lang, key), "wat", occ, rev, intent=ButtonIntent.done, force=True)
 
 
 def stale_changed(
     check: AdviceChanged, lang: Language = EN, medium: GrowingMedium | None = None
 ) -> Stale:
     """What a stale tap found, worded for the one who tapped (the check came from the engine in their language)."""
+    reservoir = (
+        check.current_action is DecisionAction.check_first
+        and medium is GrowingMedium.clay_pebbles_reservoir
+    )  # clay pebbles have a reservoir, not soil
+    action = (
+        COPY.t(lang, "action.check_first_reservoir")
+        if reservoir
+        else action_word(lang, check.current_action, medium)
+    )
     return Stale(
         kind="changed",
-        text=COPY.t(lang, "stale.changed", action=action_word(lang, check.current_action, medium)),
+        text=COPY.t(lang, "stale.changed", action=action),
         evidence=tuple(e.summary for e in check.evidence),
     )
 
@@ -272,7 +284,8 @@ async def resolved_block(
             )
             rows.append((Button(label=COPY.t(lang, "undo.plain"), callback_data=data),))
     if occ.kind in WATERINGS and not mine:
-        rows.append((act(COPY.t(lang, "btn.too"), "too", occ, rev),))
+        too = "btn.too_refilled" if occ.kind is TaskKind.refill else "btn.too"
+        rows.append((act(COPY.t(lang, too), "too", occ, rev),))
     if occ.kind in (TaskKind.check, TaskKind.reservoir_check):
         for follow in await deps.tasks.open_for_plant(plant.id):
             if follow.origin is TaskOrigin.ready_reading and follow.kind in WATERINGS:
@@ -329,9 +342,14 @@ async def render_sheet(
             lines.append(COPY.t(lang, f"photo.{outcome}"))
             # the comparison's wording is stored English: it is shown in the reader's language
             evidence, hint = await shown_texts(c, photo.evidence, photo.hint)
+            retake = photo.outcome in ("inconclusive", "failed", "first")
+            # whatever the model wrote, the sheet must fit one message (with room for a notice)
+            room = MESSAGE_LIMIT - NOTICE_RESERVE - rendered_length("\n".join(lines))
+            hint = fit_text(hint, room // 2) if retake else ""
+            evidence = fit_text(evidence, room - units(hint) - 2)
             if evidence:
                 lines.append(esc(evidence))
-            if photo.outcome in ("inconclusive", "failed", "first"):
+            if retake:
                 if hint:
                     lines.append(esc(hint))
                 rows.append((act(COPY.t(lang, "btn.retake"), "retake", occ, rev),))
@@ -356,6 +374,11 @@ async def render_sheet(
             if text:
                 lines.append(esc(text))
             lines += [f"⚠️ {esc(s)}" for s in dict.fromkeys(a.summary for a in advice.alerts)]
+        if occ.kind in (TaskKind.risk_fix, TaskKind.seasonal_advice):
+            # care stores this advice in English; the reader sees it in their language (i18n.md 5.6)
+            (advice_text,) = await shown_texts(c, (occ.payload or {}).get("text"))
+            if advice_text:
+                lines.append(esc(advice_text))
         if wording is not None and occ.kind in (TaskKind.check, TaskKind.reservoir_check):
             lines += [esc(wording.question), esc(wording.method_hint)]
         if stale is not None:
@@ -369,7 +392,12 @@ async def render_sheet(
         rows = responses(
             c, occ, plant, wording, rev, forced=stale is not None and stale.kind == "changed"
         )
-        if occ.kind is TaskKind.photo_request and rt.mem.waits.get(chat_id) is not None:
+        wait = rt.mem.waits.get(chat_id)
+        if (
+            occ.kind is TaskKind.photo_request
+            and wait is not None
+            and deps.clock.now() - wait.since <= PHOTO_WAIT
+        ):
             lines.append(f"📷 {COPY.t(lang, 'line.send_photo')}")
         recorded = await recorded_reading(c, occ, plant, wording)
         if recorded is not None:
@@ -411,6 +439,21 @@ async def recorded_reading(
                 )
             return text, undo
     return None
+
+
+def units(text: str) -> int:
+    """UTF-16 units of a raw (not yet escaped) text: escaping never changes its rendered length."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def fit_text(text: str, room: int) -> str:
+    """The text cut at a word to at most `room` UTF-16 units, with an ellipsis; whole when it fits."""
+    if units(text) <= max(room, 0):
+        return text
+    if room <= 0:
+        return ""
+    cut = text.encode("utf-16-le")[: (room - 1) * 2].decode("utf-16-le", errors="ignore")
+    return cut.rsplit(" ", 1)[0].rstrip() + "…" if " " in cut else cut + "…"
 
 
 async def shown_texts(c: Ctx, *texts: str | None) -> tuple[str, ...]:

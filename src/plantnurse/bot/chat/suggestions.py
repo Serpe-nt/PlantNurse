@@ -12,6 +12,7 @@ from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from plantnurse.bot.chat.callbacks import SugCb
+from plantnurse.bot.chat.constants import NOTE_LIMIT
 from plantnurse.bot.chat.copy import COPY
 from plantnurse.bot.ui.copy import status_word
 from plantnurse.bot.ui.out import TelegramOut
@@ -26,10 +27,19 @@ from plantnurse.domain.ai import (
 )
 from plantnurse.domain.bot_framework import BotDeps, Button, ButtonIntent, View
 from plantnurse.domain.enums import HeightPreset, Language, StatusSource
+from plantnurse.domain.errors import ValidationFailed
 from plantnurse.domain.services import CareInput, PlantFactsUpdate
 from plantnurse.i18n import fmt_date, fmt_number
 
 logger = logging.getLogger(__name__)
+
+
+def cut_note(text: str, limit: int = NOTE_LIMIT) -> str:
+    """The text within the note limit, cut at a word with an ellipsis."""
+    if len(text) <= limit:
+        return text
+    head = text[: limit - 1]
+    return head.rsplit(None, 1)[0] + "…" if " " in head else head + "…"
 
 
 def _word(lang: Language, group: str, value: object) -> str:
@@ -85,7 +95,7 @@ def phrase(s: Suggestion, lang: Language = Language.en) -> str:
 def _note(s: Suggestion) -> str | None:
     p = s.payload
     if isinstance(p, CareEntryPayload | SymptomPayload) and p.note:
-        return p.note
+        return cut_note(p.note)  # the card shows what Confirm would store
     if isinstance(p, StatusPayload) and p.reason:
         return p.reason
     return None
@@ -175,8 +185,11 @@ async def apply_suggestion(deps: BotDeps, actor: Actor, s: Suggestion) -> None:
             approximate=True,
         )
         await deps.care.log_care(actor, plant_id, care, operation_id=f"tg:sug:{s.suggestion_id}")
-        if p.note:
-            await deps.notes.add(actor, plant_id, p.note, source="chat")
+        if p.note and p.note.strip():
+            try:  # the care is already written: a note that does not fit must not undo that message
+                await deps.notes.add(actor, plant_id, cut_note(p.note), source="chat")
+            except ValidationFailed as exc:
+                logger.info("suggestion note not saved", extra={"reason": exc.reason})
     elif isinstance(p, SymptomPayload):
         await deps.health.record_symptom(actor, plant_id, p.symptom, note=p.note)
     else:

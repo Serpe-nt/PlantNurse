@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
 import stat
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -128,3 +130,71 @@ def test_the_backup_starts_again_only_once(
     monkeypatch.setattr(backup_module, "backup_database", snapshot_then_release)
     result = create_backup(settings, clock, "manual")
     assert len(snapshots) == 2 and result.files_linked == 1  # kept after the second try
+
+
+def _store_photo(settings: Settings, content: bytes) -> Path:
+    digest = hashlib.sha256(content).hexdigest()
+    shelf = settings.data_dir / "photos" / digest[:2]
+    shelf.mkdir(parents=True, exist_ok=True)
+    path = shelf / f"{digest}.png"
+    path.write_bytes(content)
+    return path
+
+
+def test_a_leftover_temp_file_is_left_out_of_the_backup(
+    settings: Settings, clock: ManualClock, tmp_path: Path
+) -> None:
+    settings.data_dir.mkdir(parents=True)
+    make_nested(settings)
+    photo = _store_photo(settings, b"photo bytes")
+    photo.with_name(photo.name + ".1a2b3c4d.tmp").write_bytes(b"pho")  # a crash mid-write
+    backup = create_backup(settings, clock, "manual").path
+    assert not list(backup.rglob("*.tmp"))
+    result = restore_backup(backup, tmp_path / "restored")
+    assert result.database_ok
+    assert result.files_mismatched == ()
+
+
+def test_restore_skips_a_temp_file_an_older_backup_holds(
+    settings: Settings, clock: ManualClock, tmp_path: Path
+) -> None:
+    settings.data_dir.mkdir(parents=True)
+    make_nested(settings)
+    photo = _store_photo(settings, b"photo bytes")
+    backup = create_backup(settings, clock, "manual").path
+    stray = backup / photo.relative_to(settings.data_dir)
+    stray.with_name(stray.name + ".1a2b3c4d.tmp").write_bytes(b"pho")
+    result = restore_backup(backup, tmp_path / "restored")
+    assert result.files_mismatched == ()
+    assert not list((tmp_path / "restored").rglob("*.tmp"))
+
+
+@pytest.mark.parametrize("name", ["plant#1", "plant?1", "a%41b"])
+def test_a_data_dir_with_uri_characters_is_backed_up(
+    make_settings: Callable[..., Settings], clock: ManualClock, tmp_path: Path, name: str
+) -> None:
+    settings = make_settings(data_dir=tmp_path / name)
+    settings.data_dir.mkdir(parents=True)
+    conn = sqlite3.connect(settings.db_path)
+    conn.execute("CREATE TABLE t (x)")
+    conn.execute("INSERT INTO t VALUES (1)")
+    conn.commit()
+    conn.close()
+    backup = create_backup(settings, clock, "manual").path
+    copy = sqlite3.connect(backup / backup_module.DB_NAME)
+    try:
+        assert copy.execute("SELECT x FROM t").fetchall() == [(1,)]
+    finally:
+        copy.close()
+    assert [p.name for p in tmp_path.iterdir()] == [name]  # no stray database beside it
+
+
+@pytest.mark.parametrize("text", ["[]", "7", "{"])
+def test_a_manifest_that_is_not_an_object_fails_the_database_check(
+    settings: Settings, clock: ManualClock, tmp_path: Path, text: str
+) -> None:
+    settings.data_dir.mkdir(parents=True)
+    make_nested(settings)
+    backup = create_backup(settings, clock, "manual").path
+    (backup / backup_module.MANIFEST_NAME).write_text(text)
+    assert restore_backup(backup, tmp_path / "restored").database_ok is False

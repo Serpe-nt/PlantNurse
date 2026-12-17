@@ -17,6 +17,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 
 from pydantic import BaseModel
 
@@ -30,6 +31,7 @@ MANIFEST_NAME = "manifest.json"
 STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 _STAMP_RE = re.compile(r"^(\d{8}T\d{6}Z)-")
 _HASH_RE = re.compile(r"[0-9a-f]{64}")
+_TEMP_SUFFIX = ".tmp"  # atomic writes in photos and art name their temporary files this way
 _FILE_TREES = ("photos", "art")  # backed up as hard links; render/ is derived and is not
 _DERIVED = ("photos", "derived")  # regenerated on read, so skipped
 
@@ -49,8 +51,13 @@ class RestoreResult(BaseModel):
     files_mismatched: tuple[str, ...]  # files whose content does not match the hash in their name
 
 
+def sqlite_ro_uri(path: Path) -> str:
+    """A read-only SQLite URI; the path is percent-encoded, so `#`, `?` and `%` in it stay part of the path."""
+    return f"file:{quote(str(path))}?mode=ro"
+
+
 def _integrity_ok(path: Path) -> bool:
-    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    conn = sqlite3.connect(sqlite_ro_uri(path), uri=True)
     try:
         return conn.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
     finally:
@@ -74,7 +81,7 @@ def backup_database(db_path: Path, dest_path: Path) -> None:
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     os.close(os.open(dest_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
     try:
-        source = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30)
+        source = sqlite3.connect(sqlite_ro_uri(db_path), uri=True, timeout=30)
         try:
             target = sqlite3.connect(dest_path)
             try:
@@ -97,7 +104,14 @@ def _tree_files(settings: Settings, name: str) -> list[Path]:
     if not root.is_dir():
         return []
     derived = settings.data_dir.joinpath(*_DERIVED)
-    return sorted(p for p in root.rglob("*") if p.is_file() and derived not in p.parents)
+    return sorted(
+        p for p in root.rglob("*") if p.is_file() and derived not in p.parents and not _is_temp(p)
+    )
+
+
+def _is_temp(path: Path) -> bool:
+    """A leftover of an interrupted atomic write (`<hash>.<ext>.<token>.tmp`): never a stored file."""
+    return path.name.endswith(_TEMP_SUFFIX)
 
 
 def _link_files(settings: Settings, directory: Path) -> tuple[int, int, set[Path]]:
@@ -212,7 +226,11 @@ def restore_backup(backup_dir: Path, target_data_dir: Path) -> RestoreResult:
     database_ok = _integrity_ok(db_target)
     manifest_path = backup_dir / MANIFEST_NAME
     if manifest_path.is_file():
-        expected = json.loads(manifest_path.read_text()).get("database_sha256")
+        try:
+            manifest = json.loads(manifest_path.read_text())
+        except ValueError:
+            manifest = None
+        expected = manifest.get("database_sha256") if isinstance(manifest, dict) else None
         database_ok = database_ok and expected == _sha256(db_target)
     restored = 0
     mismatched: list[str] = []
@@ -220,7 +238,7 @@ def restore_backup(backup_dir: Path, target_data_dir: Path) -> RestoreResult:
         for source in (
             sorted((backup_dir / tree).rglob("*")) if (backup_dir / tree).is_dir() else []
         ):
-            if not source.is_file():
+            if not source.is_file() or _is_temp(source):
                 continue
             relative = source.relative_to(backup_dir)
             target = target_data_dir / relative

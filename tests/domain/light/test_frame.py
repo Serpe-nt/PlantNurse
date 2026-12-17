@@ -417,3 +417,11 @@ def test_attributions() -> None:
     assert lw.ATTRIBUTION_COPERNICUS == (
         "Generated using Copernicus Climate Change Service information"
     )
+
+
+def test_a_length_too_large_for_millimetres_fails_validation() -> None:
+    # 1e306 m is finite, but 1e306 * 1000 is not: a 422, never an OverflowError (QA round 7)
+    room = ROOM.model_copy(update={"width_m": 1e306})
+    with pytest.raises(ValidationFailed) as err:
+        lw.validate_room_geometry(room, RoomKind.indoor, [])
+    assert (err.value.field, err.value.reason) == ("width_m", "not_positive")

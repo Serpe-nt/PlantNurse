@@ -313,13 +313,14 @@ class SqlTranslations:
         for row, text in zip(rows, texts, strict=True):
             if text is not None:
                 continue
-            await self._count_try([row.id])
-            try:
+            try:  # no try is counted before the call: an outage costs none, a timeout costs one (_outage)
                 alone = await self._call([row.source], report)
             except AIError as error:
                 return await self._outage(error, [row.id], report)
             if alone is not None and alone[1][0] is not None:
-                await self._finish(row, alone[1][0], alone[0], tries=0)
+                await self._finish(
+                    row, alone[1][0], alone[0], tries=1
+                )  # the try of its batch answer
                 report.translated += 1
             else:  # after its one retry alone a text is marked failed: it stays English
                 await self._count_try([row.id], failed=True)

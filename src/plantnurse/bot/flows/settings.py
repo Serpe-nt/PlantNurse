@@ -75,6 +75,8 @@ class TimeKey(StrEnum):
     cutoff = "cutoff"
 
 
+QUIET_KEYS: Final = (TimeKey.quiet_start, TimeKey.quiet_end)  # the two rows that say "off" together
+
 # The Household setting each time key edits.
 TIME_FIELD: Final = {
     TimeKey.care_round: "care_round_time",
@@ -180,6 +182,11 @@ def shown(ctx: ScreenContext, entry: SettingsSection) -> bool:
     return visible is None or soft_visible("settings_sections", entry.key, partial(visible, ctx))
 
 
+def quiet_off(s: HouseholdSettings) -> bool:
+    """Start equal to end means no quiet hours (nudges.md section 2)."""
+    return s.quiet_hours_start == s.quiet_hours_end
+
+
 class SettingsScreen(Screen[NoParams]):
     name = "settings"
     code = "fs"
@@ -204,7 +211,7 @@ class SettingsScreen(Screen[NoParams]):
             ),
             COPY.t(
                 lang,
-                "set.quiet_line",
+                "set.quiet_off" if quiet_off(s) else "set.quiet_line",
                 start=hhmm(s.quiet_hours_start),
                 end=hhmm(s.quiet_hours_end),
                 cutoff=hhmm(s.routine_cutoff_time),
@@ -265,7 +272,8 @@ class TimesScreen(Screen[NoParams]):
             (
                 screen_button(
                     reg,
-                    f"{COPY.t(lang, f'set.time.{k.value}')} · {hhmm(current(s, k))}",
+                    f"{COPY.t(lang, f'set.time.{k.value}')} · {hhmm(current(s, k))}"
+                    + (f" · {on_off(lang, False)}" if k in QUIET_KEYS and quiet_off(s) else ""),
                     "settings_time",
                     TimeParams(key=k),
                 ),

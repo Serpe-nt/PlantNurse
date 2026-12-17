@@ -31,5 +31,5 @@ def test_report_lines_render_an_outgrown_pot_risk() -> None:
         skipped=0,
         headline="November.",
     )
-    lines, _page, _pages = report_lines(report, {}, 0)
+    lines, _page, _pages = report_lines(report, 0)
     assert "Opened: 1 (outgrown its pot)" in lines

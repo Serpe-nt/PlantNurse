@@ -7,12 +7,34 @@ unchanged page is a no-op, and a copy that no longer exists is skipped quietly.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from datetime import timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
 
-from plantnurse.bot.nudges.pages import rerender_nudge, rerender_occurrences
+from plantnurse.bot.nudges.constants import PURGE_LOOKBACK_DAYS
+from plantnurse.bot.nudges.pages import rerender_nudge, rerender_occurrences, rerender_pages
 from plantnurse.bot.nudges.runtime import Nudges
 from plantnurse.domain import events as ev
 from plantnurse.domain.ids import OccurrenceId, PlantId
+from plantnurse.domain.nudges import CareMessageContent, EveningReminderContent, NudgePage
 from plantnurse.events import Event
+
+
+def plants_in(value: Any) -> set[int]:
+    """Every plant ID a message's content names (items, More links, walks, questions)."""
+    if isinstance(value, dict):
+        found: set[int] = set()
+        for key, inner in value.items():
+            if key == "plant_id" and isinstance(inner, int):
+                found.add(inner)
+            elif key == "plant_ids" and isinstance(inner, list):
+                found.update(i for i in inner if isinstance(i, int))
+            else:
+                found |= plants_in(inner)
+        return found
+    if isinstance(value, list):
+        return set().union(*(plants_in(v) for v in value))
+    return set()
 
 
 def subscribe(rt: Nudges) -> None:
@@ -77,6 +99,20 @@ def subscribe(rt: Nudges) -> None:
     async def fact_state(e: ev.FactStateChangedEvent) -> tuple[OccurrenceId, ...]:
         return (*e.resolved_occurrence_ids, *await open_of(e.plant_id))
 
+    async def purged(e: ev.PlantPurgedEvent) -> None:
+        """A purge deletes the occurrences, so pages are found through the plant in each message's content."""
+        zone = ZoneInfo(await rt.zone())
+        today = rt.deps.clock.now().astimezone(zone).date()
+        found: list[tuple[NudgePage, frozenset[OccurrenceId]]] = []
+        for days in range(PURGE_LOOKBACK_DAYS + 1):
+            for nudge in await rt.deps.nudge_store.nudges_on(today - timedelta(days=days)):
+                if isinstance(
+                    nudge.content, CareMessageContent | EveningReminderContent
+                ) and e.plant_id in plants_in(nudge.content.model_dump(mode="json")):
+                    for page in await rt.deps.nudge_store.pages(nudge.id):
+                        found.append((page, frozenset(page.occurrence_ids)))  # an open sheet too
+        await rerender_pages(rt, found)
+
     on(ev.OccurrenceResolvedEvent, resolved)
     on(ev.OccurrenceRedatedEvent, redated)
     on(ev.OccurrenceSnoozedEvent, snoozed)
@@ -97,3 +133,4 @@ def subscribe(rt: Nudges) -> None:
         await rerender_nudge(rt, e.nudge_id)
 
     events.subscribe(ev.NudgeAcknowledgedEvent, "bot.nudges.nudge_acknowledged", acknowledged)
+    events.subscribe(ev.PlantPurgedEvent, "bot.nudges.redraw_purged", purged)

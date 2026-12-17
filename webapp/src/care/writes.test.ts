@@ -49,6 +49,15 @@ describe('writes go one at a time and under the server limit', () => {
     expect(seen[0]).toMatch(/^web:[0-9a-f-]{36}$/);
   });
 
+  it('starts a new operation for a tap made long after an ambiguous failure, so the new care is recorded', async () => {
+    const seen: string[] = [];
+    const net = new ApiError('server', 'x', 500);
+    await expect(write('k', async (id) => (seen.push(id), Promise.reject(net)))).rejects.toBe(net);
+    await vi.advanceTimersByTimeAsync(31_000);
+    await write('k', async (id) => void seen.push(id));
+    expect(seen[1]).not.toBe(seen[0]);
+  });
+
   it('starts a new operation after a definite refusal', async () => {
     const seen: string[] = [];
     const refusal = new ApiError('validation', 'x', 422);

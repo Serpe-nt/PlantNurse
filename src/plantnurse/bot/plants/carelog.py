@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery
@@ -288,7 +289,13 @@ async def _log(
         )
         marker.update(kind="growth", target_id=int(entry.id), what=GROWTH, when=when_code)
     elif act == GONE:
-        await deps.health.close_symptom(actor, SymptomId(pick["ref_id"]), closed_at=happened)
+        closed = await deps.health.close_symptom(
+            actor, SymptomId(pick["ref_id"]), closed_at=happened
+        )
+        if happened is not None and closed.closed_at is not None and closed.closed_at > happened:
+            # a symptom cannot be gone before it was seen: say the day that was recorded
+            same_day = closed.closed_at.astimezone(ZoneInfo(zone)).date() == ctx.today
+            when_code = "earlier" if same_day else "yesterday"
         marker.update(kind="symptom", what=GONE, when=when_code)
     else:
         kind = CareKind(act)

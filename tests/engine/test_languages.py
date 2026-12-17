@@ -272,7 +272,7 @@ def test_rain_evidence_in_both_languages() -> None:
     assert wording.rain_evidence(cast(Any, dry), FACTS).summary == "Rain inferred today at 09:05"
     assert (
         wording.rain_evidence(cast(Any, rain), FACTS, UK).summary
-        == "За даними погоди, сьогодні о 09:05 був дощ (2,5 мм)"
+        == "За даними погоди, сьогодні о 09:05 був дощ, 2,5 мм"
     )
 
 

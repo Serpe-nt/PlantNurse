@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from plantnurse.domain.engine import EstimatorOutput
 from plantnurse.domain.enums import CareKind, EvidenceKind, GrowingMedium, Language
@@ -89,14 +89,25 @@ def rain_evidence(e: EnvironmentEvent, facts: Facts, lang: Language = Language.e
     )
 
 
-def estimate_evidence(est: EstimatorOutput, lang: Language = Language.en) -> Evidence | None:
+def estimate_evidence(
+    est: EstimatorOutput,
+    lang: Language = Language.en,
+    *,
+    medium: GrowingMedium | None = None,
+    today: date | None = None,
+) -> Evidence | None:
     if est.ready_on is None:
         return None
+    suffix = (
+        ".refill" if medium is GrowingMedium.clay_pebbles_reservoir else ""
+    )  # a refill, not a watering
+    if today is not None and est.ready_on <= today:  # a past day is not "will be ready"
+        text = COPY.t(lang, f"estimate.now{suffix}")
+    else:
+        text = COPY.t(lang, f"estimate.ready{suffix}", day=fmt_date(lang, est.ready_on))
     return Evidence(
         kind=EvidenceKind.estimate,
-        summary=labelled_estimate(
-            lang, COPY.t(lang, "estimate.ready", day=fmt_date(lang, est.ready_on))
-        ),
+        summary=labelled_estimate(lang, text),
         happened_at=None,
         member_id=None,
         is_estimate=True,

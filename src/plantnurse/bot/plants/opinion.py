@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from aiogram.types import CallbackQuery
@@ -25,6 +26,7 @@ def opinion_blocks(
     nickname: str,
     result: SecondOpinionResult,
     plan: PlanView | None,
+    today: date,
     lang: Language = Language.en,
 ) -> list[str]:
     """The opinion's texts are already in the reader's language (see localized)."""
@@ -39,7 +41,7 @@ def opinion_blocks(
     if opinion.revised_plan is not None:
         # the guarded view, never the raw plan: held steps stay marked on hold
         blocks += (
-            plan_view_blocks(plan, COPY.t(lang, "so.revised_plan"), lang)
+            plan_view_blocks(plan, COPY.t(lang, "so.revised_plan"), today, lang)
             if plan
             else [COPY.t(lang, "so.plan_pending")]
         )
@@ -103,7 +105,7 @@ def build_router() -> Any:
             else None
         )
         result = await localized(deps, lang, result)
-        for text in split_text(opinion_blocks(plant.nickname, result, view, lang)):
+        for text in split_text(opinion_blocks(plant.nickname, result, view, ctx.today, lang)):
             sent = await out.send(chat_id, View(text=text))
             if sent.message_id is not None:
                 await deps.message_map.record(chat_id, sent.message_id, plant.id)

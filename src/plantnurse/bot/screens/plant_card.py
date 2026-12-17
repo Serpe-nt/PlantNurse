@@ -355,7 +355,7 @@ class PlantCardScreen(Screen[PlantParams]):
                     lang,
                     "card.suggestion_status",
                     mark=SUGGESTION_MARK,
-                    word=status_word(lang, decision.status_suggestion),
+                    word=COPY.t(lang, f"card.state.{decision.status_suggestion.value}"),
                 )
             )
         notes = await ctx.deps.translations.show(lang, [t.note for t in decision.extra_tasks])

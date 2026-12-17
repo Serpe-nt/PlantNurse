@@ -16,10 +16,11 @@ from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 from pydantic import BaseModel
+from sqlalchemy.engine import URL
 
 from plantnurse.clock import Clock, SystemClock
 from plantnurse.config import Settings
-from plantnurse.db.backup import create_backup
+from plantnurse.db.backup import create_backup, sqlite_ro_uri
 
 logger = logging.getLogger(__name__)
 
@@ -35,8 +36,10 @@ class MigrationStatus(BaseModel):
 def _config(settings: Settings, script_location: Path) -> Config:
     config = Config()
     config.set_main_option("script_location", str(script_location))
+    # URL.create percent-encodes the path; configparser then needs every % doubled.
+    url = URL.create("sqlite+aiosqlite", database=str(settings.db_path))
     config.set_main_option(
-        "sqlalchemy.url", f"sqlite+aiosqlite:///{settings.db_path}".replace("%", "%%")
+        "sqlalchemy.url", url.render_as_string(hide_password=False).replace("%", "%%")
     )
     return config
 
@@ -52,7 +55,7 @@ def _inspect(db_path: Path) -> tuple[str | None, bool]:
     """(current revision, holds_schema) without ever creating or changing anything."""
     if not db_path.is_file():
         return None, False
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    conn = sqlite3.connect(sqlite_ro_uri(db_path), uri=True)
     try:
         tables = {
             row[0]

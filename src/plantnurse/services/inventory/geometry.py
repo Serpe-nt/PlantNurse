@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Collection
 from typing import Protocol
 
@@ -88,9 +89,14 @@ def check_geometry(g: RoomGeometry, known_windows: Collection[WindowId]) -> None
         for name in ("slab_height_m", "slab_depth_m", "railing_height_m", "railing_distance_m"):
             if getattr(g.outdoor, name) <= 0:
                 raise ValidationFailed(f"outdoor.{name}", "out_of_range")
+    seen: set[WindowId] = set()
     for i, w in enumerate(g.windows):
         if w.id is not None and w.id not in known_windows:
             raise ValidationFailed(f"windows[{i}].id", "unknown_window")
+        if w.id is not None and w.id in seen:  # each id names one window (web-api 10.8 rule 3)
+            raise ValidationFailed(f"windows[{i}].id", "duplicate_window")
+        if w.id is not None:
+            seen.add(w.id)
 
 
 def spot_position(
@@ -136,7 +142,7 @@ def preset_height(
     """Canopy height in metres for a preset. `sill` is the sill of the window the plant stands at
     (the nearest one when only the position is known, else the lowest) plus 0.2 m."""
     if preset is HeightPreset.exact:
-        if exact_m is None or not exact_m > 0:
+        if exact_m is None or not (exact_m > 0 and math.isfinite(exact_m)):
             raise ValidationFailed(field, "out_of_range")
         return exact_m
     if preset is HeightPreset.sill:

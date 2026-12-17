@@ -35,6 +35,13 @@ from plantnurse.domain.services import Plant
 
 K = StandingRiskKind
 SOIL_LIKE = (GrowingMedium.soil, GrowingMedium.unknown)
+# media a kind can apply to (care-advisor.md 2.1): bark and reservoir never get chronically_wet,
+# reservoir and water culture never get dries_too_fast or no_drainage
+MEDIA: dict[StandingRiskKind, tuple[GrowingMedium, ...]] = {
+    K.chronically_wet: SOIL_LIKE,
+    K.dries_too_fast: (*SOIL_LIKE, GrowingMedium.bark),
+    K.no_drainage: (*SOIL_LIKE, GrowingMedium.bark),
+}
 DIAGNOSIS_ONLY_CLOSE = (
     K.chronically_wet,
     K.dries_too_fast,
@@ -69,7 +76,7 @@ class Risks:
         return result
 
     async def _j_no_drainage(self, plant: Plant) -> Judgement:
-        if plant.medium not in (*SOIL_LIKE, GrowingMedium.bark):
+        if plant.medium not in MEDIA[K.no_drainage]:
             return Judgement(False)
         if plant.drainage is Drainage.unknown:
             return Judgement(None)
@@ -226,7 +233,7 @@ class Risks:
         return out
 
     async def _j_chronically_wet(self, plant: Plant) -> Judgement:
-        if plant.medium not in SOIL_LIKE:
+        if plant.medium not in MEDIA[K.chronically_wet]:
             return Judgement(False)
         zone = await self.d.zone()
         today = await self.d.today()
@@ -251,7 +258,7 @@ class Risks:
         return Judgement(None)
 
     async def _j_dries_too_fast(self, plant: Plant) -> Judgement:
-        if plant.medium not in (*SOIL_LIKE, GrowingMedium.bark):
+        if plant.medium not in MEDIA[K.dries_too_fast]:
             return Judgement(False)
         zone = await self.d.zone()
         symptoms = [
@@ -326,6 +333,8 @@ class Risks:
             for kind in kinds:
                 if kind is K.outgrown_pot or kind in open_kinds:
                     continue  # outgrown_pot is measured only (rule 4)
+                if plant.medium not in MEDIA.get(kind, tuple(GrowingMedium)):
+                    continue  # a kind the medium never gets: no diagnosis can open it (2.1)
                 hold = await self.d.sget(f"dismissed:{plant_id}:{kind.value}")
                 if hold is None or not await self._hold_valid(plant_id, hold):
                     await self._open(

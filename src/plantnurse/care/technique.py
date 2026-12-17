@@ -129,7 +129,12 @@ class Techniques:
         else:
             lo = amount_ml(volume, k.AMOUNT_FRACTION[0], factor)
             hi = amount_ml(volume, k.AMOUNT_FRACTION[1], factor)
-            amount = t(lang, "technique.range_ml", lo=lo, hi=hi)
+            # a small pot floors both ends to one step: say one amount, not "50-50"
+            amount = (
+                t(lang, "technique.one_ml", n=lo)
+                if lo == hi
+                else t(lang, "technique.range_ml", lo=lo, hi=hi)
+            )
             if estimate:
                 amount = labelled_estimate(lang, amount)
             if profile.crown_rot_prone:

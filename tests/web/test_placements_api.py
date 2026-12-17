@@ -307,3 +307,53 @@ async def test_choosing_the_preset_an_estimate_already_names_is_written_not_skip
         len(history) == 2
     )  # the default placement and one chosen-preset placement; the retry wrote nothing
     assert history[-1].height_source.value == "preset"
+
+
+async def test_a_helper_gets_403_before_any_lookup_or_validation(
+    web: Web, canonical_household: HouseholdIds
+) -> None:
+    ids = canonical_household
+    await web.helper()
+    app = web.build()
+    async with web.client(app) as http:
+        helper = helper_api(web, http)
+        unknown_plant = await helper.put(
+            f"/api/rooms/{ids['living_room']}/placements",
+            {"placements": [placement_in(999999, 1.0, 1.0, None)]},
+        )
+        out_of_room = await helper.put(
+            f"/api/rooms/{ids['living_room']}/placements",
+            {"placements": [placement_in(ids["monstera"], 99.0, 1.0)]},
+        )
+        unknown_room = await helper.put(
+            "/api/rooms/999999/placements",
+            {"placements": [placement_in(ids["monstera"], 1.0, 1.0)]},
+        )
+    denied = {"error": "permission_denied", "operation": "place"}
+    for refused in (unknown_plant, out_of_room, unknown_room):
+        assert (refused.status_code, refused.json()) == (403, denied)
+
+
+async def test_a_retry_without_a_width_writes_nothing_when_the_plant_has_one(
+    web: Web, canonical_household: HouseholdIds, fake_services: FakeWorld
+) -> None:
+    ids = canonical_household
+    inventory = fake_services.services.inventory
+    url = f"/api/rooms/{ids['living_room']}/placements"
+    app = web.build()
+    async with web.client(app) as http:
+        api = admin_api(web, http)
+        await api.put(
+            url,
+            {"placements": [placement_in(ids["monstera"], 2.0, 2.0, "shelf", canopy_width_m=0.8)]},
+        )
+        body = {
+            "placements": [placement_in(ids["monstera"], 2.5, 2.5, "shelf")]
+        }  # no width: keep 0.8
+        first = await api.put(url, body)
+        count = len(await inventory.placements(PlantId(ids["monstera"])))
+        retry = await api.put(url, body)
+    assert first.status_code == retry.status_code == 200
+    assert len(await inventory.placements(PlantId(ids["monstera"]))) == count
+    kept = (await inventory.placements(PlantId(ids["monstera"])))[-1]
+    assert kept.canopy_width_m == 0.8

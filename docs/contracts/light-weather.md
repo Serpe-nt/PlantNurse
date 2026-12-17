@@ -141,7 +141,7 @@ Room-frame sun vectors: sun at a = 90, e = 0 is (1, 0, 0) at r = 0 and (0, 1, 0)
 
 `validate_room_geometry` and `validate_position` (§2.12) are the single implementation. `Inventory` calls them on every create and save and lets their `ValidationFailed(field, reason)` through unchanged; the web API returns it as a 422 body with the same reason (`web-api.md` §7).
 
-1. Every length is first rounded to the millimetre (integer mm); comparisons are exact on those integers. Rotation is rounded to 0.01°.
+1. Every length is first rounded to the millimetre (integer mm, half to even as Python's `round`; the Mini App rounds the same way); comparisons are exact on those integers. Rotation is rounded to 0.01°.
 2. Checks run in this order and the first failure is raised, as (field, reason):
    1. `width_m`, `depth_m`, `height_m` each > 0, else (that field, `not_positive`).
    2. 0 ≤ `rotation_deg` < 360, else (`rotation_deg`, `out_of_range`).
@@ -155,11 +155,12 @@ Room-frame sun vectors: sun at a = 90, e = 0 is (1, 0, 0) at r = 0 and (0, 1, 0)
    |---|---|
    | `not_positive` | a size that must be greater than 0 is not |
    | `negative` | an offset, sill or canopy height is below 0 |
-   | `out_of_range` | rotation outside [0, 360), or reveal depth outside [0, 1] m |
+   | `out_of_range` | rotation outside [0, 360), reveal depth outside [0, 1] m, or a canopy height that is not a finite number (`Inventory`) |
    | `windows_outdoor` | an outdoor room was given windows |
    | `exceeds_wall` | the window runs past the end of its wall |
    | `exceeds_ceiling` | the window top or the canopy is above the room height |
    | `overlaps_window` | the window overlaps an earlier window on the same wall |
+   | `duplicate_window` | a window id appears twice in one room save (`Inventory` checks it; QA round 7) |
    | `outside_floor` | the position lies outside the floor |
 
 5. The other window fields (`glazing`, `glazed_fraction`, `opens_for_airing`, `obstruction`, `overhang` of `WindowSpec`, `services.md`) are validated by `Inventory`, not here.

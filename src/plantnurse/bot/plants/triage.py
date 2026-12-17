@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import date, timedelta
 from typing import Any
@@ -60,13 +61,14 @@ from plantnurse.domain.enums import (
     DecisionAction,
     DiagnosisAction,
     FeedAdvice,
+    GrowingMedium,
     Language,
     PhotoSource,
     PlantStatus,
     SymptomKind,
     TaskKind,
 )
-from plantnurse.domain.errors import AIError, ValidationFailed
+from plantnurse.domain.errors import AIError, NotFound, PermissionDenied, ValidationFailed
 from plantnurse.domain.ids import AttachmentId, PlantId
 from plantnurse.domain.services import (
     DiagnosisContent,
@@ -77,6 +79,7 @@ from plantnurse.i18n import fmt_date
 
 logger = logging.getLogger(__name__)
 GROUP = "TriageStates"
+_PHOTO_LOCKS: dict[int, asyncio.Lock] = {}  # one per chat; a household has a handful
 FEEDS = (DiagnosisAction.feed, DiagnosisAction.feed_half_strength)
 
 
@@ -269,11 +272,15 @@ def _skip(plant: Plant, label: str = "Continue") -> tuple[Button, ...]:
 
 
 def action_line(
-    item_action: DiagnosisAction, wording: str, advice: GuardedAdvice, lang: Language = Language.en
+    item_action: DiagnosisAction,
+    wording: str,
+    advice: GuardedAdvice,
+    lang: Language = Language.en,
+    medium: GrowingMedium | None = None,
 ) -> str:
     """One thing to do now, passed through the guarded advice: a held action never reads as an instruction."""
     if item_action is DiagnosisAction.water and advice.action is not DecisionAction.water:
-        return action_word(lang, advice.action)
+        return action_word(lang, advice.action, medium)
     if item_action in FEEDS and advice.feed is FeedAdvice.held:
         return COPY.t(lang, "line.held_feed")
     return esc(wording)
@@ -384,7 +391,10 @@ def card_blocks(
         blocks += [f"• {esc(c.label)}: {esc(c.evidence)}" for c in content.causes]
     if content.actions:
         blocks.append(COPY.t(lang, "card.do"))
-        blocks += [f"• {action_line(a.action, a.wording, advice, lang)}" for a in content.actions]
+        blocks += [
+            f"• {action_line(a.action, a.wording, advice, lang, plant.medium)}"
+            for a in content.actions
+        ]
     if content.do_not:
         blocks.append(COPY.t(lang, "card.do_not"))
         blocks += [f"• {esc(d)}" for d in content.do_not]
@@ -444,18 +454,21 @@ async def send_card(
             await deps.message_map.record(chat_id, sent.message_id, plant.id)
 
 
-def plan_view_blocks(plan: PlanView, head: str, lang: Language = Language.en) -> list[str]:
+def plan_view_blocks(
+    plan: PlanView, head: str, today: date, lang: Language = Language.en
+) -> list[str]:
     """The plan as the care advisor guards it now: a held step is marked on hold, never an instruction.
 
     The plan came from current_plan(lang=...), so its wording is already in the reader's language.
     """
     blocks = [head]
     for step in plan.steps:
-        day = (
-            COPY.t(lang, "plan.today")
-            if step.day_offset == 0
-            else COPY.t(lang, "plan.day", n=step.day_offset)
-        )
+        if step.due_on == today:
+            day = COPY.t(lang, "plan.today")
+        elif step.due_on - timedelta(days=step.day_offset) == today:  # a plan made today: "Day N"
+            day = COPY.t(lang, "plan.day", n=step.day_offset)
+        else:  # an older plan: a day count from its start would read as due today or soon
+            day = fmt_date(lang, step.due_on)
         if step.held:
             what = COPY.t(lang, f"diag.{step.action.value}")
             reason = esc(step.held_reason or step.wording)
@@ -505,6 +518,11 @@ async def _diagnose(
             )
     except AIError:
         result = None
+    except (NotFound, PermissionDenied, ValidationFailed):
+        # the plant or a photo went away mid-call: leave the busy step before the error line shows
+        if await state.get_state() == TriageStates.busy.state:
+            await state.set_state(None)
+        raise
     if isinstance(result, DiagnosisResult):
         await send_card(out, deps, chat_id, plant, result, today, lang)
         tri["unavailable"] = False
@@ -671,6 +689,7 @@ def build_router() -> Any:
                 query.from_user.id,
                 message_id_of(query),
                 callback_data.plant_id,
+                callback_data.level.value,
                 callback_data.rev,
             ),
         )
@@ -691,33 +710,35 @@ def build_router() -> Any:
         batch = await albums.collect(message)
         if batch is None:
             return
-        data = await state.get_data()
-        tri: dict[str, Any] = data.get("tri") or {}
-        if await _archived(deps, PlantId(tri["plant_id"])):
-            await nav.refresh(notice=COPY.t(ctx.lang, "line.archived"))
-            return
-        ids: list[int] = list(tri.get("photo_ids", []))
-        try:
-            async with nav.working("upload_photo"):
-                for part in batch.messages:
-                    found = photo_part(part)
-                    if found is None or len(ids) >= DIAGNOSIS_MAX_PHOTOS:
-                        continue
-                    raw = await fetch_file(out, part, found[0])
-                    att = await deps.photos.add(
-                        actor,
-                        PlantId(tri["plant_id"]),
-                        raw,
-                        source=PhotoSource.diagnosis,
-                        operation_id=photo_op_id(part, found[1]),
-                        album_id=batch.media_group_id,
-                    )
-                    if int(att.id) not in ids:
-                        ids.append(int(att.id))
-        except (ValidationFailed, PhotoFetchFailed) as exc:
-            await nav.refresh(notice=photo_failure_line(exc, ctx.lang))
-            return
-        await state.update_data(tri={**tri, "photo_ids": ids})
+        # one batch at a time per chat: each reads the photo list, fetches, then writes it back
+        async with _PHOTO_LOCKS.setdefault(message.chat.id, asyncio.Lock()):
+            data = await state.get_data()
+            tri: dict[str, Any] = data.get("tri") or {}
+            if await _archived(deps, PlantId(tri["plant_id"])):
+                await nav.refresh(notice=COPY.t(ctx.lang, "line.archived"))
+                return
+            ids: list[int] = list(tri.get("photo_ids", []))
+            try:
+                async with nav.working("upload_photo"):
+                    for part in batch.messages:
+                        found = photo_part(part)
+                        if found is None or len(ids) >= DIAGNOSIS_MAX_PHOTOS:
+                            continue
+                        raw = await fetch_file(out, part, found[0])
+                        att = await deps.photos.add(
+                            actor,
+                            PlantId(tri["plant_id"]),
+                            raw,
+                            source=PhotoSource.diagnosis,
+                            operation_id=photo_op_id(part, found[1]),
+                            album_id=batch.media_group_id,
+                        )
+                        if int(att.id) not in ids:
+                            ids.append(int(att.id))
+            except (ValidationFailed, PhotoFetchFailed) as exc:
+                await nav.refresh(notice=photo_failure_line(exc, ctx.lang))
+                return
+            await state.update_data(tri={**tri, "photo_ids": ids})
         await nav.refresh()
 
     @router.callback_query(CancelFollowCb.filter())
@@ -782,7 +803,7 @@ def build_router() -> Any:
             name=esc(plant.nickname),
             kind=COPY.t(lang, f"plan.kind.{view.plan_kind.value}"),
         )
-        blocks = plan_view_blocks(view, head, lang)
+        blocks = plan_view_blocks(view, head, ctx.today, lang)
         for text in split_text(blocks):
             sent = await out.send(chat_id, View(text=text))
             if sent.message_id is not None:

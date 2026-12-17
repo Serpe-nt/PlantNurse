@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from plantnurse.care.advisor import CareAdvisorImpl
 from plantnurse.care.handlers import Handlers
+from plantnurse.care.translation_queue import TranslationQueue
 from plantnurse.container import Daily, EveryTick, Monthly, SettingRef
 from plantnurse.domain import events as ev
 from plantnurse.domain.care_advisor import CareAdvisor
@@ -58,6 +59,7 @@ def register(container: Container) -> None:
     sub(ev.PlantArchivedEvent, h.on_archived)
     sub(ev.PlantRestoredEvent, h.on_restored)
     sub(ev.PlantPurgedEvent, h.on_purged)
+    sub(ev.MemberUpdatedEvent, TranslationQueue(advisor.d).on_member_updated)
 
     container.jobs.add(
         "care.risks", Daily(SettingRef("evaluation_time")), ("light.yesterday",), h.job_risks

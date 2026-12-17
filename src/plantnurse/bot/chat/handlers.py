@@ -20,12 +20,17 @@ from plantnurse.bot.chat.callbacks import (
     SaveCb,
     SugCb,
 )
-from plantnurse.bot.chat.constants import NOTE_LIMIT
 from plantnurse.bot.chat.copy import COPY
 from plantnurse.bot.chat.photos import on_photo_choice
 from plantnurse.bot.chat.routing import active_plant, answer_about, pick_plants, pick_view
 from plantnurse.bot.chat.store import ChatStore
-from plantnurse.bot.chat.suggestions import apply_suggestion, can_confirm, phrase, suggestion_view
+from plantnurse.bot.chat.suggestions import (
+    apply_suggestion,
+    can_confirm,
+    cut_note,
+    phrase,
+    suggestion_view,
+)
 from plantnurse.bot.ui.copy import line
 from plantnurse.bot.ui.keyboard import to_markup
 from plantnurse.bot.ui.nav import Navigator
@@ -44,14 +49,6 @@ from plantnurse.domain.errors import (
 from plantnurse.domain.ids import ChatMessageId, PlantId, SuggestionId
 
 logger = logging.getLogger(__name__)
-
-
-def cut_note(text: str, limit: int = NOTE_LIMIT) -> str:
-    """The text within the note limit, cut at a word with an ellipsis."""
-    if len(text) <= limit:
-        return text
-    head = text[: limit - 1]
-    return head.rsplit(None, 1)[0] + "…" if " " in head else head + "…"
 
 
 def header_view(plant_name: str, plant_id: PlantId, lang: Language = Language.en) -> View:

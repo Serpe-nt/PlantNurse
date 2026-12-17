@@ -31,6 +31,7 @@ from plantnurse.domain.enums import (
     LastWateringBand,
     LazyFact,
     ResolvedVia,
+    TaskOrigin,
     TaskState,
     VoidReason,
 )
@@ -77,6 +78,7 @@ from plantnurse.services.care_tasks.ops import (
     occurrence_row,
     open_rows,
     require_member_row,
+    reseat_must_do,
     resolve_row,
     set_fact,
 )
@@ -409,6 +411,7 @@ class CareService:
         return await self._void(actor, target, VoidReason.admin_void)
 
     async def _void(self, actor: Actor, target: UndoTarget, reason: VoidReason) -> UndoResult:
+        today = await self._d.today()
         async with self._d.uow.transaction() as tx:
             records = await self._records(tx.session, target)
             if reason is VoidReason.undo and not self._undo_allowed(actor, records):
@@ -433,7 +436,7 @@ class CareService:
                     rec.row.void_reason = reason
                 await tx.session.flush()
                 await bump_care_state_revision(tx, rec.plant_id)
-                await self._reopen_and_cancel(tx, rec, reopened, cancelled)
+                await self._reopen_and_cancel(tx, rec, reopened, cancelled, today)
             revisions = [(await lock_plant(tx, p)).care_state_revision for p in plants]
             await tx.emit(
                 ev.VoidedEvent,
@@ -458,6 +461,7 @@ class CareService:
         rec: _Record,
         reopened: list[OccurrenceId],
         cancelled: list[OccurrenceId],
+        today: date,
     ) -> None:
         """Reopen what the record completed or reconciled; cancel what was created from it."""
         stmt = (
@@ -496,6 +500,7 @@ class CareService:
             await bump_care_state_revision(tx, PlantId(occ.plant_id))
             reopened.append(OccurrenceId(occ.id))
         ready_key = f"{READY_KEY_PREFIX}{rec.row.id}" if rec.kind == "reading" else None
+        lost_must_do = False
         for occ in await open_rows(tx, rec.plant_id):
             if (
                 occ.source_ref == rec.ref
@@ -511,6 +516,10 @@ class CareService:
                     reason=CANCEL_UNDONE,
                 )
                 cancelled.append(OccurrenceId(occ.id))
+                lost_must_do = lost_must_do or occ.origin is TaskOrigin.ready_reading
+        if lost_must_do and rec.kind == "reading":
+            # a second ready reading may have shared the cancelled watering: it keeps its own
+            await reseat_must_do(tx, await lock_plant(tx, rec.plant_id), self._d.guard(), today)
 
     # -- reads -------------------------------------------------------------------------------------
 

@@ -18,7 +18,7 @@ async def test_your_data_names_every_provider_deletion_option_backup_line_and_th
     text = await topic(ih, HelpTopic.data)
     assert "Plant photos, plant chat and care context go to Anthropic" in text
     assert "City coordinates go to Open-Meteo" in text
-    assert "Scenery prompts go to Meta only while art is on" in text
+    assert "Species names and scenery descriptions are sent to Meta" in text
     assert "Photos go to Pl@ntNet only while that switch is on" in text
     assert "deleted by whoever sent it for 24 hours, or by the admin" in text
     assert "archive or delete a plant for good" in text

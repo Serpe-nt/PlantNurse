@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from aiogram.exceptions import TelegramAPIError
 from aiogram.methods import SendMessageDraft
 
+from plantnurse.ai.html import sanitise
 from plantnurse.bot.chat.callbacks import SaveCb
 from plantnurse.bot.chat.constants import DRAFT_INTERVAL_S, DRAFT_SHOW_UNITS
 from plantnurse.bot.chat.copy import COPY
@@ -68,7 +69,7 @@ class _Drafts:
         ):
             return
         self._last = now
-        shown = close_html(text)
+        shown = close_html(sanitise(text))  # the whole text each time: a tag may span deltas
         if rendered_length(shown) > MESSAGE_LIMIT:
             shown = clip_html(shown, DRAFT_SHOW_UNITS) + ELLIPSIS
         try:

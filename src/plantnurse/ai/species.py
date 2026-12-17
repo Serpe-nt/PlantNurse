@@ -46,9 +46,9 @@ MAX_NOTE_CHARS: Final = FENCE_CAPS["admin_note"]  # 500: the admin's note, in ch
 # an apostrophe between two Cyrillic letters belongs to the word (Сансев'єрія, м'ясна): gone before quotes are
 # cut. Latin stays a quote ("Ficus benghalensis'Audrey'" is a cultivar).
 _WORD_APOSTROPHE = re.compile(r"(?<=[\u0400-\u04ff])['\u2019\u02bc](?=[\u0400-\u04ff])")
-_QUOTED = re.compile(
-    r"""['"`\u00b4\u2018\u2019\u201c\u201d].*?['"`\u00b4\u2018\u2019\u201c\u201d]"""
-)
+# quotes of any typography: ASCII, curly, low-9 and guillemets (Ukrainian cultivars are written «Таї»)
+_QUOTE = r"""['"`\u00b4\u2018\u2019\u201a\u201c\u201d\u201e\u00ab\u00bb\u2039\u203a]"""
+_QUOTED = re.compile(f"{_QUOTE}.*?{_QUOTE}")
 _TOKEN = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")  # letters of any script
 _NOT_AN_EPITHET = frozenset({"sp", "spp", "cf", "aff", "var", "subsp", "ssp", "hybrid", "hort"})
 
@@ -57,7 +57,11 @@ type Reason = Literal["generated", "regenerated", "seed_loaded"]
 
 
 def _fold_char(ch: str) -> str:
-    """A Latin letter without its accent; any other character unchanged (a non-Latin base keeps its mark)."""
+    """A Latin letter without its accent; any other character unchanged (a non-Latin base keeps its mark).
+    Only letters fold. Any other character (a symbol such as the trademark or numero sign, a superscript digit)
+    is a separator, as it is in the tokens; it never becomes letters or digits. A mark and the hyphen stay."""
+    if ch != "-" and unicodedata.category(ch)[0] not in "LM":
+        return " "
     decomposed = unicodedata.normalize("NFKD", ch)
     return decomposed.encode("ascii", "ignore").decode("ascii") if decomposed[0].isascii() else ch
 
@@ -75,7 +79,7 @@ def normalise(name: str) -> str:
     epithet = tokens[1] if len(tokens) > 1 and len(tokens[1]) > 1 else ""
     if epithet in _NOT_AN_EPITHET:
         epithet = ""
-    return f"{tokens[0]} {epithet}".strip()[:64].rstrip("-")
+    return f"{tokens[0]} {epithet}".strip()[:64].rstrip("- ")
 
 
 class SqlSpeciesKnowledge:

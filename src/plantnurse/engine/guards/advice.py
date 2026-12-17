@@ -30,6 +30,7 @@ from plantnurse.engine.guards import wording
 from plantnurse.engine.guards.copy import COPY
 from plantnurse.engine.guards.facts import Deps, Facts
 from plantnurse.engine.guards.rules import (
+    G_RAIN,
     WaterInputs,
     WaterVerdict,
     check_kind_for,
@@ -137,7 +138,7 @@ async def build_advice(
             why.append(wording.reading_evidence(verdict.blocker, plant.medium, facts, lang))
         elif verdict.watering_blocks is not None:
             why.append(wording.watering_evidence(verdict.watering_blocks, facts, lang))
-        elif facts.rain:
+        elif verdict.guard == G_RAIN:  # rain says nothing about a missing or stale check
             why.append(wording.rain_evidence(facts.rain[-1], facts, lang))
         reason = (
             COPY.t(lang, "hold.with_evidence", reason=reason_text, evidence=why[0].summary)
@@ -151,7 +152,11 @@ async def build_advice(
     feed_reason = feed.text(lang)
     if feed.advice is FeedAdvice.held and feed_reason is not None:
         holds.append(Hold(kind="feed", reason=feed_reason, evidence=()))
-    estimates = [e for e in (wording.estimate_evidence(est, lang),) if e is not None]
+    estimates = [
+        e
+        for e in (wording.estimate_evidence(est, lang, medium=plant.medium, today=facts.today),)
+        if e is not None
+    ]
     alerts: list[AdviceAlert] = []
     nudges = deps.opt(NudgeStore)
     if nudges is not None:

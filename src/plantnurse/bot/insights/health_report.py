@@ -51,7 +51,7 @@ def month_label(month: str, lang: Language = Language.en) -> str:
 
 
 def report_lines(
-    report: MonthlyReport, names: dict[int, str], page: int, lang: Language = Language.en
+    report: MonthlyReport, page: int, lang: Language = Language.en
 ) -> tuple[list[str], int, int]:
     """The report as HTML lines for one page of plants: (lines, page, pages)."""
     lines = [
@@ -73,13 +73,12 @@ def report_lines(
             )
         )
         flag = COPY.t(lang, "report.declining2") if p.declining_two_months else ""
-        name = names.get(int(p.plant_id), p.name)
         lines.append(
             COPY.t(
                 lang,
                 "report.plant",
                 mark=TREND_MARK[p.trend],
-                name=esc(name),
+                name=esc(p.name),  # the nickname when the report was built
                 trend=COPY.t(lang, f"report.trend.{p.trend.value}"),
                 status=STATUS_MARK[p.status_end],
                 change=change,
@@ -117,8 +116,7 @@ async def report_view(container: Container, ctx: ScreenContext, page: int) -> Vi
     if report is None:
         text = COPY.t(lang, "report.empty")
         return View(text=text, photo=await art_photo(deps, "ui:empty.report"))
-    plants = {int(p.id): p.nickname for p in await deps.inventory.plants()}
-    lines, page, _pages = report_lines(report, plants, page, lang)
+    lines, page, _pages = report_lines(report, page, lang)
     reg = registry_of(container)
     rows: list[tuple[Button, ...]] = []
     nav_row = page_row(

@@ -460,6 +460,7 @@ export const uk: Record<keyof typeof en, Entry> = {
   'ed.wallAFaces': 'Стіна A дивиться на {compass}',
   'ed.needName': 'Кімнаті потрібна назва.',
   'ed.needSize': 'Кімнаті потрібні ширина, глибина й висота.',
+  'ed.sizeTooLarge': 'Кімната завелика: кожен розмір має бути меншим за 1000 м.',
   'ed.plantOutside': '{name}: за межами підлоги.',
   'ed.plantTaller': '{name}: вища за кімнату.',
   'ed.posNotSet': 'позицію не задано',

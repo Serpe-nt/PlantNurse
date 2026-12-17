@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Final, Literal
 from zoneinfo import ZoneInfo
 
@@ -65,14 +66,23 @@ class Summariser:
         if not turns:
             return Folded("ok")  # nothing was said: nothing to fold
         cap = FENCE_CAPS["chat_message"]
-        lines = []
+        zone = ZoneInfo(await self._ports.household.time_zone())
+        last_turn: dict[str, datetime] = {}  # each session has its own date: its last turn
         for m in turns:
+            last_turn[m.session_id] = m.created_at
+        lines: list[str] = []
+        session: str | None = None
+        for m in turns:
+            if m.session_id != session:
+                session = m.session_id
+                on = last_turn[session].astimezone(zone).date()
+                if session != turns[0].session_id:  # the first date opens the input, below
+                    lines.append(f"SESSION DATE: {on.isoformat()}")
             if m.role is ChatRole.user:
                 lines.append(f"member: {fence('member_turn', 'user', m.text, cap)}")
             else:
                 lines.append(f"assistant: {fence('assistant_turn', 'model', m.text, cap)}")
-        zone = ZoneInfo(await self._ports.household.time_zone())
-        on = (conv.last_activity_at or self._clock.now()).astimezone(zone).date()
+        first = last_turn[turns[0].session_id].astimezone(zone).date()
         parts = Parts(
             summary=None
             if not conv.rolling_summary
@@ -80,7 +90,7 @@ class Summariser:
             input_text="\n".join(
                 [
                     f"CONVERSATION KIND: {'general' if conv.plant_id is None else 'plant'}",
-                    f"SESSION DATE: {on.isoformat()}",
+                    f"SESSION DATE: {first.isoformat()}",
                     "TURNS, oldest first:",
                     *lines,
                 ]

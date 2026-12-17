@@ -3,10 +3,13 @@ import { t } from '../i18n';
 import { fitMessage } from './messages';
 import type { RoomDraft } from './model';
 
+const MAX_SIZE_MM = 1_000_000; // a room of 1 km is nonsense; this also keeps 1e308 out of JSON, where it turns to null
+
 /** The first reason the room cannot be saved as it stands, in words, or null. The server checks again. */
 export function firstProblem(room: RoomDraft): string | null {
   if (!room.name.trim()) return t('ed.needName');
   for (const size of [room.width_m, room.depth_m, room.height_m]) {
+    if (!Number.isFinite(mm(size)) || mm(size) > MAX_SIZE_MM) return t('ed.sizeTooLarge');
     if (mm(size) <= 0) return t('ed.needSize');
   }
   const fit = checkWindows(room, room.windows);

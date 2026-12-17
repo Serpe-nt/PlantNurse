@@ -268,7 +268,7 @@ class CheckSoilScreen(Screen[CheckSoilParams]):
         if rec is not None:
             lines = [head, *await recorded_lines(ctx, plant, rec, zone)]
             advice = await deps.engine.guarded_advice(plant.id, lang=lang)
-            lines += ["", *advice_lines(advice, lang)]
+            lines += ["", *advice_lines(advice, lang, plant.medium)]
             rows += recorded_rows(rec, plant, lang)
             rows.append(
                 (
@@ -474,7 +474,12 @@ def build_router() -> Router:
             plant_id,
             ReadingInput(check_kind=wording.check_kind, level=callback_data.level),
             operation_id=op_id(
-                "tg", query.from_user.id, message_id_of(query), plant_id, callback_data.rev
+                "tg",
+                query.from_user.id,
+                message_id_of(query),
+                plant_id,
+                callback_data.level.value,
+                callback_data.rev,
             ),
         )
         opened = result.opened_watering_id
@@ -519,6 +524,7 @@ def build_router() -> Router:
                 query.from_user.id,
                 message_id_of(query),
                 occurrence.id,
+                callback_data.level.value,
                 callback_data.rev,
             ),
         )

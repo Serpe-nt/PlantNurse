@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Final
 
@@ -472,12 +473,33 @@ async def _next(run: Run) -> None:
     await continue_add(run.container, run.deps, run.nav, run.state, run.plant.id, add)
 
 
+async def _unless_withdrawn(run: Run, write: Callable[[], Awaitable[None]]) -> None:
+    """Write the answer; when its task was withdrawn meanwhile, keep it as an answer without the task.
+
+    A task that is no longer open raises Conflict for either cause (services.md Inventory rule 9). Only a
+    fact that is really answered is "already answered"; otherwise the answer is stored with no task.
+    """
+    try:
+        await write()
+    except Conflict as exc:
+        if run.occ is None or exc.reason != "occurrence_not_open":
+            raise
+        done = (FactState.answered, FactState.unknown)
+        if (await run.deps.inventory.fact_states(run.plant.id)).get(run.fact) in done:
+            raise
+        run.occ = None
+        await write()
+
+
 async def _settle(run: Run, code: str) -> None:
     """ "I don't know" stores the state unknown; skipping asks again later (a task is put off)."""
     deps, plant = run.deps, run.plant
     if code == UNKNOWN:
-        await deps.inventory.set_fact_state(
-            run.actor, plant.id, run.fact, FactState.unknown, occurrence_id=run.occ
+        await _unless_withdrawn(
+            run,
+            lambda: deps.inventory.set_fact_state(
+                run.actor, plant.id, run.fact, FactState.unknown, occurrence_id=run.occ
+            ),
         )
     elif run.occ is not None:
         await deps.tasks.complete(
@@ -495,6 +517,10 @@ async def _settle(run: Run, code: str) -> None:
 
 async def _apply(run: Run, vals: dict[str, Any]) -> None:
     """Hand the collected answer to the method that owns the fact."""
+    await _unless_withdrawn(run, lambda: _apply_now(run, vals))
+
+
+async def _apply_now(run: Run, vals: dict[str, Any]) -> None:
     deps, actor, plant, occ = run.deps, run.actor, run.plant, run.occ
     inv = deps.inventory
     fact = run.fact
@@ -730,7 +756,10 @@ def build_router(container: Container) -> Any:
         nav: Navigator,
         state: FSMContext,
     ) -> None:
-        fact = FACT_BY_CODE[callback_data.fact]
+        fact = FACT_BY_CODE.get(callback_data.fact)
+        if fact is None:  # a button of an older release: the live screen again
+            await nav.refresh(notice=line(ctx.lang, "stale_button"))
+            return
         op = op_id("tg", query.from_user.id, message_id_of(query), callback_data.plant_id)
         run = await run_for(
             container, actor, ctx, deps, nav, state, callback_data.plant_id, fact, op
@@ -748,8 +777,11 @@ def build_router(container: Container) -> Any:
         state: FSMContext,
     ) -> None:
         occ = callback_data.occurrence_id
+        fact = FACT_BY_CODE.get(callback_data.fact)
+        if fact is None:
+            await nav.refresh(notice=line(ctx.lang, "stale_button"))
+            return
         plant_id = (await deps.tasks.get(occ)).plant_id
-        fact = FACT_BY_CODE[callback_data.fact]
         op = op_id("tg", query.from_user.id, message_id_of(query), occ)
         run = await run_for(
             container, actor, ctx, deps, nav, state, plant_id, fact, op, occ, callback_data.rev

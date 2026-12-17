@@ -55,6 +55,9 @@ class Memory:
     photos: dict[tuple[int, OccurrenceId], PhotoResult] = field(default_factory=dict)
     waits: dict[int, PhotoWait] = field(default_factory=dict)
     more: dict[Key, PlantId] = field(default_factory=dict)  # the More list a message is showing
+    cadence_inflight: set[str] = field(
+        default_factory=set
+    )  # answer keys whose engine call is running
     notices: dict[Key, tuple[Language, str]] = field(
         default_factory=dict
     )  # the last notice on a page and the language it was drawn in, kept until the next tap there

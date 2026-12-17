@@ -3104,9 +3104,9 @@ class FakeHealth:
             raise NotFound("symptom", symptom_id)
         if row.closed_at is not None:
             return row
-        row = row.model_copy(
-            update={"closed_at": s.check_happened_at(closed_at), "closed_by": actor.member_id}
-        )
+        # a symptom cannot be gone before it was seen (services.md §2), as the real service clamps
+        gone = max(s.check_happened_at(closed_at), row.observed_at)
+        row = row.model_copy(update={"closed_at": gone, "closed_by": actor.member_id})
         s.symptoms[symptom_id] = row
         s.emit(ev.SymptomClosedEvent, symptom_id=symptom_id, plant_id=row.plant_id)
         return row

@@ -98,6 +98,9 @@ _EN: dict[str, Entry] = {
     "card.how": "How: {technique}",
     "card.suggestion": "{mark} Suggestion: {text}",
     "card.suggestion_status": "{mark} Suggestion: status {word} (a person confirms)",
+    "card.state.healthy": "healthy",
+    "card.state.stressed": "stressed",
+    "card.state.critical": "critical",
     "card.suggestion_task": "{mark} Suggestion: {task} in {days}. {note}",
     "card.chores_button": "🔧 Chores",
 }
@@ -194,6 +197,9 @@ _UK: dict[str, Entry] = {
     "card.how": "Як: {technique}",
     "card.suggestion": "{mark} Пропозиція: {text}",
     "card.suggestion_status": "{mark} Пропозиція: стан — {word} (підтверджує людина)",
+    "card.state.healthy": "здоровий",  # agrees with "стан", unlike the plant-noun "здорова"
+    "card.state.stressed": "у стресі",
+    "card.state.critical": "у критичному стані",
     "card.suggestion_task": "{mark} Пропозиція: {task} через {days}. {note}",
     "card.chores_button": "🔧 Зміни догляду",
 }

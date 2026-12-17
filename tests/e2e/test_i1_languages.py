@@ -23,7 +23,6 @@ from plantnurse.ai.translatable import texts_of
 from plantnurse.bot.screens.today import TEXT_BUDGET
 from plantnurse.db.models.ai import TranslationRow
 from plantnurse.domain.actor import SYSTEM
-from plantnurse.domain.ai import TranslateItem, TranslateOutput
 from plantnurse.domain.art import DISCLOSURE_TEXT
 from plantnurse.domain.enums import (
     CheckKind,
@@ -40,7 +39,6 @@ from tests.e2e.harness import Harness, Member, cyrillic
 from tests.e2e.lang_helpers import CYRILLIC, latin_offenders, sent_to
 from tests.e2e.system.helpers_2 import add_plant, big_jpeg, long_name, script_species, utf16
 from tests.e2e.system.test_h_two_person_run import script_ai
-from tests.fakes.claude_client import ok
 from tests.fakes.factories_edges import diagnose_output
 
 Factory = Callable[..., AbstractAsyncContextManager[Harness]]
@@ -204,19 +202,9 @@ async def test_a_diagnosis_is_translated_once_and_the_next_draw_is_ukrainian(
         await h.load_household(only=["fern"])
         await set_language(h, "anna", Language.uk)
         summary = diagnose_output().content.summary
-        # the "model" of the translate route answers the queued texts, in the order they were queued
+        # the e2e "model" answers every queued text with cyrillic(); the switch to Ukrainian also queued
+        # the fern's open task texts (i18n.md section 5 rule 5), so the batch holds more than the diagnosis
         sources = texts_of(diagnose_output())
-        h.ai.script(
-            "translate",
-            ok(
-                TranslateOutput(
-                    items=tuple(
-                        TranslateItem(id=n, text=cyrillic(text))
-                        for n, text in enumerate(sources, start=1)
-                    )
-                )
-            ),
-        )
 
         # Anna's first card: saved, queued for Ukrainian, nothing translated yet, so the English text shows
         first = await triage_fern(anna, Language.uk)
@@ -234,7 +222,10 @@ async def test_a_diagnosis_is_translated_once_and_the_next_draw_is_ukrainian(
         assert h.ai.calls("translate") == 1
         sent = json.dumps(h.claude.requests[-1].body, ensure_ascii=False)
         assert all(text in sent for text in sources)  # English went out, as it was written
-        done = await h.query(select(TranslationRow))
+        done = [r for r in await h.query(select(TranslationRow)) if r.source in sources]
+        assert len(done) == len(
+            set(sources)
+        )  # care may queue more meanwhile; the diagnosis is all done
         assert all(r.text and CYRILLIC.search(r.text) for r in done)
 
         # her next draw is Ukrainian; Alex's stays English and no translate call is made for him

@@ -83,6 +83,11 @@ async def answer_about(
         except NotFound:
             await out.send(chat_id, View(text=line(lang, "gone")))
             return
+        if (
+            plant.archived_at is not None
+        ):  # a stale pick, photo or reply: an archived plant is not asked about
+            await out.send(chat_id, View(text=line(lang, "gone")))
+            return
         active = await store.active(actor.member_id)
         named = about_line(plant.nickname, lang) if plant.id != active else None
         target = TurnTarget(plant.id, named)

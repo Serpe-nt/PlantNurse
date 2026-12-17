@@ -908,8 +908,9 @@ class InventoryService:
                 canopy_width_m > 0 and math.isfinite(canopy_width_m)
             ):
                 raise ValidationFailed("canopy_width_m", "out_of_range")
-            if position is not None:
-                validate_position(geo.frame_of(room), position[0], position[1], height)
+            # an unknown position still gets the ceiling check: the floor corner stands in for it
+            x0, y0 = position or (0.0, 0.0)
+            validate_position(geo.frame_of(room), x0, y0, height)
             changes: dict[str, Any] = {
                 "canopy_height_m": height,
                 "height_preset": preset,
@@ -959,8 +960,8 @@ class InventoryService:
                     field="canopy_height_m",
                     position=position,
                 )
-            if position is not None:
-                validate_position(geo.frame_of(room), position[0], position[1], height)
+            x0, y0 = position or (0.0, 0.0)  # unknown position: the ceiling is still checked
+            validate_position(geo.frame_of(room), x0, y0, height)
             when = placement.effective_from or tx.now
             if when > tx.now + FUTURE_SLACK:
                 raise ValidationFailed("effective_from", "future")

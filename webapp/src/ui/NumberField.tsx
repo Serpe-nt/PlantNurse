@@ -1,6 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { t } from '../i18n';
+import { fmtNum, t } from '../i18n';
 
 interface Props {
   label: string;
@@ -14,14 +14,14 @@ interface Props {
 
 /** The number in `text` when it is a finite number, else null (an empty or half-typed field). */
 export function parseNumber(text: string): number | null {
-  const value = Number(text.trim().replace(',', '.'));
+  const value = Number(text.trim().replace(',', '.').replace('−', '-'));
   return text.trim() === '' || !Number.isFinite(value) ? null : value;
 }
 
 export function NumberField({ label, value, onChange, min, max, step = 1, unit }: Props): JSX.Element {
-  const [text, setText] = useState(value === null ? '' : String(value));
+  const [text, setText] = useState(value === null ? '' : fmtNum(value));
   useEffect(() => {
-    if (parseNumber(text) !== value) setText(value === null ? '' : String(value));
+    if (parseNumber(text) !== value) setText(value === null ? '' : fmtNum(value));
   }, [value]);
   const set = (next: string): void => {
     setText(next);
@@ -31,7 +31,7 @@ export function NumberField({ label, value, onChange, min, max, step = 1, unit }
     const base = value ?? 0;
     const next = Math.round((base + direction * step) / step) * step;
     const clamped = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, next));
-    set(String(Number(clamped.toFixed(6))));
+    set(fmtNum(Number(clamped.toFixed(6))));
   };
   return (
     <label class="field">

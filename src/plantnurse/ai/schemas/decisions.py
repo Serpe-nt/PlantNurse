@@ -23,6 +23,9 @@ REVIEW_IN_DAYS: Final = (1, 14)  # starting value: days to the next review
 AMOUNT_ML: Final = (0, 5_000)  # starting value: water amount
 MAX_EXTRA_TASKS: Final = 3  # starting value (the contract's 3; the brief said five)
 EXTRA_DUE_IN_DAYS: Final = (0, 30)  # starting value: each extra task's due_in_days
+COMPARE_TEXT_CHARS: Final = (
+    600  # starting value: photo_compare evidence and retake_hint (both reach one Telegram page)
+)
 # -------------------------------------------------------------------------------------------------
 
 
@@ -84,15 +87,25 @@ def clamp_decision() -> Postprocess:
 
 
 def clamp_compare() -> Postprocess:
-    """`inconclusive_reason` is `other` when the outcome is inconclusive and none is given, else None."""
+    """`inconclusive_reason` is `other` when the outcome is inconclusive and none is given, else None;
+    `evidence` and `retake_hint` to 600 characters, cut at a word with an ellipsis."""
 
     def run(parsed: BaseModel) -> tuple[BaseModel, tuple[str, ...]]:
         assert isinstance(parsed, CompareOutput)
+        clamps = Clamps()
         inconclusive = parsed.outcome is ComparisonOutcome.inconclusive
         reason = (parsed.inconclusive_reason or "other") if inconclusive else None
-        if reason == parsed.inconclusive_reason:
+        if reason != parsed.inconclusive_reason:
+            clamps.note("inconclusive_reason")
+        evidence = clamps.text("evidence", parsed.evidence, COMPARE_TEXT_CHARS)
+        hint = parsed.retake_hint
+        if hint is not None:
+            hint = clamps.text("retake_hint", hint, COMPARE_TEXT_CHARS)
+        fields = clamps.result()
+        if not fields:
             return parsed, ()
-        return parsed.model_copy(update={"inconclusive_reason": reason}), ("inconclusive_reason",)
+        update = {"inconclusive_reason": reason, "evidence": evidence, "retake_hint": hint}
+        return parsed.model_copy(update=update), fields
 
     return run
 

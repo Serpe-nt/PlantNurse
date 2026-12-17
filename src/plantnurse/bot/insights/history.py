@@ -33,7 +33,7 @@ from plantnurse.domain.bot_framework import (
     ScreenParams,
     View,
 )
-from plantnurse.domain.enums import CareKind, CareOrigin, Language, ReadingLevel
+from plantnurse.domain.enums import CareKind, CareOrigin, CheckKind, Language, ReadingLevel
 from plantnurse.domain.errors import NotFound, Refused
 from plantnurse.domain.ids import PlantId
 from plantnurse.domain.services import CareEntry, Reading, UndoTarget
@@ -86,7 +86,7 @@ async def entry_parts(
         label = _level_word(entry.level, lang)
         if wording is not None:
             label = next((a.label for a in wording.answers if a.level is entry.level), label)
-        what = COPY.t(lang, "history.soil", label=label)
+        what = COPY.t(lang, _CHECK_KEY.get(entry.check_kind, "history.soil"), label=label)
     else:
         what = COPY.t(lang, f"care.{entry.kind.value}")
         if entry.origin is CareOrigin.intake:
@@ -102,6 +102,12 @@ async def entry_parts(
         lang, "history.entry", what=what, when=when, who=who, recorded=recorded, voided=voided
     )
     return what, text
+
+
+_CHECK_KEY = {  # the other check kinds are soil checks
+    CheckKind.bark_weight: "history.bark",
+    CheckKind.reservoir: "history.reservoir",
+}
 
 
 def _level_word(level: ReadingLevel, lang: Language = Language.en) -> str:

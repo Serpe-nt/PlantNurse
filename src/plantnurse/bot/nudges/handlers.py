@@ -59,6 +59,7 @@ from plantnurse.domain.bot_framework import (
 from plantnurse.domain.enums import (
     CareKind,
     ChoreCadence,
+    ClaimState,
     Language,
     LazyFact,
     NudgeKind,
@@ -254,8 +255,13 @@ def build_router(rt: Nudges) -> Router:
                 await deps.tasks.claim(actor, oid)
                 notice = None
             except Refused:
-                who = await claimant_name(deps, await deps.tasks.get(oid), lang)
-                notice = COPY.t(lang, "note.on_it", who=who)
+                taken = await deps.tasks.get(oid)
+                if taken.claim is not None and taken.claim.state is ClaimState.expired_unconfirmed:
+                    notice = (
+                        None  # the card says "claimed, not confirmed"; "is on it" would not be true
+                    )
+                else:
+                    notice = COPY.t(lang, "note.on_it", who=await claimant_name(deps, taken, lang))
             except Conflict:
                 notice = None
             await tap.draw(oid, stay=False, notice=notice)
@@ -265,7 +271,11 @@ def build_router(rt: Nudges) -> Router:
                 await deps.tasks.snooze(actor, oid, tomorrow)
                 notice = None
             except (Refused, Conflict, ValidationFailed):
-                notice = COPY.t(lang, "line.snooze_refused")
+                again = await deps.tasks.get(
+                    oid
+                )  # a repeated tap finds it already snoozed: that is the first result
+                snoozed = again.state is TaskState.snoozed and again.snoozed_until == tomorrow
+                notice = None if snoozed else COPY.t(lang, "line.snooze_refused")
             await tap.draw(oid, stay=False, notice=notice)
         elif name == "too":
             await log_watering(deps, actor, occ, op)
@@ -540,10 +550,16 @@ def build_router(rt: Nudges) -> Router:
             await tap.list(COPY.t(lang, "line.cadence_gone"))
             return
         try:
-            nickname = (await deps.inventory.plant(callback_data.plant_id)).nickname
+            plant = await deps.inventory.plant(callback_data.plant_id)
         except NotFound:
             await tap.list(COPY.t(lang, "line.cadence_plant_gone"))
             return
+        if (
+            plant.added_at > nudge.created_at
+        ):  # a new plant reusing a purged one's ID: not what was asked
+            await tap.list(COPY.t(lang, "line.cadence_gone"))
+            return
+        nickname = plant.nickname
         who = f"{chore_word(kind, lang).capitalize()} ({nickname})"
         key = answer_key(callback_data.plant_id, kind)
         before = await answered_code(rt, callback_data.plant_id, kind)  # also an answer from Chores
@@ -555,11 +571,18 @@ def build_router(rt: Nudges) -> Router:
                 won = await deps.state.set_if_absent(session, key, callback_data.act)
             if not won:
                 before = await answered_code(rt, callback_data.plant_id, kind)
+                if (
+                    before is None and key not in rt.mem.cadence_inflight
+                ):  # a claim with no engine answer and no call under way (a crash): take it over
+                    async with rt.container.db.transaction() as session:
+                        await deps.state.delete(session, key)
+                        won = await deps.state.set_if_absent(session, key, callback_data.act)
         if not won:
             said = said_word(lang, before)
             await tap.list(COPY.t(lang, "cadence.stale", who=who, said=said))
             return
         refusal = None
+        rt.mem.cadence_inflight.add(key)
         try:
             await deps.engine.set_chore_cadence(actor, callback_data.plant_id, kind, cadence)
         except PermissionDenied:
@@ -572,6 +595,8 @@ def build_router(rt: Nudges) -> Router:
             async with rt.container.db.transaction() as session:
                 await deps.state.delete(session, key)
             raise
+        finally:
+            rt.mem.cadence_inflight.discard(key)
         if refusal is not None:
             async with rt.container.db.transaction() as session:  # the engine refused: still open
                 await deps.state.delete(session, key)
@@ -584,6 +609,7 @@ def build_router(rt: Nudges) -> Router:
         query: CallbackQuery, callback_data: NaCq, actor: Actor, ctx: ScreenContext, nav: Navigator
     ) -> None:
         tap = await tap_of(rt, query, actor, ctx, nav)
+        notice: str | None = None
         try:
             occ = await tap.deps.tasks.get(callback_data.occurrence_id)  # NotFound: handled below
             if callback_data.act == "yes" and occ.state is TaskState.superseded:
@@ -598,13 +624,25 @@ def build_router(rt: Nudges) -> Router:
                 await tap.deps.tasks.answer_claim(
                     actor, callback_data.occurrence_id, watered=callback_data.act == "yes"
                 )
-        except (Refused, Conflict, PermissionDenied, NotFound) as exc:
+        except Refused as exc:
+            logger.info("claim answer refused", extra={"error_type": type(exc).__name__})
+            if exc.code == "no_claim" and callback_data.act == "yes":
+                # the claim was dropped (snoozed, done, cancelled): "Yes, watered" is still real care
+                try:
+                    occ = await tap.deps.tasks.get(callback_data.occurrence_id)
+                    await log_watering(
+                        tap.deps, actor, occ, op_id("tg", tap.chat, tap.mid, occ.id, "cq")
+                    )
+                    notice = COPY.t(tap.lang, "line.thanks_recorded")
+                except (Refused, Conflict, PermissionDenied, NotFound) as inner:
+                    logger.info("watering not recorded", extra={"error_type": type(inner).__name__})
+        except (Conflict, PermissionDenied, NotFound) as exc:
             logger.info("claim answer refused", extra={"error_type": type(exc).__name__})
         if tap.page is not None:
             nudge = await tap.deps.nudge_store.get(tap.page.nudge_id)
             if nudge.kind is NudgeKind.claim_question and isinstance(
                 nudge.content, ClaimQuestionContent
             ):
-                await show_list(rt, tap.page, actor)
+                await show_list(rt, tap.page, actor, notice=notice)
 
     return router

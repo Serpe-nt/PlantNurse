@@ -150,6 +150,7 @@ async def data_text(deps: BotDeps, lang: Language = Language.en) -> str:
             "",
             COPY.t(lang, "help.data.where"),
             esc(COPY.t(lang, "help.providers")),
+            esc(await deps.art.disclosure(lang=lang) or COPY.t(lang, "help.meta")),
             esc(state),
             "",
             COPY.t(lang, "help.data.deleting"),

@@ -104,14 +104,12 @@ def where_of(room: Room, spot: RatedSpot) -> Where:
             ),
         )
     facing = compass8(wall_azimuth(room.rotation_deg, win.wall)).value
-    same = sorted(
-        (
-            w
-            for w in room.windows
-            if compass8(wall_azimuth(room.rotation_deg, w.wall)).value == facing
-        ),
-        key=lambda w: (_lateral(room, w, *_centre(room, w)), w.id),
-    )
+    same = [
+        w for w in room.windows if compass8(wall_azimuth(room.rotation_deg, w.wall)).value == facing
+    ]
+    # one fixed reference window, so the order is the position along the wall, left to right
+    ref = same[0]
+    same.sort(key=lambda w: (_lateral(room, ref, *_centre(room, w)), w.id))
     number = same.index(win) + 1 if len(same) > 1 else None
     metres = 0.0
     if spot.spot.kind is HeatmapSpotKind.sill:

@@ -46,6 +46,14 @@ class Slot:
     day: date  # the local date it belongs to
 
 
+def _open(row: JobRunRow) -> bool:
+    """A record that may still run: running, or interrupted with an attempt left (a crash between the
+    two writes of a retry must not lose it)."""
+    return row.outcome is JobOutcome.running or (
+        row.outcome is JobOutcome.interrupted and row.attempts < JOB_MAX_ATTEMPTS
+    )
+
+
 def local_instant(zone: ZoneInfo, day: date, at: time) -> datetime:
     """A local wall time as UTC: a time the clock skips runs at the next valid minute, a time that
     occurs twice runs at its first occurrence."""
@@ -211,7 +219,7 @@ class JobRunnerImpl:
         if slot is None or now < slot.scheduled or slot.key in self._active:
             return
         existing = await self._record(slot.key)
-        if existing is not None and existing.outcome is not JobOutcome.running:
+        if existing is not None and not _open(existing):
             return
         if existing is not None and existing.attempts >= JOB_MAX_ATTEMPTS:
             await self._finish(
@@ -247,8 +255,6 @@ class JobRunnerImpl:
                     )
                 )
             else:  # a run a restart left running: interrupted, retried once
-                if retry:  # the death of the earlier attempt is history, not overwritten
-                    row.note = f"attempt {row.attempts} was interrupted; retried"
                 row.attempts += 1 if retry else 0
                 row.started_at = now
                 row.finished_at = None
@@ -272,6 +278,11 @@ class JobRunnerImpl:
         """Start the job; wait for it up to the foreground budget (all the way when `wait`)."""
         key = slot.key if slot else job.name
         if slot is not None:
+            if retry:  # the death of the earlier attempt is recorded, then the retry starts
+                row = await self._record(slot.key)
+                if row is not None and row.outcome is JobOutcome.running:
+                    note = f"attempt {row.attempts} was interrupted; retried"
+                    await self._finish(slot.key, JobOutcome.interrupted, now, note)
             await self._begin(job, slot, now, retry)
         task = asyncio.create_task(self._execute(job, slot, now))
         self._active[key] = task
@@ -322,7 +333,7 @@ class JobRunnerImpl:
             day = now.astimezone(zone).date()
             slot = Slot(f"{job.name}:{day.isoformat()}", now, day)
         existing = await self._record(slot.key)
-        if existing is not None and existing.outcome is not JobOutcome.running:
+        if existing is not None and not _open(existing):
             return existing.outcome  # type: ignore[no-any-return]
         running = self._active.get(slot.key)
         if running is None and existing is not None and existing.attempts >= JOB_MAX_ATTEMPTS:

@@ -272,7 +272,7 @@ async def claim_view(c: Ctx, nudge: Nudge) -> View:
             rows=(
                 (
                     Button(
-                        label=COPY.t(lang, "btn.already"),
+                        label=COPY.t(lang, "btn.already_refilled" if refill else "btn.already"),
                         intent=ButtonIntent.done,
                         callback_data=NaCq(act="yes", occurrence_id=occ.id).pack(),
                     ),

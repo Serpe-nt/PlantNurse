@@ -361,6 +361,25 @@ async def add_reading(
     )
 
 
+async def reseat_must_do(
+    tx: Tx, plant: PlantRow, guard: CareGuard, today: date
+) -> OccurrenceId | None:
+    """After an undo cancelled a ready reading's watering: if the plant's current reading (the
+    latest not voided) is still ready, its must-do watering is opened again, keyed to that reading."""
+    stmt = (
+        select(SoilReadingRow)
+        .where(SoilReadingRow.plant_id == plant.id, SoilReadingRow.voided_at.is_(None))
+        .order_by(SoilReadingRow.happened_at.desc(), SoilReadingRow.id.desc())
+        .limit(1)
+    )
+    latest = (await tx.session.execute(stmt)).scalar_one_or_none()
+    if latest is None or not latest.ready:
+        return None
+    if not await guard.water_allowed(PlantId(plant.id), with_reading=reading_of(latest)):
+        return None
+    return await _open_must_do(tx, plant, latest, today)
+
+
 async def _open_must_do(
     tx: Tx, plant: PlantRow, reading: SoilReadingRow, today: date
 ) -> OccurrenceId:

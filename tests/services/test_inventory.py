@@ -603,3 +603,58 @@ async def test_the_sill_stand_uses_the_nearest_window_and_caps_at_the_room_heigh
     assert (
         capped is not None and capped.canopy_height_m == both.height_m
     )  # 3.8 capped at the 2.6 m ceiling
+
+
+@pytest.mark.parametrize("height", [1e9, float("inf")])
+async def test_a_canopy_height_is_bounded_even_when_the_position_is_unknown(
+    world: World, height: float
+) -> None:
+    room = await study(world)
+    new = NewPlant(room_id=room.id, nickname="Fern")
+    plant = await world.inventory.create_plant(world.admin, new)
+    assert plant.placement is not None and plant.placement.x_m is None
+    exact = PlacementInput(
+        room_id=room.id,
+        x_m=None,
+        y_m=None,
+        height_preset=HeightPreset.exact,
+        canopy_height_m=height,
+    )
+    with pytest.raises(ValidationFailed):
+        await world.inventory.place(world.admin, plant.id, exact)
+    with pytest.raises(ValidationFailed):
+        await world.inventory.set_height(world.admin, plant.id, HeightPreset.exact, height)
+
+
+async def test_a_canopy_above_the_ceiling_is_refused_with_an_unknown_position(
+    world: World,
+) -> None:
+    room = await study(world)
+    plant = await world.inventory.create_plant(world.admin, NewPlant(room_id=room.id, nickname="F"))
+    with pytest.raises(ValidationFailed) as err:
+        await world.inventory.set_height(
+            world.admin, plant.id, HeightPreset.exact, room.height_m + 1
+        )
+    assert (err.value.field, err.value.reason) == ("canopy_height_m", "exceeds_ceiling")
+    ok = await world.inventory.set_height(world.admin, plant.id, HeightPreset.exact, 1.2)
+    assert ok.canopy_height_m == 1.2
+
+
+async def test_a_window_id_may_appear_once_in_a_saved_room(world: World) -> None:
+    room = await world.inventory.room(room_of(world, "bedroom"))
+    geometry = geometry_of(room)
+    first = geometry.windows[0].model_copy(update={"offset_m": 0.0, "width_m": 0.2})
+    twin = first.model_copy(update={"offset_m": 0.4})
+    assert twin.id == first.id and twin.id is not None
+    geometry = geometry.model_copy(update={"windows": (first, *geometry.windows[1:])})
+    with pytest.raises(ValidationFailed) as err:
+        await world.inventory.save_room(
+            world.admin,
+            room.id,
+            room.revision,
+            geometry.model_copy(update={"windows": (*geometry.windows, twin)}),
+        )
+    assert (err.value.field, err.value.reason) == (
+        f"windows[{len(geometry.windows)}].id",
+        "duplicate_window",
+    )

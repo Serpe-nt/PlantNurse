@@ -8,12 +8,12 @@ from plantnurse.bot.plants.copy import COPY, EN
 
 IDENTIFY_MAX_PHOTOS: Final = 3  # photos sent for identification; more and the member picks
 EARLIER_TODAY_HOURS: Final = 3  # "earlier today" is this many hours ago, never before midnight
-YESTERDAY_HOURS: Final = 24  # "yesterday" is this many hours ago
 WALK_PAGE_CHARS: Final = 3000  # rendered text budget of one soil-walk page, below the 4,096 limit
 WALK_PAGE_PLANTS: Final = (
     8  # plants on one soil-walk page, so the keyboard stays well under 100 buttons
 )
 PHOTOS_PER_PAGE: Final = 1  # one photo per page: the photo is the screen
+PHOTOS_ALL: Final = 10_000  # the protocol has no count call: ask for more than a plant can have
 SEVERITY_PAGE: Final = 8  # plants per page of the triage list
 DIAGNOSIS_MAX_PHOTOS: Final = 3  # photos sent with one diagnosis
 PHOTO_PRIORITY: Final = (

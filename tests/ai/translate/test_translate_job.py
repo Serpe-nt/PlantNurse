@@ -235,7 +235,10 @@ async def test_a_timeout_counts_one_try_for_each_item_of_the_batch(
     if alone:  # the batch answers with one bad item; its retry alone times out
         fake.script("translate", answer(GOOD_WATER, LONG))
         fake.script("translate", timeout())
-        expected = [(GOOD_WATER, 1), (None, 2)]
+        expected = [
+            (GOOD_WATER, 1),
+            (None, 1),
+        ]  # one try, not two: nothing is counted before the call
     else:
         fake.script("translate", timeout())
         expected = [(None, 1), (None, 1)]
@@ -357,4 +360,7 @@ async def test_an_outage_on_a_retry_keeps_the_paid_for_items_after_it(
     fake.script("translate", unavailable())  # the retry of item 1 alone meets an outage
     report = await translations.run_job()
     assert report.stopped and report.translated == 1
-    assert [(r.text, r.attempts) for r in await rows(db)] == [(None, 1), (GOOD_MIST, 1)]
+    assert [(r.text, r.attempts) for r in await rows(db)] == [
+        (None, 0),
+        (GOOD_MIST, 1),
+    ]  # an outage costs no try

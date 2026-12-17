@@ -197,13 +197,15 @@ def feed_verdict(
     restricted = status in TROUBLE_STATUSES or dormant
     if not restricted:
         return FeedVerdict(FeedAdvice.full, None)
-    if medium is GrowingMedium.clay_pebbles_reservoir:
-        return FeedVerdict(FeedAdvice.half, None)  # the dilute nutrients with every refill
-    if diagnosis is not None:
+    if diagnosis is not None:  # rule 8 (a) applies to every medium, reservoirs included
         content = diagnosis.content
         rotten = any(c.issue is IssueKey.overwatering_or_root_rot for c in content.causes)
         if content.nutrient_deficiency and content.roots_sound is not False and not rotten:
             return FeedVerdict(FeedAdvice.half, None)
+    if medium is GrowingMedium.clay_pebbles_reservoir:
+        return FeedVerdict(
+            FeedAdvice.held, "feed.reservoir"
+        )  # rule 8 (b): with a refill only, no chore
     return FeedVerdict(FeedAdvice.held, "feed.dormant" if dormant else "feed.trouble")
 
 

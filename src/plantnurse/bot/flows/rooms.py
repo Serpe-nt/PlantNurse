@@ -308,6 +308,10 @@ def register(ext: BotExtensions) -> None:
         deps: BotDeps,
         ctx: ScreenContext,
     ) -> None:
+        current = await nav.current()
+        if current is None or current.name != "room_setup":  # a button of a finished or left wizard
+            await nav.refresh(notice=copy_line(ctx.lang, "stale_button"))
+            return
         draft = dict((await state.get_data()).get("room", {}))
         try:
             apply_answer(draft, callback_data.question, callback_data.value, ctx.lang)

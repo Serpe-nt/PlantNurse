@@ -183,7 +183,7 @@ class Deps:
     ) -> Occurrence:
         """One occurrence by the system actor with the engine's window; the key makes a repeat harmless."""
         window = await self.engine.window_for(kind, origin, plant_id, due_on)
-        return await self.tasks.create(
+        created = await self.tasks.create(
             SYSTEM,
             NewOccurrence(
                 plant_id=plant_id,
@@ -198,6 +198,18 @@ class Deps:
                 payload=payload,
             ),
         )
+        await self._queue_payload_text(payload)
+        return created
+
+    async def _queue_payload_text(self, payload: Mapping[str, Any] | None) -> None:
+        """Queue the stored English payload text for every other language a member reads (i18n.md 5 rules 5, 8)."""
+        text = payload.get("text") if payload else None
+        found = self.translations
+        if not isinstance(text, str) or not text or found is None or not self.c.has(Users):
+            return
+        langs = {m.language for m in await self.users.members()} - {Language.en}
+        for lang in sorted(langs, key=lambda language: language.value):
+            await found.request(lang, [text])
 
     async def occurrence_id(self, *args: Any, **kwargs: Any) -> OccurrenceId:
         return (await self.occurrence(*args, **kwargs)).id

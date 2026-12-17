@@ -24,9 +24,10 @@ def outdoor_point_of(room: Room, placement: Placement) -> OutdoorPoint | None:
     if setup is None or placement.y_m is None:
         return None
     canopy = placement.canopy_height_m
+    # A slab plane at or below the canopy never shades the plant (section 2.8: a plane at z = slab_height).
     slab = (
-        OutdoorSlab(max(setup.slab_height_m - canopy, 0.0), setup.slab_depth_m)
-        if setup.slab_above
+        OutdoorSlab(setup.slab_height_m - canopy, setup.slab_depth_m)
+        if setup.slab_above and setup.slab_height_m > canopy
         else None
     )
     railing = (

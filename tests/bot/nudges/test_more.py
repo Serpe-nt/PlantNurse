@@ -180,8 +180,8 @@ async def test_a_purged_plant_closes_its_list_and_shows_the_page_not_an_empty_li
     await runner.world.services.inventory.purge(
         runner.actor("alex", Role.admin), runner.plant("monstera")
     )
-    await runner.emit()
-    await runner.tap(HELPER, "Check for pests")  # a button of the list that is stale now
+    # the purge news has not reached the copy yet, so its button is stale (the redraw is in test_q7a)
+    await runner.tap(HELPER, "Check for pests", emit=False)
     text = runner.text(HELPER)
     assert GONE_LINE in text and "More for" not in text  # nothing of it is left: the page itself
     assert text.count("<b>Monstera</b>") == 0

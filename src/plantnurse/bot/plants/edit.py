@@ -10,6 +10,7 @@ from aiogram.types import CallbackQuery, Message
 
 from plantnurse.bot.plants.callbacks import EdCb
 from plantnurse.bot.plants.common import FlowStore, make_router
+from plantnurse.bot.plants.constants import NAME_MAX
 from plantnurse.bot.plants.copy import COPY
 from plantnurse.bot.plants.lazy import intake_button
 from plantnurse.bot.plants.states import EditStates
@@ -311,6 +312,9 @@ def build_router() -> Any:
         name = (message.text or "").strip()
         if plant_id is None or not name:
             await nav.refresh(notice=COPY.t(ctx.lang, "line.unknown_name"))
+            return
+        if len(name) > NAME_MAX:  # the card draws the name in full: it must always fit
+            await nav.refresh(notice=COPY.t(ctx.lang, "line.name_too_long"))
             return
         key: SpeciesKey | None = None
         try:

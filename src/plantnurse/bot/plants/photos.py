@@ -21,7 +21,7 @@ from plantnurse.bot.plants.common import (
     photo_part,
     set_marker,
 )
-from plantnurse.bot.plants.constants import PHOTOS_PER_PAGE
+from plantnurse.bot.plants.constants import PHOTOS_ALL, PHOTOS_PER_PAGE
 from plantnurse.bot.plants.copy import COPY
 from plantnurse.bot.registry import registry_of
 from plantnurse.bot.ui.callbacks import screen_button
@@ -152,7 +152,7 @@ class PhotosScreen(Screen[PagedPlantParams]):
                 reg, COPY.t(lang, "photo.new_btn"), "new_photo", PlantParams(plant_id=plant.id)
             ),
         )
-        attachments = await deps.photos.attachments(plant.id, limit=50)
+        attachments = await deps.photos.attachments(plant.id, limit=PHOTOS_ALL)
         if not attachments:
             return View(text=f"{head}\n{COPY.t(lang, 'photo.none')}", rows=(add,))
         page = paginate(attachments, params.page, PHOTOS_PER_PAGE)

@@ -458,6 +458,7 @@ export const en = {
   'ed.wallAFaces': 'Wall A faces {compass}',
   'ed.needName': 'The room needs a name.',
   'ed.needSize': 'The room needs a width, a depth and a height.',
+  'ed.sizeTooLarge': 'The room is too big: keep each size under 1000 m.',
   'ed.plantOutside': '{name} is outside the floor.',
   'ed.plantTaller': '{name} is taller than the room.',
   'ed.posNotSet': 'position not set',

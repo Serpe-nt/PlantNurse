@@ -6,7 +6,7 @@ import hashlib
 import io
 import logging
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -16,7 +16,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.methods import GetFile
 from aiogram.types import CallbackQuery, Message, TelegramObject
 
-from plantnurse.bot.plants.constants import EARLIER_TODAY_HOURS, MARKERS, YESTERDAY_HOURS
+from plantnurse.bot.plants.constants import EARLIER_TODAY_HOURS, MARKERS
 from plantnurse.bot.plants.copy import COPY
 from plantnurse.bot.plants.states import GROUP_SCREENS
 from plantnurse.bot.storage import SqliteStorage
@@ -28,7 +28,7 @@ from plantnurse.bot.ui.theme import TASK_MARK
 from plantnurse.container import Container
 from plantnurse.domain.bot_framework import BotDeps
 from plantnurse.domain.engine import GuardedAdvice
-from plantnurse.domain.enums import DecisionAction, Language, TaskKind
+from plantnurse.domain.enums import DecisionAction, GrowingMedium, Language, TaskKind
 from plantnurse.domain.errors import ValidationFailed
 from plantnurse.domain.ids import MemberId
 from plantnurse.i18n import fmt_date, labelled_estimate
@@ -138,7 +138,10 @@ def when_to_time(code: str, now: datetime, zone: str) -> datetime | None:
     if code == "earlier":
         midnight = now.astimezone(ZoneInfo(zone)).replace(hour=0, minute=0, second=0, microsecond=0)
         return max(now - timedelta(hours=EARLIER_TODAY_HOURS), midnight)
-    return now - timedelta(hours=YESTERDAY_HOURS)
+    # the same wall-clock time on the previous household calendar day, not 24 absolute hours (DST)
+    local = now.astimezone(ZoneInfo(zone))
+    wall = local.replace(tzinfo=None) - timedelta(days=1)
+    return wall.replace(tzinfo=local.tzinfo).astimezone(UTC)
 
 
 async def member_name(deps: BotDeps, member_id: MemberId | None, lang: Language) -> str:
@@ -147,10 +150,15 @@ async def member_name(deps: BotDeps, member_id: MemberId | None, lang: Language)
     return (await deps.users.member(member_id)).display_name
 
 
-def advice_lines(advice: GuardedAdvice, lang: Language = Language.en) -> list[str]:
+def advice_lines(
+    advice: GuardedAdvice, lang: Language = Language.en, medium: GrowingMedium | None = None
+) -> list[str]:
     """The current advice in a few lines; every sentence comes from the engine or care advisor."""
     head = COPY.t(
-        lang, "advice.now", mark=TASK_MARK[TaskKind.water], action=action_word(lang, advice.action)
+        lang,
+        "advice.now",
+        mark=TASK_MARK[TaskKind.water],
+        action=action_word(lang, advice.action, medium),
     )
     if advice.next_on is not None:
         head += f" · {labelled_estimate(lang, fmt_date(lang, advice.next_on))}"

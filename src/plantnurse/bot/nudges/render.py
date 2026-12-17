@@ -500,7 +500,7 @@ async def walk_shown(c: Ctx, unit: Unit) -> Shown | None:
 async def more_shown(c: Ctx, unit: Unit, *, force_open: bool = False) -> Shown | None:
     """The line for a plant's More button; force_open sizes the longest form."""
     assert unit.more is not None
-    total = left = 0
+    total = left = done = 0
     for item in unit.more.items:
         try:
             occ = await c.occ(item.occurrence_id)
@@ -508,20 +508,27 @@ async def more_shown(c: Ctx, unit: Unit, *, force_open: bool = False) -> Shown |
             continue
         total += 1
         left += occ.state in OPEN
+        done += occ.state is TaskState.done
     try:
         name = (await c.plant(unit.more.plant_id)).nickname
     except NotFound:
         return None
     if not total:
         return None
-    if force_open:
-        total, left = max(total, 2), 1
-    if left == 0:
+    if force_open:  # the longest form: withdrawn ones behind it, some done
+        total, left, done = max(total, 2), 0, 1
+    if left == 0 and done == total:
         text = COPY.n(c.lang, "more.all_done", total, name=esc(name))
+    elif left == 0:  # withdrawn items were never done: say so, and count only the done ones
+        text = COPY.n(c.lang, "more.gone", total - done, mark=MORE_MARK, name=esc(name))
+        if done:
+            text += COPY.t(c.lang, "more.done_of", done=done, total=total)
     else:
         text = COPY.n(c.lang, "more.open", left, mark=MORE_MARK, name=esc(name))
-        if left < total:
-            text += COPY.t(c.lang, "more.done_of", done=total - left, total=total)
+        if done:
+            text += COPY.t(c.lang, "more.done_of", done=done, total=total)
+    if force_open:
+        left = 1  # sized as the gone form, drawn as an open line's keyboard
     return Shown(unit, [text], None, name, left > 0, left)
 
 
@@ -577,12 +584,13 @@ async def answered_code(rt: Nudges, plant_id: PlantId, kind: TaskKind) -> str | 
     """The answer given to a plant's cadence question of this kind; one answer shows in every copy."""
     async with rt.container.db.session() as session:
         found = await rt.deps.state.get(session, answer_key(plant_id, kind))
-    if isinstance(found, str):
-        return found
-    # an answer given on the Chores screen is the engine's alone: its cadence says which one it was
+    # the engine's flag is the truth: a claim it never saw (a crash before its write) is no answer
     try:
         if not await rt.deps.engine.cadence_answered(plant_id, kind):
             return None
+        if isinstance(found, str):
+            return found
+        # an answer given on the Chores screen is the engine's alone: its cadence says which one it was
         set_to = (await rt.deps.engine.chore_cadences(plant_id)).get(kind)
     except NotFound:
         return None
@@ -786,6 +794,7 @@ async def undo_rows(c: Ctx, shown: list[Shown]) -> list[tuple[Button, ...]]:
     deps, now = c.deps, c.deps.clock.now()
     out: list[Button] = []
     batches: set[str] = set()
+    records: set[tuple[str, int]] = set()  # one care entry can resolve several shown items
     for s in shown:
         occ = s.occ
         if occ is None or occ.state is not TaskState.done or occ.resolved_at is None:
@@ -803,6 +812,9 @@ async def undo_rows(c: Ctx, shown: list[Shown]) -> list[tuple[Button, ...]]:
             ref = (occ.resolved_record or "").split(":", 1)
             if len(ref) != 2 or ref[0] not in ("care", "reading", "growth") or not ref[1].isdigit():
                 continue
+            if (ref[0], int(ref[1])) in records:
+                continue
+            records.add((ref[0], int(ref[1])))
             target = UndoTarget(kind=ref[0], id=int(ref[1]))
             data = NaUndo(kind=ref[0], target_id=int(ref[1])).pack()
             label = (

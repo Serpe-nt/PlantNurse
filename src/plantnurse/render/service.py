@@ -11,7 +11,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -93,6 +94,16 @@ def build_spec(kind: RenderKind, data: BaseModel, lang: Language = Language.en) 
     raise TypeError(f"no renderer for {type(data).__name__} ({kind.value})")
 
 
+@dataclass(eq=False)
+class _Job:
+    """A draw in progress; a delete or purge handled meanwhile marks it dead (rule 12)."""
+
+    kind: RenderKind
+    plant_id: int | None
+    attachments: frozenset[int]
+    dead: bool = False
+
+
 class RenderService:
     def __init__(
         self,
@@ -108,26 +119,32 @@ class RenderService:
         self._store = RenderStore(db, clock)
         self._resolver = Resolver(clock, ports)
         self._slots = asyncio.Semaphore(concurrency)
+        self._jobs: list[_Job] = []
         self.rasterise: Rasterise = rasterise  # the one drawing call; tests wrap it to count draws
 
     # -- the protocol ------------------------------------------------------------------------
 
     async def plant_card(self, plant_id: PlantId, *, lang: Language = Language.en) -> RenderResult:
-        resolved = await self._resolver.plant_card(plant_id)
-        return await self._serve(RenderKind.plant_card, resolved, lang)
+        return await self._serve_fresh(
+            RenderKind.plant_card, lambda: self._resolver.plant_card(plant_id), lang
+        )
 
     async def room_map(self, room_id: RoomId, *, lang: Language = Language.en) -> RenderResult:
-        return await self._serve(RenderKind.room_map, await self._resolver.room_map(room_id), lang)
+        return await self._serve_fresh(
+            RenderKind.room_map, lambda: self._resolver.room_map(room_id), lang
+        )
 
     async def sun_chart(self, plant_id: PlantId, *, lang: Language = Language.en) -> RenderResult:
-        resolved = await self._resolver.sun_chart(plant_id)
-        return await self._serve(RenderKind.sun_chart, resolved, lang)
+        return await self._serve_fresh(
+            RenderKind.sun_chart, lambda: self._resolver.sun_chart(plant_id), lang
+        )
 
     async def health_timeline(
         self, plant_id: PlantId, days: int = 90, *, lang: Language = Language.en
     ) -> RenderResult:
-        resolved = await self._resolver.health_timeline(plant_id, days)
-        return await self._serve(RenderKind.health_timeline, resolved, lang)
+        return await self._serve_fresh(
+            RenderKind.health_timeline, lambda: self._resolver.health_timeline(plant_id, days), lang
+        )
 
     async def set_file_id(self, key: str, file_id: str) -> None:
         await self._store.set_file_id(key, file_id)
@@ -148,8 +165,32 @@ class RenderService:
             telegram_file_id=file_id,
         )
 
+    async def _serve_fresh(
+        self, kind: RenderKind, resolve: Callable[[], Awaitable[Resolved]], lang: Language
+    ) -> RenderResult:
+        """Resolve and serve; when a photo was deleted during the draw its image is gone, so resolve
+        again (the input no longer holds the photo) and draw once more."""
+        result = await self._serve(kind, await resolve(), lang)
+        if not result.path.exists():
+            result = await self._serve(kind, await resolve(), lang)
+        return result
+
     async def _serve(
         self, kind: RenderKind, resolved: Resolved, lang: Language = Language.en
+    ) -> RenderResult:
+        job = _Job(
+            kind,
+            None if resolved.plant_id is None else int(resolved.plant_id),
+            frozenset(int(a) for a in resolved.attachments),
+        )
+        self._jobs.append(job)
+        try:
+            return await self._serve_job(kind, resolved, lang, job)
+        finally:
+            self._jobs.remove(job)
+
+    async def _serve_job(
+        self, kind: RenderKind, resolved: Resolved, lang: Language, job: _Job
     ) -> RenderResult:
         key = cache_key(kind, resolved.data, lang)
         entry = await self._store.get(key)
@@ -177,6 +218,9 @@ class RenderService:
             )
         else:
             await self._store.touch(key)
+        if job.dead:  # a delete or purge was handled while this drew: nothing of it may stay
+            path.unlink(missing_ok=True)
+            await self._store.remove([key])
         return self._result(kind, key, path, entry.telegram_file_id if entry else None)
 
     def _path(self, entry: Entry) -> Path:
@@ -194,10 +238,14 @@ class RenderService:
 
     async def on_photo_deleted(self, event: PhotoDeletedEvent) -> None:
         gone = int(event.attachment_id)
+        for job in self._jobs:
+            job.dead = job.dead or gone in job.attachments
         await self._drop([e for e in await self._store.all() if gone in e.attachment_ids])
 
     async def on_plant_purged(self, event: PlantPurgedEvent) -> None:
         purged = int(event.plant_id)
+        for job in self._jobs:
+            job.dead = job.dead or job.plant_id == purged or job.kind is RenderKind.room_map
         await self._drop(
             [
                 e

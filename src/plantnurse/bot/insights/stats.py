@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from datetime import date
 from enum import StrEnum
 
@@ -49,9 +48,8 @@ def percent(ratio: float, lang: Language = Language.en) -> str:
 
 
 def count(n: int, lang: Language = Language.en) -> str:
-    """A whole number with a thousands separator: a comma in English, a no-break space in Ukrainian."""
-    sep = "," if lang is Language.en else chr(0xA0)
-    return re.sub(r"(?<=\d)(?=(\d{3})+$)", sep, str(n))
+    """A whole number; i18n.md 2.5: no thousands separator in either language."""
+    return fmt_number(lang, n, 0)
 
 
 def words(code: object, lang: Language = Language.en, kind: str = "") -> str:

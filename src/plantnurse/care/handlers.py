@@ -174,15 +174,25 @@ class Handlers:
         marker = f"weather_episode:{plant_id}:{alert.kind.value}"
         now = self.d.now()
         last = await self.d.sget(marker)
-        key: str = alert.key
-        if alert.first_hour_end - timedelta(hours=1) <= now and isinstance(last, dict):
+        recorded: str | None = None
+        if isinstance(last, dict):
             last_key, last_at = last.get("key"), last.get("at")
             if (
                 isinstance(last_key, str)
                 and isinstance(last_at, str)
                 and now - datetime.fromisoformat(last_at) <= k.WEATHER_ALERT_EPISODE_STALE
             ):
-                key = last_key
+                recorded = last_key
+        started = alert.first_hour_end - timedelta(hours=1) <= now
+        if recorded is not None and (
+            started or recorded == alert.key or recorded.startswith(f"{alert.key}.")
+        ):
+            key = recorded  # the running episode, perhaps with a ".n" suffix
+        else:
+            # a new episode whose date key an ended one used: the first free ".n" (care-advisor.md 9)
+            key, n = alert.key, 2
+            while await self.d.sget(f"weather_alert:{key}") is not None:
+                key, n = f"{alert.key}.{n}", n + 1
         await self.d.sset(marker, {"key": key, "at": now.isoformat()})
         return key
 

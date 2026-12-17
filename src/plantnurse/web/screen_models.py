@@ -305,6 +305,9 @@ class Composer:
         if claim is not None and claim.state is ClaimState.released:
             claim = None  # a released claim is history, not "<name> is on it"
         active = claim is not None and claim.state is ClaimState.active
+        # a claim of someone else, active or unconfirmed, is never taken over (care-rules 9.5); the claimant
+        # may renew once it ran out, and has "release" while it runs
+        claimable = claim is None or (claim.member_id == self.actor.member_id and not active)
         room = (await self.rooms()).get(plant.placement.room_id) if plant.placement else None
         return OccurrenceItem(
             occurrence_id=occurrence.id,
@@ -322,7 +325,7 @@ class Composer:
             care_state_revision=plant.care_state_revision,
             responses=response_options(kind, wording, self.lang),
             snooze_to=tomorrow if limit is not None and tomorrow <= limit else None,
-            can_claim=kind in WATERING_KINDS and not active,
+            can_claim=kind in WATERING_KINDS and claimable,
             can_release_claim=claim is not None
             and active
             and claim.member_id == self.actor.member_id,

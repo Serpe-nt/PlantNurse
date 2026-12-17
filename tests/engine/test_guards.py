@@ -264,7 +264,8 @@ async def test_feeding_rules(bare_world: EngineWorld) -> None:
     reservoir = await w.new_plant(
         medium=GrowingMedium.clay_pebbles_reservoir, status=PlantStatus.stressed
     )
-    assert (await w.engine.guarded_advice(reservoir)).feed is FeedAdvice.half
+    # rule 8 (b): nutrients only with a refill, so no standalone feeding for a restricted reservoir plant
+    assert (await w.engine.guarded_advice(reservoir)).feed is FeedAdvice.held
 
 
 # -- every guard against an advisor that says the opposite -------------------------------------

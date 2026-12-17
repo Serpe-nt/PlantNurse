@@ -10,7 +10,7 @@ from plantnurse.domain.actor import Actor
 from plantnurse.domain.errors import Conflict, ValidationFailed
 from plantnurse.domain.ids import RoomId
 from plantnurse.domain.services import Inventory
-from plantnurse.web.deps import current_actor, provide
+from plantnurse.web.deps import admin_only, provide
 from plantnurse.web.geometry_models import (
     RoomOut,
     RoomSaveIn,
@@ -47,7 +47,7 @@ async def read_room(
 async def save_room(
     room_id: BoundedId,
     body: RoomSaveIn,
-    actor: Annotated[Actor, Depends(current_actor)],
+    actor: Annotated[Actor, Depends(admin_only("save_room"))],
     inventory: Annotated[Inventory, Depends(provide(Inventory))],
 ) -> RoomOut:
     rid = RoomId(room_id)

@@ -28,6 +28,7 @@ PHOTO_PRIORITY: Final = (
 TRANSLATION_RATIO: Final = 3  # a translation is at most RATIO / PER (1.5) times its English length
 TRANSLATION_PER: Final = 2  # see TRANSLATION_RATIO
 TRANSLATION_PLUS: Final = 40  # ...plus this many UTF-16 units (i18n.md 5.3 and 5.10)
+PURGE_LOOKBACK_DAYS: Final = 2  # a purge redraws the care messages of today and this many days back
 MIN_BULK: Final = 2  # "Mark N waterings done" appears from this many open waterings
 
 # English forms of two lines the tests read; every reader's line comes from copy.line(lang, name)

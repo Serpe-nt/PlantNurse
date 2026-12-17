@@ -65,6 +65,7 @@ _EN: dict[str, Entry] = {
     "action.water": "Water",
     "action.check_first": "Check the soil first",
     "action.check_first_bark": "Check the bark first",
+    "action.check_first_reservoir": "Check the reservoir first",
     "action.skip": "No watering needed",
     "action.alert": "Needs a look",
     # tasks: the name of the task, and what a plant "has been waiting for"
@@ -204,6 +205,7 @@ _UK: dict[str, Entry] = {
     "action.water": "Полити",
     "action.check_first": "Спершу перевірити ґрунт",
     "action.check_first_bark": "Спершу перевірити кору",
+    "action.check_first_reservoir": "Спершу перевірити резервуар",
     "action.skip": "Поливати не треба",
     "action.alert": "Потрібен огляд",
     "task.check_bark": "Перевірити кору",
@@ -281,8 +283,11 @@ def light_word(lang: Language, band: LightBand) -> str:
 
 
 def action_word(lang: Language, action: DecisionAction, medium: GrowingMedium | None = None) -> str:
-    bark = action is DecisionAction.check_first and medium is GrowingMedium.bark
-    return COPY.t(lang, "action.check_first_bark" if bark else f"action.{action.value}")
+    if action is DecisionAction.check_first and medium is GrowingMedium.bark:
+        return COPY.t(lang, "action.check_first_bark")
+    if action is DecisionAction.check_first and medium is GrowingMedium.clay_pebbles_reservoir:
+        return COPY.t(lang, "action.check_first_reservoir")
+    return COPY.t(lang, f"action.{action.value}")
 
 
 def chore_word(lang: Language, kind: TaskKind) -> str:

@@ -26,6 +26,29 @@ async def test_the_point_equals_the_one_t11_builds_from_the_same_answers(
     assert point == outdoor_point_from_answers(facing, slab, railing)
 
 
+def test_a_slab_at_or_below_the_canopy_does_not_shade_the_plant() -> None:
+    from types import SimpleNamespace as NS
+
+    setup = NS(
+        slab_above=True,
+        slab_height_m=2.1,
+        slab_depth_m=1.0,
+        railing=Railing.none,
+        railing_distance_m=0.0,
+        railing_height_m=0.0,
+    )
+    room = NS(rotation_deg=0.0, outdoor=setup)
+    az, el = np.array([0.0]), np.array([40.0])
+    above = outdoor_point_of(room, NS(y_m=0.8, canopy_height_m=2.5))  # type: ignore[arg-type]
+    assert above is not None and above.slab is None
+    assert beam_reaches(above, az, el) is True
+    under = outdoor_point_of(room, NS(y_m=0.8, canopy_height_m=0.5))  # type: ignore[arg-type]
+    assert under is not None and under.slab is not None
+    assert (
+        beam_reaches(under, az, np.array([85.0])) is False
+    )  # a steep ray from under the slab hits it
+
+
 async def test_a_plant_without_a_y_position_has_no_point(world: World) -> None:
     room = await world.outdoor_room()
     plant = await world.outdoor_plant(room=room)

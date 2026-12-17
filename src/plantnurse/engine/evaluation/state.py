@@ -43,6 +43,9 @@ def state_hash(core: dict[str, Any]) -> str:
     """SHA-256 of the canonical state without the guards, the date, the ages and the estimated date."""
     plain = json.loads(canonical_json({k: v for k, v in core.items() if k != "guards"}))
     plain.pop("local_date", None)
+    weather = plain.get("outdoor_weather")
+    if isinstance(weather, dict):
+        weather.pop("local_date", None)  # the summary's own date: time passing, not a change
     plain.pop("days_since_watering", None)
     plain["status_trend"] = plain.pop(_TREND_FOR_HASH)  # the review's trend, not its aged reading
     plain.pop("humidity_need", None)  # read by chore planning only: a change re-runs no decision

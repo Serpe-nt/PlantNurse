@@ -210,8 +210,10 @@ def screen_to_room(
 
 
 def _mm(value: float) -> int:
-    """Length in whole millimetres; a non-finite value counts as far below every range."""
-    return round(value * 1000.0) if math.isfinite(value) else -(10**12)
+    """Length in whole millimetres; a non-finite value, or one too large to count in millimetres,
+    counts as far below every range."""
+    scaled = value * 1000.0
+    return round(scaled) if math.isfinite(scaled) else -(10**12)
 
 
 def validate_room_geometry(room: RoomFrame, kind: RoomKind, windows: Sequence[WindowFrame]) -> None:

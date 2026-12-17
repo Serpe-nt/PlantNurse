@@ -11,7 +11,7 @@ from plantnurse.domain.errors import ValidationFailed
 from plantnurse.domain.ids import RoomId
 from plantnurse.domain.services import Inventory, PlacementInput
 from plantnurse.web.api.rooms import load_room_out
-from plantnurse.web.deps import current_actor, provide
+from plantnurse.web.deps import admin_only, provide
 from plantnurse.web.geometry_models import (
     PlacementsIn,
     RoomOut,
@@ -27,7 +27,7 @@ router = APIRouter()
 async def place_plants(
     room_id: BoundedId,
     body: PlacementsIn,
-    actor: Annotated[Actor, Depends(current_actor)],
+    actor: Annotated[Actor, Depends(admin_only("place"))],
     inventory: Annotated[Inventory, Depends(provide(Inventory))],
 ) -> RoomOut:
     rid = RoomId(room_id)

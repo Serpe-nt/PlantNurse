@@ -224,7 +224,11 @@ async def rerender_page(
             return
         await show_list(rt, page, viewer, look=look)
         return
-    occ = await rt.deps.tasks.get(sheet)
+    try:
+        occ = await rt.deps.tasks.get(sheet)
+    except NotFound:  # purged with its plant: the same as withdrawn, the list is all that is left
+        await show_list(rt, page, viewer, look=look)
+        return
     own = occ.resolved_by is not None and occ.resolved_by == viewer.member_id
     if occ.state in (TaskState.open, TaskState.snoozed) or own:
         await show_sheet(rt, page, viewer, sheet, look=look)

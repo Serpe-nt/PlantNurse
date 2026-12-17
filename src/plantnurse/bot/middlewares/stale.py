@@ -20,11 +20,15 @@ def forged(data: str) -> bool:
 
     shortcut: a 22-character batch token made only of digits would also match, odds about 1 in 10^18.
     """
-    # isascii: str.isdigit() also accepts "²", which int() rejects
-    return any(
-        part.lstrip("-").isascii() and part.lstrip("-").isdigit() and abs(int(part)) > MAX_ID
-        for part in data.split(":")
-    )
+    return any(_beyond(part) for part in data.split(":"))
+
+
+def _beyond(part: str) -> bool:
+    """int() is what aiogram runs, so whatever it accepts ("+9", "9_0", " 9") counts too."""
+    try:
+        return abs(int(part)) > MAX_ID
+    except ValueError:
+        return False
 
 
 class StaleData(BaseMiddleware):

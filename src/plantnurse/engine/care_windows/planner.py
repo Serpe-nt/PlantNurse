@@ -173,6 +173,8 @@ class Planner:
         want: _Want | None = None
         if decision is not None and await self._watered_since(plant.id, decision.made_at):
             return "drop"  # advice made before the watering: no item until a newer decision exists
+        if decision is not None and await self._watering_voided_since(plant.id, decision.made_at):
+            return None  # made with a watering that is now undone: keep what the undo reopened
         if decision is not None:
             kinds = {DecisionAction.water: watering, DecisionAction.check_first: check}
             if decision.action in kinds:
@@ -232,8 +234,6 @@ class Planner:
         or drought-tolerant plant) never come early."""
         if decision.action is not DecisionAction.skip or decision.guard_overrides:
             return None
-        if decision.due_on <= today:
-            return None
         windows = {
             kind: await self.part.window_for(kind, TaskOrigin.decision, plant.id, decision.due_on)
             for kind in (self._watering_kind(plant), self._check_kind(plant))
@@ -266,6 +266,19 @@ class Planner:
             for e in entries
         )
 
+    async def _watering_voided_since(self, plant_id: PlantId, made_at: datetime) -> bool:
+        """A watering the decision was made with (recorded at or before it) was voided after it: the
+        decision is stale until the re-evaluation the void queued replaces it (care-rules.md 9 rule 3)."""
+        entries = await self.deps.get(Care).entries(
+            plant_id, since=made_at - timedelta(days=31), include_voided=True
+        )
+        return any(
+            e.kind in (CareKind.water, CareKind.refill)
+            and e.voided_at is not None
+            and e.recorded_at <= made_at < e.voided_at
+            for e in entries
+        )
+
     async def _drop_stale(
         self, plant_id: PlantId, open_: tuple[Occurrence, ...]
     ) -> tuple[Occurrence, ...]:
@@ -287,6 +300,8 @@ class Planner:
         ]
         for occ in gone:
             await self._supersede(occ)
+            if occ.kind is TaskKind.feed:  # a recurrence chore: its key must not block the next one
+                await self._new_chore_key(occ)
         return tuple(o for o in open_ if o not in gone)
 
     async def sync_plant(self, plant_id: PlantId, today: date | None = None) -> None:
@@ -598,11 +613,10 @@ class Planner:
         interval = interval_days(kind, cadence)
         saved = await self._get(self._chore_key(plant.id, kind))
         prev: OccurrenceId | None = None
-        rec = ""
+        rec = str(saved.get("rec", "")) if isinstance(saved, dict) else ""
         if isinstance(saved, dict) and isinstance(saved.get("anchor"), str):
             due = date.fromisoformat(str(saved["anchor"])) + timedelta(days=interval)
             due = max(due, today) if catch_up else due
-            rec = str(saved.get("rec", ""))
             prev_id = saved.get("prev")
             prev = OccurrenceId(prev_id) if isinstance(prev_id, int) else None
         else:
@@ -1015,7 +1029,18 @@ class Planner:
                 if gone:
                     await self._supersede(occ)
                     withdrawn = True
+                    if occ.origin is TaskOrigin.recurrence:
+                        await self._new_chore_key(occ)
         return withdrawn
+
+    async def _new_chore_key(self, occ: Occurrence) -> None:
+        """A withdrawn chore keeps its key; the next one made for the same due day needs another, or
+        TasksService.create would hand back the superseded row (care-rules.md 10, recurrence)."""
+        key = self._chore_key(occ.plant_id, occ.kind)
+        saved = await self._get(key)
+        await self._set(
+            key, {**(saved if isinstance(saved, dict) else {}), "rec": f"withdrawn:{occ.id}"}
+        )
 
     async def reconcile_occurrences(self, local_day: date) -> None:
         """Idempotent: first checks, each plant's decision item and the calibration spread, so that

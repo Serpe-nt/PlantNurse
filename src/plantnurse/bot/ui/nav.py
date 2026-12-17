@@ -334,6 +334,10 @@ class Navigator:
         arrived = on_open
         for _ in range(3):  # a redirect may chain once or twice, not forever
             screen, params = self._screen_of(ref)
+            if screen.admin_only and not self._actor.is_admin:  # a stale entry of a demoted admin
+                ref, notice = self._resolve(HOME, None, line(ctx.lang, "permission"), ctx.lang)
+                stack = []
+                continue
             try:
                 async with self._slow_render(rec):
                     if on_open:

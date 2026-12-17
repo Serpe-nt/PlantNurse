@@ -51,7 +51,18 @@ export const DEFAULT_REVEAL_M = 0.2;
 
 export const mod360 = (degrees: number): number => ((degrees % 360) + 360) % 360;
 /** Integer millimetres: every comparison of lengths is made on these (light-weather.md 2.11). */
-export const mm = (metres: number): number => Math.round(metres * 1000);
+/** Whole millimetres, a half going to the even one: the server's Python round(), so both sides agree on a fit. */
+export const mm = (metres: number): number => {
+  const x = metres * 1000;
+  const floor = Math.floor(x);
+  return x - floor === 0.5 ? (floor % 2 === 0 ? floor : floor + 1) : Math.round(x);
+};
+
+/** A typed rotation, to 0.01 degree as the server reads it, then kept inside [0, 360). */
+export const roundRotation = (degrees: number): number => {
+  const r = (Math.round(degrees * 100) / 100) % 360; // not mod360: its +360 would leave float noise in 359.7
+  return (r < 0 ? r + 360 : r) + 0; // + 0 turns -0 into 0
+};
 /** A length rounded to the millimetre, as a number of metres. */
 export const roundMm = (metres: number): number => mm(metres) / 1000;
 
@@ -67,7 +78,7 @@ export function compass8(azimuthDeg: number): Compass8 {
 /** "E" for display, or "E 90°" with the azimuth. */
 export function compassText(azimuthDeg: number, withDegrees = true): string {
   const label = t(`compass.${compass8(azimuthDeg)}` as Key);
-  return withDegrees ? `${label} ${Math.round(mod360(azimuthDeg))}°` : label;
+  return withDegrees ? `${label} ${Math.round(mod360(azimuthDeg)) % 360}°` : label;
 }
 
 /** "B · E 90°": a wall or window with the compass direction it faces. */

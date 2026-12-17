@@ -21,6 +21,7 @@ from plantnurse.bot.nudges.pages import show_sheet
 from plantnurse.bot.nudges.render import make_ctx
 from plantnurse.bot.nudges.runtime import Nudges, PhotoResult
 from plantnurse.bot.nudges.sheets import render_sheet
+from plantnurse.bot.plants.common import photo_failure_line
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.out import TelegramOut
 from plantnurse.bot.ui.working import working
@@ -86,11 +87,13 @@ def photo_fallback(rt: Nudges) -> Callable[..., Awaitable[bool]]:
             else:
                 notice = COPY.t(ctx.lang, "line.photo_kept")
         later = None
-        try:
-            for message in batch.messages:
-                found = photo_part(message)
-                if found is None:
-                    continue
+        failed: Exception | None = None
+        # each album part stands alone: a bad one never undoes a saved one
+        for message in batch.messages:
+            found = photo_part(message)
+            if found is None:
+                continue
+            try:
                 att = await deps.photos.add(
                     actor,
                     plant.id,
@@ -99,12 +102,16 @@ def photo_fallback(rt: Nudges) -> Callable[..., Awaitable[bool]]:
                     operation_id=f"tg:{message.chat.id}:{message.message_id}:{found[1]}"[:64],
                     album_id=batch.media_group_id,
                 )
-                later = later or att
-        except (
-            ValidationFailed,
-            TelegramAPIError,
-        ):  # a file Telegram will not hand over: still waiting
-            later = None
+            except (
+                ValidationFailed,
+                TelegramAPIError,
+            ) as exc:  # a file Telegram will not hand over
+                failed = exc
+                continue
+            later = later or att
+        if failed is not None:
+            why = photo_failure_line(failed, ctx.lang)
+            notice = why if notice is None else f"{notice} {why}"
         page = (
             await deps.nudge_store.page_at(batch.chat_id, wait.message_id)
             if wait.message_id
@@ -156,7 +163,9 @@ async def hold(
     if page is None:
         return nav.working()
     view = await render_sheet(await make_ctx(rt, actor), chat_id, occ_id, surface="page")
-    return working(out, chat_id, message_id=page.message_id, view=view)
+    return working(
+        out, chat_id, message_id=page.message_id, view=view, lang=await rt.language(actor)
+    )
 
 
 async def redraw(

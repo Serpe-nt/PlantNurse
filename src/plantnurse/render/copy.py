@@ -53,6 +53,7 @@ EN: dict[str, str] = {
     "action.water": "water",
     "action.check_first": "check the soil first",
     "action.check_first_bark": "check the bark first",  # medium is bark
+    "action.check_first_reservoir": "check the reservoir first",  # medium is clay pebbles
     "action.skip": "nothing to do now",
     "action.alert": "needs attention",
     "care.water": "Watered",
@@ -188,6 +189,7 @@ UK: dict[str, str] = {
     "action.water": "полив",
     "action.check_first": "спершу перевірити ґрунт",
     "action.check_first_bark": "спершу перевірити кору",
+    "action.check_first_reservoir": "спершу перевірити резервуар",
     "action.skip": "наразі нічого робити",
     "action.alert": "потрібна увага",
     "care.water": "Полив",
@@ -310,9 +312,13 @@ def risk_label(lang: Language, kind: StandingRiskKind) -> str:
 def action_word(
     lang: Language, action: DecisionAction, medium: GrowingMedium = GrowingMedium.unknown
 ) -> str:
-    """Only a bark plant's check names the bark; soil and unknown media keep the soil wording."""
-    bark = action is DecisionAction.check_first and medium is GrowingMedium.bark
-    return t(lang, f"action.{action.value}_bark" if bark else f"action.{action.value}")
+    """A bark plant's check names the bark and a clay-pebble plant's the reservoir; soil and unknown
+    media keep the soil wording."""
+    if action is DecisionAction.check_first and medium is GrowingMedium.bark:
+        return t(lang, "action.check_first_bark")
+    if action is DecisionAction.check_first and medium is GrowingMedium.clay_pebbles_reservoir:
+        return t(lang, "action.check_first_reservoir")
+    return t(lang, f"action.{action.value}")
 
 
 def care_word(lang: Language, kind: CareKind) -> str:

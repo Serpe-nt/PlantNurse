@@ -147,6 +147,7 @@ class SqlLedgerQueries:
                 c.cost_micros,
                 c.cost_unknown,
                 c.stop_reason,
+                c.error_kind,
                 c.refusal_category,
                 c.clamped_fields,
                 c.plant_id,
@@ -201,6 +202,13 @@ class SqlLedgerQueries:
     async def cache_reads(self, month: MonthRef) -> tuple[RouteCacheReads, ...]:
         groups: dict[Route, _Acc] = defaultdict(_Acc)
         for row in await self._month_rows(month):
+            if row.error_kind is not None and not (
+                row.input_tokens
+                + row.cache_write_5m_tokens
+                + row.cache_write_1h_tokens
+                + row.cache_read_tokens
+            ):
+                continue  # never reached the model (outage, date guard, rejected): not a cache call
             groups[row.route].add(row)
         out: list[RouteCacheReads] = []
         for route in sorted(groups, key=_ROUTE_ORDER.__getitem__):

@@ -150,6 +150,9 @@ class TelegramOut:
         self._settings = settings
         self._storage = storage
         self._chats: dict[int, _Chat] = {}
+        self._late: set[asyncio.Future[None]] = (
+            set()
+        )  # saves of sends that landed after their timeout
 
     @property
     def clock(self) -> Clock:
@@ -333,15 +336,27 @@ class TelegramOut:
                 c.current = None
         c.flush.clear()
 
-    async def _timed(self, op: _Op) -> Any:
+    async def _timed(self, c: _Chat, op: _Op) -> Any:
         request = asyncio.ensure_future(op.run(op))
         timer = asyncio.ensure_future(self._clock.sleep(DEFAULTS.delivery_timeout.total_seconds()))
         await asyncio.wait({request, timer}, return_when=asyncio.FIRST_COMPLETED)
         if request.done():
             timer.cancel()
             return request.result()
-        request.add_done_callback(_swallow)
+        request.add_done_callback(lambda task: self._landed(c, op, task))
         raise _Timeout
+
+    def _landed(self, c: _Chat, op: _Op, task: asyncio.Future[Any]) -> None:
+        """A send reported uncertain that Telegram did post after all: record it like any sent message."""
+        if task.cancelled() or task.exception() is not None:
+            _swallow(task)
+            return
+        result = task.result()
+        if op.kind == "send" and isinstance(result, Message):
+            self._note_sent(c, result, keyboard=op.has_keyboard, photo=op.photo_hint)
+            save = asyncio.ensure_future(self._persist(c))
+            self._late.add(save)
+            save.add_done_callback(self._late.discard)
 
     def _pause(self, c: _Chat, error: TelegramRetryAfter) -> datetime:
         until = self._clock.now() + timedelta(seconds=error.retry_after)
@@ -352,7 +367,7 @@ class TelegramOut:
         attempts = 0
         while True:
             try:
-                result = await (self._timed(op) if op.kind == "send" or op.timed else op.run(op))
+                result = await (self._timed(c, op) if op.kind == "send" or op.timed else op.run(op))
             except TelegramRetryAfter as exc:
                 until = self._pause(c, exc)
                 attempts += 1
@@ -440,6 +455,7 @@ class TelegramOut:
             self._finish(c, op, EditOutcome.edited)
         elif op.kind == "delete":
             if op.message_id is not None:
+                c.shown.pop(op.message_id, None)  # no view outlives its message
                 self._drop_keyboard(c, op.message_id)
                 await self._persist(c)
             self._finish(c, op, True)
@@ -533,7 +549,9 @@ class TelegramOut:
         markup = self._markup(view)
         future: asyncio.Future[EditOutcome] = self._new_future()
         self._record(c, message_id, view, future)
-        for pending in c.queue:
+        for pending in reversed(c.queue):
+            if pending.kind == "delete" and pending.message_id == message_id:
+                break  # an edit behind a delete never joins one in front of it (FIFO)
             if pending.kind == "edit" and pending.message_id == message_id:
                 if not pending.future.done():
                     pending.future.set_result(EditOutcome.superseded)

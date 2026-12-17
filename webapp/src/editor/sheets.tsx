@@ -1,5 +1,5 @@
 import type { JSX } from 'preact';
-import { compassText, mod360, roundMm, wallLabel, wallLength, WALLS, type Wall } from '../geometry/frame';
+import { compassText, roundMm, roundRotation, wallLabel, wallLength, WALLS, type Wall } from '../geometry/frame';
 import { fmtNum, t } from '../i18n';
 import { NumberField } from '../ui/NumberField';
 import { Sheet } from '../ui/Sheet';
@@ -21,6 +21,12 @@ export const patchPlant = (room: RoomDraft, id: number, patch: Partial<PlantDraf
   plants: room.plants.map((p) => (p.plant_id === id ? { ...p, ...patch } : p)),
 });
 
+/** At most max characters, counted in code points as the server counts them (an emoji is one). */
+export const clipChars = (text: string, max: number): string => {
+  const chars = Array.from(text);
+  return chars.length > max ? chars.slice(0, max).join('') : text;
+};
+
 const set = (value: number | null, apply: (n: number) => void): void => {
   if (value !== null) apply(roundMm(value));
 };
@@ -41,9 +47,12 @@ export function RoomSheet({ room, onChange, onClose }: RoomSheetProps): JSX.Elem
           <input
             class="field-input text"
             type="text"
-            maxLength={40}
             value={room.name}
-            onInput={(event) => edit({ name: event.currentTarget.value }, 'room:name')}
+            onInput={(event) => {
+              const name = clipChars(event.currentTarget.value, 40);
+              event.currentTarget.value = name; // maxLength would count UTF-16 units, not characters
+              edit({ name }, 'room:name');
+            }}
           />
         </label>
         <NumberField label={t('sh.width')} unit={t('unit.m')} step={0.05} min={0.5} value={room.width_m} onChange={(v) => set(v, (n) => edit({ width_m: n }, 'room:width'))} />
@@ -59,7 +68,7 @@ export function RoomSheet({ room, onChange, onClose }: RoomSheetProps): JSX.Elem
               min={0}
               max={359}
               value={room.rotation_deg}
-              onChange={(v) => v !== null && edit({ rotation_deg: mod360(v) }, 'room:rotation')}
+              onChange={(v) => v !== null && edit({ rotation_deg: roundRotation(v) }, 'room:rotation')}
             />
             <p class="hint">{t('ed.wallAFaces', { compass: compassText(room.rotation_deg) })}.</p>
           </div>

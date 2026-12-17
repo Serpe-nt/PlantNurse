@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import event
-from sqlalchemy.engine import Connection
+from sqlalchemy.engine import URL, Connection
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 WRITE_OPTION = "plantnurse_write"  # execution option: begin this transaction with BEGIN IMMEDIATE
@@ -20,7 +20,9 @@ BUSY_TIMEOUT_MS = 5000
 
 def make_engine(db_path: Path) -> AsyncEngine:
     # hide_parameters: SQL parameters never reach a log or an exception message.
-    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}", hide_parameters=True)
+    # URL.create keeps `#`, `?` and `%` in the path literal (a formatted URL string would decode them).
+    url = URL.create("sqlite+aiosqlite", database=str(db_path))
+    engine = create_async_engine(url, hide_parameters=True)
 
     @event.listens_for(engine.sync_engine, "connect")
     def _on_connect(dbapi_connection: Any, _record: Any) -> None:

@@ -544,14 +544,15 @@ def check_placements(room: Room, body: PlacementsIn, plants: Mapping[PlantId, Pl
 def same_placement(current: Placement | None, room_id: RoomId, p: PlacementIn) -> bool:
     """True when the request repeats the plant's current placement, so nothing new is written.
 
-    No height_preset means the height is not part of the request. A preset entry matches only a placement
+    No canopy_width_m keeps the stored width, so it always matches. No height_preset means the height is not
+    part of the request. A preset entry matches only a placement
     whose height was chosen: a default estimate is not the preset it names."""
     if (
         current is None
         or current.room_id != room_id
         or current.x_m != p.x_m
         or current.y_m != p.y_m
-        or current.canopy_width_m != p.canopy_width_m
+        or (p.canopy_width_m is not None and current.canopy_width_m != p.canopy_width_m)
     ):
         return False
     if p.height_preset is None:

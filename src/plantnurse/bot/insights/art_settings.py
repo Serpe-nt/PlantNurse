@@ -24,6 +24,7 @@ from plantnurse.domain.art import (
     APPROVAL_NOTE_TEXT,
     ART_IMAGE_COST_USD,
     UI_ASSETS,
+    GenerationReport,
 )
 from plantnurse.domain.bot_framework import (
     BotDeps,
@@ -37,10 +38,11 @@ from plantnurse.domain.bot_framework import (
     SettingsSection,
     View,
 )
-from plantnurse.domain.enums import Language
+from plantnurse.domain.enums import ArtState, Language
 from plantnurse.domain.errors import PlantNurseError, Refused
 from plantnurse.domain.ids import ArtAssetId
 from plantnurse.domain.services import SettingsUpdate
+from plantnurse.i18n import fmt_number
 
 logger = logging.getLogger(__name__)
 
@@ -135,7 +137,11 @@ class ArtSettingsScreen(Screen[ArtParams]):
             ]
             if item.served_asset_id is not None:
                 lines.append(COPY.t(lang, "art.replaces"))
-            photo = PhotoRef(data=item.path.read_bytes(), filename=item.path.name)
+            try:
+                photo = PhotoRef(data=item.path.read_bytes(), filename=item.path.name)
+            except OSError:  # the file is gone: still show the buttons, so it can be rejected
+                logger.warning("pending art file missing", extra={"asset_id": int(asset.asset_id)})
+                lines.append(COPY.t(lang, "art.file_missing"))
             aid = int(asset.asset_id)
             rows.append(
                 (
@@ -173,7 +179,7 @@ class ArtSettingsScreen(Screen[ArtParams]):
             rows.append(tuple(second))
         else:
             lines.append(COPY.t(lang, "art.none_waiting"))
-        if usage.missing:
+        if usage.missing and usage.generation_available:  # a spend prompt that must refuse is a lie
             rows.append(
                 (
                     screen_button(
@@ -222,7 +228,7 @@ class ArtSettingsScreen(Screen[ArtParams]):
             lang,
             "art.confirm_title",
             what=esc(what),
-            cost=ART_IMAGE_COST_USD,
+            cost=fmt_number(lang, float(ART_IMAGE_COST_USD), 2),
             counts=esc(counts),
         )
         go = ArtAct.generate_ok if params.confirm is Confirm.generate else ArtAct.regenerate_ok
@@ -238,6 +244,22 @@ class ArtSettingsScreen(Screen[ArtParams]):
                 (Button(label=COPY.t(lang, "art.cancel"), callback_data=BackCallback().pack()),),
             ),
         )
+
+
+def generated_notice(report: GenerationReport, lang: Language = Language.en) -> str:
+    """What a generate run did, including why it stopped early."""
+    parts = [
+        COPY.n(lang, "art.generated", len(report.generated))
+        if report.generated
+        else COPY.t(lang, "art.generated_none")
+    ]
+    if report.stopped_on_errors:
+        parts.append(COPY.t(lang, "art.stopped_errors"))
+    elif report.failed:
+        parts.append(COPY.n(lang, "art.failed", len(report.failed)))
+    if report.stopped_at_cap:
+        parts.append(COPY.t(lang, "art.stopped_cap"))
+    return " ".join(parts)
 
 
 def build_router() -> Router:
@@ -271,23 +293,22 @@ def build_router() -> Router:
             elif act is ArtAct.generate_ok:
                 async with nav.working():
                     report = await deps.art.generate_missing(actor)
-                notice = COPY.n(lang, "art.generated", len(report.generated))
-                await nav.back(notice=notice)
+                await nav.back(notice=generated_notice(report, lang))
                 return
             elif act is ArtAct.regenerate_ok:
-                usage = await deps.art.usage()  # refuse before rejecting: a refusal changes nothing
-                for ok, code in (
-                    (usage.key_configured, "no_key"),
-                    (usage.art_on, "art_off"),
-                    (usage.generated < usage.cap, "cap_reached"),
-                ):
-                    if not ok:
-                        raise Refused(code)
                 async with nav.working():
-                    with suppress(Refused):  # already decided: a new version is still wanted
-                        await deps.art.reject(actor, asset_id)
-                    await deps.art.regenerate(actor, asset_id)
-                await nav.back(notice=COPY.t(lang, "art.regenerated"))
+                    try:
+                        # The service checks key, switch, running and cap before anything else, so a
+                        # refusal here changes nothing; "already_pending" means those gates passed.
+                        asset = await deps.art.regenerate(actor, asset_id)
+                    except Refused as exc:
+                        if exc.code != "already_pending":
+                            raise
+                        with suppress(Refused):  # already decided: a new version is still wanted
+                            await deps.art.reject(actor, asset_id)
+                        asset = await deps.art.regenerate(actor, asset_id)
+                key = "art.regenerated" if asset.state is ArtState.pending else "art.regen_failed"
+                await nav.back(notice=COPY.t(lang, key))
                 return
         except Refused as exc:
             notice = refusal_text(exc, lang)

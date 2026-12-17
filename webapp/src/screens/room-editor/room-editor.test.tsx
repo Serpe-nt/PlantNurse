@@ -430,3 +430,25 @@ describe('adding a window and saving a smaller room', () => {
     expect(server.calls.filter((c) => c.method === 'PUT').map((c) => c.path)).toEqual(['/api/rooms/3/placements', '/api/rooms/3']);
   });
 });
+
+describe('edits while a save is in flight', () => {
+  it('are refused, so the save result cannot silently replace them', async () => {
+    installWebApp(fakeWebApp());
+    answer(ADMIN, { 'PUT /api/rooms/3': { body: saved() } });
+    const inner = fetch;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => (init?.method === 'PUT' ? gate.then(() => inner(input, init)) : inner(input, init)));
+    await open();
+    await press(row('Window B'));
+    await type('Offset', '2.25');
+    await press(document.querySelector('[aria-label="Close"]') as HTMLElement);
+    await press(button('Save')); // the PUT now waits at the gate
+    expect(hasButton('Saving…')).toBe(true);
+    for (const label of ['Undo', 'Add window', 'Room…']) expect(button(label).disabled).toBe(true);
+    await act(() => release());
+    await tick();
+    await tick();
+    expect(callsTo('PUT', '/api/rooms/3')).toHaveLength(1);
+  });
+});

@@ -7,7 +7,9 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 let chain: Promise<unknown> = Promise.resolve();
 let stamps: number[] = [];
-const pending = new Map<string, string>();
+// An ID is kept only while its tap can still be retried; a later tap is a new act and gets a new one.
+const RETRY_WINDOW_MS = 30_000;
+const pending = new Map<string, { id: string; at: number }>();
 
 /** Run a write after every earlier one finished, and never more than MAX_WRITES in any 10 s window. */
 export function queueWrite<T>(send: () => Promise<T>): Promise<T> {
@@ -34,8 +36,9 @@ const mayHaveArrived = (error: unknown): boolean =>
 
 /** One user tap: a client-generated operation ID, reused only while that tap is being retried. */
 export async function write<T>(key: string, send: (operationId: string) => Promise<T>): Promise<T> {
-  const operationId = pending.get(key) ?? newOperationId();
-  pending.set(key, operationId);
+  const kept = pending.get(key);
+  const operationId = kept && Date.now() - kept.at < RETRY_WINDOW_MS ? kept.id : newOperationId();
+  if (operationId !== kept?.id) pending.set(key, { id: operationId, at: Date.now() });
   try {
     const result = await queueWrite(() => send(operationId));
     pending.delete(key);

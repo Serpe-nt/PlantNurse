@@ -1130,6 +1130,7 @@ Code-side limits applied after a valid parse through the gateway call's `postpro
 | `summarise` | `summary` | 1,200 characters, cut at a word with `…` |
 | `summarise` | `suggestions` | invalid entries dropped; at most 5 kept |
 | `weekly_review` | `health_digest` | 600 characters, cut at a word with `…` |
+| `photo_compare` | `evidence`, `retake_hint` | 600 characters each, cut at a word with `…` (QA round 7) |
 | `photo_compare` | `inconclusive_reason` | `other` when the outcome is `inconclusive` and none is given; `None` otherwise |
 
 ## 11. Weekly review

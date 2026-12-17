@@ -875,7 +875,7 @@ For each occurrence the web package composes `OccurrenceItem.responses`, `snooze
 3. `observed` expands to one option per `ObservationKind` in enum order: Same, Better, Worse, New growth, Symptom gone.
 4. Labels for the others: watered "Watered"; done "Done"; nothing_found "Nothing found"; found_something "Found something"; not_now "Not now"; acknowledged "Acknowledge".
 5. `snooze_to` = tomorrow when `Engine.snooze_limit(occurrence_id)` is not null and tomorrow ≤ that limit; else null. The engine's null covers stressed and critical plants, follow-ups, treatments, and the kinds `check`, `reservoir_check`, `photo_request` and `intake_question`.
-6. `can_claim` = kind is `water` or `refill` and no active claim; `can_release_claim` = the actor holds the active claim. `claim` from the occurrence's claimant, claim state and expiry.
+6. `can_claim` = kind is `water` or `refill` and no claim held by another member: an active or `expired_unconfirmed` claim of someone else blocks it (`services.md`: such a claim is never taken over), while the claimant may claim again to renew an `expired_unconfirmed` claim (an active claimant is offered release); `can_release_claim` = the actor holds the active claim. `claim` from the occurrence's claimant, claim state and expiry.
 7. `hint`: `photo_request` → `send_in_chat`; `intake_question` → `answer_in_chat`; else null.
 
 ### 11.2 Resulting offers (the conformance target for the web tests)
@@ -901,7 +901,7 @@ Wording and labels are `care-advisor.md`'s check-wording table (`label`, `not_ye
 
 1. Read endpoints: admin and helper.
 2. Care writes (complete, claim, release, snooze, care, readings, growth, undo of one's own record, alert acknowledge): admin and helper.
-3. Inventory writes (room save, placements, outdoor spot): admin only. A helper's request reaches the service, which raises `PermissionDenied`; the web package returns 403 `permission_denied` and never pre-empts it.
+3. Inventory writes (room save, placements, outdoor spot): admin only. The web package refuses a helper's request with 403 `permission_denied` before it validates the body or looks anything up (QA round 7: a helper learns nothing from a 404 or 422 first); the service's own `PermissionDenied` stays as the second line.
 4. Helpers set spot and height only in the chat (answering an intake question, or for a plant they added within 24 h, `services.md`); the Mini App offers them no placement editing.
 5. The frontend hides editing controls when `/api/me` says `is_admin = false`; that is presentation, not enforcement.
 

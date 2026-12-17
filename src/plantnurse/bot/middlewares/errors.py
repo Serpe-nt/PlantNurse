@@ -61,7 +61,7 @@ class ErrorBoundary(BaseMiddleware):
         if not member:  # a stranger's log carries the update type and ID only
             fields = {k: v for k, v in fields.items() if k in ("update_id", "update_type")}
         extra: dict[str, Any] = {**fields, "error_type": type(exc).__name__}
-        if event.callback_query is not None and event.callback_query.data:
+        if member and event.callback_query is not None and event.callback_query.data:
             extra["callback_prefix"] = event.callback_query.data.split(":", 1)[0]
         logger.error("update failed", extra=extra)
         query = event.callback_query

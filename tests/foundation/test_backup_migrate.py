@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -22,6 +23,7 @@ from plantnurse.db.backup import (
     prune_backups,
     restore_backup,
 )
+from plantnurse.db.engine import make_engine
 from plantnurse.db.migrate import SCRIPT_LOCATION, migration_status, upgrade_to_head
 
 HEAD = ScriptDirectory(str(SCRIPT_LOCATION)).get_current_head()
@@ -297,3 +299,25 @@ def test_failed_backup_stops_the_migration(
     with pytest.raises(OSError):
         upgrade_to_head(settings, clock, script_location=newer_script_location(tmp_path))
     assert revision_of(settings.db_path) == HEAD
+
+
+@pytest.mark.parametrize("name", ["a%41b", "plant#1"])
+def test_migrations_and_the_engine_open_a_data_dir_with_uri_characters(
+    make_settings: Callable[..., Settings], clock: ManualClock, tmp_path: Path, name: str
+) -> None:
+    settings = make_settings(data_dir=tmp_path / name)
+    settings.data_dir.mkdir(parents=True)
+    upgrade_to_head(settings, clock)
+    assert migration_status(settings).at_head
+    assert [p.name for p in tmp_path.iterdir()] == [name]
+
+    async def revision() -> str:
+        engine = make_engine(settings.db_path)
+        try:
+            async with engine.connect() as conn:
+                result = await conn.exec_driver_sql("SELECT version_num FROM alembic_version")
+                return str(result.scalar_one())
+        finally:
+            await engine.dispose()
+
+    assert asyncio.run(revision()) == migration_status(settings).head

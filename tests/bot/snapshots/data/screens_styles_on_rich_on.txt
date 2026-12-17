@@ -150,7 +150,8 @@ Nothing to check. Change or top up the water on schedule.
 🔐 <b>Your data</b>
 
 <b>Where it goes</b>
-Plant photos, plant chat and care context go to Anthropic. City coordinates go to Open-Meteo. Scenery prompts go to Meta only while art is on. Photos go to Pl@ntNet only while that switch is on.
+Plant photos, plant chat and care context go to Anthropic. City coordinates go to Open-Meteo. Photos go to Pl@ntNet only while that switch is on.
+Species names and scenery descriptions are sent to Meta to generate decorative images.
 Right now art is off and Pl@ntNet is off.
 
 <b>Deleting</b>
@@ -169,7 +170,7 @@ Weather history: Generated using Copernicus Climate Change Service information.
 === stats: this month
 📊 <b>Stats · December 2026</b>
 Cost $0.06 · 25 calls
-Tokens: 17,500 in, 2,500 out, 7,500 read from cache
+Tokens: 17500 in, 2500 out, 7500 read from cache
 
 <b>Spend by route and model</b>
 • chat · claude-sonnet-5-5: $0.06
