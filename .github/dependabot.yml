@@ -51,6 +51,12 @@ updates:
       day: monday
     cooldown:
       default-days: 7
+    # digests and patch releases only: the Python line follows pyproject.toml, the Node line the Mini App
+    ignore:
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: node
+        update-types: [version-update:semver-major]
     groups:
       images:
         patterns: ["*"]
