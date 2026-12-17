@@ -1236,7 +1236,8 @@ class FakeLight:
     def _solar_noon(self, loc: Location, day: date) -> datetime:
         idx = pd.DatetimeIndex([pd.Timestamp(day)]).tz_localize(loc.time_zone)
         table = solarposition.sun_rise_set_transit_spa(idx, loc.latitude, loc.longitude)
-        return pd.Timestamp(table["transit"].iloc[0]).floor("us").tz_convert("UTC").to_pydatetime()
+        stamp: pd.Timestamp = pd.Timestamp(table["transit"].iloc[0])  # stubs type this as Any
+        return stamp.floor("us").tz_convert("UTC").to_pydatetime()
 
     async def sun_path(self, local_date: date) -> SunPath:
         self._enter("sun_path", local_date)
