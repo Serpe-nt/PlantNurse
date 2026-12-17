@@ -1,6 +1,6 @@
 [project]
 name = "plantnurse"
-version = "0.1.0"
+version = "1.0.0"
 description = "Telegram plant-care bot for one household"
 requires-python = ">=3.13,<3.14"
 # Every dependency is pinned exactly; uv.lock holds the transitive set.

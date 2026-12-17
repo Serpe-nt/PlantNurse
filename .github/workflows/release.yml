@@ -1,0 +1,238 @@
+name: Build and release
+
+# main: the CI checks, then a scanned, signed and attested image tagged edge and sha-<commit>.
+# vX.Y.Z tags: the same, tagged X.Y.Z, X.Y, X and latest, plus a GitHub release with the SBOM.
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    name: CI
+    # actionlint does not accept the self-repository ($/) form yet; ci.yml is always the same commit
+    uses: ./.github/workflows/ci.yml # zizmor: ignore[self-repository]
+    permissions:
+      contents: read # check out the code
+      security-events: write # upload image scan results to code scanning
+
+  publish:
+    name: Publish image
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment:
+      name: ghcr
+      url: https://github.com/${{ github.repository }}/pkgs/container/plantnurse
+    permissions:
+      contents: read # check out the code
+      packages: write # push the image to ghcr.io
+      id-token: write # OIDC identity for keyless signing and attestations
+      attestations: write # store the provenance and SBOM attestations
+      artifact-metadata: write # storage record for the attested image
+    outputs:
+      image: ${{ steps.name.outputs.image }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Image name, and the tag must match the project version
+        id: name
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            project="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+            if [[ "$GITHUB_REF_NAME" != "v$project" && "$GITHUB_REF_NAME" != "v$project-"* ]]; then
+              echo "::error::tag $GITHUB_REF_NAME does not match the version in pyproject.toml ($project)"
+              exit 1
+            fi
+          fi
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags and OCI labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=auto
+          tags: |
+            type=edge,branch=main
+            type=sha,format=short,prefix=sha-
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}},enable=${{ !startsWith(github.ref, 'refs/tags/v0.') }}
+          labels: |
+            org.opencontainers.image.title=PlantNurse
+            org.opencontainers.image.description=Telegram plant-care bot for one household
+          annotations: |
+            org.opencontainers.image.title=PlantNurse
+            org.opencontainers.image.description=Telegram plant-care bot for one household
+
+      # Pushed by digest only: no tag points at the image until it has passed the scan and is signed.
+      # No build cache here, so nothing a pull request wrote can reach a published image.
+      - name: Build and push by digest (amd64, arm64; SBOM and max provenance attached)
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+
+      - name: Gate on fixable HIGH and CRITICAL vulnerabilities, both platforms
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for platform in linux/amd64 linux/arm64; do
+            docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD -v "$RUNNER_TEMP/trivy:/root/.cache" aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --quiet --scanners vuln --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 \
+              --platform "$platform" "$IMAGE@$DIGEST"
+          done
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign the digest (keyless, Sigstore)
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$IMAGE@$DIGEST"
+
+      - name: SBOM (SPDX)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
+          format: spdx-json
+          output-file: ${{ runner.temp }}/plantnurse.spdx.json
+          upload-artifact: false
+          dependency-snapshot: false
+
+      - name: Build provenance attestation (SLSA)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      - name: SBOM attestation
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          sbom-path: ${{ runner.temp }}/plantnurse.spdx.json
+          push-to-registry: true
+
+      - name: Verify the signature and the attestations before tagging
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cosign verify "$IMAGE@$DIGEST" \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          gh attestation verify "oci://$IMAGE@$DIGEST" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" > /dev/null
+          gh attestation verify "oci://$IMAGE@$DIGEST" --repo "$GITHUB_REPOSITORY" \
+            --predicate-type https://spdx.dev/Document/v2.3 > /dev/null
+
+      - name: Point the tags at the verified digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          args=()
+          while read -r tag; do [[ -n "$tag" ]] && args+=(--tag "$tag"); done <<< "$TAGS"
+          docker buildx imagetools create "${args[@]}" "$IMAGE@$DIGEST"
+          while read -r tag; do
+            [[ -z "$tag" ]] && continue
+            got="$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' | jq -r .digest)"
+            [[ "$got" == "$DIGEST" ]] || { echo "::error::$tag points at $got, not $DIGEST"; exit 1; }
+          done <<< "$TAGS"
+          {
+            echo "### Published"
+            echo
+            echo "\`$IMAGE@$DIGEST\`"
+            echo
+            while read -r tag; do [[ -n "$tag" ]] && echo "- \`$tag\`"; done <<< "$TAGS"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the SBOM for the release
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: ${{ runner.temp }}/plantnurse.spdx.json
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: GitHub release
+    if: github.ref_type == 'tag'
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the release and upload the SBOM
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom
+          path: ${{ runner.temp }}/sbom
+      - name: Create the release with the image digest, verification commands and SBOM
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ needs.publish.outputs.image }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          notes="$RUNNER_TEMP/notes.md"
+          cat > "$notes" <<EOF
+          ## Container image
+
+          \`\`\`sh
+          docker pull $IMAGE:$version
+          docker pull $IMAGE@$DIGEST
+          \`\`\`
+
+          Platforms: linux/amd64, linux/arm64. The image is signed with Sigstore (keyless) and carries SLSA build provenance and an SPDX SBOM; the SBOM is also attached below.
+
+          \`\`\`sh
+          cosign verify $IMAGE@$DIGEST \\
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF" \\
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          gh attestation verify oci://$IMAGE@$DIGEST --repo $GITHUB_REPOSITORY
+          \`\`\`
+          EOF
+          flags=()
+          [[ "$GITHUB_REF_NAME" == *-* ]] && flags+=(--prerelease)
+          cp "$RUNNER_TEMP/sbom/plantnurse.spdx.json" "$RUNNER_TEMP/plantnurse-$version.spdx.json"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "PlantNurse $version" --notes-file "$notes" --generate-notes "${flags[@]}" \
+            "$RUNNER_TEMP/plantnurse-$version.spdx.json"
