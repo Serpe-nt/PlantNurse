@@ -111,7 +111,8 @@ def _spa_times(location: Location, day: date) -> SunTimes:
         value = table[name].iloc[0]
         if pd.isna(value):
             return None
-        return pd.Timestamp(value).floor("us").tz_convert("UTC").to_pydatetime().astimezone(UTC)
+        stamp: pd.Timestamp = pd.Timestamp(value)  # pandas-stubs types Timestamp(<Any>) as Any
+        return stamp.floor("us").tz_convert("UTC").to_pydatetime().astimezone(UTC)
 
     noon = instant("transit")
     assert noon is not None  # the transit exists at every latitude
