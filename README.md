@@ -11,6 +11,14 @@
   <img alt="Tests" src="https://img.shields.io/badge/tests-4%2C700%2B-2f9e57">
 </p>
 
+<p align="center">
+  <a href="https://github.com/Serpe-nt/PlantNurse/actions/workflows/release.yml"><img alt="Build and release" src="https://github.com/Serpe-nt/PlantNurse/actions/workflows/release.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/Serpe-nt/PlantNurse/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/Serpe-nt/PlantNurse/actions/workflows/codeql.yml/badge.svg?branch=main"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/Serpe-nt/PlantNurse"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/Serpe-nt/PlantNurse/badge"></a>
+  <a href="https://github.com/Serpe-nt/PlantNurse/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Serpe-nt/PlantNurse?color=1d5c3a"></a>
+  <a href="https://github.com/Serpe-nt/PlantNurse/pkgs/container/plantnurse"><img alt="Container image on ghcr.io" src="https://img.shields.io/badge/ghcr.io-signed%20%C2%B7%20SBOM%20%C2%B7%20SLSA-1d5c3a?logo=docker&logoColor=white"></a>
+</p>
+
 PlantNurse looks after the 10 to 30 indoor and balcony plants of one household. Send it a photo and it identifies the plant, diagnoses what is wrong and takes over its care. Every plant gets its own care decision, re-checked quietly whenever something changes. People hear from the bot only when a plant actually needs them, and never more than one care message a day.
 
 It runs entirely in Telegram: each member talks to the bot in their own private chat through inline menus, and a Mini App holds the room map, sun charts and timelines.

@@ -69,13 +69,22 @@ def test_the_dockerfile_runs_unprivileged_with_no_secrets_and_no_node() -> None:
     dockerfile = text("Dockerfile")
     final = dockerfile.split("AS runtime", 1)[1]
     assert "USER 10001:10001" in final
-    assert "FROM python:3.13-slim AS runtime" in dockerfile
+    # every base image is pinned by digest, so a rebuild cannot pick up a different image unnoticed
+    assert re.search(r"^FROM python:3\.13-slim@sha256:[0-9a-f]{64} AS runtime$", dockerfile, re.M)
+    for line in dockerfile.splitlines():
+        if line.startswith("FROM ") or line.startswith("COPY --from=ghcr.io/"):
+            assert "@sha256:" in line, line
     assert "uv sync --frozen --no-dev" in dockerfile
-    assert "npm ci" in dockerfile.split("AS venv", 1)[0]
+    assert "npm ci --ignore-scripts" in dockerfile.split("AS venv", 1)[0]
+    # the runtime stage only takes security updates of what the base image already has, and drops pip
+    assert "apt-get -y upgrade --no-install-recommends" in final
+    assert "pip uninstall --yes --no-input pip" in final
     for forbidden in (
         "npm",
         "node",
-        "apt-get",
+        "apt-get install",
+        "apt-get dist-upgrade",
+        "apt-get full-upgrade",
         "gcc",
         "curl",
         "ARG TELEGRAM",

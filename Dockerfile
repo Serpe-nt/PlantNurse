@@ -3,16 +3,16 @@
 # configuration comes from .env at run time (compose env_file).
 
 # 1. Mini App: Node builds webapp/dist; Node is not in the final image.
-FROM node:24-slim AS web
+FROM node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS web
 WORKDIR /build/webapp
 COPY webapp/package.json webapp/package-lock.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY webapp/ ./
 RUN npm run build
 
 # 2. Python dependencies from uv.lock, no development groups.
-FROM python:3.13-slim AS venv
-COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /usr/local/bin/uv
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS venv
+COPY --from=ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb /uv /usr/local/bin/uv
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_LINK_MODE=copy \
     UV_COMPILE_BYTECODE=1 \
@@ -22,14 +22,20 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 # 3. Runtime: no Node, no compilers, no uv. Fixed non-root user (UID 10001).
-FROM python:3.13-slim AS runtime
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS runtime
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/srv/plantnurse/src \
     PATH=/opt/venv/bin:$PATH \
     DATA_DIR=/data \
     MPLCONFIGDIR=/tmp/matplotlib
-RUN groupadd --gid 10001 plantnurse \
+# Debian security fixes published after the base image was built; pip is never used at run time
+# (the app runs from /opt/venv), so it and its vendored libraries are removed.
+RUN apt-get update \
+ && apt-get -y upgrade --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && python -m pip uninstall --yes --no-input pip \
+ && groupadd --gid 10001 plantnurse \
  && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /nonexistent \
             --shell /usr/sbin/nologin plantnurse \
  && mkdir /data \
