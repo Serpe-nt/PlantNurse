@@ -3,7 +3,7 @@
 # configuration comes from .env at run time (compose env_file).
 
 # 1. Mini App: Node builds webapp/dist; Node is not in the final image.
-FROM node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS web
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS web
 WORKDIR /build/webapp
 COPY webapp/package.json webapp/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
