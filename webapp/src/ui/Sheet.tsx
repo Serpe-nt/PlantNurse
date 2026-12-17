@@ -12,15 +12,18 @@ interface Props {
 /** A bottom sheet: a modal dialog over a backdrop; Escape and the backdrop close it. */
 export function Sheet({ open, title, onClose, children }: Props): JSX.Element | null {
   const panel = useRef<HTMLDivElement>(null);
+  // Callers pass inline arrows; keep the latest one in a ref so a parent re-render does not re-run the focus effect.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') closeRef.current();
     };
     document.addEventListener('keydown', onKey);
     panel.current?.focus();
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return (
     <div class="sheet-backdrop" onClick={onClose}>

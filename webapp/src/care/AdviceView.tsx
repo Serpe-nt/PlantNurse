@@ -6,7 +6,7 @@ import { ADVICE_ACTION, ESTIMATE_FLAG_TEXT, FEED_TEXT } from './labels';
 import type { GuardedAdvice } from './types';
 
 /** What may be advised now, with its evidence. The date is an estimate: the engine says so, we say so. */
-export function AdviceView({ advice, extraEvidence = [] }: { advice: GuardedAdvice; extraEvidence?: GuardedAdvice['evidence'] }): JSX.Element {
+export function AdviceView({ advice, extraEvidence = [], refill = false }: { advice: GuardedAdvice; extraEvidence?: GuardedAdvice['evidence']; refill?: boolean }): JSX.Element {
   // The advice-changed evidence repeats the advice's own facts as separate objects: one line per record (or wording).
   const seen = new Set<string>();
   const facts = [...advice.evidence, ...extraEvidence.filter((e) => !e.is_estimate)].filter((e) => {
@@ -37,7 +37,7 @@ export function AdviceView({ advice, extraEvidence = [] }: { advice: GuardedAdvi
       <p>{FEED_TEXT[advice.feed]}.</p>
       {advice.holds.map((h) => (
         <p key={h.kind} class="advice-hold">
-          {t(h.kind === 'water' ? 'care.holdWater' : 'care.holdFeed', { reason: h.reason })}
+          {t(h.kind === 'feed' ? 'care.holdFeed' : refill || advice.check_kind === 'reservoir' ? 'care.holdRefill' : 'care.holdWater', { reason: h.reason })}
         </p>
       ))}
       {advice.alerts.map((a) => (

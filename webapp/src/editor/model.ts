@@ -208,16 +208,37 @@ export function placementsFirst(draft: RoomDraft, base: RoomOut): boolean {
   return mm(draft.width_m) < mm(base.width_m) || mm(draft.depth_m) < mm(base.depth_m) || mm(draft.height_m) < mm(base.height_m);
 }
 
-/** Keep the edits on top of a newer server copy: windows the server dropped become new ones. */
-export function rebase(draft: RoomDraft, current: RoomOut): RoomDraft {
+/**
+ * Keep the edits on top of a newer server copy: windows the server dropped become new ones, and windows another
+ * writer added since `was` (the copy the edits started from) are kept, since a save deletes every window it omits.
+ */
+export function rebase(draft: RoomDraft, current: RoomOut, was?: RoomOut): RoomDraft {
   const known = new Set(current.windows.map((w) => w.window_id));
+  const mineIds = new Set(draft.windows.map((w) => w.window_id));
+  const wasIds = new Set((was?.windows ?? current.windows).map((w) => w.window_id));
+  const added = current.windows.filter((w) => !mineIds.has(w.window_id) && !wasIds.has(w.window_id)).map(windowOf);
   const mine = new Map(draft.plants.map((p) => [p.plant_id, p]));
   return {
     ...draft,
-    windows: draft.windows.map((w) => (w.window_id !== null && !known.has(w.window_id) ? { ...w, window_id: null } : w)),
+    windows: [...draft.windows.map((w) => (w.window_id !== null && !known.has(w.window_id) ? { ...w, window_id: null } : w)), ...added],
     plants: current.plants.map((p) => {
       const kept = mine.get(p.plant.plant_id);
       return kept ? { ...plantOf(p), ...positionOf(kept) } : plantOf(p);
+    }),
+  };
+}
+
+/**
+ * After a partly done save: the windows the server created take its ids, so a retry keeps them instead of
+ * sending them as new (a save deletes every window it omits). A new window is matched by wall and offset.
+ */
+export function adoptIds(draft: RoomDraft, saved: RoomOut): RoomDraft {
+  return {
+    ...draft,
+    windows: draft.windows.map((w) => {
+      if (w.window_id !== null) return w;
+      const made = saved.windows.find((s) => s.wall === w.wall && mm(s.offset_m) === mm(w.offset_m));
+      return made ? { ...w, window_id: made.window_id } : w;
     }),
   };
 }
@@ -238,8 +259,10 @@ export function freeOffset(room: RoomFrame, windows: readonly WindowDraft[], wal
   const length = mm(wallLength(room, wall));
   const spans = windows.filter((w) => w.wall === wall).map((w) => [mm(w.offset_m), mm(w.offset_m) + mm(w.width_m)] as const);
   const w = mm(width);
-  for (let start = 0; start + w <= length; start += 50) {
-    if (spans.every(([a, b]) => start >= b || start + w <= a)) return start / 1000;
+  // The 50 mm grid plus every neighbour's end, since windows snap to 10 mm and a gap can lie between grid points.
+  const starts = [...spans.map(([, b]) => b), ...Array.from({ length: Math.floor(length / 50) + 1 }, (_, i) => i * 50)].sort((a, b) => a - b);
+  for (const start of starts) {
+    if (start + w <= length && spans.every(([a, b]) => start >= b || start + w <= a)) return start / 1000;
   }
   return null;
 }

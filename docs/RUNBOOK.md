@@ -243,6 +243,7 @@ on `meta` is normal (no free key check exists, or the key is not set).
 |---|---|
 | `config` | A required `.env` line is missing or malformed; the line names the variable. Fix `.env`, then `docker compose up -d --force-recreate`. |
 | `database` | No database file (the app never started), a failed integrity check, or migrations not at head. Read the logs; restore a backup (section 9) if integrity failed. |
+| `stores` | A photo or art file is missing or does not match its hash (the line names the first few), or the check could not run. The files and the database no longer agree: restore a backup (section 9). |
 | `telegram` | Telegram refused the token, or the token belongs to a different bot than `TELEGRAM_BOT_USERNAME`. Re-copy the token from BotFather. |
 | `webhook` | A webhook is set on the bot, so polling cannot work. Remove it once with `read -rs TOKEN; curl -s "https://api.telegram.org/bot${TOKEN}/deleteWebhook"; unset TOKEN` (paste the token at the silent prompt, press Enter), then re-run the doctor. |
 | `polling` | The app is not running (`/healthz` did not answer), or its last `getUpdates` is stale, or polling has not started yet (wait a minute), or `TELEGRAM_OFFLINE=1` in production. Look at section 6. |
@@ -343,7 +344,7 @@ If any of these fail, go to section 8.
 
 Rollback is the previous image plus the pre-migration backup. **Everything recorded after that
 backup is lost** (care entries, notes, photos added since). The newer data stays in
-`data.failed-DATE` so nothing is destroyed. Use it only when the new version is bad.
+`data.failed-DATE-TIME` so nothing is destroyed. Use it only when the new version is bad.
 
 1. Stop the new version.
    ```
@@ -378,7 +379,7 @@ backup is lost** (care entries, notes, photos added since). The newer data stays
    step uses the `FAILED` and `NAME` variables (set `NAME` to the folder name from step 2).
    ```
    NAME=NAME-OF-THE-FOLDER-FROM-STEP-2
-   FAILED=data.failed-$(date +%Y%m%d)
+   FAILED=data.failed-$(date +%Y%m%d-%H%M%S)
    sudo mv data "$FAILED"
    mkdir data && sudo chown 10001:10001 data && sudo chmod 700 data
    ```
@@ -457,15 +458,16 @@ older image.
 
 ### Off-site copy
 
-Do this regularly (it is the only protection against losing the VPS). It encrypts the newest backup
-folder with `age` and copies it to another machine with `rsync`. You need `age` on the VPS
+Do this regularly (it is the only protection against losing the VPS). It encrypts the newest complete backup
+folder (one with a `manifest.json`; a folder cut short by a crash has none) with `age` and copies it to another machine with `rsync`. You need `age` on the VPS
 (`sudo apt install age`) and a key pair made on **another** machine, never on the VPS:
 `age-keygen -o plantnurse-backup.key` prints the public key (`age1...`); keep the `.key` file
 safe off the server.
 
 ```
 cd /opt/plantnurse
-latest=$(sudo ls -1 data/backups | sort | tail -n 1)
+latest=$(sudo sh -c 'cd data/backups && for d in *; do [ -f "$d/manifest.json" ] && echo "$d"; done | sort | tail -n 1')
+[ -n "$latest" ] || echo "STOP: no complete backup (no folder has a manifest.json)"
 echo "$latest"
 umask 077
 sudo tar -C data/backups -cf - "$latest" | age -r age1REPLACE-WITH-YOUR-PUBLIC-KEY -o "/tmp/plantnurse-$latest.tar.age"

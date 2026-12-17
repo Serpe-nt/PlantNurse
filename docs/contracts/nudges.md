@@ -213,7 +213,7 @@ class NewNudge(BaseModel):
     kind: NudgeKind
     local_date: date
     idempotency_key: str
-    plant_id: PlantId | None                   # urgent_alert: plant_ids[0]; claim_question: its plant; else None
+    plant_id: PlantId | None                   # urgent_alert: its plant when it names one plant; claim_question: its plant; else None
     content: NudgeContent
     release_at: datetime
     recipients: tuple[MemberId, ...]           # distinct; may be empty
@@ -326,7 +326,7 @@ class NudgeStore(Protocol):
 5. **due_nudges(now)**: nudges in state `planned` with `release_at <= now`, ordered by `release_at` then ID.
 6. **due_deliveries(now)**: deliveries of `released` nudges that are `pending`, or `uncertain` with `attempts == 1` and `last_attempt_at + DEFAULTS.nudge_retry_delay <= now`. Never `sent`, `failed`, `skipped`, or `uncertain` with `attempts == 2`. Ordered by nudge `release_at`, nudge ID, member ID.
 7. **begin_attempt** records that an attempt starts, before the sink is called: state `uncertain`, `attempts + 1`, `last_attempt_at = now`. Allowed on `pending` and on `uncertain` with `attempts == 1`; otherwise `Conflict("not_due", current=delivery)`. So a delivery is handed to the sink at most twice, even across a crash: a crash after `begin_attempt` leaves it `uncertain`, retried once.
-8. **record_outcome** (state `uncertain` only, i.e. after `begin_attempt`; otherwise `Conflict("not_in_flight", current=delivery)`): `DeliverySent` gives `sent` with `sent_at = now`; `DeliveryFailed` gives `failed` with its reason; `DeliveryUncertain` leaves `uncertain`. In the same transaction it records the outcome's pages as `nudge_pages` rows with `sent_at = now`; a `page_no` already recorded for that nudge and member keeps its first row. `DeliverySent` with no page: `ValidationFailed("pages", "empty")`. A `DeliveryFailed` reason other than `blocked`, `chat_not_found`, `rejected`: `ValidationFailed("reason", "not_a_failure")`.
+8. **record_outcome** (state `uncertain` only, i.e. after `begin_attempt`, or `skipped` with reason `not_member` and attempts 1, i.e. the member was removed while the send ran: then it records the pages and the state stays `skipped` (QA round 8); otherwise `Conflict("not_in_flight", current=delivery)`): `DeliverySent` gives `sent` with `sent_at = now`; `DeliveryFailed` gives `failed` with its reason; `DeliveryUncertain` leaves `uncertain`. In the same transaction it records the outcome's pages as `nudge_pages` rows with `sent_at = now`; a `page_no` already recorded for that nudge and member keeps its first row. `DeliverySent` with no page: `ValidationFailed("pages", "empty")`. A `DeliveryFailed` reason other than `blocked`, `chat_not_found`, `rejected`: `ValidationFailed("reason", "not_a_failure")`.
 9. **skip** moves a `pending` delivery, or an `uncertain` one awaiting its retry (`attempts == 1`), to `skipped` with the reason (`attempts` unchanged). On a `skipped` delivery it returns it unchanged. On `sent`, `failed` or `uncertain` with `attempts == 2`: `Conflict("final", current=delivery)`.
 10. **skip_member** skips, with reason `not_member`, every delivery of that member that `skip` accepts, across all nudges, and returns their IDs in ID order. A repeat returns `()`. Called on `member_removed`.
 11. **get** raises `NotFound` for an unknown ID. **deliveries** lists a nudge's deliveries by member ID, each with its pages.
@@ -348,7 +348,7 @@ class UrgentAlerts(Protocol):
     async def raise_alert(self, key: str, kind: UrgentAlertKind, plant_ids: tuple[PlantId, ...], payload: AlertPayload) -> Nudge: ...
 ```
 
-1. Creates one `urgent_alert` nudge with idempotency key `urgent_alert:<key>`, `plant_id = plant_ids[0]`, content `UrgentAlertContent(key, plant_ids, payload, raised_at=now)`, `local_date` = today (household-local), recipients `Users.recipients(urgent_alerts)` at raising, and `release_at` from §2: `now` for `frost`, `quiet_end_after(now)` for every other kind. It ignores the cut-off and never waits for evaluation.
+1. Creates one `urgent_alert` nudge with idempotency key `urgent_alert:<key>`, `plant_id` = the plant when `plant_ids` has one entry, else `None` (so purging one plant of a multi-plant alert keeps the alert for the others; QA round 8), content `UrgentAlertContent(key, plant_ids, payload, raised_at=now)`, `local_date` = today (household-local), recipients `Users.recipients(urgent_alerts)` at raising, and `release_at` from §2: `now` for `frost`, `quiet_end_after(now)` for every other kind. It ignores the cut-off and never waits for evaluation.
 2. **Idempotent per key.** A key raised before returns the existing nudge unchanged (its first payload, recipients and release time), whatever its state, and creates nothing.
 3. The caller decides urgency: only alerts that need a person now are raised. An outdoor alert with `urgent` false (first qualifying hour more than `DEFAULTS.frost_urgent_within`, 12 h, away) is not raised; it feeds evaluation through `weather_alert` (`events.md`).
 4. Errors: `ValidationFailed("key", "format")` (not matching `KEY_PATTERN` or longer than 180 characters, so the prefixed key fits), `ValidationFailed("plant_ids", "empty")`, `ValidationFailed("plant_ids", "duplicate")`, `ValidationFailed("payload", "kind_mismatch")` (`payload.kind != kind`), `NotFound` for an unknown plant.
@@ -409,7 +409,8 @@ States of a delivery:
 | `pending` | not eligible, cut-off, nudge cancelled, member removed | `skipped` (reason) |
 | `pending` | `begin_attempt` | `uncertain`, attempts 1 |
 | `uncertain` | outcome sent / failed / uncertain | `sent` / `failed` / `uncertain` |
-| `uncertain`, attempts 1, `DEFAULTS.nudge_retry_delay` passed | not eligible, member removed | `skipped` (reason; attempts stays 1) |
+| `uncertain`, attempts 1 | member removed | `skipped` (`not_member`; attempts stays 1) |
+| `uncertain`, attempts 1, `DEFAULTS.nudge_retry_delay` passed | not eligible | `skipped` (reason; attempts stays 1) |
 | `uncertain`, attempts 1, `DEFAULTS.nudge_retry_delay` passed | `begin_attempt` | `uncertain`, attempts 2 |
 
 Final: `sent`, `failed`, `skipped`, and `uncertain` with attempts 2 (handed over twice, never confirmed; left as it is). A `failed` delivery is never retried. A recipient already `sent` is never sent again, so a crash between two recipients delivers the second after restart and does not resend the first.
@@ -505,7 +506,7 @@ The suites use the canonical household, a `ManualClock` in Europe/Berlin and def
 17. `care_days_per_week(until, 8)` returns 8 Monday-started weeks, oldest first, counting released care messages only (a cancelled one is not counted).
 
 **UrgentAlertsConformance**
-1. One nudge with key `urgent_alert:<key>`, `plant_id = plant_ids[0]`, and one pending delivery per member with urgent alerts on; none for a member with only care messages on.
+1. One nudge with key `urgent_alert:<key>`, `plant_id` the plant when `plant_ids` has one entry, else `None`, and one pending delivery per member with urgent alerts on; none for a member with only care messages on.
 2. The same key twice returns the same nudge; one nudge exists.
 3. Raised at 23:00: `frost` has `release_at` 23:00; `pests_nearby` and `overdue_trouble` have 07:00 the next day. Raised at 21:00 (after the cut-off, before quiet hours): `release_at` 21:00.
 4. With every member's urgent alerts off, the nudge exists with no deliveries.

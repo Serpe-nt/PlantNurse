@@ -74,4 +74,5 @@ def decode(year: int, blob: bytes) -> SunYear:
     stacked = np.load(io.BytesIO(zlib.decompress(blob)), allow_pickle=False).astype(np.float64)
     if stacked.ndim != 3 or stacked.shape[0] != 3 or stacked.shape[2] != SUBSTEPS_PER_HOUR:
         raise ValueError("stored sun positions have an unexpected shape")
-    return SunYear(year, stacked[0], stacked[1], stacked[2])
+    # float32 rounds an azimuth just under 360 up to 360; keep the contract range [0, 360)
+    return SunYear(year, np.mod(stacked[0], 360.0), stacked[1], stacked[2])

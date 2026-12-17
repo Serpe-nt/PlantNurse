@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 import httpx
+import httpx2
 import pytest
 from scripts import doctor
 
@@ -63,7 +64,8 @@ class World:
             return httpx.Response(200, json=healthz_body())
         if host == "api.anthropic.com":
             model = path.rsplit("/", 1)[-1]
-            assert request.headers["x-api-key"] == ANTHROPIC_KEY
+            sent = request.headers.get("x-api-key") or request.headers.get("authorization", "")
+            assert sent.removeprefix("Bearer ") == ANTHROPIC_KEY
             return httpx.Response(
                 404 if model in self.anthropic_missing else 200, json={"id": model}
             )
@@ -95,9 +97,25 @@ def good_env(live: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(name, value)
 
 
+def bridge(world: World) -> Callable[[httpx2.Request], httpx2.Response]:
+    """The SDK speaks httpx2: hand its requests to the same World and copy the answer back."""
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        answer = world(
+            httpx.Request(request.method, str(request.url), headers=dict(request.headers))
+        )
+        return httpx2.Response(answer.status_code, json=answer.json())
+
+    return handle
+
+
 def run(world: World, capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
     capsys.readouterr()
-    code = doctor.main([], transport=httpx.MockTransport(world))
+    code = doctor.main(
+        [],
+        transport=httpx.MockTransport(world),
+        anthropic_transport=httpx2.MockTransport(bridge(world)),
+    )
     return code, capsys.readouterr().out
 
 
@@ -280,8 +298,8 @@ def test_a_redirect_is_reported_as_a_redirect_and_not_followed(
     world.public_headers = {"location": "https://other.example.com/app/?token=hunter2"}
     code, out = run(world, capsys)
     assert code == 1 and status_of(out, "public-url") == "FAIL"
-    assert "redirect to https://other.example.com/app/" in out
-    assert "hunter2" not in out  # the query string is not echoed
+    assert "redirect to https://other.example.com " in out
+    assert "hunter2" not in out and "example.com/app" not in out  # path and query are not echoed
     assert not any(r.startswith("other.example.com") for r in world.requests)  # not followed
     assert "frame-ancestors" not in out  # no misleading CSP complaint
 

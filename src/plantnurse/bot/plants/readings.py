@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from aiogram import Router
 from aiogram.fsm.context import FSMContext
@@ -76,6 +77,7 @@ from plantnurse.domain.services import (
     ReadingInput,
     UndoTarget,
 )
+from plantnurse.i18n import fmt_date
 
 logger = logging.getLogger(__name__)
 OPEN = (TaskState.open, TaskState.snoozed)
@@ -132,6 +134,13 @@ async def recorded(
         watering = found if found.state in OPEN else None
     care_id = marker.get("care_id")
     undo_care = False
+    # undone elsewhere (the Mini App): voided entries are not listed, so the claim lapses
+    if care_id is not None and not any(
+        e.id == care_id for e in await deps.care.entries(plant.id, limit=10)
+    ):
+        care_id = None
+        if reading is None and watering is None and marker.get("stale") is None:
+            return None
     if care_id is not None:
         undo_care = await deps.care.can_undo(ctx.actor, UndoTarget(kind="care", id=int(care_id)))
     return Recorded(reading, label, undo, watering, care_id, undo_care, marker.get("stale"))
@@ -217,6 +226,11 @@ def stale_text(lang: Language, stale: dict[str, Any]) -> str:
         evidence = stale.get("evidence") or COPY.t(lang, "read.newer_info")
         return COPY.t(lang, "read.stale_changed", evidence=esc(evidence))
     if stale["state"] == TaskState.done.value:
+        if stale.get("on"):  # done on an earlier day: a time alone would read as today
+            day = fmt_date(lang, date.fromisoformat(stale["on"]))
+            return COPY.t(
+                lang, "read.stale_done_on", who=esc(stale["who"]), date=day, time=stale["time"]
+            )
         return COPY.t(lang, "read.stale_done", who=esc(stale["who"]), time=stale["time"])
     return COPY.t(lang, "read.stale_closed", state=COPY.t(lang, f"state.{stale['state']}"))
 
@@ -321,6 +335,8 @@ class SoilWalkScreen(Screen[SoilWalkParams]):
         reg = registry_of(self._c)
         if params.room_id is None:
             rooms = await deps.inventory.rooms()
+            if not rooms:  # nothing to choose from: say so instead of asking
+                return View(text=COPY.t(lang, "read.walk_no_rooms"))
             picks = tuple(
                 (screen_button(reg, room.name, "soil_walk", SoilWalkParams(room_id=room.id)),)
                 for room in rooms
@@ -423,10 +439,13 @@ async def _stale_marker(
     if isinstance(result, AlreadyResolved):
         zone = await deps.household.time_zone()
         who = await member_name(deps, result.by, lang)
+        done_on = result.at.astimezone(ZoneInfo(zone)).date()
+        today = deps.clock.now().astimezone(ZoneInfo(zone)).date()
         return {
             "kind": "already",
             "who": who,
             "time": fmt_time(result.at, zone),
+            "on": None if done_on == today else done_on.isoformat(),
             "state": result.state.value,
             "care_kind": occurrence.kind.value if occurrence.kind in WATERINGS else None,
         }

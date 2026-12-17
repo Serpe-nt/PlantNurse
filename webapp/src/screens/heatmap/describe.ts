@@ -1,5 +1,4 @@
 import { wallLabel } from '../../geometry/frame';
-import { SPOT_NAME } from '../../charts/heatmap';
 import { unitDli } from '../../care/labels';
 import { num } from '../../charts/scale';
 import type { HeatmapOut, HeatmapSpotOut } from '../../care/types';
@@ -30,7 +29,7 @@ export function describeSpot(
         ? plantName !== undefined
           ? t('spot.plantNamed', { name: plantName, n: num(spot.height_m) })
           : t('spot.plantUnnamed', { n: num(spot.height_m) })
-        : t('spot.alongWall', { n: num(spot.height_m), band: SPOT_NAME.wall_band });
+        : t('spot.alongWall', { n: num(spot.height_m) });
   const bin = spot.bins[month - 1] ?? 0;
   const legend = data.legend.find((b) => b.index === bin);
   const suits =

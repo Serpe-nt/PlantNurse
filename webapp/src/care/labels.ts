@@ -12,6 +12,10 @@ export const CARE_NOUN = labels<CareKind>('carenoun') as Partial<Record<CareKind
 
 export const MEANING_TEXT = labels<ReadingMeaning>('meaning');
 
+/** A reservoir "fine" is a veto for refills, never "too wet" (care-rules.md section 1). */
+export const meaningText = (meaning: ReadingMeaning, checkKind: string | null): string =>
+  meaning === 'veto' && checkKind === 'reservoir' ? t('meaning.veto_reservoir') : MEANING_TEXT[meaning];
+
 export const STATUS_LABEL = labels<'healthy' | 'stressed' | 'critical'>('status');
 
 export const ALERT_LABEL = labels<'frost' | 'heat' | 'gust' | 'overdue_trouble' | 'pests_nearby'>('alert');

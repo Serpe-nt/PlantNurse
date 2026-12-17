@@ -14,6 +14,8 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppres
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Literal
 
+from pydantic import ValidationError
+
 from plantnurse.bot.storage import NAV
 from plantnurse.bot.ui.callbacks import (
     BACK_DATA,
@@ -231,8 +233,10 @@ class Navigator:
             return None
         try:
             params = screen.params_model.model_validate(raw.get("params") or {})
-        except Exception:  # an old record no longer fits the params: start from the defaults
-            params = screen.params_model()
+        except (
+            ValidationError
+        ):  # an older release stored it; a screen with required params has no defaults
+            return None
         return ScreenRef(name=screen.name, params=params)
 
     def _ref(self, rec: dict[str, Any] | None) -> ScreenRef | None:
@@ -389,6 +393,10 @@ class Navigator:
                 return
             gone = outcome is EditOutcome.not_found
         result = await rt.out.send(chat, view)
+        if result.state is SendState.uncertain and old_id is not None and not gone:
+            # The new screen may have landed with its reply lost; the old one must not keep live buttons next to it.
+            logger.warning("screen send uncertain; old screen stubbed")
+            await self._stub(old_id, old_photo, "screen_stub_unsure", lang)
         if result.state is not SendState.sent or result.message_id is None:
             logger.error(
                 "screen not sent", extra={"state": result.state.value, "error": result.error}
@@ -428,9 +436,12 @@ class Navigator:
         if age_ok:
             deleted = await out.delete(self._chat_id, message_id)
         if not deleted:
-            out.edit(
-                self._chat_id,
-                message_id,
-                View(text=line(lang, "screen_stub"), rows=(), back=False),
-                was_photo=photo,
-            )
+            await self._stub(message_id, photo, "screen_stub", lang)
+
+    async def _stub(self, message_id: int, photo: bool, key: str, lang: Language) -> None:
+        self._rt.out.edit(
+            self._chat_id,
+            message_id,
+            View(text=line(lang, key), rows=(), back=False),
+            was_photo=photo,
+        )

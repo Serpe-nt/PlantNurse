@@ -41,6 +41,8 @@ export class ConflictError<T = unknown> extends ApiError {
 }
 
 const MAX_WAIT_MS = 30_000;
+/** A write that gets no answer in this time ends as a network error, so the write queue moves on. */
+const WRITE_TIMEOUT_MS = 25_000;
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 function retryAfterMs(response: Response): number {
@@ -57,10 +59,23 @@ async function send(path: string, init: RequestInit, attempt = 0): Promise<Respo
   // Outside Telegram there is no initData; the dev bypass (loopback, ENV=dev) admits that request.
   if (initData) headers.set('Authorization', 'tma ' + initData);
   let response: Response;
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // shortcut: only the wait for the reply is bounded for writes; a body that stalls after the headers is not.
+  const stalled = new Promise<never>((_, reject) => {
+    if ((init.method ?? 'GET') === 'GET') return;
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error('timeout'));
+    }, WRITE_TIMEOUT_MS);
+  });
   try {
-    response = await fetch(path, { ...init, headers, credentials: 'omit', cache: 'no-store' });
+    const signal = init.signal ?? controller.signal;
+    response = await Promise.race([fetch(path, { ...init, signal, headers, credentials: 'omit', cache: 'no-store' }), stalled]);
   } catch {
     throw new ApiError('network', MESSAGES.network, 0);
+  } finally {
+    clearTimeout(timer);
   }
   if (response.status === 429 && attempt === 0) {
     await sleep(retryAfterMs(response));

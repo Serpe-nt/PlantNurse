@@ -108,7 +108,7 @@ async def uk_home(w: CareWorld) -> tuple[RoomId, int]:
 
 def test_every_ukrainian_entry_is_ukrainian_and_fits() -> None:
     tables = CARE._tables[UK]
-    assert len(tables) == len(CARE.keys()) == 138
+    assert len(tables) == len(CARE.keys()) == 141
     for key, entry in tables.items():
         for form in [entry] if isinstance(entry, str) else entry.values():
             bare = PLACEHOLDER.sub("", form)

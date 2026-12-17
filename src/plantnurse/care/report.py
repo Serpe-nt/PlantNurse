@@ -58,12 +58,14 @@ def headline(lang: Language, month: str, counts: Mapping[str, int]) -> str:
 
 
 def status_at(plant: Plant, history: list[HealthLogEntry], at: datetime) -> PlantStatus:
-    """The status at an instant, from the status-change log (oldest first); the plant's own when it has none."""
+    """The status just before an instant, from the status-change log (oldest first); the plant's own when it has none."""
     if not history:
         return plant.status
     status = history[0].old_status or plant.status
     for entry in history:
-        if entry.happened_at <= at and entry.new_status is not None:
+        if (
+            entry.happened_at < at and entry.new_status is not None
+        ):  # a change at `at` belongs to the month that starts there
             status = entry.new_status
     return status
 
@@ -102,8 +104,13 @@ class Reports:
         plants: list[ReportPlant] = []
         changes: list[ReportStatusChange] = []
         health = self.d.health
-        for plant in sorted(await self.d.inventory.plants(), key=lambda p: p.id):
-            if plant.added_at >= end_at:
+        # archived is judged at the end of the month, so a late catch-up build keeps a plant archived since
+        for plant in sorted(
+            await self.d.inventory.plants(include_archived=True), key=lambda p: p.id
+        ):
+            if plant.added_at >= end_at or (
+                plant.archived_at is not None and plant.archived_at < end_at
+            ):
                 continue
             history = sorted(
                 (h for h in await health.status_history(plant.id) if h.old_status and h.new_status),

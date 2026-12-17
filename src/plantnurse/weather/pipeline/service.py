@@ -260,10 +260,18 @@ class LightService:
                     room = rooms[placement.room_id] = await inventory.room(placement.room_id)
                 except NotFound:
                     continue
-            geo = plant_geometry(room, placement)
-            if geo is None:
+            try:
+                geo = plant_geometry(room, placement)
+                if geo is None:
+                    continue
+                plant_table, room_table = await self.tables.tables_of(geo, plant.id, room.id)
+            except ValidationFailed as exc:
+                # a placement outside its room (stranded by an old room edit) must not stop the
+                # other plants; the stretch has no interval, so this plant's day stays incomplete
+                logger.warning(
+                    "plant %s has an invalid placement: %s %s", int(plant.id), exc.field, exc.reason
+                )
                 continue
-            plant_table, room_table = await self.tables.tables_of(geo, plant.id, room.id)
             out.append(li.GeometryInterval(s, e, plant_table, room_table))
         return out
 
@@ -423,6 +431,9 @@ class LightService:
         geo = plant_geometry(room, before)
         if geo is None:
             return days, None
+        if ctx.plant.archived_at is not None:  # rule 22: archived plants compute nothing new
+            found = await self.profiles.stored(geo, ctx.location, state)
+            return days, None if found is None else found.by_month[month].exceedance
         profile = await self.profiles.profile(
             geo, ctx.location, state, plant_id=ctx.plant.id, room_id=room.id
         )
@@ -580,24 +591,24 @@ class LightService:
                     "heatmap job failed",
                     extra={"room_id": int(room.id), "error": type(exc).__name__},
                 )
-                async with self._db.transaction() as session:
-                    rerun = await store.finish_job(
-                        session, row_id, HeatmapState.failed, self._clock.now()
-                    )
+                rerun = await self._finish_job(row_id, HeatmapState.failed)
                 if rerun:  # a trigger that arrived during the run is kept despite the failure
                     await self._trigger_rooms([room.id])
                 return None
-            async with self._db.transaction() as session:
-                rerun = await store.finish_job(
-                    session,
-                    row_id,
-                    HeatmapState.complete,
-                    self._clock.now(),
-                    heatmaps.encode(result),
-                )
+            rerun = await self._finish_job(row_id, HeatmapState.complete, heatmaps.encode(result))
             if rerun:
                 await self._trigger_rooms([room.id])
             return room.id
+
+    async def _finish_job(
+        self, row_id: int, state: HeatmapState, result: bytes | None = None
+    ) -> bool:
+        try:
+            async with self._db.transaction() as session:
+                return await store.finish_job(session, row_id, state, self._clock.now(), result)
+        except Exception:
+            self._scanned = False  # the row stays running: the next run requeues it
+            raise
 
     async def _scan_stale(self) -> None:
         """First run after a start: a job left running died with the old process, and a room whose

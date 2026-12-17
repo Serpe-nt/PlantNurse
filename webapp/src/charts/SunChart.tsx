@@ -2,7 +2,7 @@ import type { JSX } from 'preact';
 import { monthName } from '../care/time';
 import type { Thresholds } from '../care/types';
 import { t } from '../i18n';
-import { bars, LAYOUT, num, thresholdLines, yOf } from './scale';
+import { axisNum, bars, LAYOUT, num, thresholdLines, yOf } from './scale';
 import './charts.css';
 
 interface Props {
@@ -29,7 +29,7 @@ export function SunChart({ title, unit, values, max, thresholds = null, currentM
       <svg viewBox={`0 0 ${l.width} ${l.height}`} class="chart-svg" role="img" aria-label={t('chart.aria', { title, unit })}>
         <line x1={l.left} x2={l.width - l.right} y1={base} y2={base} class="axis" />
         <text x={l.left - 4} y={base} class="axis-text" text-anchor="end" dominant-baseline="middle">0</text>
-        <text x={l.left - 4} y={yOf(max, max, l)} class="axis-text" text-anchor="end" dominant-baseline="middle">{num(max)}</text>
+        <text x={l.left - 4} y={yOf(max, max, l)} class="axis-text" text-anchor="end" dominant-baseline="middle">{axisNum(max)}</text>
         {bars(values, max, l).map((bar) => {
           const value = values.find((v) => v.month === bar.month)?.value ?? 0;
           return (

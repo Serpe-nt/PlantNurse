@@ -14,6 +14,7 @@ from plantnurse.bot.plants.callbacks import AddCb, TriCb
 from plantnurse.bot.plants.common import (
     FlowStore,
     PhotoFetchFailed,
+    clear_flow,
     fetch_file,
     make_router,
     photo_failure_line,
@@ -43,7 +44,7 @@ from plantnurse.domain.bot_framework import (
     View,
 )
 from plantnurse.domain.enums import Language, LazyFact, PhotoSource
-from plantnurse.domain.errors import AIError, ValidationFailed
+from plantnurse.domain.errors import AIError, NotFound, ValidationFailed
 from plantnurse.domain.ids import AttachmentId, PlantId, RoomId, SpeciesKey
 from plantnurse.domain.services import NewPlant, Plant
 
@@ -264,7 +265,7 @@ async def ingest(
     seen: list[str] = list(data.get("seen", []))
     if set(ops) <= set(seen):
         return  # an update delivered twice: it was handled
-    await state.set_data({"seen": [*seen, *ops], "caption": batch.caption})
+    await clear_flow(state, seen=[*seen, *ops], caption=batch.caption)
     await state.set_state(AddStates.busy)
     await nav.open("add_plant")
     ids: list[int] = []
@@ -292,8 +293,7 @@ async def ingest(
     except (ValidationFailed, PhotoFetchFailed) as exc:
         if await state.get_state() != AddStates.busy.state:
             return
-        await state.set_state(None)
-        await state.set_data({"seen": [*seen, *ops]})
+        await clear_flow(state, seen=[*seen, *ops])
         await nav.refresh(notice=photo_failure_line(exc, lang))
         return
     await state.set_state(AddStates.pick if len(ids) > IDENTIFY_MAX_PHOTOS else AddStates.cands)
@@ -364,10 +364,17 @@ async def _create(
             **fields,
         ),
     )
+    await state.update_data(
+        plant_id=int(plant.id)
+    )  # the plant exists now: a failure below must not make a second
     atts = [AttachmentId(a) for a in data.get("atts", [])]
     if atts:
-        await deps.photos.link(actor, tuple(atts), plant.id)
-    await state.update_data(plant_id=int(plant.id))
+        try:
+            await deps.photos.link(actor, tuple(atts), plant.id)
+        except (
+            NotFound
+        ):  # an upload left too long was removed (services.md Photos rule 4): the plant stays
+            logger.info("intake photos gone before linking", extra={"plant_id": int(plant.id)})
     return plant
 
 
@@ -389,7 +396,7 @@ def build_router(container: Container) -> Any:
         raw = await state.get_state() or ""
         step = raw.split(":", 1)[1] if raw.startswith(f"{GROUP}:") else None
         if act == "cancel":
-            await state.clear()
+            await clear_flow(state)
             await nav.back()
         elif act == "nophoto" and step is None:
             await state.set_data({**data, "atts": []})
@@ -454,12 +461,11 @@ def build_router(container: Container) -> Any:
                 notice=COPY.t(ctx.lang, "add.notice", name=plant.nickname),
             )
         elif act == "more" and step == "done":
-            await state.set_data({"seen": data.get("seen", [])})
-            await state.set_state(None)
+            await clear_flow(state, seen=data.get("seen", []))
             await nav.refresh()
         elif act == "open" and step == "done":
             plant_id = PlantId(data["plant_id"])
-            await state.clear()
+            await clear_flow(state)
             await mark_card_opened(
                 container, deps, plant_id
             )  # the card must not jump into a question

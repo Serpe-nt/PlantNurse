@@ -17,6 +17,7 @@ from plantnurse.db.models.services import (
     CareEventRow,
     EnvironmentEventRow,
     GrowthEntryRow,
+    OperationRow,
     SoilReadingRow,
     TaskOccurrenceRow,
 )
@@ -93,6 +94,13 @@ from plantnurse.services.common.plants import bump_care_state_revision, lock_pla
 from plantnurse.services.common.uow import Tx, scope_memo
 
 _DAY = timedelta(days=1)
+_OP_LOG_CARE = "Care.log_care"
+_OP_RECORD_READING = "Care.record_reading"
+
+
+def _op_key(method: str, operation_id: str) -> str:
+    """The operations-table key of a Care write (namespaced: Tasks keeps bare operation IDs there)."""
+    return f"{method}:{operation_id}"
 
 
 @dataclass
@@ -178,14 +186,35 @@ class CareService:
                 resolved_occurrence_ids=resolved,
                 care_state_revision=revision,
             )
-            return CareLogged(
+            done = CareLogged(
                 entry=care_entry_of(row),
                 resolved_occurrence_ids=resolved,
                 care_state_revision=revision,
             )
+            if operation_id is not None:
+                self._keep_first(tx, _OP_LOG_CARE, operation_id, done)
+            return done
+
+    @staticmethod
+    def _keep_first(
+        tx: Tx, method: str, operation_id: str, result: CareLogged | ReadingRecorded
+    ) -> None:
+        """Keep the first result so a replay returns it unchanged (services.md rule 7)."""
+        tx.session.add(
+            OperationRow(
+                operation_id=_op_key(method, operation_id),
+                method=method,
+                result=result.model_dump(mode="json"),
+                created_at=tx.now,
+            )
+        )
 
     async def _first_care(self, tx: Tx, operation_id: str) -> CareLogged | None:
-        """The result of an earlier call with this operation_id, rebuilt from the records."""
+        """The result of an earlier call with this operation_id: the kept one, or (for a record
+        written before results were kept) rebuilt from the records."""
+        kept = await tx.session.get(OperationRow, _op_key(_OP_LOG_CARE, operation_id))
+        if kept is not None:
+            return CareLogged.model_validate(kept.result)
         stmt = select(CareEventRow).where(CareEventRow.operation_id == operation_id)
         row = (await tx.session.execute(stmt)).scalar_one_or_none()
         if row is None:
@@ -306,9 +335,14 @@ class CareService:
                 released_claim_ids=result.released_claim_ids,
                 care_state_revision=result.care_state_revision,
             )
+            if operation_id is not None:
+                self._keep_first(tx, _OP_RECORD_READING, operation_id, result)
             return result
 
     async def _first_reading(self, tx: Tx, operation_id: str) -> ReadingRecorded | None:
+        kept = await tx.session.get(OperationRow, _op_key(_OP_RECORD_READING, operation_id))
+        if kept is not None:
+            return ReadingRecorded.model_validate(kept.result)
         stmt = select(SoilReadingRow).where(SoilReadingRow.operation_id == operation_id)
         row = (await tx.session.execute(stmt)).scalar_one_or_none()
         if row is None:
@@ -485,6 +519,23 @@ class CareService:
                 )
                 cancelled.append(OccurrenceId(occ.id))
                 continue
+            if await self._superseded_by_later(tx, occ):
+                # another record completed the next chore: reopening would make it due twice
+                await resolve_row(
+                    tx, occ, state=TaskState.superseded, via=ResolvedVia.system, by=None
+                )
+                continue
+            if await self._reading_voided(tx, occ):  # care-rules 10: it dies with its reading
+                await resolve_row(
+                    tx,
+                    occ,
+                    state=TaskState.cancelled,
+                    via=ResolvedVia.system,
+                    by=None,
+                    reason=CANCEL_UNDONE,
+                )
+                cancelled.append(OccurrenceId(occ.id))
+                continue
             occ.state = TaskState.open
             occ.snoozed_until = None
             pre = (occ.payload or {}).get(PRE_SNOOZE_KEY)
@@ -520,6 +571,23 @@ class CareService:
         if lost_must_do and rec.kind == "reading":
             # a second ready reading may have shared the cancelled watering: it keeps its own
             await reseat_must_do(tx, await lock_plant(tx, rec.plant_id), self._d.guard(), today)
+
+    @staticmethod
+    async def _superseded_by_later(tx: Tx, occ: TaskOccurrenceRow) -> bool:
+        """True when the occurrence has a done successor (a chore another record already did)."""
+        stmt = select(TaskOccurrenceRow.id).where(
+            TaskOccurrenceRow.predecessor_id == occ.id, TaskOccurrenceRow.state == TaskState.done
+        )
+        return (await tx.session.execute(stmt)).first() is not None
+
+    @staticmethod
+    async def _reading_voided(tx: Tx, occ: TaskOccurrenceRow) -> bool:
+        """True for a ready-reading watering whose reading is voided."""
+        kind, _, rid = (occ.source_ref or "").partition(":")
+        if occ.origin is not TaskOrigin.ready_reading or kind != "reading" or not rid.isdigit():
+            return False
+        reading = await tx.session.get(SoilReadingRow, int(rid))
+        return reading is not None and reading.voided_at is not None
 
     # -- reads -------------------------------------------------------------------------------------
 

@@ -69,7 +69,7 @@ describe('Home', () => {
     expect(text).toContain('1 must be done today');
     expect(text).toContain('3 plants');
     expect(text).toContain('A new monthly report is ready.');
-    expect(text).toContain('2 facts missing');
+    expect(text).toContain('2 plants have facts still to add');
     expect(text).toContain('location is not set');
     expect(host.querySelector('a[href="/app/rooms"]')).not.toBeNull();
   });

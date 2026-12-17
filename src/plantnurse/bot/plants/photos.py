@@ -59,18 +59,27 @@ class NewPhotoScreen(Screen[PlantParams]):
         self._c = container
         self._flows = FlowStore(container)
 
+    async def on_open(self, ctx: ScreenContext, params: PlantParams) -> None:
+        """A fresh open starts clean: an earlier upload is not "just added"."""
+        await self._flows.drop_marker(ctx.chat_id, "np", str(params.plant_id))
+
     async def render(self, ctx: ScreenContext, params: PlantParams) -> View:
         lang = ctx.lang
         plant = await ctx.deps.inventory.plant(params.plant_id)
         head = COPY.t(lang, "photo.new_head", name=esc(plant.nickname))
         data = await self._flows.data(ctx.chat_id)
         added = markers(data, "np").get(str(plant.id))
-        if not added:
+        ids: list[int] = []
+        if added:  # a photo deleted since the upload is no longer "added"
+            live = {
+                int(a.id) for a in await ctx.deps.photos.attachments(plant.id, limit=PHOTOS_ALL)
+            }
+            ids = [i for i in added["ids"] if i in live]
+        if not ids:
             return View(
                 text=f"{head}\n{COPY.t(lang, 'photo.new_hint')}",
             )
         reg = registry_of(self._c)
-        ids: list[int] = added["ids"]
         return View(
             text=f"{head}\n{COPY.n(lang, 'photo.added', len(ids))}",
             rows=(

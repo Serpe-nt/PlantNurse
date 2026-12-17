@@ -139,7 +139,9 @@ async def build_advice(
         elif verdict.watering_blocks is not None:
             why.append(wording.watering_evidence(verdict.watering_blocks, facts, lang))
         elif verdict.guard == G_RAIN:  # rain says nothing about a missing or stale check
-            why.append(wording.rain_evidence(facts.rain[-1], facts, lang))
+            why.append(
+                wording.rain_evidence(max(facts.rain, key=lambda e: e.happened_at), facts, lang)
+            )
         reason = (
             COPY.t(lang, "hold.with_evidence", reason=reason_text, evidence=why[0].summary)
             if why

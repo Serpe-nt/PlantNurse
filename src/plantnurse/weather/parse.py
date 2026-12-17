@@ -50,7 +50,10 @@ def _number(value: Any) -> float | None:
         return None
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise OpenMeteoError("non-numeric value")
-    number = float(value)
+    try:
+        number = float(value)
+    except OverflowError:  # an integer too large for a float
+        raise OpenMeteoError("non-numeric value") from None
     return None if math.isnan(number) else number
 
 
@@ -67,7 +70,10 @@ def _hourly(
     stamps = hourly["time"]
     if any(isinstance(t, bool) or not isinstance(t, int) for t in stamps):
         raise OpenMeteoError("timestamps are not Unix seconds")
-    times = [datetime.fromtimestamp(t, UTC) for t in stamps]
+    try:
+        times = [datetime.fromtimestamp(t, UTC) for t in stamps]
+    except (ValueError, OverflowError, OSError):  # seconds outside what a datetime holds
+        raise OpenMeteoError("timestamps are not Unix seconds") from None
     series: dict[str, list[Any]] = {}
     for name in variables:
         values = hourly.get(name)

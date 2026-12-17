@@ -491,6 +491,10 @@ async def walk_shown(c: Ctx, unit: Unit) -> Shown | None:
     if not total:
         return None
     room = room_name(c, unit.room_id)
+    if not left:  # a finished walk keeps its pinned link, in the done form
+        return Shown(
+            unit, [COPY.t(c.lang, "walk.done", room=esc(room), total=total)], None, "", False
+        )
     text = COPY.n(c.lang, "walk.line", left, room=esc(room))
     if left < total:
         text += COPY.t(c.lang, "walk.checked", done=total - left, total=total)

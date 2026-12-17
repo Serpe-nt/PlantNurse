@@ -11,7 +11,14 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from plantnurse.bot.plants.callbacks import IqCb, IqOccCb
-from plantnurse.bot.plants.common import FlowStore, make_router, member_name, message_id_of, op_id
+from plantnurse.bot.plants.common import (
+    FlowStore,
+    clear_flow,
+    make_router,
+    member_name,
+    message_id_of,
+    op_id,
+)
 from plantnurse.bot.plants.copy import COPY, EN
 from plantnurse.bot.plants.sizes import (
     PLANT_HEIGHT_CONFIRM_BELOW_CM,
@@ -54,7 +61,7 @@ from plantnurse.domain.enums import (
     TaskResponse,
     Wall,
 )
-from plantnurse.domain.errors import Conflict, ValidationFailed
+from plantnurse.domain.errors import Conflict, PermissionDenied, ValidationFailed
 from plantnurse.domain.ids import OccurrenceId, PlantId
 from plantnurse.domain.services import (
     CareEntry,
@@ -396,7 +403,7 @@ async def run_for(
 
 
 async def _finish(nav: Navigator, state: FSMContext, notice: str | None = None) -> None:
-    await state.clear()
+    await clear_flow(state)
     await nav.back(notice=notice)
 
 
@@ -456,8 +463,7 @@ async def end_add(
 ) -> None:
     """Add plant is over (all asked, Finish later or Cancel): show the result screen of Add plant."""
     seen = (await state.get_data()).get("seen", [])
-    await state.clear()
-    await state.set_data({"seen": seen, "plant_id": int(plant_id), "problems": add.get("problems")})
+    await clear_flow(state, seen=seen, plant_id=int(plant_id), problems=add.get("problems"))
     await state.set_state(AddStates.done)
     await nav.open("add_plant", replace=True)
     await state.update_data(shown=True)  # a later arrival at Add plant then starts afresh
@@ -487,8 +493,14 @@ async def _unless_withdrawn(run: Run, write: Callable[[], Awaitable[None]]) -> N
         done = (FactState.answered, FactState.unknown)
         if (await run.deps.inventory.fact_states(run.plant.id)).get(run.fact) in done:
             raise
-        run.occ = None
-        await write()
+        withdrawn, run.occ = run.occ, None
+        try:
+            await write()
+        except (
+            PermissionDenied
+        ):  # a helper may write a fact only through its open task (services.md Inventory rule 3)
+            run.occ = withdrawn
+            raise exc from None  # the question is over: answer() says so
 
 
 async def _settle(run: Run, code: str) -> None:
@@ -520,6 +532,10 @@ async def _apply(run: Run, vals: dict[str, Any]) -> None:
     await _unless_withdrawn(run, lambda: _apply_now(run, vals))
 
 
+class _WindowsChanged(Exception):
+    """The room's windows changed while the spot question was open: the answers no longer fit."""
+
+
 async def _apply_now(run: Run, vals: dict[str, Any]) -> None:
     deps, actor, plant, occ = run.deps, run.actor, run.plant, run.occ
     inv = deps.inventory
@@ -530,13 +546,17 @@ async def _apply_now(run: Run, vals: dict[str, Any]) -> None:
         lead = 1 if len(windows) > 1 else 0  # the window pick comes first when there are several
         window = windows[0].id if len(windows) == 1 else None
         if lead:
-            window = next(w.id for w in windows if f"w{int(w.id)}" == vals["0"])
+            window = next((w.id for w in windows if f"w{int(w.id)}" == vals["0"]), None)
         side = vals.get(str(lead + 1))
-        # a side left out is the middle of the window: the position estimate
-        chosen = SpotSide.centre if side is None else SpotSide(side)
-        await inv.set_spot(
-            actor, plant.id, window, SpotDistance(vals[str(lead)]), chosen, occurrence_id=occ
-        )
+        try:
+            distance = SpotDistance(vals[str(lead)])
+            # a side left out is the middle of the window: the position estimate
+            chosen = SpotSide.centre if side is None else SpotSide(side)
+        except ValueError:
+            raise _WindowsChanged from None
+        if lead and window is None:
+            raise _WindowsChanged
+        await inv.set_spot(actor, plant.id, window, distance, chosen, occurrence_id=occ)
     elif fact is LazyFact.height:
         stand = vals["0"]
         if "ph" in vals:  # the plant's own height first: the stand then writes one placement
@@ -601,6 +621,10 @@ async def _step_on(run: Run, stage_no: int, vals: dict[str, Any]) -> None:
         return
     try:
         await _apply(run, vals)
+    except _WindowsChanged:  # ask the spot again from the first stage, with the room as it is now
+        await _store(run, 0, {}, None)
+        await run.nav.refresh(notice=COPY.t(run.ctx.lang, "line.windows_changed"))
+        return
     except ValidationFailed:  # a typed size the services refuse: ask again, keeping the plant sizes
         if run.fact not in (LazyFact.height, LazyFact.pot):
             raise

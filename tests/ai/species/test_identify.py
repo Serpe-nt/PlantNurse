@@ -261,7 +261,10 @@ async def test_clamps_are_applied_and_counted_in_the_ledger(
     db: Database,
 ) -> None:
     a, b, _ = await three_photos(album)
-    fake.script("identify", ok(identify_output(0.4, 1.7, 0.6, 0.2)))  # one view type for two photos
+    fake.script(
+        "identify",
+        ok(identify_output(0.4, 1.7, 0.6, 0.2, names=["Aa one", "Bb two", "Cc three", "Dd four"])),
+    )  # one view type for two photos
     result = await identifier.identify((a, b), await fake_services.admin())
     assert [c.confidence for c in result.candidates] == [1.0, 0.6, 0.4]
     assert [v.view_type for v in result.views] == [ViewType.whole_plant, ViewType.unknown]

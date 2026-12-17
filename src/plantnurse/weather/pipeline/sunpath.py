@@ -112,7 +112,8 @@ def _spa_times(location: Location, day: date) -> SunTimes:
         if pd.isna(value):
             return None
         stamp: pd.Timestamp = pd.Timestamp(value)  # pandas-stubs types Timestamp(<Any>) as Any
-        return stamp.floor("us").tz_convert("UTC").to_pydatetime().astimezone(UTC)
+        # round in UTC: flooring a zoned stamp re-localises it and fails in a repeated DST hour
+        return stamp.tz_convert("UTC").floor("us").to_pydatetime().astimezone(UTC)
 
     noon = instant("transit")
     assert noon is not None  # the transit exists at every latitude

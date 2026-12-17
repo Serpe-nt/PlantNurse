@@ -362,8 +362,20 @@ class EngineImpl:
             care_state_revision=care_rev,
         )
         stored = await self.store.add(decision)
-        await self.complete_if_covered(stored.local_date)
+        await self._bookkeep(stored.local_date)
         return stored
+
+    async def _bookkeep(self, on: date, clamps: tuple[str, ...] = ()) -> None:
+        """What follows a stored decision. The store is the commit point: a failure here is logged
+        and the stored decision stands, so it is never replaced by a failure default."""
+        try:
+            await self._count_clamps(clamps, on)
+            await self.complete_if_covered(on)
+        except Exception as exc:
+            logger.error(
+                "bookkeeping after a stored decision failed",
+                extra={"error_type": type(exc).__name__},
+            )
 
     async def _evaluate(self, plant_id: PlantId) -> Decision:
         before = await self._snapshot(plant_id)
@@ -411,8 +423,7 @@ class EngineImpl:
             input_hash=input_hash,
         )
         stored = await self.store.add(decision)
-        await self._count_clamps(clamps, stored.local_date)
-        await self.complete_if_covered(stored.local_date)
+        await self._bookkeep(stored.local_date, clamps)
         return stored
 
     async def _count_clamps(self, clamps: tuple[str, ...], on: date) -> None:

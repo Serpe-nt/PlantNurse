@@ -427,7 +427,13 @@ class SqlChat:
         ]
         if dossier.text_hash != snapshot.known_dossier_hash:
             # only the changed lines (their values stay fenced); the whole dossier is not repeated
-            was, now = entries(snapshot.b or ""), entries(dossier.text)
+            # the base is the text the model was last told (the session start's until a turn moved on)
+            base = snapshot.dossier_texts.get(snapshot.known_dossier_hash or "", snapshot.b or "")
+            snapshot.dossier_texts = {
+                snapshot.known_dossier_hash or "": base,
+                dossier.text_hash: dossier.text,
+            }
+            was, now = entries(base), entries(dossier.text)
             if added := [x for x in now if x not in was]:
                 lines += ["Dossier lines that changed, as they read now:", *added]
             if gone := [x for x in was if x not in now]:

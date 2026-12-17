@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { getMe, useImage, useResource } from '../../api';
-import { getTimeline } from '../../care/endpoints';
+import { getPlantDetail, getTimeline } from '../../care/endpoints';
 import { CARE_PAST, STATUS_LABEL } from '../../care/labels';
 import { formatWhen, formatWhenDay } from '../../care/time';
 import type { TimelineCare, TimelineOut, TimelinePhoto, TimelineStatus } from '../../care/types';
@@ -61,9 +61,26 @@ function Compare({ before, after, timeZone }: { before: TimelinePhoto; after: Ti
 
 const PATTERN = { healthy: 'seg-healthy', stressed: 'seg-stressed', critical: 'seg-critical' } as const;
 
-function Ribbon({ items, timeZone }: { items: TimelineOut['items']; timeZone: string | undefined }): JSX.Element {
+/** The newest-1000 window can hold no status change; the plant's current status still belongs on the ribbon. */
+function CurrentStatus({ plantId }: { plantId: number }): JSX.Element {
+  const detail = useResource(() => getPlantDetail(plantId), [plantId]);
+  const status = detail.data?.facts.plant.status;
+  if (!status) return <p class="hint">{t('tl.noStatus')}</p>;
+  return (
+    <>
+      <ol class="ribbon" aria-label={t('tl.statusOver')}>
+        <li class={'seg ' + PATTERN[status]}>
+          <strong>{STATUS_LABEL[status]}</strong>
+        </li>
+      </ol>
+      <p class="hint">{t('tl.statusEarlier')}</p>
+    </>
+  );
+}
+
+function Ribbon({ items, truncated, plantId, timeZone }: { items: TimelineOut['items']; truncated: boolean; plantId: number; timeZone: string | undefined }): JSX.Element {
   const segments = statusSegments(items, Date.now());
-  if (segments.length === 0) return <p class="hint">{t('tl.noStatus')}</p>;
+  if (segments.length === 0) return truncated ? <CurrentStatus plantId={plantId} /> : <p class="hint">{t('tl.noStatus')}</p>;
   return (
     <ol class="ribbon" aria-label={t('tl.statusOver')}>
       {segments.map((s) => (
@@ -91,9 +108,12 @@ function Event({ item, timeZone }: { item: TimelineStatus | TimelineCare; timeZo
     );
   }
   const e = item.entry;
+  const what = CARE_PAST[e.kind] ?? e.kind.replace(/_/g, ' ');
+  // A reported (approximate) time is a guess: day only, no member, labelled as reported.
+  if (e.approximate) return <li>{t('tl.careReported', { what, day: formatWhenDay(item.happened_at, timeZone) })}</li>;
   return (
     <li>
-      {CARE_PAST[e.kind] ?? e.kind.replace(/_/g, ' ')} · {e.member.display_name}
+      {what} · {e.member.display_name}
       <span class="hint"> · {when}</span>
     </li>
   );
@@ -112,7 +132,7 @@ function View({ data, timeZone, plantId }: { data: TimelineOut; timeZone: string
     <>
       {data.truncated && <p class="hint">{t('tl.truncated')}</p>}
       <h2 class="section">{t('tl.status')}</h2>
-      <Ribbon items={data.items} timeZone={timeZone} />
+      <Ribbon items={data.items} truncated={data.truncated} plantId={plantId} timeZone={timeZone} />
       <h2 class="section">{t('tl.photos')}</h2>
       {photos.length === 0 ? (
         <EmptyState title={t('tl.noPhotos')} hint={t('tl.noPhotosHint')} />
@@ -124,7 +144,7 @@ function View({ data, timeZone, plantId }: { data: TimelineOut; timeZone: string
                 key={p.attachment_id}
                 photo={p}
                 picked={picked.includes(p.attachment_id)}
-                label={chosen[0] === p ? t('tl.before') : chosen[1] === p ? t('tl.after') : null}
+                label={chosen.length < 2 ? null : chosen[0] === p ? t('tl.before') : chosen[1] === p ? t('tl.after') : null}
                 timeZone={timeZone}
                 onPick={() => setPicked(togglePick(picked, p.attachment_id))}
               />

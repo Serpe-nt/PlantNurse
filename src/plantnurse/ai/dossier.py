@@ -23,7 +23,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.sqlite import insert
 
 from plantnurse.ai import dateguard
-from plantnurse.ai.fence import fence
+from plantnurse.ai.fence import fence, truncation_mark, truncation_rewind
 from plantnurse.ai.guard_context import Ports, profile_of
 from plantnurse.ai.routes import DOSSIER_MAX_CHARS, FENCE_CAPS
 from plantnurse.clock import Clock
@@ -96,14 +96,15 @@ def check_kind_for(
 
 
 def median_interval_days(starts: list[datetime]) -> int | None:
-    """Median of the gaps in days between consecutive cycle starts, rounded half up; None under 2 cycles."""
+    """Median of the gaps in days between consecutive cycle starts, rounded half up; None under 2 cycles
+    or when it rounds to under 1 day (duplicate or corrected entries: a 0-day interval is not a fact)."""
     ordered = sorted(starts)
     gaps = sorted((b - a).total_seconds() / 86_400 for a, b in itertools.pairwise(ordered))
     if not gaps:
         return None
     mid = len(gaps) // 2
     median = gaps[mid] if len(gaps) % 2 else (gaps[mid - 1] + gaps[mid]) / 2
-    return int(median + 0.5)
+    return days if (days := int(median + 0.5)) >= 1 else None
 
 
 def _yes(value: bool | None) -> str:
@@ -183,9 +184,11 @@ def fit(inputs: dict[str, Any], max_chars: int = DOSSIER_MAX_CHARS) -> str:
     notes = len(inputs["notes"][:DOSSIER_NOTES])
     digest, standing = DIGEST_CAP, DIGEST_CAP
     while True:
+        mark = truncation_mark()
         text = render(inputs, notes=notes, digest_cap=digest, standing_cap=standing)
         if len(text) <= max_chars:
             return text
+        truncation_rewind(mark)  # a trial pass that is thrown away is not counted
         if notes > 0:
             notes -= 1
         elif digest > 1:

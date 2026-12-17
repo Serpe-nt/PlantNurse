@@ -27,6 +27,7 @@ from plantnurse.domain.enums import (
     FeedStrength,
     Language,
     ObservationKind,
+    ReadingMeaning,
     ResolvedVia,
     TaskKind,
     TaskResponse,
@@ -79,6 +80,7 @@ from plantnurse.services.care_tasks.ops import (
     drop_claim,
     forget_pre_snooze,
     insert_occurrence,
+    level_of,
     occurrence_row,
     open_rows,
     resolve_row,
@@ -135,6 +137,16 @@ def _validate(kind: TaskKind, resp: CompletionInput) -> None:
         raise ValidationFailed("response", "not_for_kind")
     if resp.response is TaskResponse.reading and resp.check_kind is None:
         raise ValidationFailed("check_kind", "required")
+    if (
+        resp.response is TaskResponse.reading
+        and kind in CLAIMABLE_KINDS
+        and resp.check_kind is not None
+        and level_of(
+            ReadingInput(check_kind=resp.check_kind, level=resp.level, meter_value=resp.meter_value)
+        )[1]
+        is ReadingMeaning.ready
+    ):  # care-rules 8: a watering task takes only the "Not yet" levels
+        raise ValidationFailed("level", "not_for_kind")
     if resp.response is TaskResponse.observed and resp.observation is None:
         raise ValidationFailed("observation", "required")
     if resp.response is TaskResponse.photo_sent and resp.attachment_id is None:

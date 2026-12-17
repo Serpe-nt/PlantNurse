@@ -152,18 +152,15 @@ async def test_a_typed_name_is_accepted_and_a_bad_one_asked_again(home: Harness)
     await tap(h, ADMIN, "Type another name")
     assert "Type the room's name" in text_of(h, ADMIN)
     await say(h, ADMIN, "x" * 60)
-    assert "Where is it?" in text_of(h, ADMIN)  # the name is checked when Inventory saves the room
+    assert "That name is too long" in text_of(h, ADMIN)  # checked at once, not after the answers
+    assert "Type the room's name" in text_of(h, ADMIN)  # the next text is taken as the name
+    await say(h, ADMIN, "Bathroom")
+    assert "Where is it?" in text_of(h, ADMIN)
     await tap(h, ADMIN, "Indoor")
     await tap_exact(h, ADMIN, compass_label(Compass8.n))
     await tap(h, ADMIN, "Small")
     await tap(h, ADMIN, "Open sky")
-    assert "That name is too long" in text_of(h, ADMIN)
-    assert "Type the room's name" in text_of(h, ADMIN)  # the next text is taken as the name
-    assert len(await h.world.services.inventory.rooms()) == 3  # nothing was added
-    await say(h, ADMIN, "Bathroom")
-    assert "Bathroom is ready" in text_of(
-        h, ADMIN
-    )  # the other answers were kept; only the name was asked again
+    assert "Bathroom is ready" in text_of(h, ADMIN)
     assert len(await h.world.services.inventory.rooms()) == 4
 
 

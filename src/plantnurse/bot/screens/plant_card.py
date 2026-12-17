@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 from functools import partial
 
 from plantnurse.bot.registry import registry_of
@@ -15,7 +16,6 @@ from plantnurse.bot.ui.copy import (
     action_word,
     estimate_word,
     light_word,
-    status_word,
     task_in_sentence,
 )
 from plantnurse.bot.ui.labels import slot_label
@@ -43,6 +43,7 @@ from plantnurse.domain.bot_framework import (
 )
 from plantnurse.domain.care_advisor import RoomPattern
 from plantnurse.domain.enums import (
+    CHORE_KINDS,
     ActorKind,
     ChoreCadence,
     Language,
@@ -96,7 +97,7 @@ class PlantCardScreen(Screen[PlantParams]):
                 lang,
                 "card.status",
                 mark=STATUS_MARK[plant.status],
-                word=status_word(lang, plant.status),
+                word=COPY.t(lang, f"card.state.{plant.status.value}"),
             )
         )
         lines.append(await self._light(ctx, plant))
@@ -298,11 +299,24 @@ class PlantCardScreen(Screen[PlantParams]):
             action=action_word(lang, advice.action, plant.medium),
         )
         if advice.next_on is not None:
-            head += COPY.t(
-                lang,
-                "card.next_date",
-                date=fmt_date(lang, advice.next_on),
-                estimate=estimate_word(lang),
+            next_on, fixed = advice.next_on, False
+            # an open watering or check task fixes the date; the Plants list and Today read the same one
+            up = await soft_call(
+                "plant_card", "upcoming", partial(ctx.deps.engine.upcoming, ctx.today), None
+            )
+            mine = next((u for u in up.plants if u.plant_id == plant.id), None) if up else None
+            if (
+                mine is not None
+                and mine.occurrence_id is not None
+                and mine.next_on is not None
+                and mine.next_kind not in CHORE_KINDS
+            ):
+                next_on, fixed = mine.next_on, True
+            date_text = fmt_date(lang, next_on)
+            head += (
+                COPY.t(lang, "card.next_fixed", date=date_text)
+                if fixed
+                else COPY.t(lang, "card.next_date", date=date_text, estimate=estimate_word(lang))
             )
         lines = ["", head]
         lines += [f"• {esc(e.summary)}" for e in advice.evidence[:FACT_LINES]]
@@ -360,13 +374,15 @@ class PlantCardScreen(Screen[PlantParams]):
             )
         notes = await ctx.deps.translations.show(lang, [t.note for t in decision.extra_tasks])
         for task, note in zip(decision.extra_tasks, notes, strict=True):
+            # due_in_days counts from the day the decision was made; a carried decision is older
+            left = max((decision.local_date + timedelta(days=task.due_in_days) - ctx.today).days, 0)
             lines.append(
                 COPY.t(
                     lang,
-                    "card.suggestion_task",
+                    "card.suggestion_task" if left else "card.suggestion_task_today",
                     mark=SUGGESTION_MARK,
                     task=task_in_sentence(lang, task.kind, plant.medium),
-                    days=COPY.n(lang, "days.count", task.due_in_days),
+                    days=COPY.n(lang, "days.count", left),
                     note=esc(note),
                 )
             )

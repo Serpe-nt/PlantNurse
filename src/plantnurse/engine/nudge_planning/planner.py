@@ -463,17 +463,23 @@ class Planner:
             key = k.overdue_trouble_key(occ.id)
             if await self.store.by_key(f"urgent_alert:{key}") is not None:
                 continue
-            await self._urgent.raise_alert(
-                key,
-                UrgentAlertKind.overdue_trouble,
-                (plant.id,),
-                OverdueTroublePayload(
-                    occurrence_id=occ.id,
-                    task_kind=occ.kind,
-                    original_latest_on=occ.original_latest_on,
-                    status=plant.status,
-                ),
-            )
+            try:
+                await self._urgent.raise_alert(
+                    key,
+                    UrgentAlertKind.overdue_trouble,
+                    (plant.id,),
+                    OverdueTroublePayload(
+                        occurrence_id=occ.id,
+                        task_kind=occ.kind,
+                        original_latest_on=occ.original_latest_on,
+                        status=plant.status,
+                    ),
+                )
+            except Exception as exc:  # one failing alert never stops the others (nudges.md 7.8)
+                logger.error(
+                    "overdue alert failed",
+                    extra={"occurrence_id": int(occ.id), "error_type": type(exc).__name__},
+                )
 
     # -- quiet week ----------------------------------------------------------------------------
 
@@ -608,7 +614,30 @@ class Planner:
 
     async def on_switches_changed(self, event: ev.SwitchesChangedEvent) -> None:
         await self.check_no_recipient(self._c.clock.now(), at=event.occurred_at)
+        await self._add_urgent_recipients()
         await self.plan()
+
+    async def _add_urgent_recipients(self) -> None:
+        """A member who turned urgent alerts on gets a copy of an alert still planned (nudges.md 1.3)."""
+        now = self._c.clock.now()
+        day = (await load_rules(self._c)).date_of(now)
+        recipients = tuple(await self._recipients(NudgeSwitch.urgent_alerts))
+        for local_date in (
+            day - timedelta(days=1),
+            day,
+        ):  # an alert held over midnight keeps its date
+            for nudge in await self.store.nudges_on(local_date, NudgeKind.urgent_alert):
+                if nudge.state is not NudgeState.planned:
+                    continue
+                try:
+                    await self.store.revise(
+                        nudge.id,
+                        content=nudge.content,
+                        release_at=nudge.release_at,
+                        recipients=recipients,
+                    )
+                except Conflict:  # released meanwhile: no copy after release
+                    continue
 
     # -- claims job hints ----------------------------------------------------------------------
 

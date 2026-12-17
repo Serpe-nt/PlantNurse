@@ -11,6 +11,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 
+import aiohttp
 from aiogram.exceptions import TelegramAPIError
 from aiogram.methods import GetFile
 from aiogram.types import Message
@@ -105,6 +106,8 @@ def photo_fallback(rt: Nudges) -> Callable[..., Awaitable[bool]]:
             except (
                 ValidationFailed,
                 TelegramAPIError,
+                aiohttp.ClientError,
+                OSError,  # TimeoutError is one
             ) as exc:  # a file Telegram will not hand over
                 failed = exc
                 continue

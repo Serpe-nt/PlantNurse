@@ -171,6 +171,11 @@ async def log_watering(deps: BotDeps, actor: Actor, occ: Occurrence, op: str) ->
     await deps.care.log_care(actor, occ.plant_id, CareInput(kind=kind), operation_id=op)
 
 
+def thanks(lang: Language, occ: Occurrence, key: str) -> str:
+    """The thank-you line for a recorded watering, or its refill variant."""
+    return COPY.t(lang, f"{key}_refill" if occ.kind is TaskKind.refill else key)
+
+
 async def claimant_or_resolver(deps: BotDeps, result: AlreadyResolved, lang: Language) -> str:
     return (
         (await deps.users.member(result.by)).display_name
@@ -279,7 +284,7 @@ def build_router(rt: Nudges) -> Router:
             await tap.draw(oid, stay=False, notice=notice)
         elif name == "too":
             await log_watering(deps, actor, occ, op)
-            await tap.draw(oid, stay=False, notice=COPY.t(lang, "line.thanks_too"))
+            await tap.draw(oid, stay=False, notice=thanks(lang, occ, "line.thanks_too"))
         elif name in ("send", "retake"):
             rt.mem.photos.pop((tap.chat, oid), None)
             rt.mem.waits[tap.chat] = PhotoWait(
@@ -337,7 +342,7 @@ def build_router(rt: Nudges) -> Router:
             and occ.kind in WATERINGS
         ):  # superseded = advice changed: the occurrence stays so, the watering is still recorded
             await log_watering(deps, tap.actor, occ, op)
-            await tap.draw(oid, stay=False, notice=COPY.t(lang, "line.thanks_recorded"))
+            await tap.draw(oid, stay=False, notice=thanks(lang, occ, "line.thanks_recorded"))
             return
         if isinstance(check, AdviceChanged) and not cb.force:
             rt.mem.stale[(tap.chat, oid)] = stale_changed(check, lang, medium)
@@ -460,7 +465,16 @@ def build_router(rt: Nudges) -> Router:
         if not todo:
             await tap.list()
             return
-        digest = hashlib.sha256(",".join(str(i) for i in todo).encode()).hexdigest()[:16]
+        # each plant's care-state revision is part of the key: after an undo the same ids are a new batch,
+        # and the stored result of the first one must not be replayed
+        revs = []
+        for oid in todo:
+            try:
+                plant = await deps.inventory.plant((await deps.tasks.get(oid)).plant_id)
+                revs.append(f"{oid}@{plant.care_state_revision}")
+            except NotFound:
+                revs.append(f"{oid}@gone")
+        digest = hashlib.sha256(",".join(revs).encode()).hexdigest()[:16]
         result = await deps.tasks.complete_bulk(
             actor, todo, operation_id=op_id("tg", tap.chat, tap.mid, "bulk", digest)
         )
@@ -524,6 +538,17 @@ def build_router(rt: Nudges) -> Router:
             await rt.deps.nudge_store.acknowledge(callback_data.nudge_id, actor)
         except (Refused, PermissionDenied) as exc:
             logger.info("acknowledge refused", extra={"error_type": type(exc).__name__})
+        except (
+            NotFound
+        ):  # the alert went with a purged plant: nothing left to acknowledge or redraw
+            assert query.message is not None
+            view = View(text=line(await rt.language(actor), "gone"), rows=(), back=False)
+
+            async def build(_compact: bool) -> View:
+                return view
+
+            await put(rt, query.message.chat.id, query.message.message_id, build)
+            return
         await rerender_nudge(rt, callback_data.nudge_id)
 
     @router.callback_query(NaCad.filter())
@@ -633,7 +658,7 @@ def build_router(rt: Nudges) -> Router:
                     await log_watering(
                         tap.deps, actor, occ, op_id("tg", tap.chat, tap.mid, occ.id, "cq")
                     )
-                    notice = COPY.t(tap.lang, "line.thanks_recorded")
+                    notice = thanks(tap.lang, occ, "line.thanks_recorded")
                 except (Refused, Conflict, PermissionDenied, NotFound) as inner:
                     logger.info("watering not recorded", extra={"error_type": type(inner).__name__})
         except (Conflict, PermissionDenied, NotFound) as exc:

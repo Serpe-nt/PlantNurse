@@ -6,9 +6,9 @@ import { UNAVAILABLE_TEXT, unitDli } from '../../care/labels';
 import { monthName } from '../../care/time';
 import type { MonthlyLightOut } from '../../care/types';
 import { Attribution } from '../../charts/Attribution';
-import { levelValues, num, scaleMax, sunValues } from '../../charts/scale';
+import { levelValues, num, rounded, scaleMax, sunValues } from '../../charts/scale';
 import { SunChart } from '../../charts/SunChart';
-import { hasKey, t, type Key } from '../../i18n';
+import { hasKey, t, tn, type Key } from '../../i18n';
 import { Link } from '../../shell/router';
 import { EmptyState, ErrorState, Loading } from '../../ui/States';
 import '../../care/care.css';
@@ -52,7 +52,7 @@ export function MonthlyView({ data }: { data: MonthlyLightOut }): JSX.Element {
           <p class="hint">
             {t('sun.tiltedText', { n: num(month.dli_tilted), unit: unitDli() })}
           </p>
-          <p>{t('sun.directText', { n: num(month.sun_hours) })}</p>
+          <p>{tn('sun.directText', rounded(month.sun_hours), { n: num(month.sun_hours) })}</p>
         </section>
       )}
       <SunChart

@@ -40,6 +40,6 @@ describe('sun chart scales', () => {
   });
 
   it('writes numbers in the shortest form', () => {
-    expect([6, 2.5, 12.34, 0.04].map(num)).toEqual(['6', '2.5', '12.3', '0']);
+    expect([6, 2.5, 12.34, 0.04].map(num)).toEqual(['6', '2.5', '12.3', '0.04']);
   });
 });

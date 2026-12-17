@@ -71,7 +71,9 @@ def normalise(name: str) -> str:
     epithet dropped, single spaces: a genus, or a genus and its epithet. Latin letters lose their accents
     (so keys that were ASCII stay the same); letters of other scripts (Cyrillic) are kept as they are.
     `""` when nothing is left."""
-    text = _QUOTED.sub(" ", _WORD_APOSTROPHE.sub("", name).replace("\u00d7", " "))
+    # NFC first: a decomposed letter (i + U+0308) must be one Cyrillic letter when the apostrophe rule looks at it
+    composed = unicodedata.normalize("NFC", name)
+    text = _QUOTED.sub(" ", _WORD_APOSTROPHE.sub("", composed).replace("\u00d7", " "))
     text = "".join(_fold_char(c) for c in unicodedata.normalize("NFC", text)).casefold()
     tokens = [t for t in _TOKEN.findall(text) if t != "x"]
     if not tokens:

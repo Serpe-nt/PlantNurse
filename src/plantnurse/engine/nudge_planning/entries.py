@@ -65,7 +65,8 @@ class UrgentAlertsImpl:
                 kind=NudgeKind.urgent_alert,
                 local_date=rules.date_of(now),
                 idempotency_key=f"urgent_alert:{key}",
-                plant_id=plant_ids[0],
+                # one plant only: plant_id cascades on purge, so a multi-plant alert must outlive any one plant
+                plant_id=plant_ids[0] if len(plant_ids) == 1 else None,
                 content=UrgentAlertContent(
                     key=key, plant_ids=plant_ids, payload=payload, raised_at=now
                 ),

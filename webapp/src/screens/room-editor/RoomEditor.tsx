@@ -9,6 +9,7 @@ import { RoomCanvas, type Selection } from '../../editor/RoomCanvas';
 import { Choice } from '../../editor/Choice';
 import { fitMessage, validationMessage } from '../../editor/messages';
 import {
+  adoptIds,
   draftOf,
   isDirty,
   newWindow,
@@ -24,7 +25,7 @@ import { firstProblem } from '../../editor/validate';
 import { checkWindows, compassText, WALLS, wallLabel } from '../../geometry/frame';
 import { hasRoute, type RouteProps } from '../../routes';
 import { useMainButton } from '../../shell/buttons';
-import { dateLocale, fmtNum, lookup, t, tn } from '../../i18n';
+import { fmtNum, locale, lookup, t, tn } from '../../i18n';
 import { haptic } from '../../shell/haptics';
 import { Link } from '../../shell/router';
 import { useNoVerticalSwipes } from '../../shell/swipes';
@@ -72,7 +73,7 @@ export function RoomEditor({ params }: RouteProps): JSX.Element {
 
 function when(iso: string, zone: string): string {
   try {
-    return new Intl.DateTimeFormat(dateLocale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: zone }).format(new Date(iso));
+    return new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: zone }).format(new Date(iso));
   } catch {
     return iso;
   }
@@ -132,10 +133,10 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
   // Every change is written to storage, except while the restore question is open: the stored draft
   // is what that question is about.
   useEffect(() => {
-    if (!draftsReady) return;
+    if (!draftsReady || !editable) return; // a member who cannot edit must not erase a draft made as admin
     if (isDirty(hist.present, base)) void store.save(base.revision, hist.present);
     else void store.clear();
-  }, [hist.present, base, draftsReady, store]);
+  }, [hist.present, base, draftsReady, editable, store]);
 
   const doRestore = (): void => {
     if (!restore) return;
@@ -154,8 +155,12 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
     saving.current = true;
     setBusy(true);
     setNotice(null);
+    let latest = base;
     try {
-      const saved = await saveEdits(draft, base, setBase);
+      const saved = await saveEdits(draft, base, (room) => {
+        latest = room;
+        setBase(room);
+      });
       setBase(saved);
       setHist(start(draftOf(saved)));
       setSelection(null);
@@ -169,6 +174,8 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
         setNotice({ error: true, text: t('ed.changedByOther') });
       } else {
         // A 401 lands here too: nothing is cleared, so the draft survives until a save succeeds.
+        // A step that did succeed is kept: its new windows now have ids, and a retry must send them.
+        if (latest !== base) setHist((h) => commit(h, adoptIds(h.present, latest)));
         setNotice({ error: true, text: validationMessage(error) ?? describeError(error) });
       }
     } finally {
@@ -187,7 +194,7 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
   };
   const keepMine = (): void => {
     if (!conflict) return;
-    setHist((h) => commit(start(draftOf(conflict)), rebase(h.present, conflict)));
+    setHist((h) => commit(start(draftOf(conflict)), rebase(h.present, conflict, base)));
     setBase(conflict);
     setConflict(null);
     setNotice(null);
@@ -325,7 +332,7 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
         </button>
       )}
 
-      <h2 class="section">{t('ed.windowsHeading', { count: draft.windows.length })}</h2>
+      <h2 class="section">{tn('ed.windowsHeading', draft.windows.length)}</h2>
       <div class="list">
         {draft.windows.length === 0 && <div class="row"><span class="row-subtitle">{t('ed.noWindows')}</span></div>}
         {draft.windows.map((w) => (

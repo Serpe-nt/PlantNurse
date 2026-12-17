@@ -169,7 +169,7 @@ def test_texts_of_each_listed_route_output() -> None:
     )
 
 
-def test_identify_texts_are_the_common_name_the_observations_and_the_advice() -> None:
+def test_identify_texts_are_the_observations_and_the_advice_not_the_names() -> None:
     candidate = IdentifyCandidateOut(
         scientific_name="Ficus lyrata",
         genus="Ficus",
@@ -188,7 +188,6 @@ def test_identify_texts_are_the_common_name_the_observations_and_the_advice() ->
         photo_advice="Photograph the underside of a leaf.",
     )
     assert texts_of(output) == (
-        "Fiddle-leaf fig",
         "Brown edges.",
         "Photograph the underside of a leaf.",
     )

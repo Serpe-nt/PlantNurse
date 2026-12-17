@@ -239,7 +239,8 @@ def build_router() -> Router:
             await state.clear()
             await nav.home()
             return
-        name = plant.species_name or plant.species_key or ""
+        # the profile the card shows is keyed by species_key; species_name is a display label
+        name = plant.species_key or plant.species_name or ""
         notice = COPY.t(lang, "wrong.done")
         await (
             nav.refresh()

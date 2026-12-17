@@ -12,6 +12,7 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from plantnurse.clock import Clock, local_date
@@ -414,7 +415,7 @@ class WeatherService:
                 )
             )
             rows = _check_year(year, rows)
-        except OpenMeteoError as exc:
+        except (OpenMeteoError, httpx.HTTPError, OSError) as exc:  # any bad reply backs off
             logger.warning("archive year not fetched", extra={"year": year, "error": str(exc)})
             async with self._db.transaction() as session:
                 failures = await self._failures(session, location.id) + 1
@@ -428,9 +429,19 @@ class WeatherService:
         async with self._db.transaction() as session:
             await store.put_archive_year(session, location.id, rows)
             await self._state.delete(session, ARCHIVE_RETRY)
+            # keep only the newest complete years: an interrupted roll never holds a fourth
+            held = await store.archive_years_held(session, location.id)
+            keep_from = (
+                target[0]
+                if last
+                else held[-C.ARCHIVE_YEARS]
+                if len(held) > C.ARCHIVE_YEARS
+                else None
+            )
+            if keep_from is not None:
+                await store.drop_archive_years_before(session, location.id, keep_from)
+                await store.drop_sun_years_before(session, location.id, keep_from)
             if last:
-                await store.drop_archive_years_before(session, location.id, target[0])
-                await store.drop_sun_years_before(session, location.id, target[0])
                 await self._events.emit(
                     session,
                     ArchiveRevisedEvent(

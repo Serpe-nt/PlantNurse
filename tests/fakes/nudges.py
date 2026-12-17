@@ -285,7 +285,13 @@ class FakeNudgeStore:
 
     async def record_outcome(self, delivery_id: DeliveryId, outcome: DeliveryOutcome) -> Delivery:
         d = self._del(delivery_id)
-        if d.state is not DeliveryState.uncertain:
+        # a member removed while the send ran: record its pages, the delivery stays skipped (rule 8)
+        removed_mid_send = (
+            d.state is DeliveryState.skipped
+            and d.reason is DeliveryReason.not_member
+            and d.attempts == 1
+        )
+        if d.state is not DeliveryState.uncertain and not removed_mid_send:
             raise Conflict("not_in_flight", current=self._view(d))
         if isinstance(outcome, DeliverySent) and not outcome.pages:
             raise ValidationFailed("pages", "empty")
@@ -315,6 +321,8 @@ class FakeNudgeStore:
                     sent_at=now,
                 )
             )
+        if removed_mid_send:
+            return self._view(d)
         if isinstance(outcome, DeliverySent):
             d.state, d.sent_at = DeliveryState.sent, now
         elif isinstance(outcome, DeliveryFailed):
@@ -492,7 +500,7 @@ class FakeUrgentAlerts:
                 kind=NudgeKind.urgent_alert,
                 local_date=local_date(now, s.zone()),
                 idempotency_key=f"urgent_alert:{key}",
-                plant_id=plant_ids[0],
+                plant_id=plant_ids[0] if len(plant_ids) == 1 else None,
                 content=UrgentAlertContent(
                     key=key, plant_ids=plant_ids, payload=payload, raised_at=now
                 ),

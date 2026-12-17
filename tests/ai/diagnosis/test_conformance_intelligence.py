@@ -17,7 +17,7 @@ from plantnurse.ai.species import SqlSpeciesKnowledge
 from plantnurse.domain.actor import STRANGER, SYSTEM, Actor
 from plantnurse.domain.ai import PlantIntelligence
 from plantnurse.domain.enums import ReadingMeaning, Route, ViewType
-from plantnurse.domain.ids import AttachmentId, DiagnosisId, HealthLogId, PlantId
+from plantnurse.domain.ids import AttachmentId, DiagnosisId, HealthLogId, PlantId, SpeciesKey
 from tests.ai.diagnosis.conftest import Rig
 from tests.contracts.ai_routes import PlantIntelligenceConformance
 from tests.contracts.subject import Subject
@@ -78,10 +78,17 @@ class IntelligenceArrange:
         return tuple(p.id for p in await self._rig.services.health.plans(plant_id))
 
 
+class _DigitSpecies(SqlSpeciesKnowledge):
+    """The fakes name candidates "Genus0 species0"; the real normaliser drops digits and would merge them."""
+
+    async def resolve(self, name: str) -> SpeciesKey | None:
+        return SpeciesKey(name.strip().lower())
+
+
 class TestPlantIntelligenceConformance(PlantIntelligenceConformance):
     @pytest.fixture
     def subject(self, rig: Rig) -> Subject[PlantIntelligence]:
-        species = SqlSpeciesKnowledge(db=rig.db, gateway=rig.gateway, clock=rig.clock)
+        species = _DigitSpecies(db=rig.db, gateway=rig.gateway, clock=rig.clock)
         identifier = Identifier(
             gateway=rig.gateway,
             analyses=rig.analyses,

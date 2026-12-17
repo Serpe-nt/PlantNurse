@@ -7,7 +7,7 @@ rule 5). Files are deleted only after the transaction that dropped the row has c
 
 from __future__ import annotations
 
-import contextlib
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,6 +16,8 @@ from sqlalchemy import func, select
 from plantnurse.db.models.services import PhotoAttachmentRow, PhotoBlobRow
 from plantnurse.services.common.constants import PHOTO_DERIVED_DIR
 from plantnurse.services.common.uow import Tx
+
+logger = logging.getLogger(__name__)
 
 EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png"}
 
@@ -51,9 +53,15 @@ class ReleasedBlob:
 
 
 def _unlink_all(paths: tuple[Path, ...]) -> None:
-    for path in paths:
-        with contextlib.suppress(FileNotFoundError):
-            path.unlink()
+    first: OSError | None = None
+    for path in paths:  # one stuck file must not keep the other copies on disk
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("photo file not removed", extra={"error_type": type(exc).__name__})
+            first = first or exc
+    if first is not None:
+        raise first
 
 
 async def release_if_unused(tx: Tx, photos_dir: Path, blob_id: int) -> ReleasedBlob | None:

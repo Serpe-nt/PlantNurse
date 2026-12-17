@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import delete, select, update
@@ -71,6 +72,7 @@ class StoredAnalysis:
     plant_revision: int | None
     applied: bool
     superseded: bool
+    created_at: datetime | None = None
 
 
 class Analyses:
@@ -95,6 +97,7 @@ class Analyses:
                 row.plant_revision,
                 row.applied,
                 row.superseded,
+                row.created_at,
             )
 
     async def put(

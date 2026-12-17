@@ -12,6 +12,7 @@ import argparse
 import asyncio
 import sys
 from datetime import date
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from plantnurse.ai.ledger_queries import SqlLedgerQueries
 from plantnurse.ai.report import render_report
@@ -47,6 +48,13 @@ def main(
         print(f"settings: {exc}", file=sys.stderr)
         return 2
     zone = args.zone or cfg.default_time_zone
+    try:
+        ZoneInfo(zone)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        parser.error(f"unknown time zone {zone!r}")  # exits 2
+    if not cfg.db_path.is_file():  # opening the engine would create an empty database
+        print(f"no database yet at {cfg.db_path} (has the app started?)", file=sys.stderr)
+        return 2
     print(asyncio.run(run(cfg, clock or SystemClock(), args.start, args.end, zone)), end="")
     return 0
 

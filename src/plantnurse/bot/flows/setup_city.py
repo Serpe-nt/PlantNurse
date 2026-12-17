@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from hashlib import blake2s
 from typing import Annotated, Any, Final
 
 from aiogram import F, Router
@@ -66,8 +67,8 @@ class CityClear(CallbackData, prefix="fcz"):
 
 
 def candidate_key(c: GeocodeCandidate) -> str:
-    """A stable identifier of a candidate: its coordinates in hundredths of a degree."""
-    return f"{round(c.latitude * 100)}_{round(c.longitude * 100)}"
+    """A stable identifier of a candidate: a short digest of all its fields (equal coordinates differ by name)."""
+    return blake2s(c.model_dump_json().encode(), digest_size=6).hexdigest()
 
 
 def place_name(c: GeocodeCandidate) -> str:

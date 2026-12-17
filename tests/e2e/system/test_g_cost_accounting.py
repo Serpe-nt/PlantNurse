@@ -19,7 +19,12 @@ from plantnurse.domain.services import ReadingInput, SettingsUpdate
 from tests.e2e.harness import Harness
 from tests.e2e.system.helpers_1 import report_traffic, requests_of
 from tests.fakes.claude_client import Usage, ok
-from tests.fakes.factories_edges import decision_output, identify_output, summarise_output
+from tests.fakes.factories_edges import (
+    decision_output,
+    identify_output,
+    species_output,
+    summarise_output,
+)
 
 USAGE = {  # scripted per route: every call of a route reports exactly this
     "daily_decision": Usage(input_tokens=1000, output_tokens=300),
@@ -31,6 +36,9 @@ USAGE = {  # scripted per route: every call of a route reports exactly this
     "summarise": Usage(
         input_tokens=900, output_tokens=120
     ),  # the chat session ends while time passes
+    "species_profile": Usage(
+        input_tokens=100, output_tokens=100
+    ),  # one per species, then stored; small: the spend stays under the threshold until step 4
 }
 MONTH = MonthRef(year=2026, month=12, time_zone="Europe/Berlin")
 THRESHOLD = Decimal("0.04")
@@ -63,6 +71,7 @@ async def test_the_ledger_equals_the_scripted_usage(
         )
         h.ai.script("chat", ok("Noted.", USAGE["chat"]), repeat=True)
         h.ai.script("summarise", ok(summarise_output(), USAGE["summarise"]), repeat=True)
+        h.ai.script("species_profile", ok(species_output(), USAGE["species_profile"]), repeat=True)
         h.ai.script(
             "guard_check",
             ok(
@@ -98,6 +107,10 @@ async def test_the_ledger_equals_the_scripted_usage(
         assert "Fern" in str(decisions[-1].body["messages"]) and "Monstera" not in str(
             decisions[-1].body["messages"]
         )
+
+        # Each species is generated once and stored: the hourly ai.retry_profiles sweep then finds nothing
+        # missing, so it makes no call (it would make one probe per hour only while the API is down).
+        assert h.ai.calls("species_profile") == 2, "one profile per species, no hourly re-asking"
 
         # 3. Spend still under the threshold: no event and no notice yet.
         rows = await h.query(select(OutboxRow))

@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'preact/hooks';
+import { ApiError } from '../api';
 import { t } from '../i18n';
 import { formatDay } from '../shell/format';
 import { haptic } from '../shell/haptics';
@@ -7,8 +8,8 @@ import {
   snoozeOccurrence, undoRecord,
 } from './endpoints';
 import { useAction } from './hooks';
-import { CARE_NOUN, MEANING_TEXT } from './labels';
-import type { CareKind, CompleteOut, OccurrenceItem, RecordRef, ResponseOption } from './types';
+import { CARE_NOUN, meaningText } from './labels';
+import type { CareKind, CompleteOut, OccurrenceItem, PlantStateOut, RecordRef, ResponseOption } from './types';
 import { write } from './writes';
 
 /** The message a screen shows after a write. Completions that need a decision keep what the retry needs. */
@@ -112,10 +113,16 @@ export function useCareActions(changed: () => void): CareActions {
   }, [notice, care]);
 
   const simple = useCallback(
-    async (task: () => Promise<unknown>, text: string | null): Promise<void> => {
-      const out = await run(task);
+    async <T,>(task: () => Promise<T>, text: ((out: T) => string) | null): Promise<void> => {
+      // A refusal (409) carries no state: reload so the screen shows what the server now says.
+      const out = await run(() =>
+        task().catch((failure: unknown) => {
+          if (failure instanceof ApiError && failure.kind === 'refused') changed();
+          throw failure;
+        }),
+      );
       if (out === undefined) return;
-      if (text) done(text);
+      if (text) done(text(out));
       else haptic.tap();
       changed();
     },
@@ -136,8 +143,15 @@ export function useCareActions(changed: () => void): CareActions {
     care: (plantId, kind) => care(plantId, kind),
     claim: (item) => simple(() => write(`claim:${item.occurrence_id}`, () => claimOccurrence(item.occurrence_id)), null),
     release: (item) => simple(() => write(`release:${item.occurrence_id}`, () => releaseClaim(item.occurrence_id)), null),
+    // The day comes from the server's answer: a card shown before midnight names the old day.
     snooze: (item) =>
-      simple(() => write(`snooze:${item.occurrence_id}`, () => snoozeOccurrence(item.occurrence_id)), item.snooze_to ? t('care.snoozedTo', { day: formatDay(item.snooze_to) }) : t('care.snoozedTomorrow')),
+      simple(
+        () => write(`snooze:${item.occurrence_id}`, () => snoozeOccurrence(item.occurrence_id)),
+        (out: PlantStateOut) => {
+          const day = out.items.find((i) => i.occurrence_id === item.occurrence_id)?.snooze_to;
+          return day ? t('care.snoozedTo', { day: formatDay(day) }) : t('care.snoozedTomorrow');
+        },
+      ),
     reading: async (plantId, option) => {
       if (!option.check_kind || !option.level) return;
       const { check_kind: checkKind, level } = option;
@@ -145,7 +159,7 @@ export function useCareActions(changed: () => void): CareActions {
         write(`reading:${plantId}:${checkKind}:${level}`, (operationId) => logReading(plantId, checkKind, level, operationId)),
       );
       if (!out) return;
-      done(t(out.opened_watering_id !== null ? 'care.readingRecordedOpened' : 'care.readingRecorded', { meaning: MEANING_TEXT[out.meaning] }), out.record);
+      done(t(out.opened_watering_id !== null ? 'care.readingRecordedOpened' : 'care.readingRecorded', { meaning: meaningText(out.meaning, checkKind) }), out.record);
       changed();
     },
     growth: async (plantId) => {

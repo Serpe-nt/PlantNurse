@@ -289,11 +289,12 @@ async def resolved_block(
     if occ.kind in (TaskKind.check, TaskKind.reservoir_check):
         for follow in await deps.tasks.open_for_plant(plant.id):
             if follow.origin is TaskOrigin.ready_reading and follow.kind in WATERINGS:
-                lines.append(COPY.t(lang, "sheet.watering_due"))
+                refill = follow.kind is TaskKind.refill
+                lines.append(COPY.t(lang, "sheet.refill_due" if refill else "sheet.watering_due"))
                 rows.append(
                     (
                         act(
-                            COPY.t(lang, "btn.watered"),
+                            COPY.t(lang, "btn.refilled" if refill else "btn.watered"),
                             "wat",
                             follow,
                             rev,

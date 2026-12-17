@@ -365,7 +365,14 @@ class NudgeStoreImpl:
     async def record_outcome(self, delivery_id: DeliveryId, outcome: DeliveryOutcome) -> Delivery:
         async with self._c.db.transaction() as session:
             row = await self._delivery_row(session, delivery_id)
-            if row.state is not DeliveryState.uncertain:
+            # A removal (skip_member) can land while the sink is sending: the pages it sent are
+            # still real messages, so record them and leave the delivery skipped.
+            removed_mid_send = (
+                row.state is DeliveryState.skipped
+                and row.reason is DeliveryReason.not_member
+                and row.attempts == 1
+            )
+            if row.state is not DeliveryState.uncertain and not removed_mid_send:
                 raise Conflict("not_in_flight", current=await self._view(session, row))
             if isinstance(outcome, DeliverySent) and not outcome.pages:
                 raise ValidationFailed("pages", "empty")
@@ -397,7 +404,9 @@ class NudgeStoreImpl:
                         sent_at=now,
                     )
                 )
-            if isinstance(outcome, DeliverySent):
+            if removed_mid_send:
+                pass
+            elif isinstance(outcome, DeliverySent):
                 row.state, row.sent_at = DeliveryState.sent, now
             elif isinstance(outcome, DeliveryFailed):
                 row.state, row.reason = DeliveryState.failed, outcome.reason

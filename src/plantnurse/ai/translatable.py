@@ -1,6 +1,6 @@
 """The model-written texts a route result holds that members may later read in Ukrainian (i18n.md 5 rule 6).
 
-Only these free-text fields are listed; names, keys, enums and numbers are not. The texts are English, as
+Only these free-text fields are listed; names (candidate common names too, shown as stored), keys, enums and numbers are not. The texts are English, as
 the model wrote them (after the route's own clamps), and are queued as they are.
 """
 
@@ -29,7 +29,6 @@ def _plan(plan: StagedPlan | None) -> Iterable[str | None]:
 
 def _fields(output: object) -> Iterable[str | None]:
     if isinstance(output, IdentifyOutput):
-        yield from (c.common_name for c in output.candidates)
         yield from output.health_observations
         yield output.photo_advice
     elif isinstance(output, SpeciesProfileOutput):

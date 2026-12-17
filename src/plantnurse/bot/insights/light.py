@@ -95,9 +95,9 @@ class LightScreen(Screen[PlantParams]):
             if advice.unavailable_reason is not None and not advice.spots:
                 reason = advice.unavailable_reason
                 known = f"light.na.{reason.value}" in _NA_KEYS
-                lines.append(
-                    esc(COPY.t(lang, f"light.na.{reason.value}") if known else advice.text)
-                )
+                line = esc(COPY.t(lang, f"light.na.{reason.value}") if known else advice.text)
+                if line not in lines:  # the verdict may have said the same already
+                    lines.append(line)
             else:
                 lines += ["", *advice_lines(advice, lang)]
         photo = await soft_call("light", "chart", lambda: self._chart(ctx, plant), None)

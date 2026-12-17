@@ -8,6 +8,9 @@ from plantnurse.bot.insights.copy import COPY
 from plantnurse.domain.enums import Language
 
 HISTORY_PER_PAGE: Final = 6  # care entries and readings on one History page
+BUTTON_LABEL_CHARS: Final = (
+    24  # characters of a reading's wording kept on a Void button (the date tells rows apart)
+)
 REPORT_PLANTS_PER_PAGE: Final = 10  # plants listed on one page of the health report
 REPORT_BADGE: Final = COPY.t(Language.en, "help.badge_report")
 SPEND_PRESETS: Final = (5, 10, 20, 50)  # soft spend thresholds on offer, in US dollars a month

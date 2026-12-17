@@ -11,6 +11,7 @@ from PIL import Image, ImageOps
 from plantnurse.services.common.constants import (
     JPEG_QUALITY,
     JPEG_SUBSAMPLING,
+    MAX_IMAGE_PIXELS,
     PNG_COMPRESS_LEVEL,
 )
 
@@ -51,6 +52,8 @@ def clean_original(data: bytes) -> Encoded:
     comments, colour profile): the pixels are copied into a fresh image before encoding."""
     try:
         with Image.open(io.BytesIO(data)) as opened:
+            if opened.width * opened.height > MAX_IMAGE_PIXELS:
+                raise NotAnImage  # the header says so: nothing is decoded
             media_type = PNG if opened.format == "PNG" else JPEG
             transparent = "transparency" in opened.info
             upright = ImageOps.exif_transpose(opened)

@@ -35,6 +35,17 @@ def fence(label: str, source: Literal["user", "model"], text: str, cap: int) -> 
     return f'<data label="{label}" source="{source}">{escape(text)}</data>'
 
 
+def truncation_mark() -> Counter[str]:
+    """The counter as it stands now, for `truncation_rewind`."""
+    return Counter(_truncations)
+
+
+def truncation_rewind(mark: Counter[str]) -> None:
+    """Forget the truncations counted since `mark` (a trial render that was thrown away)."""
+    _truncations.clear()
+    _truncations.update(mark)
+
+
 def drain_truncations() -> dict[str, int]:
     """Return and reset the truncations counted since the last drain."""
     out = dict(_truncations)

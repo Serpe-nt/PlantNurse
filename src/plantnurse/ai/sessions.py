@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import secrets
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any, Final
 from zoneinfo import ZoneInfo
 
@@ -59,6 +59,8 @@ class Snapshot:
     last_response_id: str | None = None  # the previous response, for the cache diagnostics
     ended: bool = False  # a fallback-served turn or a deleted photo: summarise at the next chance
     lang: str = "en"  # the asker's language the model was last told about (a Language value)
+    # dossier text by hash: what the model was last told, and the latest seen (the base of the next change note)
+    dossier_texts: dict[str, str] = field(default_factory=dict)
 
     @staticmethod
     def new_id() -> str:
@@ -80,6 +82,8 @@ class Snapshot:
         data = asdict(self)
         if self.lang == "en":  # an English session's stored state is what it always was
             del data["lang"]
+        if not self.dossier_texts:
+            del data["dossier_texts"]
         return data
 
     @staticmethod

@@ -34,6 +34,17 @@ def species_text(inp: PlantCardInput, lang: Language = Language.en) -> str:
     return s.name if s.state == "confirmed" else copy.estimate(lang, s.name)
 
 
+def species_line(inp: PlantCardInput, lang: Language = Language.en) -> str:
+    """species_text fitted to the line; a long estimated name is cut, never its label (rule 9)."""
+    text = species_text(inp, lang)
+    name = inp.species.name
+    if inp.species.state != "estimate" or not name or not text.startswith(name):
+        return ellipsize(text, theme.SIZE_BODY, INNER_W)
+    suffix = text[len(name) :]
+    room = INNER_W - text_width(suffix, theme.SIZE_BODY)
+    return ellipsize(name, theme.SIZE_BODY, room) + suffix
+
+
 def watering_text(inp: PlantCardInput, lang: Language = Language.en) -> str:
     w = inp.last_watering
     if w is None:
@@ -150,7 +161,7 @@ def build_plant_card(inp: PlantCardInput, lang: Language = Language.en) -> Spec:
     b.text(
         INNER_X,
         y + 2,
-        ellipsize(species_text(inp, lang), theme.SIZE_BODY, INNER_W),
+        species_line(inp, lang),
         theme.SIZE_BODY,
         theme.MUTED,
         role="species",

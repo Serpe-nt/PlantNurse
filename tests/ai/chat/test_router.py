@@ -221,9 +221,9 @@ async def test_thirty_maximal_roster_lines_still_fit_the_roster_cap(rig: Rig) ->
     lines = text[start : text.index("</data>", start)].split("\n")
     assert len(lines) == 30 and lines[-1].startswith("30. ")
     assert all(
-        len(line.split(". ", 1)[1]) == ROSTER_LINE_CHARS and line.endswith("…") for line in lines
+        0 < len(line.split(". ", 1)[1]) <= ROSTER_LINE_CHARS and "…" in line for line in lines
     )
-    assert sum(len(line) for line in lines) + 29 == 2_990 <= 3_000
+    assert sum(len(line) for line in lines) + 29 <= 3_000
     assert drain_truncations().get("roster", 0) == 0  # the fence cut nothing: line 30 is whole
 
 

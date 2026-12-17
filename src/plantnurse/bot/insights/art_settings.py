@@ -113,7 +113,11 @@ class ArtSettingsScreen(Screen[ArtParams]):
             cap=usage.cap,
             p=COPY.n(lang, "art.pending", usage.pending),
         )
-        if params.confirm is not Confirm.none:
+        # an open spend prompt that generation would now refuse falls back to the plain screen
+        asks = params.confirm is not Confirm.none and usage.generation_available
+        if params.confirm is Confirm.generate and not usage.missing:
+            asks = False
+        if asks:
             return self._confirm(params, counts, usage.missing, lang)
         lines.append(counts)
         rows: list[tuple[Button, ...]] = []
@@ -137,26 +141,31 @@ class ArtSettingsScreen(Screen[ArtParams]):
             ]
             if item.served_asset_id is not None:
                 lines.append(COPY.t(lang, "art.replaces"))
+            file_ok = True
             try:
                 photo = PhotoRef(data=item.path.read_bytes(), filename=item.path.name)
-            except OSError:  # the file is gone: still show the buttons, so it can be rejected
+            except OSError:  # the file is gone: it can only be rejected, never approved
+                file_ok = False
                 logger.warning("pending art file missing", extra={"asset_id": int(asset.asset_id)})
                 lines.append(COPY.t(lang, "art.file_missing"))
             aid = int(asset.asset_id)
-            rows.append(
-                (
+            decide = [
+                Button(
+                    label=COPY.t(lang, "art.reject"),
+                    intent=ButtonIntent.destructive,
+                    callback_data=ArtCb(act=ArtAct.reject, asset_id=aid).pack(),
+                )
+            ]
+            if file_ok:
+                decide.insert(
+                    0,
                     Button(
                         label=COPY.t(lang, "art.approve"),
                         intent=ButtonIntent.done,
                         callback_data=ArtCb(act=ArtAct.approve, asset_id=aid).pack(),
                     ),
-                    Button(
-                        label=COPY.t(lang, "art.reject"),
-                        intent=ButtonIntent.destructive,
-                        callback_data=ArtCb(act=ArtAct.reject, asset_id=aid).pack(),
-                    ),
                 )
-            )
+            rows.append(tuple(decide))
             second = []
             if usage.generation_available:  # a regenerate that cannot draw would only reject
                 second.append(
@@ -283,6 +292,14 @@ def build_router() -> Router:
         notice: str | None = None
         try:
             if act is ArtAct.approve:
+                shown = next(
+                    (p for p in await deps.art.pending() if p.asset.asset_id == asset_id), None
+                )
+                if (
+                    shown is not None and not shown.path.exists()
+                ):  # a stale Approve: never serve nothing
+                    await nav.refresh(notice=COPY.t(lang, "art.file_missing"))
+                    return
                 await deps.art.approve(actor, asset_id)
                 notice = COPY.t(lang, "art.approved")
             elif act is ArtAct.reject:
@@ -296,6 +313,7 @@ def build_router() -> Router:
                 await nav.back(notice=generated_notice(report, lang))
                 return
             elif act is ArtAct.regenerate_ok:
+                key = "art.regen_failed"
                 async with nav.working():
                     try:
                         # The service checks key, switch, running and cap before anything else, so a
@@ -306,8 +324,17 @@ def build_router() -> Router:
                             raise
                         with suppress(Refused):  # already decided: a new version is still wanted
                             await deps.art.reject(actor, asset_id)
-                        asset = await deps.art.regenerate(actor, asset_id)
-                key = "art.regenerated" if asset.state is ArtState.pending else "art.regen_failed"
+                        try:  # the service has no replace step: say so if the rejection stands alone
+                            asset = await deps.art.regenerate(actor, asset_id)
+                        except (PlantNurseError, OSError) as failure:
+                            logger.warning(
+                                "art regenerate failed after reject",
+                                extra={"error_type": type(failure).__name__},
+                            )
+                            asset = None
+                            key = "art.regen_lost"
+                if asset is not None and asset.state is ArtState.pending:
+                    key = "art.regenerated"
                 await nav.back(notice=COPY.t(lang, key))
                 return
         except Refused as exc:

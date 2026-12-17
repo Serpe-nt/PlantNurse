@@ -45,7 +45,7 @@ from plantnurse.domain.enums import (
     ViewType,
 )
 from plantnurse.domain.errors import AIError
-from plantnurse.domain.ids import DiagnosisId, OccurrenceId, PlantId
+from plantnurse.domain.ids import DiagnosisId, OccurrenceId, PlantId, ProtocolId
 from plantnurse.domain.services import (
     DiagnosisContent,
     Occurrence,
@@ -125,6 +125,10 @@ class Recovery:
     async def on_status_changed(self, event: ev.StatusChangedEvent) -> None:
         episode = await self.active(event.plant_id)
         new = event.new_status
+        if (await self.d.inventory.plant(event.plant_id)).status is PlantStatus.healthy:
+            new = (
+                PlantStatus.healthy
+            )  # a late or repeated event must not start an episode for a healthy plant
         if new is PlantStatus.healthy:
             if episode is not None:
                 for occ in await self.d.tasks.open_for_plant(event.plant_id):
@@ -251,39 +255,64 @@ class Recovery:
         ai = self.d.intelligence
         if ai is None:
             return
-        for proto in await self.s.protocols(kind=ProtocolKind.recovery, state=ProtocolState.active):
-            data = proto.data
-            if data["rescue"] == RescueState.requested.value:
-                data["rescue_attempts"] = int(data["rescue_attempts"]) + 1
+        for listed in await self.s.protocols(
+            kind=ProtocolKind.recovery, state=ProtocolState.active
+        ):
+            proto = listed
+            if proto.data["rescue"] == RescueState.requested.value:
+                attempts = int(proto.data["rescue_attempts"]) + 1
                 try:
                     result = await ai.rescue_plan(proto.plant_id, proto.id, SYSTEM)
                 except AIError:
                     result = None
                 if isinstance(result, RescuePlanResult):
-                    data["rescue"] = RescueState.received.value
-                    data["rescue_plan_log_id"] = result.health_log_id
+                    fields: dict[str, Any] = {
+                        "rescue": RescueState.received.value,
+                        "rescue_plan_log_id": result.health_log_id,
+                    }
                 else:
-                    data["rescue"] = RescueState.unavailable.value
-                await self.s.save(proto)
-            if data.get("second_opinion_queued") and not data.get("second_opinion_requested_at"):
+                    fields = {"rescue": RescueState.unavailable.value}
+                patched = await self._patch(proto.id, rescue_attempts=attempts, **fields)
+                if patched is None:
+                    continue  # the episode ended during the call
+                proto = patched
+            if proto.data.get("second_opinion_queued") and not proto.data.get(
+                "second_opinion_requested_at"
+            ):
                 try:
                     opinion = await ai.second_opinion(
                         proto.plant_id, SecondOpinionReason.stalled_recovery, SYSTEM
                     )
                 except AIError:
                     opinion = None
-                data["second_opinion_queued"] = False
+                now = self.d.now().isoformat()
+                fields = {
+                    "second_opinion_queued": False,
+                    "second_opinion_attempts": int(proto.data.get("second_opinion_attempts", 0))
+                    + 1,
+                }
                 if opinion is not None and opinion.kind == "second_opinion":
-                    now = self.d.now().isoformat()
-                    data["second_opinion_requested_at"] = now
-                    data["stall_clock_from"] = now
-                await self.s.save(proto)
+                    fields["second_opinion_requested_at"] = now
+                    fields["stall_clock_from"] = now
+                await self._patch(proto.id, **fields)
+
+    async def _patch(self, protocol_id: ProtocolId, **fields: Any) -> Protocol | None:
+        """Write fields onto the stored protocol after an AI call, so data written meanwhile survives.
+
+        Returns None when the episode ended during the call.
+        """
+        fresh = await self.s.protocol(protocol_id)
+        if fresh is None or fresh.state is not ProtocolState.active:
+            return None
+        fresh.data.update(fields)
+        await self.s.save(fresh)
+        return fresh
 
     # -- the daily checks ------------------------------------------------------------------------
     async def daily(self) -> None:
         for proto in await self.s.protocols(kind=ProtocolKind.recovery, state=ProtocolState.active):
             plant = await self.d.inventory.plant(proto.plant_id)
-            if plant.archived_at is not None:
+            if plant.archived_at is not None or not await self._live(proto):
                 continue
             data = proto.data
             if (
@@ -294,8 +323,14 @@ class Recovery:
                 data["rescue"] = RescueState.requested.value
                 await self.s.save(proto)
             await self._progress_photo(proto, plant)
-            await self._upgrade(proto, plant)
-            await self._stall(proto)
+            if await self._live(proto):  # the plant may have turned healthy meanwhile
+                await self._upgrade(proto, plant)
+                await self._stall(proto)
+
+    async def _live(self, proto: Protocol) -> bool:
+        """The episode is still active in the store: the daily list was read before earlier awaits."""
+        fresh = await self.s.protocol(proto.id)
+        return fresh is not None and fresh.state is ProtocolState.active
 
     async def _photo_payload(self, plant_id: PlantId, text: str) -> dict[str, Any]:
         """The view and reference of the plant's latest photo, else a whole-plant view (rule 5)."""
@@ -309,6 +344,8 @@ class Recovery:
 
     async def _progress_photo(self, proto: Protocol, plant: Plant) -> None:
         """One photo request per 7 days while critical, 14 while stressed, by the status on the day (rule 5)."""
+        if not await self._live(proto):
+            return  # the episode ended since the daily job listed it (rule 5: no request once healthy)
         data = proto.data
         started_on = await self.d.local(proto.started_at)
         last = date.fromisoformat(data["photo_due"]) if data.get("photo_due") else started_on
@@ -428,8 +465,12 @@ class Recovery:
 
     async def _stall(self, proto: Protocol) -> None:
         data = proto.data
-        if data.get("second_opinion_requested_at") or data.get("second_opinion_queued"):
-            return
+        if (
+            data.get("second_opinion_requested_at")
+            or data.get("second_opinion_queued")
+            or int(data.get("second_opinion_attempts", 0)) >= k.SECOND_OPINION_ATTEMPTS
+        ):
+            return  # a call that failed is retried a few times, not every day for the rest of the episode
         due = await self.stall_due_on(await self.clock_from(proto))
         if await self.d.today() >= due:
             data["second_opinion_queued"] = True
@@ -672,6 +713,8 @@ class Recovery:
                 )
             elif st.action in FEED_ACTIONS and advice.feed.value == "held":
                 held, key = True, "plan.feed_held"
+            elif st.action is DiagnosisAction.feed and advice.feed.value == "half":
+                key = "plan.feed_half"  # the guard allows feeding at half strength only
             rows.append((st, held, out.key, key))
         # model-written wording and instructions come in the reader's language (i18n.md 5 rule 6)
         model = [st.wording for st, _, _, key in rows if key is None]

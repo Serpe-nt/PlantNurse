@@ -27,6 +27,11 @@ export function emptyDueText(upcoming: UpcomingOut): string {
     : t('dash.nothingToday');
 }
 
+/** The rain clause, empty when the amount rounds to 0.0 (a trace must not read as "0.0 mm rain"). */
+export function rainText(mm: number): string {
+  return Number(mm.toFixed(1)) > 0 ? t('dash.rain', { mm: fmtNum(mm, 1) }) : '';
+}
+
 function Weather({ line }: { line: WeatherLineOut }): JSX.Element {
   const w = line.summary;
   if (line.state !== 'ready' || !w) return <p class="hint">{t('dash.weatherNA')}</p>;
@@ -37,7 +42,7 @@ function Weather({ line }: { line: WeatherLineOut }): JSX.Element {
         min: Math.round(w.min_temperature_c),
         max: Math.round(w.max_temperature_c),
       })}
-      {w.precipitation_mm > 0 ? t('dash.rain', { mm: fmtNum(w.precipitation_mm, 1) }) : ''}{' '}
+      {rainText(w.precipitation_mm)}{' '}
       <span class="tag">{t(w.is_forecast ? 'dash.forecast' : 'dash.measured')}</span>
     </p>
   );

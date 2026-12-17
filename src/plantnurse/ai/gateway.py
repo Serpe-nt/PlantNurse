@@ -59,7 +59,7 @@ DIAGNOSTICS_BETA = "cache-diagnosis-2026-04-07"
 CHAT_ROUTES = frozenset({Route.chat, Route.general_chat})
 # Routes whose model has no server-side fallback: no `fallbacks` and no beta header (i18n.md 5 rule 3).
 NO_FALLBACK_ROUTES = frozenset({Route.translate})
-_CUSTOM_ID = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+_CUSTOM_ID = re.compile(r"^[a-zA-Z0-9_-]{1,64}\Z")  # \Z: "$" would accept a trailing newline
 
 type Postprocess = Callable[[BaseModel], tuple[BaseModel, tuple[str, ...]]]
 type ResultObserver = Callable[["RouteResult"], Awaitable[None]]

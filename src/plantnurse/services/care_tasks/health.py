@@ -111,6 +111,8 @@ async def close_for_follow_up(
     if source_ref is not None and source_ref.startswith("diagnosis:"):
         found = await tx.session.get(DiagnosisRow, int(source_ref.split(":", 1)[1]))
         if found is not None and found.plant_id == plant_id:
+            while found is not None and found.superseded_by is not None:  # the current one
+                found = await tx.session.get(DiagnosisRow, found.superseded_by)
             diagnosis = found
     if diagnosis is None:
         diagnosis = await _open_diagnosis_row(tx, plant_id)

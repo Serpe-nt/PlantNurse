@@ -105,13 +105,15 @@ async def test_a_refused_room_name_is_asked_again_as_typed_text(tmp_path: Path) 
         await m.tap(m.screen(), "Add room")
         await m.tap(m.screen(), "Type another name")
         await m.send_text("x" * 60)
+        # QA8: the name is checked the moment it is typed, before any type or size question
+        assert "too long" in m.screen().text, m.screen().text
+        assert "Indoor room" not in "".join(b.text for b in m.buttons(m.screen()))
+        await m.send_text("Kitchen two")  # straight away, no button first
         await m.tap(m.screen(), "🛋 Indoor room")
         n = [b for b in m.buttons(m.screen()) if b.text.startswith("N ·")]
         await m.tap(m.screen(), n[0].text)
         await m.tap(m.screen(), "Small")
         await m.tap(m.screen(), "Open sky")
-        assert "too long" in m.screen().text, m.screen().text
-        await m.send_text("Kitchen two")  # straight away, no button first
         assert "Kitchen two is ready" in m.screen().text, m.screen().text
 
 

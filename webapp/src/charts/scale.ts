@@ -13,8 +13,12 @@ export interface Layout {
 /** The chart's frame in SVG units; 320 wide so a 360 px screen draws it at 1:1. */
 export const LAYOUT: Layout = { width: 320, height: 200, left: 30, right: 6, top: 8, bottom: 32 };
 
-/** Shortest text of a number with at most one decimal: 6, 2.5, 12.3. */
-export const num = (value: number): string => fmtNum(Number(value.toFixed(1)));
+/** Shortest text of a number: one decimal from 1 up (6, 2.5, 12.3), two below 1 so a dim 0.03 is not "0". */
+export const rounded = (value: number): number => Number(value.toFixed(value < 1 ? 2 : 1));
+export const num = (value: number): string => fmtNum(rounded(value));
+
+/** The scale top as is (0.05, 0.25): niceMax steps are exact, so the label must not round them. */
+export const axisNum = (max: number): string => fmtNum(Number(max.toPrecision(6)));
 
 /** The top of the scale: the smallest 1, 2, 2.5, 5 or 10 times a power of ten that holds the value. */
 export function niceMax(value: number): number {
