@@ -139,8 +139,15 @@ class Pests:
         """Start a protocol unless one is active; a redelivery of the same diagnosis re-creates what is missing."""
         proto = await self.active(plant.id)
         if proto is not None:
-            if diagnosis_id is None or proto.source_diagnosis_id != diagnosis_id:
+            same = diagnosis_id is not None and proto.source_diagnosis_id == diagnosis_id
+            if proto.data.get("occ") and not same:
                 return None
+            # a protocol whose first write failed has no occurrence: any retry finishes it
+        elif diagnosis_id is not None and any(
+            p.source_diagnosis_id == diagnosis_id
+            for p in await self.s.protocols(plant_id=plant.id, kind=ProtocolKind.pest)
+        ):
+            return None  # the diagnosis was acted on once; a repeat after the protocol ended adds nothing
         else:
             rounds = k.PEST_SERIES[pest][0]
             proto = await self.s.start_protocol(
@@ -161,7 +168,13 @@ class Pests:
                 diagnosis_id=diagnosis_id,
             )
         today = await self.d.today()
-        await self._series(proto, plant, today, first=True)
+        await self._series(
+            proto,
+            plant,
+            today,
+            first=int(proto.data["series"]) == 1,
+            keep_due=proto.data.get("next_due_on") is not None,
+        )
         return proto
 
     @staticmethod
@@ -194,7 +207,9 @@ class Pests:
         proto.data["occ"][name] = occ.id
         return occ.id
 
-    async def _series(self, proto: Protocol, plant: Plant, today: date, *, first: bool) -> None:
+    async def _series(
+        self, proto: Protocol, plant: Plant, today: date, *, first: bool, keep_due: bool = False
+    ) -> None:
         pest = proto.pest_type or PestType.other
         if first:
             await self._make(proto, plant.id, TaskKind.isolate, today, "isolate")
@@ -202,7 +217,8 @@ class Pests:
             await self._make(proto, plant.id, TaskKind.set_traps, today, "traps")
         else:
             await self._make(proto, plant.id, TaskKind.pest_treatment, today, "round:1")
-        proto.data["next_due_on"] = today.isoformat()
+        if not keep_due:  # a repeat must not move the due date of a running protocol
+            proto.data["next_due_on"] = today.isoformat()
         if first:
             for other in await self.neighbours(plant):
                 await self._make(
@@ -570,10 +586,13 @@ class Pests:
         if on is None:
             if active is not None:
                 await self._cancel_open(active)
+                active.data["date_cleared"] = True  # unlike a watch ended by the risk or an archive
                 await self.s.end(active, ProtocolState.cancelled)
             return None
         if active is None:
-            if watches or await self.d.today() > on + timedelta(days=k.NEW_TO_HOME_DAYS):
+            if any(
+                not w.data.get("date_cleared") for w in watches
+            ) or await self.d.today() > on + timedelta(days=k.NEW_TO_HOME_DAYS):
                 return None
             active = await self.s.start_protocol(
                 plant.id, ProtocolKind.pest_watch, {"occ": {}, "clean_done": []}
@@ -583,14 +602,28 @@ class Pests:
     async def _watch_check(
         self, proto: Protocol, plant_id: PlantId, on: date, index: int
     ) -> OccurrenceId:
+        due = on + timedelta(days=k.PEST_WATCH_DAYS[index - 1])
         occ = await self.d.occurrence(
             plant_id,
             TaskKind.pest_check,
             TaskOrigin.pest_protocol,
-            on + timedelta(days=k.PEST_WATCH_DAYS[index - 1]),
+            due,
             f"care:pest_watch:{proto.id}:{index}{self._gen(proto)}",
             source_ref=f"protocol:{proto.id}",
         )
+        if (
+            occ.state in OPEN and occ.due_on != due
+        ):  # the date was corrected: the key stays, the day moves
+            window = await self.d.engine.window_for(
+                TaskKind.pest_check, TaskOrigin.pest_protocol, plant_id, due
+            )
+            occ = await self.d.tasks.redate(
+                SYSTEM,
+                occ.id,
+                due_on=due,
+                earliest_on=window.earliest_on,
+                latest_on=window.latest_on,
+            )
         proto.data["occ"][str(index)] = occ.id
         await self.s.save(proto)
         return OccurrenceId(occ.id)
@@ -600,12 +633,12 @@ class Pests:
         oid = proto.data["occ"][name]
         if found:
             await self._cancel_open(proto)
-            proto.data["ended_by"] = oid
-            await self.s.end(proto, ProtocolState.completed)
+            # Start before ending: if start fails the answer is not saved as handled, so the next sync retries.
             started = await self.start(plant, PestType.other)
             if started is not None:  # remembered so an undo can take it back
                 proto.data.setdefault("started", {})[str(oid)] = started.id
-                await self.s.save(proto)
+            proto.data["ended_by"] = oid
+            await self.s.end(proto, ProtocolState.completed)
             return
         clean = sorted({*proto.data["clean_done"], int(name)})
         proto.data["clean_done"] = clean
@@ -624,10 +657,15 @@ class Pests:
 
     async def end_watch(self, plant_id: PlantId) -> None:
         """The new_to_home risk closed: the watch ends cancelled and its open inspection with it."""
+        cleared = (await self.d.inventory.plant(plant_id)).new_to_home_on is None
         for watch in await self.s.protocols(
             plant_id=plant_id, kind=ProtocolKind.pest_watch, state=ProtocolState.active
         ):
             await self._cancel_open(watch)
+            if cleared:
+                watch.data["date_cleared"] = (
+                    True  # the date can be set again; a lapsed or closed watch stays ended
+                )
             await self.s.end(watch, ProtocolState.cancelled)
 
     async def on_archived(self, plant_id: PlantId) -> None:

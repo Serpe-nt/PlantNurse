@@ -6,7 +6,7 @@ import { AlertCard } from '../../care/AlertCard';
 import { canUndo, CareNotice } from '../../care/CareNotice';
 import { getPlantDetail } from '../../care/endpoints';
 import { useNow } from '../../care/hooks';
-import { BAND_LABEL, CARE_PAST, MEANING_TEXT, STATUS_LABEL, unitDli, words } from '../../care/labels';
+import { BAND_LABEL, CARE_PAST, meaningText, STATUS_LABEL, unitDli, words } from '../../care/labels';
 import { OccurrenceCard } from '../../care/OccurrenceCard';
 import { QuickCare } from '../../care/QuickCare';
 import { formatWhen } from '../../care/time';
@@ -86,7 +86,7 @@ function historyRows(care: CareEntryOut[], readings: ReadingOut[]): HistoryRow[]
     ...readings.map((r) => ({
       at: r.happened_at,
       record: r.record,
-      text: t('plant.histReading', { level: words('level', r.level), meaning: MEANING_TEXT[r.meaning], name: r.member.display_name }),
+      text: t('plant.histReading', { level: words('level', r.level), meaning: meaningText(r.meaning, r.check_kind), name: r.member.display_name }),
     })),
   ];
   return rows.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
@@ -148,7 +148,7 @@ function Detail({ data, timeZone, reload }: { data: PlantDetailOut; timeZone: st
       )}
       <h2 class="section">{t('plant.adviceNow')}</h2>
       <section class="card">
-        {data.advice ? <AdviceView advice={data.advice.advice} /> : <p>{t('plant.noAdvice')}</p>}
+        {data.advice ? <AdviceView advice={data.advice.advice} refill={f.medium === 'clay_pebbles_reservoir'} /> : <p>{t('plant.noAdvice')}</p>}
         {data.decision && (
           <div class="decision">
             <p class="hint">

@@ -134,6 +134,8 @@ class Handlers:
             return
         for plant in await self.d.inventory.plants():
             if not plant.outdoor:
+                # a stay indoors ends the plant's episodes; a later cold night starts its own (care-advisor.md 9)
+                await self._forget_ended_episodes(plant.id, set())
                 continue
             profile = await self.d.profile(plant)
             try:

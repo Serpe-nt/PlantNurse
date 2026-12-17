@@ -12,7 +12,7 @@ import asyncio
 import logging
 import os
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -99,9 +99,17 @@ class _Job:
     """A draw in progress; a delete or purge handled meanwhile marks it dead (rule 12)."""
 
     kind: RenderKind
-    plant_id: int | None
-    attachments: frozenset[int]
+    plant_id: int | None = None
+    attachments: frozenset[int] = frozenset()
     dead: bool = False
+    # events handled before the resolver answered: bind() applies them (rule 12)
+    gone: set[int] = field(default_factory=set)
+    purged: set[int] = field(default_factory=set)
+
+    def bind(self, resolved: Resolved) -> None:
+        self.plant_id = None if resolved.plant_id is None else int(resolved.plant_id)
+        self.attachments = frozenset(int(a) for a in resolved.attachments)
+        self.dead = self.dead or bool(self.attachments & self.gone) or self.plant_id in self.purged
 
 
 class RenderService:
@@ -170,21 +178,26 @@ class RenderService:
     ) -> RenderResult:
         """Resolve and serve; when a photo was deleted during the draw its image is gone, so resolve
         again (the input no longer holds the photo) and draw once more."""
-        result = await self._serve(kind, await resolve(), lang)
+        result = await self._serve(kind, None, lang, resolve)
         if not result.path.exists():
-            result = await self._serve(kind, await resolve(), lang)
+            result = await self._serve(kind, None, lang, resolve)
         return result
 
     async def _serve(
-        self, kind: RenderKind, resolved: Resolved, lang: Language = Language.en
+        self,
+        kind: RenderKind,
+        resolved: Resolved | None,
+        lang: Language = Language.en,
+        resolve: Callable[[], Awaitable[Resolved]] | None = None,
     ) -> RenderResult:
-        job = _Job(
-            kind,
-            None if resolved.plant_id is None else int(resolved.plant_id),
-            frozenset(int(a) for a in resolved.attachments),
-        )
+        # the job exists before the resolver reads anything, so a delete during the read is seen
+        job = _Job(kind)
         self._jobs.append(job)
         try:
+            if resolved is None:
+                assert resolve is not None
+                resolved = await resolve()
+            job.bind(resolved)
             return await self._serve_job(kind, resolved, lang, job)
         finally:
             self._jobs.remove(job)
@@ -239,12 +252,14 @@ class RenderService:
     async def on_photo_deleted(self, event: PhotoDeletedEvent) -> None:
         gone = int(event.attachment_id)
         for job in self._jobs:
+            job.gone.add(gone)
             job.dead = job.dead or gone in job.attachments
         await self._drop([e for e in await self._store.all() if gone in e.attachment_ids])
 
     async def on_plant_purged(self, event: PlantPurgedEvent) -> None:
         purged = int(event.plant_id)
         for job in self._jobs:
+            job.purged.add(purged)
             job.dead = job.dead or job.plant_id == purged or job.kind is RenderKind.room_map
         await self._drop(
             [

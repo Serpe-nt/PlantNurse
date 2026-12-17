@@ -120,7 +120,7 @@ class ScreenContext:
     deps: BotDeps
     now: AwareDatetime  # aware UTC, from the clock when the update or call started
     today: date  # household-local date of now
-    lang: Language = Language.en  # the language of the member the screen is drawn for (i18n.md)
+    lang: Language  # the language of the member the screen is drawn for (i18n.md); no default
 
 
 @dataclass(frozen=True)

@@ -67,6 +67,9 @@ RISK_PHOTO_KINDS = (  # owner choice 2026-12-13: risks whose effect shows on the
     StandingRiskKind.dries_too_fast,
 )
 RESCUE_ATTEMPTS = 3  # starting value: rescue-plan attempts per episode
+SECOND_OPINION_ATTEMPTS = (
+    3  # starting value: stall second-opinion calls per episode when none succeeds
+)
 UPGRADE_CLEAN = DEFAULTS.upgrade_clean_period  # owner default: days without a new symptom
 STALL_AFTER = DEFAULTS.stall_after  # owner default: no positive sign for this long
 STALL_AFTER_DARK = (

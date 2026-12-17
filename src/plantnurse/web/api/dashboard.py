@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from datetime import date
 from typing import Annotated, Literal
 
@@ -13,7 +13,7 @@ from plantnurse.domain.engine import Upcoming, UpcomingDay
 from plantnurse.domain.enums import AttentionReason, TaskKind, UnavailableReason
 from plantnurse.domain.errors import NotAvailable
 from plantnurse.domain.light_weather import Weather, WeatherSummary
-from plantnurse.domain.nudges import NudgeStore
+from plantnurse.domain.nudges import Nudge, NudgeStore
 from plantnurse.domain.services import Occurrence
 from plantnurse.web.deps import local_today, provide
 from plantnurse.web.models import PlantRef
@@ -112,6 +112,13 @@ async def upcoming_out(c: Composer, due: Collection[Occurrence]) -> UpcomingOut:
     )
 
 
+async def _of_active_plants(c: Composer, nudges: Sequence[Nudge]) -> list[Nudge]:
+    """An archived plant's care has ended (services.md Inventory 7), so its open alert is not shown."""
+    return [
+        n for n in nudges if n.plant_id is None or (await c.plant(n.plant_id)).archived_at is None
+    ]
+
+
 @router.get("/api/dashboard")
 async def dashboard(
     c: Annotated[Composer, Depends(composer)],
@@ -131,5 +138,5 @@ async def dashboard(
                 for a in await c.engine.attention()
             ]
         ),
-        alerts=await c.alerts(await nudges.open_alerts(today)),
+        alerts=await c.alerts(await _of_active_plants(c, await nudges.open_alerts(today))),
     )

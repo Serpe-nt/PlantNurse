@@ -9,7 +9,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from plantnurse.bot.plants.callbacks import EdCb
-from plantnurse.bot.plants.common import FlowStore, make_router
+from plantnurse.bot.plants.common import FlowStore, clear_flow, make_router
 from plantnurse.bot.plants.constants import NAME_MAX
 from plantnurse.bot.plants.copy import COPY
 from plantnurse.bot.plants.lazy import intake_button
@@ -58,6 +58,10 @@ class EditPlantScreen(Screen[PlantParams]):
     def __init__(self, container: Container) -> None:
         self._c = container
         self._flows = FlowStore(container)
+
+    async def on_open(self, ctx: ScreenContext, params: PlantParams) -> None:
+        # a step left behind by walking away (a half-way delete) is not carried into a new visit
+        await self._flows.drop_group(ctx.chat_id, GROUP)
 
     async def render(self, ctx: ScreenContext, params: PlantParams) -> View:
         deps = ctx.deps
@@ -231,7 +235,7 @@ def build_router() -> Any:
         inv = deps.inventory
         notice: str | None = None
         if act == "cancel":
-            await state.clear()
+            await clear_flow(state)
         elif act in ("rename", "species", "move"):
             await state.set_state(getattr(EditStates, act))
             await state.update_data(edit_plant=int(plant.id))
@@ -250,7 +254,7 @@ def build_router() -> Any:
                 notice = COPY.t(lang, "edit.moved")
             else:
                 notice = COPY.t(lang, "edit.no_place")
-            await state.clear()
+            await clear_flow(state)
         elif act == "rad":
             await inv.update_facts(
                 actor, plant.id, PlantFactsUpdate(near_radiator=not plant.near_radiator)
@@ -272,7 +276,7 @@ def build_router() -> Any:
             await state.set_state(EditStates.purge_two)
         elif act == "purge2" and step == "purge_two":
             await inv.purge(actor, plant.id)
-            await state.clear()
+            await clear_flow(state)
             await nav.home(notice=COPY.t(lang, "edit.deleted"))
             return
         await nav.refresh(notice=notice)
@@ -296,7 +300,7 @@ def build_router() -> Any:
         except ValidationFailed:
             await nav.refresh(notice=COPY.t(ctx.lang, "edit.name_too_long"))
             return
-        await state.clear()
+        await clear_flow(state)
         await nav.refresh(notice=COPY.t(ctx.lang, "edit.renamed"))
 
     @router.message(EditStates.species, F.text)
@@ -322,7 +326,7 @@ def build_router() -> Any:
         except AIError:
             key = None
         await deps.inventory.set_species(actor, plant_id, key, name, None, confirmed=True)
-        await state.clear()
+        await clear_flow(state)
         await nav.refresh(notice=COPY.t(ctx.lang, "edit.species_saved"))
 
     return router

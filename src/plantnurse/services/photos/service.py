@@ -177,6 +177,8 @@ class PhotosService:
                 )
                 tx.session.add(blob)
                 await tx.session.flush()
+            # A delete of the same bytes may have removed the file since the write above.
+            _write_atomic(path, original.data)
             row = PhotoAttachmentRow(
                 plant_id=plant_id,
                 blob_id=blob.id,
@@ -294,15 +296,16 @@ class PhotosService:
             images.derive, original, blob.media_type, DERIVED_EDGE_PX[size]
         )
         digest = hashlib.sha256(made.data).hexdigest()
-        await asyncio.to_thread(
-            _write_atomic, derived_path(self._dir, digest, blob.media_type), made.data
-        )
-        if known != digest:
-            async with self._uow.transaction() as tx:
-                tx.no_event()  # exempt: regenerating a copy writes no event
-                row = await tx.session.get(PhotoBlobRow, blob.id)
-                if row is not None:
-                    setattr(row, column, digest)
+        copy = derived_path(self._dir, digest, blob.media_type)
+        await asyncio.to_thread(_write_atomic, copy, made.data)
+        async with self._uow.transaction() as tx:
+            tx.no_event()  # exempt: regenerating a copy writes no event
+            row = await tx.session.get(PhotoBlobRow, blob.id)
+            if row is None:  # deleted meanwhile: its delete did not know this file
+                copy.unlink(missing_ok=True)
+                raise NotFound("photo_file", blob.hash)
+            if known != digest:
+                setattr(row, column, digest)
         return made.data, made.width, made.height
 
     async def verify_store(self) -> StoreReport:

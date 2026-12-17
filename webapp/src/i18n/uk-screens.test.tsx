@@ -119,7 +119,7 @@ describe('the main screens in Ukrainian', () => {
     expect(text).toContain('Адміністратор');
     expect(text).toContain('здорових: 3, у стресі: 1, у критичному стані: 1');
     expect(text).toContain('3 рослини');
-    expect(text).toContain('Бракує 2 відомості про ваші рослини.');
+    expect(text).toContain('Для 2 рослин ще є факти, які можна додати.');
     expect(text).toContain('Новий місячний звіт готовий.');
     expect(stray(text, home)).toEqual([]);
   });
@@ -185,7 +185,7 @@ describe('the main screens in Ukrainian', () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     const text = host.textContent ?? '';
-    for (const word of ['Адміністратор', 'Додати вікно', 'Кімната…', 'Зберегти', 'Вікна (1)', 'Рослини (2 рослини)', 'Карта світла', 'Стіна A дивиться на Пн 0°', 'Усі кімнати']) expect(text, word).toContain(word);
+    for (const word of ['Адміністратор', 'Додати вікно', 'Кімната…', 'Зберегти', 'Вікно (1)', 'Рослини (2 рослини)', 'Карта світла', 'Стіна A дивиться на Пн 0°', 'Усі кімнати']) expect(text, word).toContain(word);
     expect(host.querySelector('svg.canvas')?.getAttribute('aria-label')).toBe('План кімнати, стіна A вгорі');
     await act(() => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Кімната…')?.click());
     const sheet = document.querySelector('.sheet')?.textContent ?? '';
@@ -233,7 +233,7 @@ describe('the main screens in Ukrainian', () => {
     const server = { 'GET /api/me': { body: ME_UK }, 'GET /api/plants/21/timeline': { body: TIMELINE }, 'GET /api/photos/61/thumbnail': { body: {} } };
     installServer(server);
     const text = (await mount(<Timeline params={{ id: '21' }} />)).textContent ?? '';
-    for (const word of ['Хронологія', 'Стан змінено: Здорова → У стресі: Yellow leaves', 'Полито · Anna', 'Що відбувалося', 'Фото']) expect(text, word).toContain(word);
+    for (const word of ['Хронологія', 'Стан змінено: Здорова → У стресі: Yellow leaves', 'Полито приблизно', '(за повідомленням)', 'Що відбувалося', 'Фото']) expect(text, word).toContain(word);
     expect(stray(text, server)).toEqual([]);
   });
 

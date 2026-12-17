@@ -41,6 +41,10 @@ def register(container: Container) -> None:
         await planner.plant_pass(event.plant_id)
         await planner.reconcile_calibration(await planner.deps.today())
 
+    async def medium_changed(event: ev.PlantFactsChangedEvent) -> None:
+        if "medium" in event.fields:  # open checks that no longer fit the medium are withdrawn
+            await planner.sync_plant(event.plant_id)
+
     async def species_set(event: ev.SpeciesSetEvent) -> None:
         plant = await planner._plant(event.plant_id)
         if plant is not None:
@@ -73,6 +77,7 @@ def register(container: Container) -> None:
             f"engine.care_windows.intake.{answered.event_type}",
             cast(Any, planner.on_intake_answered),  # one handler for three event types
         )
+    bus.subscribe(ev.PlantFactsChangedEvent, "engine.care_windows.medium_changed", medium_changed)
     bus.subscribe(ev.PlantRestoredEvent, "engine.care_windows.plant_restored", plant_restored)
     bus.subscribe(ev.SpeciesSetEvent, "engine.care_windows.species_set", species_set)
     bus.subscribe(ev.PlantPurgedEvent, "engine.care_windows.plant_purged", planner.on_purged)

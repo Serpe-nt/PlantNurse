@@ -95,7 +95,7 @@ async def test_symptom_gone_yesterday_is_confirmed_as_the_time_that_was_recorded
     h.session.text(ADMIN, "/start")
     await h.pump()
     await press(h, ADMIN, pack_screen("pl", PlantParams(plant_id=plant)))
-    await h.tap_and_pump(ADMIN, "Yellowing is gone")
+    await h.tap_and_pump(ADMIN, "Yellowing: gone")
     await h.tap_and_pump(ADMIN, "Yesterday")
     text = h.screen(ADMIN).text
     (symptom,) = await h.world.services.health.symptoms(plant, include_closed=True)

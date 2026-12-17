@@ -155,6 +155,18 @@ class LogCareScreen(Screen[PlantParams]):
         )
         return View(text=f"{head}\n{COPY.t(lang, 'log.when', label=label)}", rows=(row, back))
 
+    @staticmethod
+    async def _live(deps: BotDeps, plant: Plant, marker: dict[str, Any]) -> bool:
+        """False when the care or growth entry the marker names was voided since (undo in the Mini App)."""
+        target = marker.get("target_id")
+        if target is None:
+            return True
+        if marker.get("kind") == "care":
+            return any(int(e.id) == target for e in await deps.care.entries(plant.id))
+        if marker.get("kind") == "growth":
+            return any(int(g.id) == target for g in await deps.health.growth(plant.id))
+        return True
+
     async def _done(
         self, ctx: ScreenContext, plant: Plant, head: str, marker: dict[str, Any] | None
     ) -> View | None:
@@ -163,6 +175,8 @@ class LogCareScreen(Screen[PlantParams]):
         if not marker or ctx.now - datetime.fromisoformat(marker["at"]) >= DEFAULTS.undo_window:
             return None
         deps = ctx.deps
+        if not await self._live(deps, plant, marker):
+            return None  # undone elsewhere (the Mini App): nothing was logged any more
         lang = ctx.lang
         if "what" in marker:  # composed here, in the reader's language, from what was recorded
             what = COPY.t(

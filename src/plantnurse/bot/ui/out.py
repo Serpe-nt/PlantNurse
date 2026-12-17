@@ -170,12 +170,14 @@ class TelegramOut:
     async def _load(self, c: _Chat) -> None:
         if c.loaded:
             return
-        c.loaded = True
         try:
             rec = await self._storage.read_record(c.chat_id, OUT)
-        except Exception as exc:
+        except (
+            Exception
+        ) as exc:  # stays unloaded: the next call reads again, and nothing is saved before
             logger.error("out record unreadable", extra={"error_type": type(exc).__name__})
             return
+        c.loaded = True
         if rec:
             c.latest = max(c.latest, int(rec.get("latest_message_id", 0)))
             known = {k.message_id for k in c.keyboards}
@@ -188,6 +190,9 @@ class TelegramOut:
     async def _persist(self, c: _Chat) -> None:
         if not c.persist:
             return
+        await self._load(c)
+        if not c.loaded:
+            return  # writing now would erase the stored keyboards; c.dirty keeps the save due
         cutoff = self._clock.now() - timedelta(days=KEYBOARD_RECORD_DAYS)
         c.keyboards = [k for k in c.keyboards if k.sent_at >= cutoff][-KEYBOARD_RECORD_MAX:]
         data = {
@@ -232,6 +237,15 @@ class TelegramOut:
             c.keyboards.append(
                 SentRecord(message_id=message.message_id, sent_at=self._clock.now(), photo=photo)
             )
+
+    def _note_result(self, c: _Chat, op: _Op, message: Message) -> None:
+        """Record the Message a send or a call returned, like any sent message."""
+        if op.kind == "send":
+            self._note_sent(c, message, keyboard=op.has_keyboard, photo=op.photo_hint)
+            return
+        markup = getattr(op.method, "reply_markup", None)  # a rich page keeps its buttons on record
+        keyboard = isinstance(markup, InlineKeyboardMarkup) and bool(markup.inline_keyboard)
+        self._note_sent(c, message, keyboard=keyboard, photo=bool(message.photo))
 
     def _drop_keyboard(self, c: _Chat, message_id: int) -> None:
         c.keyboards = [k for k in c.keyboards if k.message_id != message_id]
@@ -352,8 +366,8 @@ class TelegramOut:
             _swallow(task)
             return
         result = task.result()
-        if op.kind == "send" and isinstance(result, Message):
-            self._note_sent(c, result, keyboard=op.has_keyboard, photo=op.photo_hint)
+        if op.kind in ("send", "call") and isinstance(result, Message):
+            self._note_result(c, op, result)
             save = asyncio.ensure_future(self._persist(c))
             self._late.add(save)
             save.add_done_callback(self._late.discard)
@@ -445,7 +459,7 @@ class TelegramOut:
     async def _succeed(self, c: _Chat, op: _Op, result: Any) -> None:
         if op.kind == "send":
             assert isinstance(result, Message)
-            self._note_sent(c, result, keyboard=op.has_keyboard, photo=op.photo_hint)
+            self._note_result(c, op, result)
             await self._persist(c)
             self._finish(c, op, SendResult(state=SendState.sent, message_id=result.message_id))
         elif op.kind == "edit":
@@ -461,11 +475,7 @@ class TelegramOut:
             self._finish(c, op, True)
         elif op.kind == "call":
             if isinstance(result, Message):
-                markup = getattr(
-                    op.method, "reply_markup", None
-                )  # a rich page keeps its buttons on record
-                keyboard = isinstance(markup, InlineKeyboardMarkup) and bool(markup.inline_keyboard)
-                self._note_sent(c, result, keyboard=keyboard, photo=bool(result.photo))
+                self._note_result(c, op, result)
                 await self._persist(c)
             self._finish(c, op, result)
         else:

@@ -160,12 +160,17 @@ async def apply(token: str, avatar: Path | None) -> list[str]:
             ),
         ),
     ]
-    if avatar is not None:
-        photo = BufferedInputFile(as_jpeg(avatar), filename="avatar.jpg")
-        steps.append(
-            ("profile photo", SetMyProfilePhoto(photo=InputProfilePhotoStatic(photo=photo)))
-        )
     failed: list[str] = []
+    if avatar is not None:
+        try:  # a bad picture must not stop the four text steps
+            photo = BufferedInputFile(as_jpeg(avatar), filename="avatar.jpg")
+        except Exception as exc:
+            failed.append("profile photo")
+            print(f"FAILED profile photo: {type(exc).__name__}")
+        else:
+            steps.append(
+                ("profile photo", SetMyProfilePhoto(photo=InputProfilePhotoStatic(photo=photo)))
+            )
     bot = Bot(token)
     try:
         for label, method in steps:

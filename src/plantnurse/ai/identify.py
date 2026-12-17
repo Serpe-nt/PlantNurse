@@ -215,7 +215,8 @@ class Identifier:
         candidates: list[IdentificationCandidate] = []
         for c in out.candidates if out.identifiable else ():
             key = await self._species.resolve(c.scientific_name)
-            if key is not None:
+            # two synonyms of one species are one picker option: the first (highest confidence) wins
+            if key is not None and all(x.species_key != key for x in candidates):
                 candidates.append(
                     IdentificationCandidate(
                         species_key=key,

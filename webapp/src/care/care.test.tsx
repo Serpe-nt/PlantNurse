@@ -53,7 +53,7 @@ describe('a task card offers exactly what the server lists', () => {
   it.each(OFFERS)('%s: its responses, a claim only for watering, a snooze only when snooze_to is set', async (kind, responses, claim, snooze) => {
     const task = item({ kind, responses, can_claim: claim, snooze_to: snooze ? '2026-12-02' : null });
     const host = await mount(<OccurrenceCard item={task} actions={stub()} />);
-    const expected = [...responses.map((r) => r.label), ...(claim ? ["I'll water this".replace('water', kind === 'refill' ? 'refill' : 'water')] : []), ...(snooze ? ['Snooze to Wed, Dec 2'] : [])];
+    const expected = [...responses.map((r) => r.label), ...(claim ? ["I'll water this".replace('water', kind === 'refill' ? 'refill' : 'water')] : []), ...(snooze ? ['Snooze to Wed 2 Dec'] : [])];
     expect(buttons(host)).toEqual(expected);
   });
 

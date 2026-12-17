@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import aiohttp
 from aiogram import BaseMiddleware, Router
 from aiogram.exceptions import TelegramAPIError
 from aiogram.fsm.context import FSMContext
@@ -55,6 +56,15 @@ class FlowStore:
         storage = self._storage()
         return await storage.get_data(storage.key(chat_id, "default"))
 
+    async def drop_marker(self, chat_id: int, name: str, key: str) -> None:
+        """Forget one marker (what set_marker(..., None) does, for screens)."""
+        storage = self._storage()
+        skey = storage.key(chat_id, "default")
+        data = await storage.get_data(skey)
+        of_kind = dict(data.get(MARKERS, {}).get(name, {}))
+        if of_kind.pop(key, None) is not None:
+            await storage.set_data(skey, {**data, MARKERS: {**data[MARKERS], name: of_kind}})
+
     async def reset(self, chat_id: int, keep: tuple[str, ...] = ("seen",)) -> None:
         """End the flow of a chat, keeping only the named data keys."""
         storage = self._storage()
@@ -78,6 +88,13 @@ class FlowStore:
             await storage.set_state(key, None)
         if iq is not None:
             await storage.set_data(key, {k: v for k, v in data.items() if k != "iq"})
+
+    async def drop_group(self, chat_id: int, group: str) -> None:
+        """Forget a step of one state group (a step the member walked away from); other flows stay."""
+        storage = self._storage()
+        key = storage.key(chat_id, "default")
+        if (await storage.get_state(key) or "").startswith(f"{group}:"):
+            await storage.set_state(key, None)
 
     async def step(self, chat_id: int, group: str) -> tuple[str | None, dict[str, Any]]:
         """The state's name inside its group ('cands' for 'AddStates:cands') and the flow data."""
@@ -105,6 +122,16 @@ async def set_marker(state: FSMContext, name: str, key: str, value: Any | None) 
         of_kind[key] = value
     all_markers[name] = of_kind
     await state.update_data({MARKERS: all_markers})
+
+
+async def clear_flow(state: FSMContext, **data: Any) -> None:
+    """End a flow: forget its state and data, but keep the markers (Logged, Undo, Watered) that outlive flows.
+
+    FSMContext.clear() drops the whole data dict; the care markers must survive their undo window.
+    """
+    kept = (await state.get_data()).get(MARKERS)
+    await state.set_state(None)
+    await state.set_data({**data, **({MARKERS: kept} if kept is not None else {})})
 
 
 async def drop_markers(state: FSMContext, plant_ids: tuple[int, ...]) -> None:
@@ -197,7 +224,7 @@ async def fetch_file(out: TelegramOut, message: Message, file_id: str) -> bytes:
         info = await out.call(message.chat.id, GetFile(file_id=file_id))
         assert info.file_path is not None and message.bot is not None
         await message.bot.download_file(info.file_path, destination=buffer)
-    except TelegramAPIError as exc:
+    except (TelegramAPIError, aiohttp.ClientError, OSError) as exc:  # TimeoutError is an OSError
         logger.info("photo not fetched", extra={"error_type": type(exc).__name__})
         raise PhotoFetchFailed from exc
     return buffer.getvalue()

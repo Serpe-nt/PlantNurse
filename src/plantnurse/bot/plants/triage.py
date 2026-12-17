@@ -20,6 +20,7 @@ from plantnurse.bot.plants.callbacks import (
 from plantnurse.bot.plants.common import (
     FlowStore,
     PhotoFetchFailed,
+    clear_flow,
     fetch_file,
     make_router,
     message_id_of,
@@ -38,7 +39,7 @@ from plantnurse.bot.ui.callbacks import screen_button
 from plantnurse.bot.ui.copy import COPY as UI
 from plantnurse.bot.ui.copy import action_word, status_word
 from plantnurse.bot.ui.nav import Navigator
-from plantnurse.bot.ui.out import TelegramOut
+from plantnurse.bot.ui.out import SendState, TelegramOut
 from plantnurse.bot.ui.paging import page_row, paginate
 from plantnurse.bot.ui.text import MESSAGE_LIMIT, esc, rendered_length
 from plantnurse.bot.ui.theme import STATUS_MARK
@@ -65,6 +66,7 @@ from plantnurse.domain.enums import (
     Language,
     PhotoSource,
     PlantStatus,
+    RescueState,
     SymptomKind,
     TaskKind,
 )
@@ -220,7 +222,10 @@ class TriageScreen(Screen[TriageParams]):
     def _done(self, lang: Language, plant: Plant, head: str, tri: dict[str, Any]) -> View:
         reg = _registry(self._c)
         if tri.get("unavailable"):
-            lines = [head, COPY.t(lang, "tri.unavailable")]
+            lines = [
+                head,
+                COPY.t(lang, "tri.card_failed" if tri.get("card_failed") else "tri.unavailable"),
+            ]
             rows = (
                 (
                     Button(
@@ -283,6 +288,10 @@ def action_line(
         return action_word(lang, advice.action, medium)
     if item_action in FEEDS and advice.feed is FeedAdvice.held:
         return COPY.t(lang, "line.held_feed")
+    if item_action is DiagnosisAction.feed and advice.feed is FeedAdvice.half:
+        return COPY.t(
+            lang, "line.half_feed"
+        )  # care-rules 4.10: the amount shown is the guarded one
     return esc(wording)
 
 
@@ -384,7 +393,7 @@ def card_blocks(
         esc(content.summary),
     ]
     key = "card.status" if content.suggested_status is None else "card.status_suggested"
-    blocks.append(COPY.t(lang, key, status=status_word(lang, status)))
+    blocks.append(COPY.t(lang, key, status=COPY.t(lang, f"card.state.{status.value}")))
     blocks.append(COPY.t(lang, "card.sure", pct=round(result.confidence * 100)))
     if content.causes:
         blocks.append(COPY.t(lang, "card.causes"))
@@ -438,8 +447,10 @@ async def send_card(
     result: DiagnosisResult,
     today: date,
     lang: Language,
-) -> None:
-    """The diagnosis card: its own message(s), never the navigation screen, recorded in MessageMap."""
+) -> bool:
+    """The diagnosis card: its own message(s), never the navigation screen, recorded in MessageMap.
+
+    False when Telegram refused it (an uncertain send may have arrived, so it counts as delivered)."""
     advice = await deps.engine.guarded_advice(plant.id, lang=lang)
     result = result.model_copy(update={"content": await localized(deps, lang, result.content)})
     diagnosis_id = None if result.diagnosis_id is None else int(result.diagnosis_id)
@@ -450,8 +461,11 @@ async def send_card(
     for index, text in enumerate(messages):
         last = index == len(messages) - 1
         sent = await out.send(chat_id, View(text=text, rows=rows if last else ()))
+        if sent.state is SendState.failed:
+            return False
         if sent.message_id is not None:
             await deps.message_map.record(chat_id, sent.message_id, plant.id)
+    return True
 
 
 def plan_view_blocks(
@@ -524,9 +538,15 @@ async def _diagnose(
             await state.set_state(None)
         raise
     if isinstance(result, DiagnosisResult):
-        await send_card(out, deps, chat_id, plant, result, today, lang)
-        tri["unavailable"] = False
+        delivered = await send_card(out, deps, chat_id, plant, result, today, lang)
+        # a refused card must not read "the diagnosis is above": the diagnosis is stored, so Try again
+        # serves it and sends the card once more
+        tri["unavailable"] = not delivered
+        tri["card_failed"] = not delivered
+        if not delivered:
+            logger.warning("diagnosis card not delivered plant=%s", int(plant.id))
     else:
+        tri["card_failed"] = False
         tri["unavailable"] = True
     if await state.get_state() != TriageStates.busy.state:
         return  # the member cancelled meanwhile: the card is theirs, the flow is not
@@ -606,7 +626,7 @@ def build_router() -> Any:
             await nav.refresh(notice=COPY.t(ctx.lang, "line.archived"))
             return
         if act == "cancel":
-            await state.clear()
+            await clear_flow(state)
             await nav.back()
         elif act in ("start", "plant") and plant_id is not None:
             await _begin(state, nav, plant_id)
@@ -615,7 +635,7 @@ def build_router() -> Any:
             await state.update_data(tri_page=callback_data.page)
             await nav.refresh()
         elif act == "list":
-            await state.clear()
+            await clear_flow(state)
             await nav.open("triage", TriageParams())
         elif act == "go" and plant_id is not None:
             await _tri(state, nav, plant_id)
@@ -791,10 +811,12 @@ def build_router() -> Any:
         plant = await deps.inventory.plant(callback_data.plant_id)
         view = await deps.care_advisor.current_plan(plant.id, lang=lang)
         if view is None:
+            episode = await deps.care_advisor.recovery_episode(plant.id, lang=lang)
+            # care-advisor 6.2: "being prepared" only while a plan can still arrive
+            gone = episode is not None and episode.rescue is RescueState.unavailable
+            key = "tri.rescue_unavailable" if gone else "tri.rescue_pending"
             await out.send(
-                chat_id,
-                View(text=COPY.t(lang, "tri.rescue_pending", name=esc(plant.nickname))),
-                persist=False,
+                chat_id, View(text=COPY.t(lang, key, name=esc(plant.nickname))), persist=False
             )
             return
         head = COPY.t(

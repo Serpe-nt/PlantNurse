@@ -178,6 +178,8 @@ async def on_photo_choice(
     try:
         plant = await deps.inventory.plant(plant_id)
     except NotFound:
+        plant = None
+    if plant is None or plant.archived_at is not None:  # an archived plant takes no new photo
         await store.clear_photo(actor.member_id)
         await out.edit(chat_id, offer_id, View(text=line(lang, "gone")))
         return
@@ -211,7 +213,13 @@ async def on_photo_choice(
     caption = str(stash.get("caption") or "")
     if not caption:  # the next text is the question
         await store.set_photo(
-            actor.member_id, {**stash, "attachment_id": int(ids[0]), "awaiting": True}
+            actor.member_id,
+            {  # the idle window counts from this tap, not from the photo
+                **stash,
+                "attachment_id": int(ids[0]),
+                "awaiting": True,
+                "at": deps.clock.now().isoformat(),
+            },
         )
         await out.edit(chat_id, offer_id, View(text=COPY.t(lang, "line.ask_photo") + extra))
         return

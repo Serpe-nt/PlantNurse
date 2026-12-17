@@ -9,7 +9,7 @@ from aiogram import Router
 from aiogram.types import CallbackQuery
 
 from plantnurse.bot.insights.callbacks import VoidCb, VoidKind
-from plantnurse.bot.insights.constants import HISTORY_PER_PAGE
+from plantnurse.bot.insights.constants import BUTTON_LABEL_CHARS, HISTORY_PER_PAGE
 from plantnurse.bot.insights.copy import COPY
 from plantnurse.bot.insights.images import render_photo
 from plantnurse.bot.registry import registry_of
@@ -71,7 +71,22 @@ async def entry_text(
 async def entry_parts(
     deps: BotDeps, plant_id: PlantId, item: Entry, zone: str, lang: Language = Language.en
 ) -> tuple[str, str]:
-    """(what, the whole sentence) of one entry; 'what' is the part a button can name it by."""
+    """(what, the whole sentence) of one entry."""
+    what, _name, text = await _entry_bits(deps, plant_id, item, zone, lang)
+    return what, text
+
+
+def _short(text: str, limit: int) -> str:
+    """Cut at a word boundary with an ellipsis; a short text is kept whole."""
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(",:;") + "…"
+
+
+async def _entry_bits(
+    deps: BotDeps, plant_id: PlantId, item: Entry, zone: str, lang: Language
+) -> tuple[str, str, str]:
+    """(what, a button name that tells entries apart: kind, reading and when, the whole sentence)."""
     at, _kind, entry = item
     local = at.astimezone(ZoneInfo(zone))
     when = COPY.t(lang, "history.when", date=fmt_date(lang, local.date()), time=fmt_time(at, zone))
@@ -87,8 +102,11 @@ async def entry_parts(
         if wording is not None:
             label = next((a.label for a in wording.answers if a.level is entry.level), label)
         what = COPY.t(lang, _CHECK_KEY.get(entry.check_kind, "history.soil"), label=label)
+        kind_word = COPY.t(lang, _SHORT_KEY.get(entry.check_kind, "void.kind.soil"))
+        name = f"{kind_word}: {_short(label, BUTTON_LABEL_CHARS)}"
     else:
         what = COPY.t(lang, f"care.{entry.kind.value}")
+        name = what
         if entry.origin is CareOrigin.intake:
             what += COPY.t(lang, "history.intake")
         elif entry.approximate:
@@ -101,9 +119,10 @@ async def entry_parts(
     text = COPY.t(
         lang, "history.entry", what=what, when=when, who=who, recorded=recorded, voided=voided
     )
-    return what, text
+    return what, f"{name} · {when}", text
 
 
+_SHORT_KEY = {CheckKind.bark_weight: "void.kind.bark", CheckKind.reservoir: "void.kind.reservoir"}
 _CHECK_KEY = {  # the other check kinds are soil checks
     CheckKind.bark_weight: "history.bark",
     CheckKind.reservoir: "history.reservoir",
@@ -132,7 +151,7 @@ class HistoryScreen(Screen[PagedPlantParams]):
         lines = [COPY.t(lang, "history.title", name=esc(plant.nickname))]
         rows: list[tuple[Button, ...]] = []
         for item in shown.items:
-            what, text = await entry_parts(deps, plant.id, item, zone, lang)
+            _what, name, text = await _entry_bits(deps, plant.id, item, zone, lang)
             lines.append(f"• {esc(text)}")
             _, kind, entry = item
             if ctx.actor.is_admin and entry.voided_at is None:
@@ -140,7 +159,7 @@ class HistoryScreen(Screen[PagedPlantParams]):
                     (
                         screen_button(
                             reg,
-                            COPY.t(lang, "void.row", what=what[:28]),
+                            COPY.t(lang, "void.row", what=name),
                             "history_void",
                             VoidParams(
                                 kind=kind,

@@ -186,6 +186,26 @@ def test_prune_keeps_thirteen_days_and_deletes_fifteen(
     assert prune_backups(settings, clock) == ()
 
 
+def test_an_undeletable_old_backup_does_not_fail_a_new_one(
+    settings: Settings, clock: ManualClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings.data_dir.mkdir(parents=True)
+    make_data(settings)
+    stuck = create_backup(settings, ManualClock(clock.now() - timedelta(days=16)), "nightly")
+    old = create_backup(settings, ManualClock(clock.now() - timedelta(days=15)), "nightly")
+    real_rmtree = shutil.rmtree
+
+    def rmtree(path: Path, *args: object, **kwargs: object) -> None:
+        if Path(path) == stuck.path:
+            raise PermissionError(13, "Permission denied")
+        real_rmtree(path)
+
+    monkeypatch.setattr(shutil, "rmtree", rmtree)
+    new = create_backup(settings, clock, "pre-migrate")
+    assert new.path.exists() and new.integrity_ok
+    assert stuck.path.exists() and not old.path.exists()  # the next old backup is still removed
+
+
 def test_restore_checks_database_and_file_hashes(
     settings: Settings, clock: ManualClock, tmp_path: Path
 ) -> None:

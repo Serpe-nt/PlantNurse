@@ -19,12 +19,31 @@ from plantnurse.domain.engine import (
 )
 from plantnurse.domain.enums import CareKind, ProfileSource, ReviewTrend
 from plantnurse.domain.errors import NotAvailable
+from plantnurse.domain.ids import PlantId
 from plantnurse.domain.light_weather import Weather
-from plantnurse.domain.services import Care, Health, Notes, Reading
+from plantnurse.domain.services import Care, CareEntry, Health, Notes, Reading
 from plantnurse.engine.constants import STATUS_TREND_MAX_AGE
 from plantnurse.engine.guards.facts import Deps, Facts
 
 _WATERING_KINDS = (CareKind.water, CareKind.refill, CareKind.water_change)
+_WATERINGS_SHOWN = 5
+_ENTRIES_CAP = (
+    960  # the most care entries read to find the waterings; a plant with no more is unaffected
+)
+
+
+async def _recent_waterings(care: Care, plant_id: PlantId) -> list[CareEntry]:
+    """The last 5 waterings, newest first. The protocol has no kind filter, so widen the read until
+    5 are found or the history ends."""
+    limit = 30
+    while True:
+        entries = await care.entries(plant_id, limit=limit)
+        waterings = [e for e in entries if e.kind in _WATERING_KINDS][:_WATERINGS_SHOWN]
+        if len(waterings) >= _WATERINGS_SHOWN or len(entries) < limit or limit >= _ENTRIES_CAP:
+            return waterings
+        limit *= 2
+
+
 _TREND_FOR_HASH = (
     "_trend_for_hash"  # core-only key: the unaged trend, so a review ageing out re-decides nothing
 )
@@ -77,8 +96,7 @@ async def core_state(
 
     care = deps.get(Care)
     recent_readings = await care.readings(plant.id, limit=5)
-    entries = await care.entries(plant.id, limit=30)
-    waterings = [e for e in entries if e.kind in _WATERING_KINDS][:5]
+    waterings = await _recent_waterings(care, plant.id)
     health = deps.get(Health)
     review = await health.latest_review(plant.id)
     trend = ReviewTrend.unclear

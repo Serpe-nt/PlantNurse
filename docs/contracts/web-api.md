@@ -895,7 +895,7 @@ Wording and labels are `care-advisor.md`'s check-wording table (`label`, `not_ye
 
 ### 11.3 Plant detail quick care
 
-`quick_care` = water, feed, mist, rotate, clean_leaves (`POST .../care`), plus "New growth" (`POST .../growth`) and the reading options of `check` (`POST .../readings`).
+`quick_care` = water, feed, mist, rotate, clean_leaves (`POST .../care`), plus "New growth" (`POST .../growth`) and the reading options of `check` (`POST .../readings`). For a water-culture plant, water logs as `water_change`, as the bot does (QA round 8).
 
 ## 12. Roles
 

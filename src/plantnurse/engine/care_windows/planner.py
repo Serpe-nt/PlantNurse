@@ -314,7 +314,10 @@ class Planner:
         open_ = await tasks.open_for_plant(plant_id)
         open_ = await self._drop_stale(plant_id, open_)
         if plant.medium is GrowingMedium.water_culture:
-            return  # water culture has no checks; its water change is a recurrence
+            for occ in open_:  # no check kind belongs to water culture (care-rules.md 1 rule 1)
+                if occ.kind in (TaskKind.check, TaskKind.reservoir_check):
+                    await self._supersede(occ)
+            return  # its water change is a recurrence
         mine = [o for o in open_ if o.origin is TaskOrigin.decision and o.kind in DECISION_KINDS]
         if any(o.origin in (TaskOrigin.first_check, TaskOrigin.ready_reading) for o in open_):
             for (
@@ -390,7 +393,11 @@ class Planner:
         plant = await self._plant(plant_id)
         if plant is None:
             return
-        if meaning is ReadingMeaning.ready:
+        raw = await self._get(self._floor_key(plant.id))
+        stored = raw.get("reading_id") if isinstance(raw, dict) else None
+        if isinstance(stored, int) and stored > int(reading_id):
+            pass  # a repeat of an older reading's event: the newer reading's floor stands
+        elif meaning is ReadingMeaning.ready:
             await self._del(self._floor_key(plant.id))
         else:
             days = await self.deps.get(Engine).next_check_in_days(plant.id, meaning)
@@ -430,8 +437,7 @@ class Planner:
             days=k.FIRST_CHECK_DELAY_DAYS
         )
         win = await self.part.window_for(kind, TaskOrigin.first_check, plant.id, due)
-        await self.deps.get(Tasks).create(
-            SYSTEM,
+        await self._create_after_archive(
             NewOccurrence(
                 plant_id=plant.id,
                 kind=kind,
@@ -440,8 +446,22 @@ class Planner:
                 earliest_on=win.earliest_on,
                 latest_on=win.latest_on,
                 idempotency_key=f"engine:first_check:{plant.id}",
-            ),
+            )
         )
+
+    async def _create_after_archive(self, new: NewOccurrence) -> Occurrence:
+        """Tasks.create hands back the row of a known key, so one an archive cancelled would hide the
+        occurrence a restore must make again (services.md section 7): try the next key (":a1", ...) until
+        the row is not an archived one. Stateless, so a repeat finds the same row."""
+        tasks = self.deps.get(Tasks)
+        occ = await tasks.create(SYSTEM, new)
+        n = 0
+        while occ.state is TaskState.cancelled and occ.cancel_reason == k.CANCEL_ARCHIVED:
+            n += 1
+            occ = await tasks.create(
+                SYSTEM, new.model_copy(update={"idempotency_key": f"{new.idempotency_key}:a{n}"})
+            )
+        return occ
 
     # -- calibration -------------------------------------------------------------------------------
 
@@ -624,8 +644,7 @@ class Planner:
         if not self._chore_applies(kind, plant, st, due):
             return
         win = await self.part.window_for(kind, TaskOrigin.recurrence, plant.id, due)
-        await self.deps.get(Tasks).create(
-            SYSTEM,
+        made = await self._create_after_archive(
             NewOccurrence(
                 plant_id=plant.id,
                 kind=kind,
@@ -635,8 +654,11 @@ class Planner:
                 latest_on=win.latest_on,
                 idempotency_key=f"engine:chore:{plant.id}:{kind.value}:{due.isoformat()}:{rec}",
                 predecessor_id=prev,
-            ),
+            )
         )
+        # a Stop may have landed between the read above and the write: its supersede pass saw nothing
+        if await self.cadences.get(plant.id, kind) is ChoreCadence.stopped:
+            await self._supersede(made)
 
     async def chore_cadences(self, plant_id: PlantId) -> dict[TaskKind, ChoreCadence]:
         if await self._plant(plant_id) is None:
@@ -663,9 +685,11 @@ class Planner:
             raise ValidationFailed("kind", "not_a_chore")
         await self.cadences.mark_chosen(plant_id, kind)  # an answer, whatever it is: final
         old = await self.cadences.get(plant_id, kind)
-        if cadence is old:
+        if cadence is old and cadence is not ChoreCadence.stopped:
             return
-        await self.cadences.set(plant_id, kind, cadence)
+        # a repeated Stop still withdraws: an earlier try may have failed after the set
+        if cadence is not old:
+            await self.cadences.set(plant_id, kind, cadence)
         open_ = [
             o
             for o in await self.deps.get(Tasks).open_for_plant(plant_id)
@@ -684,7 +708,8 @@ class Planner:
             for occ in open_:  # back by the extra interval half gave it, never before today
                 due = max(today, occ.due_on - timedelta(days=interval_days(kind)))
                 await self._move_quietly(occ, plant, due)
-        if old is ChoreCadence.stopped:  # like a first chore of that kind, under a key of its own
+        # back from stopped: like a first chore of that kind, under a key of its own
+        if old is ChoreCadence.stopped and cadence is not old:
             step = interval_days(kind, cadence)
             first = today + timedelta(days=int(plant_id) % step)
             n = await self.cadences.next_resume(plant_id, kind)
@@ -829,8 +854,11 @@ class Planner:
             prev_id = raw.get("id")
             if isinstance(prev_id, int):
                 prev = await tasks.get(OccurrenceId(prev_id))
-                if prev.state is TaskState.done and prev.response is TaskResponse.answered:
-                    since = today - timedelta(days=k.INTAKE_ASK_GAP_DAYS)  # answered: no wait
+                if (prev.state is TaskState.done and prev.response is TaskResponse.answered) or (
+                    prev.state is TaskState.cancelled and prev.cancel_reason == k.CANCEL_ARCHIVED
+                ):
+                    # answered, or cancelled by an archive: no wait
+                    since = today - timedelta(days=k.INTAKE_ASK_GAP_DAYS)
                 elif prev.resolved_at is not None:
                     since = local_date(prev.resolved_at, await self.deps.zone())
             if today - since < timedelta(days=k.INTAKE_ASK_GAP_DAYS):
@@ -849,8 +877,7 @@ class Planner:
         win = await self.part.window_for(
             TaskKind.intake_question, TaskOrigin.intake_question, plant.id, due
         )
-        asked = await tasks.create(
-            SYSTEM,
+        asked = await self._create_after_archive(
             NewOccurrence(
                 plant_id=plant.id,
                 kind=TaskKind.intake_question,
@@ -860,7 +887,7 @@ class Planner:
                 latest_on=win.latest_on,
                 idempotency_key=f"engine:intake:{plant.id}:{fact.value}:{today.isoformat()}",
                 payload={"fact": fact.value},
-            ),
+            )
         )
         await self._set(key, {"last": today.isoformat(), "id": int(asked.id)})
 

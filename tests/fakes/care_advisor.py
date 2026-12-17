@@ -1135,7 +1135,9 @@ class FakeCareAdvisor:
             return plant.status
         status = changes[0].old_status or plant.status
         for h in changes:
-            if h.happened_at <= at and h.new_status is not None:
+            if (
+                h.happened_at < at and h.new_status is not None
+            ):  # a change at `at` is the next month's
                 status = h.new_status
         return status
 
@@ -1161,8 +1163,8 @@ class FakeCareAdvisor:
         )
         plants = []
         for p in sorted(s.plants.values(), key=lambda p: p.id):
-            if p.archived_at is not None or p.added_at >= end_at:
-                continue
+            if (p.archived_at is not None and p.archived_at < end_at) or p.added_at >= end_at:
+                continue  # archived is judged at the end of the month (section 8 rule 1)
             a, b = self._status_at(p, start_at), self._status_at(p, end_at)
             symptom = any(x.plant_id == p.id and inside(x.observed_at) for x in s.symptoms.values())
             sign = any(

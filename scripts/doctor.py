@@ -13,29 +13,34 @@ local /healthz instead.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import os
 import sqlite3
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 import httpx
+from sqlalchemy.exc import SQLAlchemyError
 
 from plantnurse.config import Settings, SettingsError
 from plantnurse.db.backup import sqlite_ro_uri
 from plantnurse.db.migrate import migration_status
 
+if TYPE_CHECKING:
+    import httpx2
+
 TELEGRAM_API = "https://api.telegram.org"
-ANTHROPIC_API = "https://api.anthropic.com"
-ANTHROPIC_VERSION = "2023-06-01"  # the Models endpoint behaves the same on every API version
-MODELS = ("claude-sonnet-5-5", "claude-opus-5-5")  # CLAUDE.md: the two model IDs in use
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 REQUIRED = ("TELEGRAM_BOT_TOKEN", "TELEGRAM_BOT_USERNAME", "ADMIN_USER_ID", "ANTHROPIC_API_KEY")
 SECRET_VARS = ("TELEGRAM_BOT_TOKEN", "ANTHROPIC_API_KEY", "META_API_KEY", "PLANTNET_API_KEY")
 FORBIDDEN_TELEGRAM_METHODS = frozenset({"getUpdates"})  # see the module docstring
 USER_AGENT = "plantnurse-doctor"
+# The only packages that register the stores. The web package copies the Mini App into /data on
+# registration; the doctor must change nothing there.
+STORE_PACKAGES = ["plantnurse.services", "plantnurse.art"]
 
 PASS, FAIL, SKIP = "PASS", "FAIL", "SKIP"
 
@@ -53,9 +58,17 @@ def _error_kind(exc: Exception) -> str:
 
 
 class Doctor:
-    def __init__(self, client: httpx.Client, env: dict[str, str]) -> None:
+    def __init__(
+        self,
+        client: httpx.Client,
+        env: dict[str, str],
+        anthropic_transport: httpx2.AsyncBaseTransport | None = None,
+    ) -> None:
         self.client = client
         self.env = env
+        self.anthropic_transport = (
+            anthropic_transport  # tests only; the SDK talks httpx2, not httpx
+        )
         self.settings: Settings | None = None
         self.public_answers = False
         self.secrets = [env[v] for v in SECRET_VARS if env.get(v)]
@@ -126,6 +139,56 @@ class Doctor:
             return Check("database", FAIL, f"migrations at {status.current}, head is {status.head}")
         return Check("database", PASS, f"integrity ok, migrations at head ({status.head})")
 
+    def stores(self) -> Check:
+        """Photo and art files against their rows, the way scripts/restore.py checks a restore.
+        Builds the app offline (nothing is prepared or started) and only reads."""
+        if (skip := self._needs_settings("stores")) is not None:
+            return skip
+        assert self.settings is not None
+        if not self.settings.db_path.is_file():
+            return Check("stores", SKIP, "no database file")
+        try:  # opening the app's engine switches a non-WAL file to WAL: the doctor must not write
+            conn = sqlite3.connect(sqlite_ro_uri(self.settings.db_path), uri=True, timeout=5)
+            try:
+                mode = conn.execute("PRAGMA journal_mode").fetchone()
+            finally:
+                conn.close()
+            if mode != ("wal",):
+                return Check("stores", SKIP, "the app has not opened the database yet")
+            problems, summary = asyncio.run(self._verify_stores(self.settings))
+        except (SQLAlchemyError, OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+            return Check("stores", FAIL, f"the check could not run ({_error_kind(exc)})")
+        if problems:
+            return Check("stores", FAIL, "; ".join(problems[:5]) + f" ({len(problems)} problems)")
+        return Check("stores", PASS, summary)
+
+    @staticmethod
+    async def _verify_stores(settings: Settings) -> tuple[list[str], str]:
+        from plantnurse.app import build_app
+        from plantnurse.clock import SystemClock
+        from plantnurse.domain.art import ArtLibrary
+        from plantnurse.domain.services import Photos
+
+        container = build_app(
+            settings, SystemClock(), None, None, packages=STORE_PACKAGES
+        ).container
+        problems: list[str] = []
+        parts: list[str] = []
+        try:
+            if container.has(Photos):
+                photos = await container.get(Photos).verify_store()
+                problems += [f"photo {h[:12]} is missing" for h in photos.missing]
+                problems += [f"photo {h[:12]} does not match its hash" for h in photos.mismatched]
+                parts.append(f"{photos.referenced} photos")
+            if container.has(ArtLibrary):
+                art = await container.get(ArtLibrary).verify_store()
+                problems += [str(p) for p in art.problems]
+                parts.append(f"{art.checked} art files")
+        finally:
+            await container.bot.session.close()
+            await container.db.close()
+        return problems, (", ".join(parts) or "no store registered") + " match their rows"
+
     def telegram_get_me(self) -> Check:
         if (skip := self._needs_settings("telegram")) is not None:
             return skip
@@ -191,12 +254,18 @@ class Doctor:
         return Check("polling", FAIL, f"polling heartbeat is {state} ({age_text}); {others}")
 
     def admin(self) -> Check:
-        raw = self.env.get("ADMIN_USER_ID", "")
-        if not raw.isascii() or not raw.isdigit() or int(raw) <= 0:
-            return Check("admin", FAIL, "ADMIN_USER_ID is not a positive number")
-        if self.settings is None:
+        if self.settings is not None:
+            admin_id = self.settings.admin_user_id  # what the app itself will run with
+        else:
+            raw = self.env.get("ADMIN_USER_ID", "").strip()
+            try:
+                admin_id = int(raw) if raw.isascii() else 0
+            except ValueError:
+                admin_id = 0
+            if admin_id <= 0:
+                return Check("admin", FAIL, "ADMIN_USER_ID is not a positive number")
             return Check("admin", SKIP, "the configuration check failed")
-        chat, reason = self._telegram("getChat", chat_id=int(raw))
+        chat, reason = self._telegram("getChat", chat_id=admin_id)
         if chat is None:
             hint = (
                 ""
@@ -210,21 +279,38 @@ class Doctor:
         if (skip := self._needs_settings("anthropic")) is not None:
             return skip
         assert self.settings is not None
-        headers = {
-            "x-api-key": self.settings.anthropic_api_key.get_secret_value(),
-            "anthropic-version": ANTHROPIC_VERSION,
-        }
-        problems: list[str] = []
-        for model in MODELS:  # a model lookup: free, unlike a message
+        try:  # ai-routes.md 14: the ai package's own probe
+            from anthropic import AsyncAnthropic, DefaultAsyncHttpxClient
+
+            from plantnurse.ai.probe import ModelCheck, check_models
+        except ImportError:
+            return Check("anthropic", SKIP, "plantnurse.ai.probe cannot be imported")
+        key = self.settings.anthropic_api_key.get_secret_value()
+
+        async def probe() -> tuple[ModelCheck, ...]:
+            http = (
+                DefaultAsyncHttpxClient(transport=self.anthropic_transport)
+                if self.anthropic_transport is not None
+                else None
+            )
+            sdk = AsyncAnthropic(
+                api_key=key,
+                http_client=http,
+                timeout=self.client.timeout.read,
+                max_retries=0,
+            )
             try:
-                response = self.client.get(f"{ANTHROPIC_API}/v1/models/{model}", headers=headers)
-            except httpx.HTTPError as exc:
-                return Check("anthropic", FAIL, f"no answer ({_error_kind(exc)})")
-            if response.status_code != 200:
-                problems.append(f"{model}: HTTP {response.status_code}")
-        if problems:
-            return Check("anthropic", FAIL, "; ".join(problems))
-        return Check("anthropic", PASS, "key accepted; " + ", ".join(MODELS) + " found")
+                return await check_models(sdk)
+            finally:
+                await sdk.close()
+
+        results = asyncio.run(probe())  # a model lookup: free, unlike a message
+        bad = [f"{r.model}: {r.detail}" for r in results if not r.ok]
+        if bad:
+            return Check("anthropic", FAIL, "; ".join(bad))
+        return Check(
+            "anthropic", PASS, "key accepted; " + ", ".join(r.model for r in results) + " found"
+        )
 
     def open_meteo(self) -> Check:
         try:
@@ -275,8 +361,10 @@ class Doctor:
         self.public_answers = response.status_code < 400
         if 300 <= response.status_code < 400:
             target = response.headers.get("location", "")
-            parts = urlsplit(target)  # scheme, host and path only: a query could hold anything
-            shown = f"{parts.scheme + '://' if parts.scheme else ''}{parts.netloc}{parts.path}"
+            parts = urlsplit(
+                target
+            )  # scheme and host only: userinfo, path and query can hold secrets
+            shown = f"{parts.scheme}://{parts.hostname}" if parts.hostname else ""
             return Check(
                 "public-url",
                 FAIL,
@@ -317,6 +405,7 @@ class Doctor:
         steps: list[Callable[[], Check]] = [
             self.configuration,
             self.database,
+            self.stores,
             self.telegram_get_me,
             self.webhook,
             self.polling,
@@ -330,14 +419,19 @@ class Doctor:
         return [step() for step in steps]
 
 
-def main(argv: list[str] | None = None, *, transport: httpx.BaseTransport | None = None) -> int:
+def main(
+    argv: list[str] | None = None,
+    *,
+    transport: httpx.BaseTransport | None = None,
+    anthropic_transport: httpx2.AsyncBaseTransport | None = None,
+) -> int:
     parser = argparse.ArgumentParser(prog="doctor.py", description="Check the deployment.")
     parser.add_argument("--timeout", type=float, default=10.0, help="seconds per request")
     args = parser.parse_args(argv)
     with httpx.Client(
         transport=transport, timeout=args.timeout, headers={"User-Agent": USER_AGENT}
     ) as client:
-        doctor = Doctor(client, dict(os.environ))
+        doctor = Doctor(client, dict(os.environ), anthropic_transport)
         checks = doctor.run()
     for check in checks:
         print(doctor.redact(f"{check.status}  {check.name}: {check.detail}"))

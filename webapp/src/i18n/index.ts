@@ -16,11 +16,6 @@ const listeners = new Set<() => void>();
 export const getLanguage = (): Lang => current;
 /** The BCP 47 tag Intl gets: en-GB or uk-UA (i18n.md section 6.3). */
 export const locale = (): string => LOCALES[current];
-/**
- * The locale of the day and date formats that always followed the device in English (shortcut: kept so English
- * output does not change, rule 3.2; use locale() once the owner accepts en-GB there).
- */
-export const dateLocale = (): string | undefined => (current === 'uk' ? LOCALES.uk : undefined);
 
 /** The member's language from /api/me; anything but "uk" is English. Screens redraw when it changes. */
 export function setLanguage(next: string | null | undefined): void {

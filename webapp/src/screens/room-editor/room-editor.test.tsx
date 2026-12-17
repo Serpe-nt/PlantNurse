@@ -365,7 +365,7 @@ describe('unsaved drafts', () => {
 describe('a stale screen', () => {
   it('shows the conflict and lets the person keep their edits on the current room', async () => {
     installWebApp(fakeWebApp());
-    const current = roomOut({ revision: 6, windows: [windowOut({ window_id: 12 })] });
+    const current = roomOut({ revision: 6, windows: [windowOut({ window_id: 12, offset_m: 3 })] });
     answer(ADMIN, {
       'PUT /api/rooms/3': { status: 409, body: { error: 'conflict', reason: 'room_revision', current } },
     });
@@ -384,6 +384,7 @@ describe('a stale screen', () => {
     const retry = callsTo('PUT', '/api/rooms/3')[0]?.body as RoomSaveIn;
     expect(retry.expected_revision).toBe(6);
     expect(retry.room.windows[0]?.window_id).toBeNull(); // window 11 is gone on the server: this one is new
+    expect(retry.room.windows[1]?.window_id).toBe(12); // the other person's window stays: a save deletes what it omits
   });
 });
 

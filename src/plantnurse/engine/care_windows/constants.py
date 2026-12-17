@@ -14,6 +14,9 @@ from types import MappingProxyType
 from plantnurse.domain.enums import TaskKind
 
 PACKAGE = "engine"  # the package_state namespace (the table owner); every key here starts with STATE_PREFIX
+CANCEL_ARCHIVED = (
+    "archived"  # cancel_reason of an occurrence an archive cancelled (services.md section 7)
+)
 STATE_PREFIX = "cw:"  # keeps this sub-package's keys apart from T30's (reeval:, clamps:, ...)
 
 # -- windows (care-rules.md section 6): (days early, days late) around the due day ------------------------

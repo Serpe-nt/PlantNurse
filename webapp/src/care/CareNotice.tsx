@@ -62,7 +62,7 @@ export function CareNotice({ actions, timeZone }: { actions: CareActions; timeZo
       {notice?.kind === 'changed' && (
         <>
           <p class="notice-title">{t('care.changed')}</p>
-          {notice.out.advice && <AdviceView advice={notice.out.advice.advice} extraEvidence={notice.out.evidence} />}
+          {notice.out.advice && <AdviceView advice={notice.out.advice.advice} extraEvidence={notice.out.evidence} refill={notice.item.kind === 'refill' || notice.item.kind === 'reservoir_check'} />}
           <div class="notice-buttons">
             {notice.out.can_override && (
               <button type="button" class="button" disabled={busy} onClick={() => void actions.override()}>

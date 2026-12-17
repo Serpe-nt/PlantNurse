@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 
+from plantnurse.bot.plants import triage
 from plantnurse.bot.plants.copy import COPY
 from plantnurse.bot.ui.copy import COPY as UI
 from plantnurse.domain.bot_framework import (
@@ -23,7 +24,14 @@ from plantnurse.domain.bot_framework import (
     SoilWalkParams,
     TriageParams,
 )
-from plantnurse.domain.enums import Language, LazyFact
+from plantnurse.domain.enums import (
+    DiagnosisAction,
+    FeedAdvice,
+    Language,
+    LazyFact,
+    RescueState,
+    Wall,
+)
 from plantnurse.domain.ids import PlantId
 from plantnurse.i18n import Catalog
 from tests.bot.plants import test_ukrainian as first
@@ -67,12 +75,13 @@ CLAIMS: dict[str, tuple[str, ...]] = {
         "so.",
         "symptom.",
         "line.held_feed",
+        "line.half_feed",
         "line.archived",
         "line.not_allowed",
     ),
     "photos": ("photo.", "source."),
     "add_no_room": ("add.no_room",),
-    "lazy": ("q.", "hint.", "home.facts", "line.already", "line.no_window"),
+    "lazy": ("q.", "hint.", "home.facts", "line.already", "line.no_window", "line.windows_changed"),
 }
 UNREACHABLE: dict[str, str] = {
     "chores.members_only": "every member can log care; a stranger gets no screen at all",
@@ -250,7 +259,7 @@ async def test_add_area_in_a_household_without_rooms(uk: Harness, seen: set[str]
 
 
 async def test_lazy_area(uk: Harness, seen: set[str]) -> None:
-    from plantnurse.domain.services import NewPlant
+    from plantnurse.domain.services import NewPlant, RoomGeometry, WindowInput
     from tests.fakes.factories import room
 
     h = uk
@@ -297,6 +306,15 @@ async def test_lazy_area(uk: Harness, seen: set[str]) -> None:
     await w.open("intake_question", question(plant_id=monstera, fact=LazyFact.spot))
     await w.tap(0, "a window")
     admin = await h.world.admin()
+    # the windows are replaced while the question is open: it is asked again from the first screen
+    inv = h.world.services.inventory
+    there = await inv.room((await inv.plant(monstera)).placement.room_id)  # type: ignore[union-attr]
+    spec = there.windows[0].model_dump(exclude={"id", "room_id"})
+    base = there.model_dump(include=set(RoomGeometry.model_fields) - {"windows"})
+    windows = tuple(WindowInput(**{**spec, "wall": wall}) for wall in (Wall.C, Wall.D))
+    await inv.save_room(admin, there.id, there.revision, RoomGeometry(**base, windows=windows))
+    await w.tap(0, "a distance")
+    await w.tap(0, "a side")
     cellar = await h.world.services.inventory.create_room(admin, room("Cellar", windows=()))
     cave = await h.world.services.inventory.create_plant(
         admin, NewPlant(room_id=cellar.id, nickname="Cave fern")
@@ -332,6 +350,15 @@ async def test_readings_area(uk: Harness, seen: set[str]) -> None:
     await w.open("soil_walk", SoilWalkParams())
     for room in await h.world.services.inventory.rooms():
         await w.open("soil_walk", SoilWalkParams(room_id=room.id))
+    inventory = h.world.services.inventory
+    real_rooms = inventory.rooms
+
+    async def no_rooms() -> tuple[()]:
+        return ()
+
+    inventory.rooms = no_rooms  # type: ignore[method-assign]
+    await w.open("soil_walk", SoilWalkParams())  # a house with no room yet
+    inventory.rooms = real_rooms  # type: ignore[method-assign]
     # a due watering answered through the reading, then a second reading's undo tapped twice and late
     monstera = PlantId(h.ids["monstera"])
     await w.open("check_soil", CheckSoilParams(plant_id=monstera))
@@ -384,6 +411,8 @@ async def test_readings_area(uk: Harness, seen: set[str]) -> None:
     await w.tap_text(first.t("read.btn_watered"), "watered")
     # an advice that changed, with no evidence to quote
     assert "надійшла новіша інформація" in readings.stale_text(UKR, {"kind": "changed"})
+    dated = {"kind": "already", "who": "Anna", "time": "09:12", "on": "2026-12-10", "state": "done"}
+    assert "10 груд." in readings.stale_text(UKR, dated)  # done on an earlier day: the day is said
     w.check_all("readings")
     w.done()
     assert_drawn(seen, "readings")
@@ -429,7 +458,7 @@ async def test_log_area(uk: Harness, seen: set[str]) -> None:
 async def test_triage_area(uk: Harness, seen: set[str]) -> None:
     from plantnurse.bot.plants.callbacks import RescueCb, SoCb
     from plantnurse.domain.actor import SYSTEM
-    from plantnurse.domain.enums import DiagnosisAction, PlanKind, TaskKind, TaskOrigin
+    from plantnurse.domain.enums import PlanKind, TaskKind, TaskOrigin
     from plantnurse.domain.services import DiagnosisActionItem, NewOccurrence
     from tests.bot.plants.test_triage import plan_of, step
     from tests.fakes.factories_edges import (
@@ -522,6 +551,13 @@ async def test_triage_area(uk: Harness, seen: set[str]) -> None:
     await w.tap(0, "a reading")
     await w.tap_text(first.t("tri.diagnose_now"), "diagnose")
     w.check_all("held feed")
+    # a stressed plant's card words its status in the masculine ("Статус: у стресі")
+    h.ai.arrange.script("diagnose", ok(diagnose_output()))
+    await w.open("triage", TriageParams(plant_id=PlantId(h.ids["fern"])))
+    await w.tap(0, "symptom")
+    await w.tap_text(UI.t(UKR, "nav.next"), "next")
+    await w.tap(0, "a reading")
+    await w.tap_text(first.t("tri.diagnose_now"), "diagnose")
     # plans as the advisor guards them: every action held once, then a later open step
     fern = PlantId(h.ids["fern"])
     steps = [
@@ -558,6 +594,16 @@ async def test_triage_area(uk: Harness, seen: set[str]) -> None:
     await press(h, ADMIN, SoCb(plant_id=monstera).pack())
     h.world.advisor.current_plan = no_plan  # type: ignore[method-assign]
     await press(h, ADMIN, SoCb(plant_id=monstera).pack())
+    # one that was not recorded (the plant changed during the call; the answer is cached by now)
+    recorded_second = h.ai.intelligence.second_opinion
+
+    async def not_recorded(plant_id: PlantId, reason: Any, actor: Any) -> Any:
+        got = await recorded_second(plant_id, reason, actor)
+        return got.model_copy(update={"superseded": True, "health_log_id": None})
+
+    h.ai.intelligence.second_opinion = not_recorded  # type: ignore[method-assign]
+    await press(h, ADMIN, SoCb(plant_id=monstera).pack())
+    h.ai.intelligence.second_opinion = recorded_second  # type: ignore[method-assign]
     h.ai.arrange.script("rescue_plan", ok(second_opinion_output(holds=True)))
     await press(h, ADMIN, SoCb(plant_id=calathea).pack())
     w.check_all("second opinions")
@@ -582,6 +628,20 @@ async def test_triage_area(uk: Harness, seen: set[str]) -> None:
     await w.tap_text(first.t("tri.check_soil"), "check soil")
     await press(h, ADMIN, SoCb(plant_id=fern).pack())
     w.check_all("unavailable")
+    # the rescue plan that cannot come, the card that was refused, and a half-strength feed line
+    from tests.bot.plants.test_qa8_botC_4 import _advice, _episode
+
+    async def gone(plant_id: PlantId, *, lang: Language = Language.en) -> Any:
+        return _episode(plant_id, RescueState.unavailable)
+
+    h.world.advisor.current_plan = no_plan  # type: ignore[method-assign]
+    h.world.advisor.recovery_episode = gone  # type: ignore[method-assign]
+    await press(h, ADMIN, RescueCb(plant_id=fern).pack())
+    w.check_all("rescue unavailable")
+    assert first.t("tri.card_failed") and first.t("line.half_feed")
+    assert first.t("line.half_feed") in triage.action_line(
+        DiagnosisAction.feed, "Підживіть", _advice(FeedAdvice.half), UKR
+    )
     w.done()
     assert_drawn(seen, "triage")
 

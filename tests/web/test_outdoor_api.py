@@ -229,8 +229,9 @@ async def test_a_helper_reads_but_the_service_refuses_every_spot_write(
         after = await admin_api(web, http).spot(ids["basil"])
     assert read.status_code == 200
     assert room_change.status_code == placement_change.status_code == 403
-    assert room_change.json() == {"error": "permission_denied", "operation": "save_room"}
-    assert placement_change.json() == {"error": "permission_denied", "operation": "place"}
+    # web-api.md 12.3: refused by the web layer before the body is read, whatever the change
+    expected = {"error": "permission_denied", "operation": "save_spot"}
+    assert room_change.json() == placement_change.json() == expected
     assert after == read.json()
 
 

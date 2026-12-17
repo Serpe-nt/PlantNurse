@@ -18,6 +18,8 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
+from sqlalchemy.exc import SQLAlchemyError
+
 from plantnurse.app import build_app
 from plantnurse.clock import SystemClock
 from plantnurse.config import Settings, SettingsError
@@ -80,7 +82,7 @@ def main(
         target_settings = base.model_copy(update={"data_dir": args.target_data_dir})
         if not failures:
             failures += asyncio.run(check_references(target_settings, overrides))
-    except (SettingsError, OSError, RuntimeError, sqlite3.Error) as exc:
+    except (SettingsError, OSError, RuntimeError, sqlite3.Error, SQLAlchemyError) as exc:
         failures.append(f"reference check could not run: {type(exc).__name__}: {exc}")
     if failures:
         for line in failures:

@@ -6,15 +6,22 @@ T25 composes `Identifier` into PlantIntelligence and uses `Analyses`; both are p
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from plantnurse.ai.analyses import Analyses
 from plantnurse.ai.gateway import Gateway
 from plantnurse.ai.identify import Identifier
 from plantnurse.ai.plantnet import PlantNet
+from plantnurse.ai.schemas.species import GENERIC_KEY
 from plantnurse.ai.species import SqlSpeciesKnowledge
-from plantnurse.container import Container
+from plantnurse.container import Container, Interval
 from plantnurse.domain.ai import SpeciesKnowledge
 from plantnurse.domain.events import SpeciesSetEvent
-from plantnurse.domain.services import Household, Photos
+from plantnurse.domain.services import Household, Inventory, Photos
+
+RETRY_PROFILES_EVERY_S = (
+    3600  # starting value: how often plants whose species has no stored profile are retried
+)
 
 
 def register(container: Container) -> None:
@@ -51,3 +58,28 @@ def register(container: Container) -> None:
             await species.get_or_create(str(event.species_key))
 
     container.events.subscribe(SpeciesSetEvent, "ai.pregenerate_profile", pregenerate_profile)
+
+    async def retry_missing_profiles(_now: datetime) -> None:
+        await sweep_missing_profiles(species, container)
+
+    container.jobs.add(
+        "ai.retry_profiles", Interval(RETRY_PROFILES_EVERY_S), (), retry_missing_profiles
+    )
+
+
+async def sweep_missing_profiles(species: SqlSpeciesKnowledge, container: Container) -> int:
+    """An outage at species-set time stores nothing (ai-routes.md SpeciesKnowledge rule 8) and the outbox
+    gives up after minutes, so this sweep is the 'next call': every key a live plant uses that has no stored
+    profile gets get_or_create. It stops at the first unstored fallback (the API is still down: one probe per
+    sweep, not one failed call per key). Returns how many profiles it stored."""
+    if not container.has(Inventory):
+        return 0
+    plants = await container.get(Inventory).plants()
+    stored = 0
+    for key in sorted({p.species_key for p in plants if p.species_key}):
+        if await species.get(key) is not None or await species.resolve(str(key)) == GENERIC_KEY:
+            continue
+        if (await species.get_or_create(str(key))).profile_id is None:
+            break
+        stored += 1
+    return stored

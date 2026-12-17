@@ -503,8 +503,10 @@ class InventoryService:
             return species_name.strip()[: limits.PLANT_NICKNAME]
         used = 0  # "Plant <n>": n is one more than the highest number any plant has used
         for name in (await session.execute(select(PlantRow.nickname))).scalars():
-            if name.startswith(PLANT_NUMBER_PREFIX) and name[len(PLANT_NUMBER_PREFIX) :].isdigit():
-                used = max(used, int(name[len(PLANT_NUMBER_PREFIX) :]))
+            rest = name[len(PLANT_NUMBER_PREFIX) :]
+            # isdecimal, not isdigit: "²" and "①" pass isdigit and then break int()
+            if name.startswith(PLANT_NUMBER_PREFIX) and rest.isascii() and rest.isdecimal():
+                used = max(used, int(rest))
         return f"{PLANT_NUMBER_PREFIX}{used + 1}"
 
     async def last_plant_defaults(self, member_id: MemberId) -> PlantDefaults | None:

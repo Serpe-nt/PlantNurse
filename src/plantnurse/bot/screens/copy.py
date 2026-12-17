@@ -95,6 +95,7 @@ _EN: dict[str, Entry] = {
     "card.scorch": "{mark} Scorch risk",
     "card.next": "{mark} <b>Next:</b> {action}",
     "card.next_date": " · {date} ({estimate})",
+    "card.next_fixed": " · {date}",
     "card.how": "How: {technique}",
     "card.suggestion": "{mark} Suggestion: {text}",
     "card.suggestion_status": "{mark} Suggestion: status {word} (a person confirms)",
@@ -102,6 +103,7 @@ _EN: dict[str, Entry] = {
     "card.state.stressed": "stressed",
     "card.state.critical": "critical",
     "card.suggestion_task": "{mark} Suggestion: {task} in {days}. {note}",
+    "card.suggestion_task_today": "{mark} Suggestion: {task} today. {note}",
     "card.chores_button": "🔧 Chores",
 }
 
@@ -194,6 +196,7 @@ _UK: dict[str, Entry] = {
     "card.scorch": "{mark} Ризик опіку",
     "card.next": "{mark} <b>Далі:</b> {action}",
     "card.next_date": " · {date} ({estimate})",
+    "card.next_fixed": " · {date}",
     "card.how": "Як: {technique}",
     "card.suggestion": "{mark} Пропозиція: {text}",
     "card.suggestion_status": "{mark} Пропозиція: стан — {word} (підтверджує людина)",
@@ -201,6 +204,7 @@ _UK: dict[str, Entry] = {
     "card.state.stressed": "у стресі",
     "card.state.critical": "у критичному стані",
     "card.suggestion_task": "{mark} Пропозиція: {task} через {days}. {note}",
+    "card.suggestion_task_today": "{mark} Пропозиція: {task} сьогодні. {note}",
     "card.chores_button": "🔧 Зміни догляду",
 }
 

@@ -14,7 +14,7 @@ from __future__ import annotations
 import contextlib
 import logging
 from collections.abc import Awaitable, Callable, Mapping
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Final, Literal, cast
 from zoneinfo import ZoneInfo
 
@@ -71,6 +71,11 @@ def custom_id(plant_id: PlantId, week: str) -> str:
 
 def _items(batch: dict[str, JsonValue]) -> dict[str, Item]:
     return cast(dict[str, Item], batch["items"])
+
+
+def _utc(moment: datetime) -> datetime:
+    """SQLite hands datetimes back naive; they were stored as UTC."""
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 def _plant_of(item: Item) -> PlantId:
@@ -423,9 +428,20 @@ class WeeklyReviewer:
             await self._apply(plant_id, output)
             await self._analyses.mark_applied(key)
 
-    async def _apply(self, plant_id: PlantId, output: WeeklyReviewOutput) -> None:
-        """The digest first, then the review, so a retry of a failed apply repeats only idempotent steps."""
+    async def _apply(
+        self, plant_id: PlantId, output: WeeklyReviewOutput, recorded_since: datetime | None = None
+    ) -> None:
+        """The digest (idempotent) first, then the review (a plain insert plus an event: `_repair` checks
+        `recorded_since` so a repeat after a crash before `mark_applied` does not record it twice)."""
         await self._dossiers.set_fields(plant_id, digest=output.health_digest)
+        if recorded_since is not None:
+            latest = await self._ports.health.latest_review(plant_id)
+            if (
+                latest is not None
+                and latest.recorded_at >= _utc(recorded_since)
+                and latest.payload == output.review.model_dump(mode="json")
+            ):
+                return  # recorded by the attempt that died before `mark_applied`
         await self._ports.health.record_review(SYSTEM, plant_id, output.review)
 
     async def _repair(
@@ -440,7 +456,9 @@ class WeeklyReviewer:
             or not await self._late.revision_open(self._ports.inventory, plant_id, revision)
         ):
             return
-        await self._apply(plant_id, WeeklyReviewOutput.model_validate(stored.result))
+        await self._apply(
+            plant_id, WeeklyReviewOutput.model_validate(stored.result), stored.created_at
+        )
         await self._analyses.mark_applied(key)
 
     @staticmethod

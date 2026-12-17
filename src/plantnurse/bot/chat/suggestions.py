@@ -17,6 +17,7 @@ from plantnurse.bot.chat.copy import COPY
 from plantnurse.bot.ui.copy import status_word
 from plantnurse.bot.ui.out import TelegramOut
 from plantnurse.bot.ui.text import esc
+from plantnurse.domain import limits
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.ai import (
     CareEntryPayload,
@@ -26,7 +27,13 @@ from plantnurse.domain.ai import (
     SymptomPayload,
 )
 from plantnurse.domain.bot_framework import BotDeps, Button, ButtonIntent, View
-from plantnurse.domain.enums import HeightPreset, Language, StatusSource
+from plantnurse.domain.enums import (
+    GrowingMedium,
+    HeightPreset,
+    Language,
+    PotMaterial,
+    StatusSource,
+)
 from plantnurse.domain.errors import ValidationFailed
 from plantnurse.domain.services import CareInput, PlantFactsUpdate
 from plantnurse.i18n import fmt_date, fmt_number
@@ -63,10 +70,14 @@ def _fact_phrase(payload: PlantFactPayload, lang: Language) -> str:
     if payload.pot_diameter_cm is not None:
         value = fmt_number(lang, payload.pot_diameter_cm, None)
         return COPY.t(lang, "fact.pot_diameter", value=value)
+    if payload.pot_material is PotMaterial.unknown:
+        return COPY.t(lang, "fact.pot_material_unknown")
     if payload.pot_material is not None:
         return COPY.t(
             lang, "fact.pot_material", words=_word(lang, "material", payload.pot_material)
         )
+    if payload.medium is GrowingMedium.unknown:
+        return COPY.t(lang, "fact.medium_unknown")
     if payload.medium is not None:
         return COPY.t(lang, "fact.medium", words=_word(lang, "medium", payload.medium))
     if payload.canopy_width_m is not None:
@@ -94,10 +105,12 @@ def phrase(s: Suggestion, lang: Language = Language.en) -> str:
 
 def _note(s: Suggestion) -> str | None:
     p = s.payload
-    if isinstance(p, CareEntryPayload | SymptomPayload) and p.note:
-        return cut_note(p.note)  # the card shows what Confirm would store
+    if isinstance(p, SymptomPayload) and p.note:
+        return cut_note(p.note, limits.SYMPTOM_NOTE)  # the card shows what Confirm would store
+    if isinstance(p, CareEntryPayload) and p.note:
+        return cut_note(p.note)
     if isinstance(p, StatusPayload) and p.reason:
-        return p.reason
+        return cut_note(p.reason)  # a long reason must not push the card over the message limit
     return None
 
 
@@ -146,7 +159,10 @@ async def send_suggestions(
 ) -> None:
     """One message per proposed update (never mapped to a plant)."""
     for s in suggestions:
-        await out.send(chat_id, await suggestion_view(deps, actor, s, lang))
+        try:  # one card that cannot be sent must not drop the ones after it
+            await out.send(chat_id, await suggestion_view(deps, actor, s, lang))
+        except ValidationFailed as exc:
+            logger.info("suggestion not sent", extra={"reason": exc.reason})
 
 
 def noon(day: date, zone: str, now: datetime) -> datetime:
@@ -191,7 +207,8 @@ async def apply_suggestion(deps: BotDeps, actor: Actor, s: Suggestion) -> None:
             except ValidationFailed as exc:
                 logger.info("suggestion note not saved", extra={"reason": exc.reason})
     elif isinstance(p, SymptomPayload):
-        await deps.health.record_symptom(actor, plant_id, p.symptom, note=p.note)
+        note = cut_note(p.note, limits.SYMPTOM_NOTE) if p.note else p.note
+        await deps.health.record_symptom(actor, plant_id, p.symptom, note=note)
     else:
         await deps.health.set_status(
             actor, plant_id, p.status, reason=p.reason, source=StatusSource.admin

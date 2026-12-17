@@ -31,6 +31,7 @@ _EN: dict[str, Entry] = {
     "line.flow_hint": "Use the buttons, or tap Cancel.",
     "line.photo_pointer": "To add a plant from this photo, tap Add plant.",
     "line.screen_stub": "Menu moved below.",
+    "line.screen_stub_unsure": "Menu may have moved below. If you do not see it, send /start.",
     "line.working": "Working on it…",
     # navigation chrome and common buttons
     "nav.back": "← Back",
@@ -174,6 +175,7 @@ _UK: dict[str, Entry] = {
     "line.flow_hint": "Скористайтеся кнопками або натисніть «Скасувати».",
     "line.photo_pointer": "Щоб додати рослину з цього фото, натисніть «Додати рослину».",
     "line.screen_stub": "Меню нижче.",
+    "line.screen_stub_unsure": "Меню, можливо, нижче. Якщо його немає, надішліть /start.",
     "line.working": "Працюю…",
     "nav.back": "← Назад",
     "nav.home": "🏠 Головна",
@@ -246,6 +248,7 @@ LINE_KEYS: Final = (
     "flow_hint",
     "photo_pointer",
     "screen_stub",
+    "screen_stub_unsure",
     "working",
 )
 

@@ -31,6 +31,7 @@ def opinion_blocks(
 ) -> list[str]:
     """The opinion's texts are already in the reader's language (see localized)."""
     opinion = result.opinion
+    applied = not result.superseded and result.health_log_id is not None
     blocks = [COPY.t(lang, "so.head", name=esc(nickname))]
     blocks.append(COPY.t(lang, "so.holds" if opinion.diagnosis_holds else "so.may_be_wrong"))
     if opinion.revised_cause is not None:
@@ -38,7 +39,9 @@ def opinion_blocks(
         blocks.append(
             COPY.t(lang, "so.cause", label=esc(cause.label), evidence=esc(cause.evidence))
         )
-    if opinion.revised_plan is not None:
+    if not applied:  # ai-routes 5.3: superseded means nothing was recorded, so no plan to show
+        blocks.append(COPY.t(lang, "so.not_applied"))
+    elif opinion.revised_plan is not None:
         # the guarded view, never the raw plan: held steps stay marked on hold
         blocks += (
             plan_view_blocks(plan, COPY.t(lang, "so.revised_plan"), today, lang)
@@ -87,6 +90,9 @@ def build_router() -> Any:
         if not actor.is_admin:  # the button is hidden from helpers; this is a button they never saw
             await nav.refresh(notice=COPY.t(lang, "line.not_allowed"))
             return
+        if plant.archived_at is not None:  # a card sent before archiving keeps its button
+            await nav.refresh(notice=COPY.t(lang, "line.archived"))
+            return
         result: Any = None
         try:
             async with nav.working():
@@ -101,7 +107,7 @@ def build_router() -> Any:
         chat_id = query.from_user.id
         view = (
             await deps.care_advisor.current_plan(plant.id, lang=lang)
-            if result.opinion.revised_plan is not None
+            if result.opinion.revised_plan is not None and not result.superseded
             else None
         )
         result = await localized(deps, lang, result)

@@ -28,6 +28,7 @@ from plantnurse.bot.ui.copy import line as copy_line
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.text import esc
 from plantnurse.container import Container
+from plantnurse.domain import limits
 from plantnurse.domain.actor import Actor
 from plantnurse.domain.bot_framework import (
     BotDeps,
@@ -338,6 +339,12 @@ def register(ext: BotExtensions) -> None:
         ctx: ScreenContext,
     ) -> None:
         name = (message.text or "").strip()
+        if (
+            not name or len(name) > limits.ROOM_NAME
+        ):  # asked again here, before the draft or state change
+            problem = "room.name_empty" if not name else "room.name_too_long"
+            await nav.refresh(notice=COPY.t(ctx.lang, problem))
+            return
         draft = dict((await state.get_data()).get("room", {}))
         draft["name"] = name
         await state.set_state(None)

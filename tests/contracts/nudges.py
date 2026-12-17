@@ -936,7 +936,7 @@ class UrgentAlertsConformance:
         nudge = await self._raise(subject, plant_keys=("basil", "rosemary"))
         assert nudge.kind is NudgeKind.urgent_alert and nudge.state is NudgeState.planned
         assert nudge.idempotency_key == "urgent_alert:frost:1:2026-12-01"
-        assert nudge.plant_id == arr.plant_id("basil")
+        assert nudge.plant_id is None  # a multi-plant alert names no single plant (QA round 8)
         assert isinstance(nudge.content, UrgentAlertContent)
         assert nudge.content.plant_ids == (arr.plant_id("basil"), arr.plant_id("rosemary"))
         assert nudge.content.raised_at == subject.clock.now()

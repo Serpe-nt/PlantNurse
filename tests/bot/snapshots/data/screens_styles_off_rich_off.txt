@@ -293,8 +293,8 @@ Light needs your city. The admin can set it in Settings.
 • Soil check: Dry · Tue 1 Dec 06:05 · by Anna
 • Watered · Tue 1 Dec 06:00 · by Anna
 --- keyboard
-🗑 Void: Soil check: Dry | callback | style=None | disabled=no
-🗑 Void: Watered | callback | style=None | disabled=no
+🗑 Void: Soil check: Dry · Tue 1 Dec 06:05 | callback | style=None | disabled=no
+🗑 Void: Watered · Tue 1 Dec 06:00 | callback | style=None | disabled=no
 ← Back | callback | style=None | disabled=no
 🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
 
@@ -315,7 +315,7 @@ Voided.
 • Soil check: Dry · Tue 1 Dec 06:05 · by Anna · voided
 • Watered · Tue 1 Dec 06:00 · by Anna
 --- keyboard
-🗑 Void: Watered | callback | style=None | disabled=no
+🗑 Void: Watered · Tue 1 Dec 06:00 | callback | style=None | disabled=no
 ← Back | callback | style=None | disabled=no
 🏠 Home | callback | style=None | disabled=no ; 📅 Today | callback | style=None | disabled=no ; 🌱 Add plant | callback | style=None | disabled=no
 

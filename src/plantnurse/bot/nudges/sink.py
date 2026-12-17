@@ -152,7 +152,10 @@ class BotNudgeSink:
                 if isinstance(content, UrgentAlertContent) and nudge.plant_id is not None:
                     await deps.message_map.record(chat_id, result.message_id, nudge.plant_id)
                 continue
-            if result.state is SendState.uncertain or result.error == "network":
+            if result.state is SendState.uncertain or result.error in {
+                "network",
+                "retry_after",
+            }:  # a 429 is retried once (nudges.md 4.3)
                 return DeliveryUncertain(pages=tuple(sent))
             return DeliveryFailed(
                 reason=FAILURE.get(result.error or "", DeliveryReason.rejected), pages=tuple(sent)

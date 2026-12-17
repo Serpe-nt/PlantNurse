@@ -17,8 +17,8 @@ describe('regression: Ukrainian sentence ends', () => {
 
   it('uses the nominative plural for 2 to 4 missing facts and the genitive from 5', () => {
     setLanguage('uk');
-    expect(tn('home.missingFacts', 2)).toBe('Бракує 2 відомості про ваші рослини.');
-    expect(tn('home.missingFacts', 5)).toBe('Бракує 5 відомостей про ваші рослини.');
+    expect(tn('home.missingFacts', 2)).toBe('Для 2 рослин ще є факти, які можна додати.');
+    expect(tn('home.missingFacts', 5)).toBe('Для 5 рослин ще є факти, які можна додати.');
   });
 });
 
@@ -158,7 +158,7 @@ describe('t and tn', () => {
 
   it('keep every Key a plain text or a plural, checked by use', () => {
     const plural = Object.keys(en).filter((k) => typeof (en as Record<string, Entry>)[k] !== 'string');
-    expect(plural.sort()).toEqual(['home.missingFacts', 'home.plantsLabel', 'plant.count']);
+    expect(plural.sort()).toEqual(['ed.windowsHeading', 'home.missingFacts', 'home.plantsLabel', 'plant.count', 'sun.directText']);
     const sample: Key = 'ui.ok';
     expect(t(sample)).toBe('OK');
   });

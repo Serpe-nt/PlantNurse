@@ -154,6 +154,7 @@ The registry stores and lists; it never runs anything. A duplicate name raises `
 | `ai.weekly_review_collect` | `Interval(600)` | — | ai (T36) |
 | `ai.close_idle_sessions` | `Interval(600)` | — | ai (T31) |
 | `ai.spend_check` | `Interval(3600)` | — | ai (T51) |
+| `ai.retry_profiles` | `Interval(3600)` | — | ai (QA round 8), `ai-routes.md` |
 
 Morning order: `weather.sync` → `light.yesterday` → `care.risks` → `engine.evaluate` → `engine.plan`. The bot, web and art packages register no jobs.
 

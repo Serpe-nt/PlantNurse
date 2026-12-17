@@ -261,6 +261,8 @@ def validate_position(room: RoomFrame, x_m: float, y_m: float, canopy_height_m: 
         raise ValidationFailed("x_m", "outside_floor")
     if not 0 <= _mm(y_m) <= _mm(room.depth_m):
         raise ValidationFailed("y_m", "outside_floor")
+    if not math.isfinite(canopy_height_m):
+        raise ValidationFailed("canopy_height_m", "out_of_range")
     canopy = _mm(canopy_height_m)
     if canopy < 0:
         raise ValidationFailed("canopy_height_m", "negative")

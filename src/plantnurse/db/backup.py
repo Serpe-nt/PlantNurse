@@ -179,7 +179,11 @@ def create_backup(
     except BaseException:
         shutil.rmtree(directory, ignore_errors=True)
         raise
-    prune_backups(settings, clock)
+    # The new backup is complete: a failed clean-up of old ones must not report it as failed.
+    try:
+        prune_backups(settings, clock)
+    except OSError as exc:
+        logger.warning("old backup clean-up failed", extra={"error_type": type(exc).__name__})
     return BackupResult(
         path=directory,
         database_bytes=db_copy.stat().st_size,
@@ -201,7 +205,14 @@ def prune_backups(settings: Settings, clock: Clock) -> tuple[Path, ...]:
             continue
         stamp = datetime.strptime(match.group(1), STAMP_FORMAT).replace(tzinfo=UTC)
         if stamp < cutoff:
-            shutil.rmtree(entry)
+            try:
+                shutil.rmtree(entry)
+            except OSError as exc:  # one undeletable backup does not keep the others
+                logger.warning(
+                    "old backup not removed",
+                    extra={"backup": entry.name, "error_type": type(exc).__name__},
+                )
+                continue
             removed.append(entry)
     return tuple(removed)
 

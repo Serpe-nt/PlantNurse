@@ -20,7 +20,7 @@ from plantnurse.domain.services import (
     Room,
     RoomGeometry,
 )
-from plantnurse.web.deps import current_actor, provide
+from plantnurse.web.deps import admin_only, provide
 from plantnurse.web.geometry_models import (
     OutdoorSpotIn,
     OutdoorSpotOut,
@@ -88,7 +88,7 @@ async def read_spot(
 async def save_spot(
     plant_id: BoundedId,
     body: OutdoorSpotIn,
-    actor: Annotated[Actor, Depends(current_actor)],
+    actor: Annotated[Actor, Depends(admin_only("save_spot"))],
     inventory: Annotated[Inventory, Depends(provide(Inventory))],
 ) -> OutdoorSpotOut:
     pid = PlantId(plant_id)
@@ -131,7 +131,13 @@ async def save_spot(
                     outdoor=setup,
                 ),
             )
-        if body.distance_m != current_distance or new_height:
+        # a placement without coordinates shows the default distance: saving it must place the plant
+        if (
+            placement.x_m is None
+            or placement.y_m is None
+            or body.distance_m != current_distance
+            or new_height
+        ):
             # no new height: the placement keeps its height, preset and source (an estimate stays one)
             await inventory.place(
                 actor,

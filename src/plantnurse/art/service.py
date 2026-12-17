@@ -330,6 +330,8 @@ class ArtService:
             if count >= self.cap:  # never start an attempt that would pass the cap
                 at_cap = True
                 break
+            if not self._has_key() or not await self._art_on():  # off means no more spend (rule 6)
+                break
             asset = await self._attempt(key)
             if asset.state is ArtState.failed:
                 failed.append(asset.key)

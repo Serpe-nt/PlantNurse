@@ -98,7 +98,7 @@ async def test_symptom_gone_closes_each_open_symptom(plants_harness: Harness) ->
     admin = await h.world.admin()
     await h.world.services.health.record_symptom(admin, plant, SymptomKind.yellowing)
     await open_log(h)
-    await h.tap_and_pump(ADMIN, "Yellowing is gone")
+    await h.tap_and_pump(ADMIN, "Yellowing: gone")
     await h.tap_and_pump(ADMIN, "Now")
     assert await h.world.services.health.open_symptoms(plant) == ()
 

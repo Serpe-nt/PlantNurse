@@ -213,7 +213,7 @@ async def test_windows_of_one_direction_are_numbered_and_a_windowless_room_uses_
     bare = await make_room(w)
     assert (
         spot_words(bare, rated(bare.id, 1.0, 2.0, 3.0, height=0.8))
-        == "Hall: about 1 metres from wall D"
+        == "Hall: about 1 metre from wall D"
     )
 
 

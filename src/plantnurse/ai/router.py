@@ -49,6 +49,9 @@ FUZZY_MIN_LENGTH: Final = 4  # starting value: shorter words are matched exactly
 MAX_PICK: Final = 4  # contract: a lexical pick offers at most four plants
 # starting value: 30 maximal lines with their "N. " prefixes and 29 newlines stay under the 3,000-character roster cap
 ROSTER_LINE_CHARS: Final = 95
+# starting values: per-field budgets (nickname, species, room, spot) so a long name never cuts the room
+# and spot words off; 28 + 28 + 16 + 14 + 3 separators of 3 = ROSTER_LINE_CHARS
+ROSTER_FIELD_CHARS: Final = (28, 28, 16, 14)
 # -------------------------------------------------------------------------------------------------
 
 STOPWORDS: Final = frozenset(
@@ -89,9 +92,119 @@ STOPWORDS: Final = frozenset(
         "when",
         "with",
         "you",
+        "а",
+        "але",
+        "в",
+        "від",
+        "він",
+        "вона",
+        "вони",
+        "воно",
+        "до",
+        "для",
+        "за",
+        "з",
+        "зі",
+        "із",
+        "і",
+        "й",
+        "її",
+        "його",
+        "їх",
+        "як",
+        "що",
+        "це",
+        "та",
+        "то",
+        "у",
+        "на",
+        "по",
+        "про",
+        "при",
+        "не",
+        "чи",
+        "ми",
+        "ти",
+        "я",
+        "мій",
+        "моя",
+        "моє",
+        "мої",
+        "наш",
+        "наша",
+        "будь",
+        "ласка",
+        "можна",
+        "треба",
+        "рослина",
+        "рослини",
+        "цей",
+        "ця",
+        "ці",
+        "там",
+        "тут",
+        "коли",
+        "чому",
+        "де",
+        "який",
+        "яка",
+        "яке",
+    ]
+)
+# Care vocabulary the model and the member use for actions, not plant names: matched exactly only, never by
+# a typo match (a "water" must not become a plant called Walter).
+FUZZY_SKIP: Final = frozenset(
+    [
+        "water",
+        "waters",
+        "watered",
+        "watering",
+        "feed",
+        "feeding",
+        "fertilize",
+        "fertilise",
+        "fertilizer",
+        "repot",
+        "repotting",
+        "light",
+        "sunlight",
+        "soil",
+        "leaf",
+        "leaves",
+        "pot",
+        "dry",
+        "wet",
+        "yellow",
+        "spray",
+        "mist",
+        "prune",
+        "trim",
+        "drain",
+        "drainage",
+        "fertiliser",
+        "poliv",
+        "полив",
+        "поливати",
+        "вода",
+        "воду",
+        "добриво",
+        "підживити",
+        "пересадити",
+        "листя",
+        "листок",
+        "світло",
+        "ґрунт",
+        "земля",
+        "суха",
+        "мокра",
+        "жовтіє",
     ]
 )
 _WORD = re.compile(r"[^\W_]+")
+
+
+def _cut(text: str, cap: int) -> str:
+    return text if len(text) <= cap else text[: cap - 1] + "…"
 
 
 def words(text: str) -> list[str]:
@@ -109,7 +222,7 @@ class Entry:
 def _fuzzy(wanted: set[str], have: frozenset[str]) -> float:
     best = 0.0
     for w in wanted:
-        if len(w) < FUZZY_MIN_LENGTH:
+        if len(w) < FUZZY_MIN_LENGTH or w in FUZZY_SKIP:
             continue
         for h in have:
             if len(h) >= FUZZY_MIN_LENGTH:
@@ -259,7 +372,8 @@ class SqlRouter:
                     "_", " "
                 ).strip()
             species = plant.species_name or plant.species_key or "unknown species"
-            line = f"{plant.nickname} | {species} | {room or 'no room'} | {spot or 'no spot'}"
+            fields = (plant.nickname, species, room or "no room", spot or "no spot")
+            line = " | ".join(_cut(f, n) for f, n in zip(fields, ROSTER_FIELD_CHARS, strict=True))
             if len(line) > ROSTER_LINE_CHARS:
                 line = line[: ROSTER_LINE_CHARS - 1] + "…"
             entries.append(

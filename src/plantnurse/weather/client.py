@@ -82,7 +82,7 @@ class OpenMeteoClient:
                 await self._sleep(C.BACKOFF_BASE_S * 2 ** (attempt - 1))
             try:
                 response = await self._http.get(url, params=dict(params))
-            except httpx.TransportError as exc:  # timeouts and connection errors
+            except httpx.RequestError as exc:  # network or body
                 failure = type(exc).__name__
                 continue
             if response.status_code >= 500:

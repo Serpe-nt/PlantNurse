@@ -472,6 +472,9 @@ def register(ext: BotExtensions) -> None:
     ) -> None:
         match = TIME_TEXT.match(message.text or "")
         key = (await state.get_data()).get("time_key")
+        shown = await nav.current()  # the time on screen wins over a key left by an earlier screen
+        if shown is not None and isinstance(shown.params, TimeParams):
+            key = shown.params.key.value
         try:
             if match is None or not isinstance(key, str) or key not in TimeKey.__members__:
                 raise ValueError

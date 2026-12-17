@@ -28,7 +28,7 @@ REDACTED = "[REDACTED]"
 # the margin also catches the 34-character shape used in the acceptance example.
 _PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"Authorization:\s*tma\s+[^\s\"\\]+", re.IGNORECASE),
-    re.compile(r"\b\d{5,}:[A-Za-z0-9_-]{30,}"),
+    re.compile(r"(?<!\d)\d{5,}:[A-Za-z0-9_-]{30,}"),  # no word boundary: URLs carry /bot<token>
     re.compile(r"sk-ant-[A-Za-z0-9_-]+"),
     re.compile(r"hash=[0-9a-fA-F]{64}"),
 )
@@ -124,6 +124,9 @@ _FIXED_AT_WARNING = (
     "aiohttp",
 )
 
+# Their DEBUG records print whole updates and FSM data (message text), so they log at INFO at most.
+_AT_MOST_INFO = ("aiogram",)
+
 
 def configure_logging(settings: Settings, stream: Any = None) -> None:
     """One JSON handler on the root logger; libraries propagate to it and keep no handlers."""
@@ -148,6 +151,8 @@ def configure_logging(settings: Settings, stream: Any = None) -> None:
     # arguments at DEBUG), nor do HTTP client URLs and bodies.
     for name in _FIXED_AT_WARNING:
         logging.getLogger(name).setLevel(logging.WARNING)
+    for name in _AT_MOST_INFO:
+        logging.getLogger(name).setLevel(max(root.level, logging.INFO))
 
 
 def update_fields(update: Update) -> dict[str, int | str | None]:

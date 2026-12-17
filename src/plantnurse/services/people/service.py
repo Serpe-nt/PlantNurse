@@ -315,7 +315,7 @@ class UsersService:
     async def is_eligible(self, member_id: MemberId, switch: NudgeSwitch) -> bool:
         async with self._uow.session() as session:
             row = await session.get(UserRow, member_id)
-        return row is not None and _switch_on(row, switch)
+        return row is not None and row.removed_at is None and _switch_on(row, switch)
 
     async def _active_rows(self) -> Sequence[UserRow]:
         stmt = select(UserRow).where(UserRow.removed_at.is_(None)).order_by(UserRow.id)

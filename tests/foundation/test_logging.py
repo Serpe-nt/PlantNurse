@@ -74,6 +74,29 @@ def test_secrets_are_redacted(settings: Settings, stream: io.StringIO) -> None:
     assert "Authorization: tma [REDACTED]" in output
 
 
+def test_a_token_inside_a_bot_api_url_is_redacted(settings: Settings, stream: io.StringIO) -> None:
+    configure_logging(settings, stream)
+    foreign = "987654321:AAEhBP0av28bXdIEjyTB4kuhMv5gaWvBWfI"  # not the configured token
+    logging.getLogger("aiohttp").error("GET https://api.telegram.org/bot%s/getMe", foreign)
+    assert foreign not in stream.getvalue()
+    assert "/bot[REDACTED]/getMe" in stream.getvalue()
+
+
+@pytest.mark.parametrize("level", ["DEBUG", "INFO", "WARNING"])
+def test_aiogram_debug_records_never_reach_the_log(
+    make_settings: Callable[..., Settings], stream: io.StringIO, level: str
+) -> None:
+    configure_logging(make_settings(log_level=level), stream)
+    event = logging.getLogger("aiogram.event")
+    event.debug("Unknown update type: %r", "Update(text='my private plant note')")
+    event.info("Update id=1 is handled")
+    event.warning("kept")
+    output = stream.getvalue()
+    assert "private plant note" not in output
+    assert ("Update id=1 is handled" in output) == (level != "WARNING")
+    assert "kept" in output
+
+
 def test_access_log_has_no_query_string(settings: Settings, stream: io.StringIO) -> None:
     configure_logging(settings, stream)
     logging.getLogger("uvicorn.access").info(

@@ -349,6 +349,9 @@ POSITION_CASES = [
     ((1, 1, -0.5), ("canopy_height_m", "negative")),
     ((1, 1, 2.601), ("canopy_height_m", "exceeds_ceiling")),
     ((9, 9, 9), ("x_m", "outside_floor")),
+    ((1, 1, math.nan), ("canopy_height_m", "out_of_range")),
+    ((1, 1, math.inf), ("canopy_height_m", "out_of_range")),
+    ((1, 1, -math.inf), ("canopy_height_m", "out_of_range")),
 ]
 
 

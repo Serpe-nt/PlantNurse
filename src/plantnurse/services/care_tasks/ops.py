@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from plantnurse.db.models.services import (
@@ -351,7 +351,8 @@ async def add_reading(
     if meaning is ReadingMeaning.ready and await guard.water_allowed(
         plant_id, with_reading=reading_of(row)
     ):
-        opened = await _open_must_do(tx, plant, row, today)
+        opened, superseded = await _open_must_do(tx, plant, row, today)
+        resolved.extend(superseded)  # events.md: a side-effect resolution is listed, never silent
     return row, ReadingRecorded(
         reading=reading_of(row),
         opened_watering_id=opened,
@@ -377,13 +378,14 @@ async def reseat_must_do(
         return None
     if not await guard.water_allowed(PlantId(plant.id), with_reading=reading_of(latest)):
         return None
-    return await _open_must_do(tx, plant, latest, today)
+    return (await _open_must_do(tx, plant, latest, today))[0]
 
 
 async def _open_must_do(
     tx: Tx, plant: PlantRow, reading: SoilReadingRow, today: date
-) -> OccurrenceId:
-    """One must-do watering for today, superseding the plant's open decision watering."""
+) -> tuple[OccurrenceId, list[OccurrenceId]]:
+    """One must-do watering for today, superseding the plant's open decision watering; returns it
+    and the occurrences it superseded."""
     plant_id = PlantId(plant.id)
     kind = (
         TaskKind.refill if plant.medium is GrowingMedium.clay_pebbles_reservoir else TaskKind.water
@@ -391,10 +393,23 @@ async def _open_must_do(
     rows = await open_rows(tx, plant_id)
     for occ in rows:
         if occ.origin is TaskOrigin.ready_reading and occ.kind is kind:
-            return OccurrenceId(occ.id)
+            return OccurrenceId(occ.id), []
+    superseded: list[OccurrenceId] = []
     for occ in rows:
         if occ.origin is TaskOrigin.decision and occ.kind in (TaskKind.water, TaskKind.refill):
             await resolve_row(tx, occ, state=TaskState.superseded, via=ResolvedVia.system, by=None)
+            superseded.append(OccurrenceId(occ.id))
+    key = f"{READY_KEY_PREFIX}{reading.id}"
+    taken = (
+        await tx.session.execute(
+            select(func.count()).where(
+                or_(
+                    TaskOccurrenceRow.idempotency_key == key,
+                    TaskOccurrenceRow.idempotency_key.startswith(f"{key}:"),
+                )
+            )
+        )
+    ).scalar_one()
     new = await insert_occurrence(
         tx,
         NewOccurrence(
@@ -404,9 +419,10 @@ async def _open_must_do(
             due_on=today,
             earliest_on=today,
             latest_on=today,
-            idempotency_key=f"{READY_KEY_PREFIX}{reading.id}",
+            # a cancelled watering keeps its key: a re-opened one gets the next suffix
+            idempotency_key=key if not taken else f"{key}:{taken}",
             source_ref=f"reading:{reading.id}",
         ),
         ActorKind.system,
     )
-    return OccurrenceId(new.id)
+    return OccurrenceId(new.id), superseded

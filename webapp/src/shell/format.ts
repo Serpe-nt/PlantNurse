@@ -1,11 +1,14 @@
-import { dateLocale } from '../i18n';
+import { locale } from '../i18n';
 
-/** A household-local date (YYYY-MM-DD) as text, e.g. "Wed, 2 Dec" (English follows the device, as before). UTC avoids a day shift in any zone. */
+// Commas dropped, as in care/time.ts, so a day reads the same on every screen.
+const plain = (text: string): string => text.replace(/,/g, '');
+
+/** A household-local date (YYYY-MM-DD) as text, e.g. "Wed 2 Dec" (en-GB or uk-UA, i18n.md section 6.3). UTC avoids a day shift in any zone. */
 export function formatDay(day: string): string {
   const [year, month, date] = day.split('-').map(Number);
   if (!year || !month || !date) return day;
-  return new Intl.DateTimeFormat(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
-    new Date(Date.UTC(year, month - 1, date)),
+  return plain(
+    new Intl.DateTimeFormat(locale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, date))),
   );
 }
 
@@ -13,5 +16,5 @@ export function formatDay(day: string): string {
 export function formatInstantDay(iso: string, timeZone?: string): string {
   const options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' };
   if (timeZone) options.timeZone = timeZone;
-  return new Intl.DateTimeFormat(dateLocale(), options).format(new Date(iso));
+  return plain(new Intl.DateTimeFormat(locale(), options).format(new Date(iso)));
 }

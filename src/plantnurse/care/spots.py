@@ -42,7 +42,8 @@ LOW = (LightBand.too_dark, LightBand.low)
 
 
 def _half(value: float) -> float:
-    return round(value * 2) / 2
+    # half up: round() ties go to even (0.25 -> 0, 1.25 -> 1)
+    return math.floor(value * 2 + 0.5) / 2
 
 
 def _frame(room: Room) -> RoomFrame:
@@ -143,7 +144,8 @@ def words_of(room: Room, where: Where, lang: Language = EN) -> str:
     t = CARE.t
     metres = fmt_number(lang, where.metres, None)
     if where.wall is not None:
-        text = t(lang, "spot.from_wall", metres=metres, wall=where.wall)
+        key = "spot.from_wall_one" if where.metres == 1.0 else "spot.from_wall"
+        text = t(lang, key, metres=metres, wall=where.wall)
         return t(lang, "spot.words", room=room.name, text=text)
     assert where.facing is not None
     direction = t(lang, f"dir.{where.facing}")
@@ -263,6 +265,9 @@ class Spots:
                     if c.growing_season_dli >= th.survival_min and c.growing_season_dli > dli
                 ]
             if not chosen:
+                # too much sun, not too little: "no adequate spot" would say the opposite
+                if scorch:
+                    return done(BestSpotOutcome.fine, CARE.t(lang, "spot.no_shadier_spot"))
                 return done(BestSpotOutcome.no_adequate_spot, CARE.t(lang, "spot.no_adequate_spot"))
         order = {LightBand.good: 0, LightBand.very_bright: 1}
         chosen.sort(

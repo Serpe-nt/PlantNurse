@@ -18,6 +18,7 @@ from plantnurse.domain.enums import (
     CheckKind,
     CheckResult,
     FeedStrength,
+    GrowingMedium,
     ObservationKind,
     ReadingLevel,
     ReadingMeaning,
@@ -258,11 +259,16 @@ async def log_care(
     plant_id: BoundedId, body: CareIn, c: Annotated[Composer, Depends(composer)]
 ) -> CareOut:
     pid = PlantId(plant_id)
+    kind = body.kind
+    if kind is CareKind.water and (await c.plant(pid)).medium is GrowingMedium.water_culture:
+        kind = (
+            CareKind.water_change
+        )  # a top-up of water culture is a water change (as the bot logs it)
     logged = await c.care.log_care(
         c.actor,
         pid,
         CareInput(
-            kind=body.kind,
+            kind=kind,
             happened_at=c.now,
             amount_ml=body.amount_ml,
             strength=body.strength,

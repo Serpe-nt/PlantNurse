@@ -52,7 +52,9 @@ async def save_room(
 ) -> RoomOut:
     rid = RoomId(room_id)
     stored = await inventory.room(rid)
-    geometry = geometry_from_request(stored, body.room, await inventory.plants(room_id=rid))
+    geometry = geometry_from_request(
+        stored, body.room, await inventory.plants(room_id=rid, include_archived=True)
+    )
     try:
         await inventory.save_room(actor, rid, body.expected_revision, geometry)
     except Conflict as stale:
