@@ -171,7 +171,7 @@ def build_router() -> Router:
             await nav.refresh(notice=COPY.t(lang, "line.not_allowed"))
             return
         plant = await deps.inventory.plant(PlantId(callback_data.plant_id))
-        if not (plant.species_name or plant.species_key):
+        if plant.species_key is None:  # only a stored species has a profile the card shows
             await nav.refresh(notice=COPY.t(lang, "wrong.no_species"))
             return
         await state.set_state(WrongStates.note)
@@ -239,18 +239,28 @@ def build_router() -> Router:
             await state.clear()
             await nav.home()
             return
-        # the profile the card shows is keyed by species_key; species_name is a display label
-        name = plant.species_key or plant.species_name or ""
+        if plant.species_key is None:  # the plant changed under the note: nothing to rebuild
+            await state.clear()
+            await nav.refresh(notice=COPY.t(lang, "wrong.no_species"))
+            return
+        name = str(plant.species_key)  # the profile the card shows is keyed by species_key
         notice = COPY.t(lang, "wrong.done")
         await (
             nav.refresh()
         )  # your note is now the newest message: redraw the screen below it, then work on it
+        if await state.get_state() != WrongStates.note.state:  # cancelled while redrawing
+            return
         try:
             async with nav.working():
                 await deps.species.regenerate_with_note(name, note, actor)
         except (AIError, NotAvailable, Refused, ValidationFailed) as exc:
             logger.info("profile rebuild failed", extra={"error_type": type(exc).__name__})
             notice = COPY.t(lang, "wrong.unavailable")
+        current = await nav.current()
+        if current is None or current.name != WRONG_SCREEN:
+            # Cancel (or another screen) got there first: stay where the member is
+            await nav.refresh(notice=notice)
+            return
         await state.clear()
         await nav.back(notice=notice)
 

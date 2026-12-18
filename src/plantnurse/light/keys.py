@@ -6,14 +6,22 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from typing import Any
 
 from plantnurse.light import constants as C
 from plantnurse.light.frame import PlantPosition, Room, Window
 
 
-def _mm(value: float) -> int:
-    return round(value * 1000)
+def to_mm(value: float) -> int:
+    """Integer millimetres, half to even (2.11 rule 1). A finite value too large for value * 1000
+    is already a whole number of metres, so it is scaled as an exact integer instead of failing."""
+    try:
+        return round(value * 1000)
+    except OverflowError:
+        if not math.isfinite(value):
+            raise
+        return int(value) * 1000
 
 
 def _cdeg(value: float) -> int:
@@ -23,15 +31,17 @@ def _cdeg(value: float) -> int:
 def window_payload(w: Window) -> dict[str, Any]:
     return {
         "wall": w.wall.value,
-        "offset": _mm(w.offset_m),
-        "width": _mm(w.width_m),
-        "height": _mm(w.height_m),
-        "sill": _mm(w.sill_m),
-        "reveal": _mm(w.reveal_m),
+        "offset": to_mm(w.offset_m),
+        "width": to_mm(w.width_m),
+        "height": to_mm(w.height_m),
+        "sill": to_mm(w.sill_m),
+        "reveal": to_mm(w.reveal_m),
         "glazing": w.glazing.value,
         "glazed": round(w.glazed_fraction * 1000),
         "obstruction": [_cdeg(e) for e in w.obstruction_deg],
-        "overhang": ([_mm(w.overhang.depth_m), _mm(w.overhang.height_m)] if w.overhang else None),
+        "overhang": (
+            [to_mm(w.overhang.depth_m), to_mm(w.overhang.height_m)] if w.overhang else None
+        ),
     }
 
 
@@ -40,9 +50,9 @@ def room_payload(room: Room) -> dict[str, Any]:
         (window_payload(w) for w in room.windows), key=lambda p: json.dumps(p, sort_keys=True)
     )
     return {
-        "width": _mm(room.width_m),
-        "depth": _mm(room.depth_m),
-        "height": _mm(room.height_m),
+        "width": to_mm(room.width_m),
+        "depth": to_mm(room.depth_m),
+        "height": to_mm(room.height_m),
         "rotation": _cdeg(room.rotation_deg) % 36000,
         "wall_reflectance": round(room.wall_reflectance * 1000),
         "windows": windows,
@@ -66,10 +76,10 @@ def plant_hash(room: Room, position: PlantPosition) -> str:
         {
             "room": room_payload(room),
             "plant": [
-                _mm(position.x_m),
-                _mm(position.y_m),
-                _mm(position.canopy_height_m),
-                _mm(position.canopy_width_m),
+                to_mm(position.x_m),
+                to_mm(position.y_m),
+                to_mm(position.canopy_height_m),
+                to_mm(position.canopy_width_m),
             ],
         }
     )

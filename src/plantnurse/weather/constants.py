@@ -55,6 +55,7 @@ ARCHIVE_VARIABLES: Final = {
 # --- Geocoding -------------------------------------------------------------------------------
 GEOCODE_COUNT: Final = 5  # candidates asked for and returned at most
 GEOCODE_LANGUAGE: Final = "en"  # starting value
+GEOCODE_LANGUAGE_CYRILLIC: Final = "uk"  # asked again when "en" finds nothing for Cyrillic text
 GEOCODE_TEXT_MAX: Final = 100  # characters
 COORDINATE_DECIMALS: Final = 2  # city level only: 0.01 degrees
 

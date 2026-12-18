@@ -57,8 +57,9 @@ def albedo(snow_depth_m: float | None) -> float:
 
 
 def heating_season_on(mean_temperature_c: float, threshold_c: float) -> bool:
-    """On when the mean is below the threshold; exactly the threshold is off."""
-    return mean_temperature_c < threshold_c
+    """On when the mean is below the threshold; exactly the threshold is off (a mean within float
+    noise of it counts as exactly it)."""
+    return mean_temperature_c < threshold_c - EPS
 
 
 def weather_condition(mean_cloud_cover: float) -> WeatherCondition:

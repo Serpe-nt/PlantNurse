@@ -5,11 +5,22 @@ import { labels } from '../i18n';
 /** Bin fills, darkest light first. Every bin also carries its number and its legend text (never colour alone). */
 export const BIN_FILL: readonly string[] = ['#2d2a6e', '#2f6690', '#2a9d8f', '#8ab17d', '#e9c46a', '#f4a261'];
 
-/** Black or white, whichever reads better on a hex fill. */
-export function textOn(hex: string): string {
+/** WCAG 2.x relative luminance of a #rrggbb colour. */
+function luminance(hex: string): number {
   const n = Number.parseInt(hex.slice(1), 16);
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255] as const;
-  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#111111' : '#ffffff';
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Black or white, whichever has the higher WCAG contrast ratio on a hex fill. */
+export function textOn(hex: string): string {
+  const l = luminance(hex);
+  const dark = (l + 0.05) / (luminance('#111111') + 0.05);
+  const light = (1.05) / (l + 0.05);
+  return dark > light ? '#111111' : '#ffffff';
 }
 
 export const binFill = (bin: number): string => BIN_FILL[Math.min(Math.max(bin, 0), BIN_FILL.length - 1)] as string;

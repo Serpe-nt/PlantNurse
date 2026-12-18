@@ -3,9 +3,9 @@
   --fb-bg: #ffffff;
   --fb-secondary-bg: #f1f1f4;
   --fb-text: #111111;
-  --fb-hint: #6b7075;
+  --fb-hint: #62676b;
   --fb-link: #1f78c1;
-  --fb-button: #2481cc;
+  --fb-button: #1f6fb5;
   --fb-button-text: #ffffff;
   --fb-destructive: #c62828;
   --fb-border: rgba(0, 0, 0, 0.14);
@@ -16,7 +16,7 @@
   --fb-text: #f5f5f5;
   --fb-hint: #8b98a5;
   --fb-link: #6ab3f3;
-  --fb-button: #5288c1;
+  --fb-button: #4678ae;
   --fb-button-text: #ffffff;
   --fb-destructive: #ef5350;
   --fb-border: rgba(255, 255, 255, 0.16);
@@ -28,7 +28,7 @@
     --fb-text: #f5f5f5;
     --fb-hint: #8b98a5;
     --fb-link: #6ab3f3;
-    --fb-button: #5288c1;
+    --fb-button: #4678ae;
     --fb-button-text: #ffffff;
     --fb-destructive: #ef5350;
     --fb-border: rgba(255, 255, 255, 0.16);
@@ -165,6 +165,9 @@ button.row {
   padding: 32px 16px;
   text-align: center;
 }
+.state:focus {
+  outline: none; /* focused by script only, to keep the place after Try again */
+}
 .state-title {
   margin: 0;
   font-weight: 600;
@@ -204,6 +207,33 @@ button.row {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+/* The stepper buttons are outside the label (it names the input), so the label's own box is dissolved
+   and its two rows share the grid with them. */
+.field-split {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  column-gap: 4px;
+  align-items: center;
+}
+.field-number {
+  display: contents;
+}
+.field-number > .field-label {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+.field-number > .field-control {
+  grid-column: 2;
+  grid-row: 2;
+}
+.field-minus {
+  grid-column: 1;
+  grid-row: 2;
+}
+.field-plus {
+  grid-column: 3;
+  grid-row: 2;
 }
 .field-input {
   flex: 1;

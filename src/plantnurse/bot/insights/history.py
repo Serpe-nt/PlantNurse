@@ -113,8 +113,8 @@ async def _entry_bits(
             what += COPY.t(lang, "history.approx")
     recorded = ""
     if entry.recorded_by != entry.member_id:
-        name = (await deps.users.member(entry.recorded_by)).display_name
-        recorded = COPY.t(lang, "history.recorded", name=name)
+        recorder = (await deps.users.member(entry.recorded_by)).display_name
+        recorded = COPY.t(lang, "history.recorded", name=recorder)
     voided = COPY.t(lang, "history.voided") if entry.voided_at is not None else ""
     text = COPY.t(
         lang, "history.entry", what=what, when=when, who=who, recorded=recorded, voided=voided

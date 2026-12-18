@@ -123,7 +123,11 @@ async def serve_turn(
         # the draft's text is never sent
         await out.send(chat_id, View(text=COPY.t(lang, "line.refused")))
     else:
-        await out.send(chat_id, View(text=COPY.t(lang, "line.outage")))
+        # a cut-off reply means the model was reached: only a real outage says the knowledge is unreachable
+        cut_off = isinstance(terminal, TurnUnavailable) and terminal.reason == "truncated"
+        await out.send(
+            chat_id, View(text=COPY.t(lang, "line.cant_answer" if cut_off else "line.outage"))
+        )
     return True
 
 
@@ -148,7 +152,12 @@ async def _deliver(
         sent: SendResult = await out.send(chat_id, View(text=part, rows=rows))
         if sent.state is SendState.failed:
             logger.info("answer part not sent", extra={"error": sent.error})
+            # the member must not read the tail of an answer as if it were the whole of it
+            await out.send(chat_id, View(text=COPY.t(lang, "line.cant_answer")))
+            return
         if sent.message_id is not None and target.plant_id is not None:
             await deps.message_map.record(chat_id, sent.message_id, target.plant_id)
     if target.plant_id is not None:
-        await send_suggestions(deps, out, chat_id, actor, final.suggestions, lang)
+        missed = await send_suggestions(deps, out, chat_id, actor, final.suggestions, lang)
+        if missed:  # the cursor is past them: one more go once the first pass is over
+            await send_suggestions(deps, out, chat_id, actor, missed, lang)

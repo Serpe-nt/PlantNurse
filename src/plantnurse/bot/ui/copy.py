@@ -180,7 +180,7 @@ _UK: dict[str, Entry] = {
     "nav.back": "← Назад",
     "nav.home": "🏠 Головна",
     "nav.today": "📅 Сьогодні",
-    "nav.add_plant": "🌱 Додати рослину",
+    "nav.add_plant": "🌱 Додати",
     "nav.cancel": "✖ Скасувати",
     "nav.previous": "← Попередня",
     "nav.next": "Далі →",

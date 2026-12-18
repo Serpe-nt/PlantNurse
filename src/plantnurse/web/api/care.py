@@ -24,6 +24,7 @@ from plantnurse.domain.enums import (
     ReadingMeaning,
     TaskKind,
     TaskResponse,
+    TaskState,
 )
 from plantnurse.domain.errors import Refused, ValidationFailed
 from plantnurse.domain.ids import NudgeId, OccurrenceId, OperationId, PlantId
@@ -248,9 +249,17 @@ async def release_claim(
 async def snooze(
     occurrence_id: BoundedId, c: Annotated[Composer, Depends(composer)]
 ) -> PlantStateOut:
-    snoozed = await c.tasks.snooze(
-        c.actor, OccurrenceId(occurrence_id), c.today + timedelta(days=1)
-    )
+    oid = OccurrenceId(occurrence_id)
+    tomorrow = c.today + timedelta(days=1)
+    try:
+        snoozed = await c.tasks.snooze(c.actor, oid, tomorrow)
+    except Refused:
+        # a repeated tap (the first answer was lost) finds it already snoozed to tomorrow: that is
+        # the first result, as in the bot (bot/nudges/handlers.py)
+        again = await c.tasks.get(oid)
+        if again.state is not TaskState.snoozed or again.snoozed_until != tomorrow:
+            raise
+        snoozed = again
     return await c.state(snoozed.plant_id)
 
 

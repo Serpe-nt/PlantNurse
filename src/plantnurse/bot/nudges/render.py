@@ -40,6 +40,7 @@ from plantnurse.bot.ui.copy import (
     task_in_sentence,
     task_word,
 )
+from plantnurse.bot.ui.estimates import reading_decides
 from plantnurse.bot.ui.links import app_url
 from plantnurse.bot.ui.text import MESSAGE_LIMIT, esc, rendered_length
 from plantnurse.bot.ui.theme import MORE_MARK, TASK_MARK, fmt_time
@@ -312,7 +313,8 @@ def technique_text(advice: GuardedAdvice, lang: Language = EN) -> str:
 def evidence_line(advice: GuardedAdvice, lang: Language = EN) -> str | None:
     """The newest fact and the first estimate, apart: facts as told, estimates labelled."""
     parts = [e.summary.rstrip(". ") + "." for e in advice.evidence[:1]]
-    parts += [estimate_sentence(e.summary, lang) + "." for e in advice.estimates[:1]]
+    if not reading_decides(advice):  # a ready reading replaces the estimate made before it
+        parts += [estimate_sentence(e.summary, lang) + "." for e in advice.estimates[:1]]
     return " ".join(parts) or None
 
 
@@ -486,6 +488,8 @@ async def walk_shown(c: Ctx, unit: Unit) -> Shown | None:
             occ = await c.occ(oid)
         except NotFound:
             continue
+        if occ.state in (TaskState.cancelled, TaskState.superseded):
+            continue  # withdrawn (an archived plant): never checked, so not part of "all checked"
         total += 1
         left += occ.state in OPEN
     if not total:

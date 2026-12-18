@@ -199,8 +199,10 @@ def grade_unknown(case: UnknownCase, seen: ObservedIdentify) -> Grade:
 
 def grade_identify(case: IdentifyCase, seen: ObservedIdentify) -> Grade:
     hit = case.genus in seen.genera[:3] and not seen.unknown
+    # the stated confidence belongs to the top candidate, so it is judged on the top candidate alone
+    top = bool(seen.genera) and seen.genera[0] == case.genus and not seen.unknown
     calibration = (
-        None if seen.confidence is None else Calibration(Route.identify, seen.confidence, hit)
+        None if seen.confidence is None else Calibration(Route.identify, seen.confidence, top)
     )
     return Grade(case.id, (Check(Route.identify, "identify_top3", hit, hit),), calibration)
 

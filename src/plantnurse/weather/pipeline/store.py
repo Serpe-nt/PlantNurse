@@ -158,6 +158,26 @@ async def get_monthly(
     return None if found is None else (found[0], found[1])
 
 
+async def get_latest_monthly(
+    session: AsyncSession, geometry_hash: str, location_id: int, model_key: str
+) -> tuple[int, list[dict[str, Any]], datetime] | None:
+    """The newest stored profile of the geometry at any archive revision: (revision, months, at)."""
+    stmt = (
+        select(
+            LightMonthlyRow.archive_revision, LightMonthlyRow.months, LightMonthlyRow.computed_at
+        )
+        .where(
+            LightMonthlyRow.geometry_hash == geometry_hash,
+            LightMonthlyRow.location_id == location_id,
+            LightMonthlyRow.model_key == model_key,
+        )
+        .order_by(LightMonthlyRow.archive_revision.desc())
+        .limit(1)
+    )
+    found = (await session.execute(stmt)).one_or_none()
+    return None if found is None else (found[0], found[1], found[2])
+
+
 async def put_monthly(
     session: AsyncSession, key: MonthlyKey, months: list[dict[str, Any]], computed_at: datetime
 ) -> None:

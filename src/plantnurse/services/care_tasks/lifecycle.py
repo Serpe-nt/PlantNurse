@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy import delete, select
 
 from plantnurse.db.models.services import (
@@ -11,6 +13,7 @@ from plantnurse.db.models.services import (
     GrowthEntryRow,
     HealthLogRow,
     NoteRow,
+    OperationRow,
     PhotoComparisonRow,
     SoilReadingRow,
     SymptomRow,
@@ -18,7 +21,11 @@ from plantnurse.db.models.services import (
 )
 from plantnurse.domain.enums import ClaimState, ResolvedVia, TaskState
 from plantnurse.domain.ids import MemberId, OccurrenceId, PlantId
-from plantnurse.services.care_tasks.constants import CANCEL_ARCHIVED, OPEN_STATES
+from plantnurse.services.care_tasks.constants import (
+    CANCEL_ARCHIVED,
+    OP_COMPLETE_BULK,
+    OPEN_STATES,
+)
 from plantnurse.services.care_tasks.ops import open_rows, resolve_row
 from plantnurse.services.common.uow import Tx
 
@@ -53,9 +60,35 @@ async def on_plant_archived(tx: Tx, plant_id: PlantId) -> list[OccurrenceId]:
     return cancelled
 
 
+def _names_plant(node: Any, plant_id: PlantId) -> bool:
+    """True when a kept JSON result holds a `plant_id` equal to the plant, at any depth."""
+    if isinstance(node, dict):
+        return node.get("plant_id") == plant_id or any(
+            _names_plant(v, plant_id) for v in node.values()
+        )
+    if isinstance(node, list):
+        return any(_names_plant(v, plant_id) for v in node)
+    return False
+
+
+async def _drop_kept_results(tx: Tx, plant_id: PlantId) -> None:
+    """Delete the kept first results (`operations`, no plant column) that name the plant. A bulk
+    result also holds other plants' completions: only the purged plant's are taken out of it."""
+    for row in (await tx.session.execute(select(OperationRow))).scalars().all():
+        if not _names_plant(row.result, plant_id):
+            continue
+        if row.method == OP_COMPLETE_BULK:
+            rest = [c for c in row.result["completed"] if not _names_plant(c, plant_id)]
+            if rest:
+                row.result = {**row.result, "completed": rest}
+                continue
+        await tx.session.delete(row)
+
+
 async def on_plant_purged(tx: Tx, plant_id: PlantId) -> None:
     for table in _PURGED:
         await tx.session.execute(delete(table).where(table.plant_id == plant_id))
+    await _drop_kept_results(tx, plant_id)
 
 
 async def on_member_removed(tx: Tx, member_id: MemberId) -> list[OccurrenceId]:

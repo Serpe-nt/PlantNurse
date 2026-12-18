@@ -13,6 +13,8 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
+
 from plantnurse.ai.analyses import Analyses, AnalysisKey
 from plantnurse.domain.enums import PlantStatus
 from plantnurse.domain.errors import NotFound
@@ -81,15 +83,21 @@ class Late:
                     "late fallback-served result dropped", extra={"plant_id": int(plant_id)}
                 )
             return Stored(None, applicable)
-        await self._analyses.put(
-            key,
-            result,
-            served_model,
-            plant_id=plant_id,
-            plant_revision=plant_revision,
-            applied=applicable and not defer_apply,
-            superseded=not applicable,
-        )
+        try:
+            await self._analyses.put(
+                key,
+                result,
+                served_model,
+                plant_id=plant_id,
+                plant_revision=plant_revision,
+                applied=applicable and not defer_apply,
+                superseded=not applicable,
+            )
+        except IntegrityError:
+            # the plant was purged while the call ran (the one foreign key of analyses): no row may name
+            # it, the paid call must not raise, and there is nothing left to apply the result to
+            logger.info("late result dropped: its plant is gone", extra={"plant_id": int(plant_id)})
+            return Stored(None, False)
         stored = await self._analyses.get(key)
         if not applicable:
             logger.info("late result kept as superseded history", extra={"plant_id": int(plant_id)})

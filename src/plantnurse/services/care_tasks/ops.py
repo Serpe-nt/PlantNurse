@@ -52,6 +52,7 @@ from plantnurse.services.care_tasks.constants import (
     OPEN_STATES,
     PRE_SNOOZE_KEY,
     READY_KEY_PREFIX,
+    ROUND_KINDS,
     SOIL_CHECK_KINDS,
     TASK_FOR_CARE,
 )
@@ -272,7 +273,12 @@ async def add_care_entry(
             wanted.add(TaskKind.check)
         if kind is CareKind.refill:
             wanted.add(TaskKind.reservoir_check)
-        for occ in await open_rows(tx, plant_id, wanted):
+        rows = await open_rows(tx, plant_id, wanted)
+        rounds = [r for r in rows if r.kind in ROUND_KINDS]
+        if rounds:  # a round series: the entry covers the earliest round, or only its own
+            keep = rounds[:0] if occurrence_id is not None else rounds[:1]
+            rows = [r for r in rows if r.kind not in ROUND_KINDS or r in keep]
+        for occ in rows:
             if occ.id != occurrence_id:
                 await resolve_row(
                     tx,

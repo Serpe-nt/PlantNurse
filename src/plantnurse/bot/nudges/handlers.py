@@ -355,6 +355,11 @@ def build_router(rt: Nudges) -> Router:
                 tap.actor, oid, cb.rev, response, operation_id=op, override_stale=cb.force
             )
         )
+        if not isinstance(result, AdviceChanged):
+            # the request is resolved (or was already): a photo wait armed for it must not take a later photo
+            wait = rt.mem.waits.get(tap.chat)
+            if wait is not None and wait.occurrence_id == oid:
+                rt.mem.waits.pop(tap.chat, None)
         if isinstance(result, AdviceChanged):
             rt.mem.stale[(tap.chat, oid)] = stale_changed(result, lang, medium)
             await tap.draw(oid, stay=True)
@@ -655,9 +660,11 @@ def build_router(rt: Nudges) -> Router:
                 # the claim was dropped (snoozed, done, cancelled): "Yes, watered" is still real care
                 try:
                     occ = await tap.deps.tasks.get(callback_data.occurrence_id)
-                    await log_watering(
-                        tap.deps, actor, occ, op_id("tg", tap.chat, tap.mid, occ.id, "cq")
-                    )
+                    if not (occ.state is TaskState.done and occ.resolved_by == actor.member_id):
+                        await log_watering(
+                            tap.deps, actor, occ, op_id("tg", tap.chat, tap.mid, occ.id, "cq")
+                        )
+                    # else: this member's own earlier tap completed it (a double tap): already recorded once
                     notice = thanks(tap.lang, occ, "line.thanks_recorded")
                 except (Refused, Conflict, PermissionDenied, NotFound) as inner:
                     logger.info("watering not recorded", extra={"error_type": type(inner).__name__})

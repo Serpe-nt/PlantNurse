@@ -40,7 +40,7 @@ November: 1 recovering, 1 stable, 1 declining.
 
 📈 <b>Monstera</b>: recovering 🟢 · stressed to healthy
 📉 <b>Fern</b>: declining 🔴 · stressed to critical · declining for two months
-▫️ <b>Aloe</b>: stable 🟢
+▫️ <b>Aloe</b>: stable 🟢 healthy
 
 <b>Risks</b>
 Opened: 1 (no drainage hole)

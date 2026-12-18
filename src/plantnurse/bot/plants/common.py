@@ -5,8 +5,9 @@ from __future__ import annotations
 import hashlib
 import io
 import logging
+import unicodedata
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -22,10 +23,12 @@ from plantnurse.bot.plants.copy import COPY
 from plantnurse.bot.plants.states import GROUP_SCREENS
 from plantnurse.bot.storage import SqliteStorage
 from plantnurse.bot.ui.copy import action_word
+from plantnurse.bot.ui.estimates import reading_decides
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.out import TelegramOut
 from plantnurse.bot.ui.text import esc
 from plantnurse.bot.ui.theme import TASK_MARK
+from plantnurse.clock import local_to_utc
 from plantnurse.container import Container
 from plantnurse.domain.bot_framework import BotDeps
 from plantnurse.domain.engine import GuardedAdvice
@@ -166,9 +169,9 @@ def when_to_time(code: str, now: datetime, zone: str) -> datetime | None:
         midnight = now.astimezone(ZoneInfo(zone)).replace(hour=0, minute=0, second=0, microsecond=0)
         return max(now - timedelta(hours=EARLIER_TODAY_HOURS), midnight)
     # the same wall-clock time on the previous household calendar day, not 24 absolute hours (DST)
+    # (a wall time skipped by a clock change maps to the change itself, as every local-date job does)
     local = now.astimezone(ZoneInfo(zone))
-    wall = local.replace(tzinfo=None) - timedelta(days=1)
-    return wall.replace(tzinfo=local.tzinfo).astimezone(UTC)
+    return local_to_utc(local.date() - timedelta(days=1), local.time(), ZoneInfo(zone))
 
 
 async def member_name(deps: BotDeps, member_id: MemberId | None, lang: Language) -> str:
@@ -187,7 +190,7 @@ def advice_lines(
         mark=TASK_MARK[TaskKind.water],
         action=action_word(lang, advice.action, medium),
     )
-    if advice.next_on is not None:
+    if advice.next_on is not None and not reading_decides(advice):
         head += f" · {labelled_estimate(lang, fmt_date(lang, advice.next_on))}"
     lines = [head]
     lines += [f"⏸ {esc(h.reason)}" for h in advice.holds]
@@ -195,6 +198,21 @@ def advice_lines(
     if advice.action is DecisionAction.water and advice.technique:
         lines.append(COPY.t(lang, "advice.how", technique=esc(advice.technique)))
     return lines
+
+
+def typed_name(text: str | None) -> str:
+    """A typed name without the whitespace and invisible format characters (zero-width space, joiner,
+    direction marks) at its ends; empty when nothing a person can see is left."""
+    name = (text or "").strip()
+    if not any(not c.isspace() and unicodedata.category(c) not in ("Cf", "Cc") for c in name):
+        return ""
+    start = 0
+    end = len(name)
+    while name[start].isspace() or unicodedata.category(name[start]) == "Cf":
+        start += 1
+    while name[end - 1].isspace() or unicodedata.category(name[end - 1]) == "Cf":
+        end -= 1
+    return name[start:end]
 
 
 def photo_part(message: Message) -> tuple[str, str] | None:

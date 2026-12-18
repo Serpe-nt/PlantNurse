@@ -346,10 +346,13 @@ class Gateway:
             ).messages.batches.results(batch_id)
             async for entry in entries:
                 item = items.get(entry.custom_id)
-                if item is None:
+                if (
+                    item is None
+                ):  # billed all the same: the ledger row is written, nothing is returned
                     logger.warning(
                         "ai batch result for an unknown custom_id", extra={"batch": batch_id}
                     )
+                    await self._record_unmapped(spec, entry, batch_id)
                     continue
                 out[entry.custom_id] = await self._read_entry(spec, item, entry, batch_id)
         except AIError:
@@ -632,6 +635,39 @@ class Gateway:
             if rejected
             else AIUnavailable(f"batch item {result.type}")
         )
+
+    async def _record_unmapped(self, spec: RouteSpec, entry: Any, batch_id: str) -> None:
+        """The ledger row of a batch result the caller no longer maps (its plant was purged between submit
+        and collect): the API billed it, so spend counts it (ai-routes.md 8.1). No plant, no result."""
+        binding = self._bind(spec, None)
+        started_at = self._clock.now()
+        marker = {"batch_id": batch_id}
+        result = entry.result
+        try:
+            if result.type == "succeeded":
+                message = result.message
+                ttl: Literal["5m", "1h"] = (
+                    "1h" if spec.cache_policy is CachePolicy.system_1h_tail_1h else "5m"
+                )
+                record = self._record(
+                    spec, binding, None, NO_CONTEXT, started_at,
+                    served_model=str(message.model),
+                    fallback_served=_fallback_served(message),
+                    is_batch=True, batch_custom_id=entry.custom_id,
+                    attempts=attempts_of(message, ttl),
+                    stop_reason=message.stop_reason, response_id=message.id,
+                    diagnostics={**(_diagnostics(message) or {}), **marker},
+                )  # fmt: skip
+            else:
+                record = self._record(
+                    spec, binding, None, NO_CONTEXT, started_at,
+                    is_batch=True, batch_custom_id=entry.custom_id, diagnostics=marker,
+                    error_kind="rejected" if batch_item_rejected(result) else "unavailable",
+                )  # fmt: skip
+        except Exception as exc:  # a result of an unexpected shape: logged, the others read on
+            logger.error("ai batch row not built", extra={"error_type": type(exc).__name__})
+            return
+        await self._write(record)
 
     async def _count(
         self, model: str, timeout_s: float, system: Sequence[Body], messages: Sequence[Body]

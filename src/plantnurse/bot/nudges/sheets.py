@@ -46,6 +46,7 @@ from plantnurse.domain.enums import (
 from plantnurse.domain.errors import NotFound
 from plantnurse.domain.ids import OccurrenceId, PlantId
 from plantnurse.domain.services import AdviceChanged, Occurrence, Plant, Reading, UndoTarget
+from plantnurse.i18n import fmt_date
 
 Surface = Literal["page", "screen"]
 DONE_KINDS = (
@@ -390,6 +391,18 @@ async def render_sheet(
             lines.append(
                 COPY.t(lang, "sheet.claim_unconfirmed" if unconfirmed else "sheet.claim", who=who)
             )
+        today = deps.clock.now().astimezone(ZoneInfo(c.zone)).date()
+        if (
+            occ.state is TaskState.snoozed
+            and occ.snoozed_until is not None
+            and occ.snoozed_until > today
+        ):  # the redraw after Snooze says so; the responses stay (real care is never refused)
+            lines.append(COPY.t(lang, "sheet.snoozed", date=fmt_date(lang, occ.snoozed_until)))
+        if occ.kind in FOLLOW_UPS and occ.observation is not None:
+            # the asked answer is named in words: the primary colour is never the only signal
+            asked = next((code for code, obs in OBSERVATIONS if obs is occ.observation), None)
+            if asked is not None:
+                lines.append(COPY.t(lang, "sheet.asked", label=COPY.t(lang, f"obs.{asked}")))
         rows = responses(
             c, occ, plant, wording, rev, forced=stale is not None and stale.kind == "changed"
         )

@@ -21,6 +21,7 @@ from plantnurse.bot.plants.common import (
     photo_op_id,
     photo_part,
     shown,
+    typed_name,
 )
 from plantnurse.bot.plants.constants import IDENTIFY_MAX_PHOTOS, NAME_MAX
 from plantnurse.bot.plants.copy import COPY
@@ -337,6 +338,48 @@ async def _create(
 ) -> Plant | None:
     data = await state.get_data()
     species = data.get("species") or {}
+    plant = await _saved(deps, data)
+    if plant is None:
+        plant = await _save_new(actor, deps, state, data, room_id, same_as_last=same_as_last)
+        if plant is None:
+            return None
+        atts = [AttachmentId(a) for a in data.get("atts", [])]
+        if atts:
+            try:
+                await deps.photos.link(actor, tuple(atts), plant.id)
+            except (
+                NotFound
+            ):  # an upload left too long was removed (services.md Photos rule 4): the plant stays
+                logger.info("intake photos gone before linking", extra={"plant_id": int(plant.id)})
+    if species.get("confirmed"):
+        # a name the member typed is their own word, as in Edit > Species (NewPlant carries no flag)
+        key = SpeciesKey(species["key"]) if species.get("key") else None
+        plant = await deps.inventory.set_species(
+            actor, plant.id, key, species.get("name"), None, confirmed=True
+        )
+    return plant
+
+
+async def _saved(deps: BotDeps, data: dict[str, Any]) -> Plant | None:
+    """The plant this flow already saved, when a repeat tap comes after a failure below the save."""
+    if data.get("plant_id") is None:
+        return None
+    try:
+        return await deps.inventory.plant(PlantId(data["plant_id"]))
+    except NotFound:
+        return None
+
+
+async def _save_new(
+    actor: Actor,
+    deps: BotDeps,
+    state: FSMContext,
+    data: dict[str, Any],
+    room_id: RoomId | None,
+    *,
+    same_as_last: bool,
+) -> Plant | None:
+    species = data.get("species") or {}
     defaults = None
     if same_as_last and actor.member_id is not None:
         defaults = await deps.inventory.last_plant_defaults(actor.member_id)
@@ -367,14 +410,6 @@ async def _create(
     await state.update_data(
         plant_id=int(plant.id)
     )  # the plant exists now: a failure below must not make a second
-    atts = [AttachmentId(a) for a in data.get("atts", [])]
-    if atts:
-        try:
-            await deps.photos.link(actor, tuple(atts), plant.id)
-        except (
-            NotFound
-        ):  # an upload left too long was removed (services.md Photos rule 4): the plant stays
-            logger.info("intake photos gone before linking", extra={"plant_id": int(plant.id)})
     return plant
 
 
@@ -399,7 +434,7 @@ def build_router(container: Container) -> Any:
             await clear_flow(state)
             await nav.back()
         elif act == "nophoto" and step is None:
-            await state.set_data({**data, "atts": []})
+            await state.set_data({**data, "atts": [], "plant_id": None})
             await state.set_state(AddStates.typing)
             await nav.refresh()
         elif act == "pick" and step == "pick":
@@ -412,8 +447,13 @@ def build_router(container: Container) -> Any:
             ids = data.get("pick") or data.get("atts") or []
             await state.set_state(AddStates.busy)
             await nav.open("add_plant")
-            async with nav.working():
-                await _identify(actor, deps, state, ids)
+            try:
+                async with nav.working():
+                    await _identify(actor, deps, state, ids)
+            except NotFound:  # the unlinked uploads aged out (services.md Photos rule 4)
+                await clear_flow(state, seen=data.get("seen", []))
+                await nav.refresh(notice=COPY.t(ctx.lang, "line.fetch_failed"))
+                return
             await state.set_state(AddStates.cands)
             await nav.refresh()
         elif act == "cand" and step == "cands":
@@ -481,7 +521,7 @@ def build_router(container: Container) -> Any:
         nav: Navigator,
         state: FSMContext,
     ) -> None:
-        name = (message.text or "").strip()
+        name = typed_name(message.text)
         if not name:
             await nav.refresh(notice=COPY.t(ctx.lang, "line.unknown_name"))
             return
@@ -494,7 +534,12 @@ def build_router(container: Container) -> Any:
         except AIError:
             logger.info("species lookup unavailable")
         await state.update_data(
-            species={"key": None if key is None else str(key), "name": name, "conf": None}
+            species={
+                "key": None if key is None else str(key),
+                "name": name,
+                "conf": None,
+                "confirmed": True,  # the member's own words, as in Edit > Species
+            }
         )
         await state.set_state(AddStates.room)
         await nav.refresh()

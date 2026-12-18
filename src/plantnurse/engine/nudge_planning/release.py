@@ -23,6 +23,7 @@ from plantnurse.domain.enums import (
     TaskState,
 )
 from plantnurse.domain.errors import NotFound
+from plantnurse.domain.ids import PlantId
 from plantnurse.domain.nudges import (
     CareMessageContent,
     ClaimQuestionContent,
@@ -32,7 +33,7 @@ from plantnurse.domain.nudges import (
     OverdueTroublePayload,
     UrgentAlertContent,
 )
-from plantnurse.domain.services import Tasks, Users
+from plantnurse.domain.services import Inventory, Tasks, Users
 from plantnurse.engine.guards.facts import Deps
 from plantnurse.engine.nudge_planning import constants as k
 from plantnurse.engine.nudge_planning.content import occurrence_plants
@@ -97,11 +98,24 @@ class Releaser:
                 and claim.member_id == content.member_id
                 and claim.state is ClaimState.expired_unconfirmed
             )
-        if isinstance(content, UrgentAlertContent) and isinstance(
-            content.payload, OverdueTroublePayload
-        ):
-            return await self._is_open(content.payload.occurrence_id)
+        if isinstance(content, UrgentAlertContent):
+            if isinstance(content.payload, OverdueTroublePayload) and not await self._is_open(
+                content.payload.occurrence_id
+            ):
+                return False
+            return await self._any_plant_kept(content.plant_ids)
         return True
+
+    async def _any_plant_kept(self, plant_ids: tuple[PlantId, ...]) -> bool:
+        """False when every plant the alert names is archived or gone: nobody keeps it to warn about."""
+        inventory = self.deps.get(Inventory)
+        for plant_id in plant_ids:
+            try:
+                if (await inventory.plant(plant_id)).archived_at is None:
+                    return True
+            except NotFound:
+                continue
+        return False
 
     async def _release_one(self, rules: Rules, nudge: Nudge, now: datetime) -> None:
         if nudge.kind in k.CUT_OFF_KINDS and now >= rules.cutoff(nudge.local_date):

@@ -40,6 +40,8 @@ IMMUTABLE_CACHE: Final = "public, max-age=31536000, immutable"
 NO_STORE: Final = "no-store"
 # An asset (or root file) name: letters, digits, dot, dash, underscore; no subdirectories.
 ASSET_NAME_PATTERN: Final = r"^[A-Za-z0-9._-]+$"
+# The longest file name a filesystem accepts; a longer one cannot exist, so it is not looked up.
+ASSET_NAME_MAX: Final = 255
 # Content types by extension (web-api.md section 2.2 rule 5).
 CONTENT_TYPES: Final = {
     ".html": "text/html; charset=utf-8",

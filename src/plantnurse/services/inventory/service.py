@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import unicodedata
 from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
@@ -117,6 +118,12 @@ _REQUIRED_FIELDS = (
     "near_radiator",
     "rain_exposed",
 )
+
+
+def _has_visible_char(text: str) -> bool:
+    """True when a person can see something in the text: not only whitespace, zero-width or control
+    characters (the bot's typed_name rule)."""
+    return any(not c.isspace() and unicodedata.category(c) not in ("Cf", "Cc") for c in text)
 
 
 def _ordered(facts: Collection[LazyFact]) -> tuple[LazyFact, ...]:
@@ -494,7 +501,7 @@ class InventoryService:
     ) -> str:
         if nickname is not None:
             nickname = nickname.strip()
-            if not nickname:
+            if not _has_visible_char(nickname):
                 raise ValidationFailed("nickname", "empty")
             if len(nickname) > limits.PLANT_NICKNAME:
                 raise ValidationFailed("nickname", "too_long")
@@ -692,7 +699,7 @@ class InventoryService:
                 raise ValidationFailed(key, "required")
         if "nickname" in values:
             nickname = values["nickname"]
-            if nickname is None or not nickname.strip():
+            if nickname is None or not _has_visible_char(nickname):
                 raise ValidationFailed("nickname", "empty")
             if len(nickname.strip()) > limits.PLANT_NICKNAME:
                 raise ValidationFailed("nickname", "too_long")

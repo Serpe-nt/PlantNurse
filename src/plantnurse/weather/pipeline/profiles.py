@@ -143,6 +143,20 @@ class Profiles:
             return None
         return StoredProfile(decode_months(found[0]), *key, found[1])
 
+    async def stored_latest(self, geo: PlantGeometry, location: Location) -> StoredProfile | None:
+        """The newest stored profile of the geometry at any archive revision, for a dormant plant
+        (light-weather.md rule 22: answered from stored data, nothing new computed), whose profile
+        stays valid when the archive rolls on after it was archived."""
+        async with self._db.session() as session:
+            found = await store.get_latest_monthly(
+                session, geo.hash, int(location.id), li.model_key()
+            )
+        if found is None:
+            return None
+        revision, months, computed_at = found
+        key = (geo.hash, int(location.id), revision, li.model_key())
+        return StoredProfile(decode_months(months), *key, computed_at)
+
     async def profile(
         self,
         geo: PlantGeometry,

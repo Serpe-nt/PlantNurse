@@ -15,7 +15,7 @@ from plantnurse.bot.chat.callbacks import SugCb
 from plantnurse.bot.chat.constants import NOTE_LIMIT
 from plantnurse.bot.chat.copy import COPY
 from plantnurse.bot.ui.copy import status_word
-from plantnurse.bot.ui.out import TelegramOut
+from plantnurse.bot.ui.out import SendState, TelegramOut
 from plantnurse.bot.ui.text import esc
 from plantnurse.domain import limits
 from plantnurse.domain.actor import Actor
@@ -46,7 +46,8 @@ def cut_note(text: str, limit: int = NOTE_LIMIT) -> str:
     if len(text) <= limit:
         return text
     head = text[: limit - 1]
-    return head.rsplit(None, 1)[0] + "…" if " " in head else head + "…"
+    words = head.rsplit(None, 1)  # one piece or none: a single long word, or only blanks
+    return (words[0] if len(words) == 2 else head.rstrip()) + "…"
 
 
 def _word(lang: Language, group: str, value: object) -> str:
@@ -156,13 +157,24 @@ async def send_suggestions(
     actor: Actor,
     suggestions: Sequence[Suggestion],
     lang: Language,
-) -> None:
-    """One message per proposed update (never mapped to a plant)."""
+) -> tuple[Suggestion, ...]:
+    """One message per proposed update (never mapped to a plant); the cards Telegram did not take.
+
+    The conversation cursor has already moved past these suggestions, so a card that is not delivered
+    is handed back for the caller to try again. A card the view itself cannot build is not returned:
+    sending it again would fail the same way.
+    """
+    undelivered: list[Suggestion] = []
     for s in suggestions:
         try:  # one card that cannot be sent must not drop the ones after it
-            await out.send(chat_id, await suggestion_view(deps, actor, s, lang))
+            sent = await out.send(chat_id, await suggestion_view(deps, actor, s, lang))
         except ValidationFailed as exc:
             logger.info("suggestion not sent", extra={"reason": exc.reason})
+            continue
+        if sent is not None and sent.state is SendState.failed:
+            logger.info("suggestion card not delivered", extra={"error": sent.error})
+            undelivered.append(s)
+    return tuple(undelivered)
 
 
 def noon(day: date, zone: str, now: datetime) -> datetime:

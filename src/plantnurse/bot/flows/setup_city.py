@@ -71,6 +71,18 @@ def candidate_key(c: GeocodeCandidate) -> str:
     return blake2s(c.model_dump_json().encode(), digest_size=6).hexdigest()
 
 
+def _legacy_key(c: GeocodeCandidate) -> str:
+    """The key 1.0.0 wrote into its buttons: coordinates in hundredths of a degree."""
+    return f"{round(c.latitude * 100)}_{round(c.longitude * 100)}"
+
+
+def find_candidate(cands: list[GeocodeCandidate], key: str) -> GeocodeCandidate | None:
+    """The candidate a button's key names; a 1.0.0 coordinate key still in a chat is read too."""
+    return next((c for c in cands if candidate_key(c) == key), None) or next(
+        (c for c in cands if _legacy_key(c) == key), None
+    )
+
+
 def place_name(c: GeocodeCandidate) -> str:
     parts = [c.city, c.region, c.country]
     return ", ".join(dict.fromkeys(p for p in parts if p))
@@ -100,7 +112,7 @@ class CityPickScreen(Screen[CityPickParams]):
         if state == SetupFlow.city_text.state:
             text = COPY.t(lang, "city.type", head=head, line=line)
             return View(text=text, rows=(cancel,), back=False)
-        chosen = next((c for c in cands if candidate_key(c) == params.key), None)
+        chosen = find_candidate(cands, params.key)
         if chosen is not None:
             text = COPY.t(lang, "city.confirm", head=head, place=esc(place_name(chosen)), line=line)
             rows = (
@@ -189,7 +201,7 @@ def register(ext: BotExtensions) -> None:
     ) -> None:
         require_admin(actor, "city_confirm")
         data = await state.get_data()
-        chosen = next((c for c in _candidates(data) if candidate_key(c) == callback_data.key), None)
+        chosen = find_candidate(_candidates(data), callback_data.key)
         if chosen is None:
             await nav.refresh(notice=COPY.t(ctx.lang, "city.stale"))
             return

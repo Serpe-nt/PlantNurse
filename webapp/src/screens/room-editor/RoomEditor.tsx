@@ -11,6 +11,7 @@ import { fitMessage, validationMessage } from '../../editor/messages';
 import {
   adoptIds,
   draftOf,
+  geometryChanged,
   isDirty,
   newWindow,
   rebase,
@@ -98,6 +99,7 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
   const saving = useRef(false); // read by handlers made before the save began
   const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
   const [conflict, setConflict] = useState<RoomOut | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [restore, setRestore] = useState<DraftRecord<RoomDraft> | null>(null);
   const [draftsReady, setDraftsReady] = useState(!editable);
   const store = useMemo(
@@ -134,13 +136,17 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
   // is what that question is about.
   useEffect(() => {
     if (!draftsReady || !editable) return; // a member who cannot edit must not erase a draft made as admin
-    if (isDirty(hist.present, base)) void store.save(base.revision, hist.present);
+    if (isDirty(hist.present, base)) void store.save(base.revision, hist.present, base.windows.map((w) => w.window_id));
     else void store.clear();
   }, [hist.present, base, draftsReady, editable, store]);
 
   const doRestore = (): void => {
     if (!restore) return;
-    setHist(commit(start(draftOf(base)), rebase(restore.data, base)));
+    // A draft stored before the ids were kept has no list: then nothing counts as added since.
+    const was = restore.base_window_ids?.map((window_id) => ({ window_id }));
+    setHist(commit(start(draftOf(base)), rebase(restore.data, base, was ? { windows: was } : undefined)));
+    setNotice({ error: false, text: t('ed.restored') });
+    headingRef.current?.focus(); // the banner holding the focused button is about to go
     setRestore(null);
     setDraftsReady(true);
   };
@@ -153,6 +159,8 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
   const save = async (): Promise<void> => {
     if (saving.current || problem || !dirty) return;
     saving.current = true;
+    liveRef.current = null; // a drag in progress is dropped: the save's result replaces the draft
+    setLive(null);
     setBusy(true);
     setNotice(null);
     let latest = base;
@@ -170,12 +178,18 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
     } catch (error) {
       haptic.error();
       if (error instanceof ConflictError) {
-        setConflict(error.current as RoomOut);
-        setNotice({ error: true, text: t('ed.changedByOther') });
+        const current = error.current as RoomOut;
+        // An earlier try whose answer was lost may have landed: then the room already holds these edits and
+        // nobody else wrote.
+        const landed = geometryChanged(draft, base) && !geometryChanged(adoptIds(draft, current), current);
+        setConflict(current);
+        setNotice({ error: true, text: t(landed ? 'ed.alreadySaved' : 'ed.changedByOther') });
       } else {
         // A 401 lands here too: nothing is cleared, so the draft survives until a save succeeds.
         // A step that did succeed is kept: its new windows now have ids, and a retry must send them.
-        if (latest !== base) setHist((h) => commit(h, adoptIds(h.present, latest)));
+        // Not an undo step, and earlier steps are fixed too: undoing back to a null id would make the next save
+        // delete the window the server already holds.
+        if (latest !== base) setHist((h) => ({ ...h, present: adoptIds(h.present, latest), past: h.past.map((d) => adoptIds(d, latest)) }));
         setNotice({ error: true, text: validationMessage(error) ?? describeError(error) });
       }
     } finally {
@@ -242,7 +256,7 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
   return (
     <main class="editor">
       <div class="editor-header">
-        <h1>{draft.name || t('ed.room')}</h1>
+        <h1 ref={headingRef} tabIndex={-1}>{draft.name || t('ed.room')}</h1>
         <span class="role">{t(editable ? 'home.admin' : 'ed.viewOnly')}</span>
       </div>
 
@@ -297,10 +311,11 @@ function Editor({ me, initial }: EditorProps): JSX.Element {
 
       <RoomCanvas
         room={draft}
-        editable={editable}
+        editable={editable && !busy}
         selection={selection}
         onSelect={setSelection}
         onDrag={(next) => {
+          if (saving.current) return; // a gesture that began before the save: its base is the pre-save draft
           liveRef.current = next;
           setLive(next);
         }}

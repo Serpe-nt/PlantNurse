@@ -16,6 +16,14 @@ from plantnurse.domain.light_weather import OutdoorAlert
 from plantnurse.domain.nudges import FrostPayload, GustPayload, HeatPayload
 
 
+def _profile_serves(plant_key: str | None, profile_key: str) -> bool:
+    """A profile is stored under its species key, or under the genus alone when care does not differ by
+    species: a genus profile also serves the genus's species (ai-routes.md SpeciesKnowledge)."""
+    if plant_key is None:
+        return False
+    return plant_key == profile_key or plant_key.split(" ")[0] == profile_key
+
+
 class Handlers:
     def __init__(self, advisor: CareAdvisorImpl) -> None:
         self.a = advisor
@@ -54,7 +62,7 @@ class Handlers:
 
     async def on_profile(self, event: ev.SpeciesProfileChangedEvent) -> None:
         for plant in await self.d.inventory.plants():
-            if plant.species_key == event.species_key:
+            if _profile_serves(plant.species_key, event.species_key):
                 await self.evaluate(plant.id)
 
     # -- health ----------------------------------------------------------------------------------
@@ -158,9 +166,13 @@ class Handlers:
                     continue
                 payload: FrostPayload | HeatPayload | GustPayload
                 if alert.kind is UrgentAlertKind.frost:
+                    # only a stored profile has a species minimum; the generic one is an estimate (None)
+                    stored = (
+                        await self.d.species.get(plant.species_key) if plant.species_key else None
+                    )
                     payload = FrostPayload(
                         forecast_min_c=alert.value,
-                        species_min_c=profile.min_temperature_c if plant.species_key else None,
+                        species_min_c=stored.min_temperature_c if stored is not None else None,
                         first_cold_hour=alert.first_hour_end,
                     )
                 elif alert.kind is UrgentAlertKind.heat:

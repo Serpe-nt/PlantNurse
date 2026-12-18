@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.sqlite import insert
@@ -248,17 +249,18 @@ async def archive_hours(
 
 
 async def archive_monthly_mean_daily_ghi(
-    session: AsyncSession, location_id: int
+    session: AsyncSession, location_id: int, time_zone: str
 ) -> tuple[float | None, ...]:
-    """Mean daily global radiation (Wh/m2/day) of each calendar month 1-12 over the archive.
-    An hour belongs to the UTC month of its midpoint."""
+    """Mean daily global radiation (Wh/m2/day) of each household-local calendar month 1-12 over the
+    archive. An hour belongs to the local month of its midpoint, as its consumers index it."""
+    zone = ZoneInfo(time_zone)
     stmt = select(WeatherArchiveHourlyRow.hour_end, WeatherArchiveHourlyRow.ghi).where(
         WeatherArchiveHourlyRow.location_id == location_id
     )
     sums = [0.0] * 12
     hours = [0] * 12
     for hour_end, ghi in (await session.execute(stmt)).all():
-        month = (hour_end - rules.HOUR / 2).month - 1
+        month = (hour_end - rules.HOUR / 2).astimezone(zone).month - 1
         sums[month] += ghi
         hours[month] += 1
     return rules.monthly_mean_daily(sums, hours)

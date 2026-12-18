@@ -361,6 +361,8 @@ class CareService:
             resolved_occurrence_ids=tuple(
                 OccurrenceId(r.id) for r in (await tx.session.execute(by_ref)).scalars()
             ),
+            # a 1.0.0 reading kept no trace of the claims it released (the occurrence only says
+            # `released`, not by what), so a replay of that one operation cannot report them
             released_claim_ids=(),
             care_state_revision=plant.care_state_revision,
         )

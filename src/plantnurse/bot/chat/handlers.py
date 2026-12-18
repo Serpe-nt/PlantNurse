@@ -117,6 +117,11 @@ def build_router(store: ChatStore) -> Router:
         assert actor.member_id is not None and query.message is not None
         if await store.active(actor.member_id) == callback_data.plant_id:
             await store.clear_active(actor.member_id)  # an old header never clears a newer choice
+        waiting_photo = await store.photo(actor.member_id)
+        if waiting_photo and waiting_photo.get("plant_id") == int(callback_data.plant_id):
+            await store.clear_photo(
+                actor.member_id
+            )  # a question about the photo ends with the chat
         try:
             name = (await deps.inventory.plant(callback_data.plant_id)).nickname
         except NotFound:
@@ -133,7 +138,8 @@ def build_router(store: ChatStore) -> Router:
         """The question this pick list belongs to; an old list is retired and None returned."""
         assert actor.member_id is not None and query.message is not None
         pending = await store.pending(actor.member_id)
-        if pending is None or pending.get("message_id") != query.message.message_id:
+        # an id of 0: the list was posted but Telegram never said where, so any tap on a list is its own
+        if pending is None or pending.get("message_id") not in (0, query.message.message_id):
             await out.edit(
                 query.from_user.id,
                 query.message.message_id,

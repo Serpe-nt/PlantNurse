@@ -122,7 +122,13 @@ def parse_geocoding(payload: Any, limit: int = C.GEOCODE_COUNT) -> tuple[Geocode
             raise OpenMeteoError("result is not an object")
         name, zone = item.get("name"), item.get("timezone")
         lat, lon = _number(item.get("latitude")), _number(item.get("longitude"))
-        if not isinstance(name, str) or not isinstance(zone, str) or lat is None or lon is None:
+        if (
+            not isinstance(name, str)
+            or not name.strip()
+            or not isinstance(zone, str)
+            or lat is None
+            or lon is None
+        ):
             continue  # a place without a name, zone or coordinates cannot be a household location
         out.append(
             GeocodeCandidate(

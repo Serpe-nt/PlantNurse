@@ -373,7 +373,10 @@ class SqlRouter:
                 ).strip()
             species = plant.species_name or plant.species_key or "unknown species"
             fields = (plant.nickname, species, room or "no room", spot or "no spot")
-            line = " | ".join(_cut(f, n) for f, n in zip(fields, ROSTER_FIELD_CHARS, strict=True))
+            line = " | ".join(  # one line per plant: a newline in a name must not forge a numbered line
+                _cut(" ".join(f.split()), n)
+                for f, n in zip(fields, ROSTER_FIELD_CHARS, strict=True)
+            )
             if len(line) > ROSTER_LINE_CHARS:
                 line = line[: ROSTER_LINE_CHARS - 1] + "…"
             entries.append(

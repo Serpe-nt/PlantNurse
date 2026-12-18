@@ -99,7 +99,7 @@ Parts per route:
 | `daily_decision` | yes | — | — | the `EvaluationState` as canonical JSON, without its guarded advice, every user-written value fenced | yes |
 | `chat` | yes | yes | 0–1 photo, `px1568` | the member's message fenced (cap 4,000) | opening G at session start; change notes after later user messages |
 | `general_chat` | — | yes | — | the member's message fenced (cap 4,000) | today's facts only (no plant) |
-| `guard_check` | — | — | — | the holds with their evidence (each `Hold.reason` and `Evidence.summary` fenced whole, §3.6 rule 2) and the answer fenced (model, cap 4,000) | — |
+| `guard_check` | — | — | — | the holds with their evidence (each `Hold.reason` and `Evidence.summary` fenced whole, §3.6 rule 2) and the whole finished answer fenced (model, cap 200,000, so a chat answer is never cut; QA round 9) | — |
 | `router` | — | — | — | the numbered roster, fenced once as a whole (Router rule 5), and the message fenced (cap 4,000) | — |
 | `summarise` | — | the old summary (fenced, model) | — | the session's turns as fenced data, text only | — |
 | `photo_compare` | yes | — | exactly 2, earlier then later, `px1568` | each photo's attached date and stored view type | — |

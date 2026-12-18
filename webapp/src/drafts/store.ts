@@ -16,6 +16,7 @@ export interface DraftRecord<T> {
   room_id: number;
   start_revision: number;
   saved_at: string; // ISO instant
+  base_window_ids?: number[]; // the windows the server had when the edit started: a restore keeps the ones added since
   data: T;
 }
 
@@ -85,6 +86,8 @@ function parseRecord<T>(text: string | null, isData: (data: unknown) => data is 
       typeof record.start_revision === 'number' &&
       typeof record.saved_at === 'string' &&
       Number.isFinite(Date.parse(record.saved_at)) &&
+      (record.base_window_ids === undefined ||
+        (Array.isArray(record.base_window_ids) && record.base_window_ids.every((n) => typeof n === 'number'))) &&
       isData(record.data)
     ) {
       return record as DraftRecord<T>;
@@ -129,13 +132,14 @@ export class DraftStore<T> {
   }
 
   /** Write the draft for the revision the edit started from; any older draft of this room is replaced. */
-  save(startRevision: number, data: T): Promise<void> {
+  save(startRevision: number, data: T, baseWindowIds?: readonly number[]): Promise<void> {
     const record: DraftRecord<T> = {
       version: 1,
       member_id: this.memberId,
       room_id: this.roomId,
       start_revision: startRevision,
       saved_at: this.now().toISOString(),
+      ...(baseWindowIds ? { base_window_ids: [...baseWindowIds] } : {}),
       data,
     };
     const text = JSON.stringify(record);

@@ -28,7 +28,7 @@
         "role": "user"
       },
       {
-        "content": "Today: 2026-12-01 (Tuesday)\nGrowth season for this plant: growing\nHeating season: unknown\nGuarded advice (authoritative, never contradict it):\nAllowed action: check_first\nAmount range for this pot: 400 to 650 ml\nTechnique: About 400–650 ml (estimate), soak and drain.\nCheck by: finger_depth\nFeeding: full\nNext care day (estimate unless a task fixes it): 2026-12-01",
+        "content": "Today: 2026-12-01 (Tuesday)\nGrowth season for this plant: growing\nHeating season: unknown\nGuarded advice (authoritative, never contradict it):\nAllowed action: check_first\nAmount range for this pot: 400 to 650 ml (estimate: the pot size is not known)\nTechnique: About 400–650 ml (estimate), soak and drain.\nCheck by: finger_depth\nFeeding: full\nNext care day (estimate unless a task fixes it): 2026-12-01",
         "role": "system"
       },
       {
@@ -50,7 +50,7 @@
         "role": "user"
       },
       {
-        "content": "Update: care entries or readings changed. What follows is current and replaces the earlier facts and advice.\nToday: 2026-12-01 (Tuesday)\nGrowth season for this plant: growing\nHeating season: unknown\nGuarded advice (authoritative, never contradict it):\nAllowed action: water\nAmount range for this pot: 400 to 650 ml\nTechnique: About 400–650 ml (estimate), soak and drain.\nFeeding: full\n- fact: <data label=\"evidence\" source=\"user\">Soil reported dry today at 06:00 by Admin</data>",
+        "content": "Update: care entries or readings changed. What follows is current and replaces the earlier facts and advice.\nToday: 2026-12-01 (Tuesday)\nGrowth season for this plant: growing\nHeating season: unknown\nGuarded advice (authoritative, never contradict it):\nAllowed action: water\nAmount range for this pot: 400 to 650 ml (estimate: the pot size is not known)\nTechnique: About 400–650 ml (estimate), soak and drain.\nFeeding: full\n- fact: <data label=\"evidence\" source=\"user\">Soil reported dry today at 06:00 by Admin</data>",
         "role": "system"
       }
     ],

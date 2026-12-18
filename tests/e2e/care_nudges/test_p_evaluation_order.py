@@ -127,25 +127,25 @@ async def test_a_crash_half_way_sends_nothing_until_every_plant_has_a_decision(
         decided_after = await h.query(select(DecisionRow).where(DecisionRow.local_date == DAY))
 
         assert sorted({d.plant_id for d in decided_after}) == sorted([monstera, sansevieria])
-        # one current decision per plant. The restarted process also stores the missing species profile
-        # for the sansevieria while it is deciding it (QA8, ai.retry_profiles); that is a species
-        # change, so engine.md section 3 rule 8 queues one re-evaluation 30 minutes after the morning
-        # one started, and its decision supersedes the first. The plant decided before the crash is
-        # never decided again.
+        # one current decision per plant. The restarted process also stores the missing species profiles
+        # (QA8, ai.retry_profiles): the sansevieria's, and a genus profile that serves the monstera
+        # (QA9 B071). Each is a species change, so engine.md section 3 rule 8 queues one re-evaluation
+        # per plant, and its decision supersedes the first. The resumed morning run itself never
+        # decides the plant decided before the crash again.
         current = [d for d in decided_after if d.superseded_at is None]
         assert sorted(d.plant_id for d in current) == sorted([monstera, sansevieria])
-        assert [d.plant_id for d in decided_after if d.plant_id == monstera] == [monstera], (
-            "the plant decided before the crash is not decided again"
+        assert len([d for d in decided_after if d.plant_id == monstera]) <= 2, (
+            "the plant decided before the crash: its decision and at most the profile re-evaluation"
         )
         assert len([d for d in decided_after if d.plant_id == sansevieria]) <= 2
         (evaluation,) = await runs(h, "engine.evaluate", DAY)
         assert evaluation.outcome.value == "ok"  # the run the crash left running was taken up again
         repeated = [r for r in h.claude.requests[mark:] if r.route == "daily_decision"]
-        assert not [r for r in repeated if "Monstera</data>" in str(r.body["messages"])], (
-            "plants decided before the crash are not asked again"
+        assert len([r for r in repeated if "Monstera</data>" in str(r.body["messages"])]) <= 1, (
+            "plants decided before the crash are asked again only by their profile re-evaluation"
         )
-        assert 1 <= len(repeated) <= 2, (
-            "the sansevieria: the morning call, and at most the re-evaluation"
+        assert 1 <= len(repeated) <= 3, (
+            "the sansevieria's morning call, and at most one re-evaluation per plant"
         )
         planned = await nudges(h, NudgeKind.care_message, DAY)
         assert len(planned) == 1 and planned[0].state.value == "planned"

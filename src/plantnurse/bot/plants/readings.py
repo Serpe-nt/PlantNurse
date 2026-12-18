@@ -28,7 +28,6 @@ from plantnurse.bot.plants.callbacks import (
 from plantnurse.bot.plants.common import (
     FlowStore,
     advice_lines,
-    drop_markers,
     markers,
     member_name,
     message_id_of,
@@ -37,6 +36,7 @@ from plantnurse.bot.plants.common import (
 )
 from plantnurse.bot.plants.copy import COPY
 from plantnurse.bot.ui.callbacks import screen_button, screen_callback
+from plantnurse.bot.ui.copy import line
 from plantnurse.bot.ui.nav import Navigator
 from plantnurse.bot.ui.paging import Page, page_row
 from plantnurse.bot.ui.text import esc, rendered_length
@@ -75,6 +75,7 @@ from plantnurse.domain.services import (
     Plant,
     Reading,
     ReadingInput,
+    UndoResult,
     UndoTarget,
 )
 from plantnurse.i18n import fmt_date
@@ -121,13 +122,15 @@ async def recorded(
     undo = False
     if marker.get("reading_id") is not None:
         recent = await deps.care.readings(plant.id, limit=5)
+        # a voided reading leaves the watering it led to standing: that is still shown, with its Undo
         reading = next((r for r in recent if r.id == marker["reading_id"]), None)
-        if reading is None:
-            return None
-        label = next(
-            (a.label for a in wording.answers if a.level is reading.level), reading.level.value
-        )
-        undo = await deps.care.can_undo(ctx.actor, UndoTarget(kind="reading", id=int(reading.id)))
+        if reading is not None:
+            label = next(
+                (a.label for a in wording.answers if a.level is reading.level), reading.level.value
+            )
+            undo = await deps.care.can_undo(
+                ctx.actor, UndoTarget(kind="reading", id=int(reading.id))
+            )
     watering: Occurrence | None = None
     if marker.get("watering_id") is not None:
         found = await deps.tasks.get(marker["watering_id"])
@@ -139,8 +142,8 @@ async def recorded(
         e.id == care_id for e in await deps.care.entries(plant.id, limit=10)
     ):
         care_id = None
-        if reading is None and watering is None and marker.get("stale") is None:
-            return None
+    if reading is None and watering is None and care_id is None and marker.get("stale") is None:
+        return None
     if care_id is not None:
         undo_care = await deps.care.can_undo(ctx.actor, UndoTarget(kind="care", id=int(care_id)))
     return Recorded(reading, label, undo, watering, care_id, undo_care, marker.get("stale"))
@@ -218,21 +221,33 @@ def recorded_rows(
     return rows
 
 
-def stale_text(lang: Language, stale: dict[str, Any]) -> str:
-    """The line for a stale button, composed when drawn from what was recorded (codes, a name, a time)."""
+def stale_text(lang: Language, stale: dict[str, Any], today: date | None = None) -> str:
+    """The line for a stale button, composed when drawn from what was recorded (codes, a name, a time).
+
+    today is the household day it is drawn on: a watering done on another day names its date (a time
+    alone reads as today). Without it, the day the tap was answered stands in for it.
+    """
     if "text" in stale:  # a marker written before the line was composed on draw
         return esc(stale["text"])
     if stale["kind"] == "changed":
         evidence = stale.get("evidence") or COPY.t(lang, "read.newer_info")
         return COPY.t(lang, "read.stale_changed", evidence=esc(evidence))
     if stale["state"] == TaskState.done.value:
-        if stale.get("on"):  # done on an earlier day: a time alone would read as today
-            day = fmt_date(lang, date.fromisoformat(stale["on"]))
+        done_on = date.fromisoformat(stale["on"]) if stale.get("on") else None
+        if today is None and stale.get("seen"):  # no draw day given: the day it was answered
+            today = date.fromisoformat(stale["seen"])
+        if done_on is not None and done_on != today:  # another day: a time alone reads as today
+            day = fmt_date(lang, done_on)
             return COPY.t(
                 lang, "read.stale_done_on", who=esc(stale["who"]), date=day, time=stale["time"]
             )
         return COPY.t(lang, "read.stale_done", who=esc(stale["who"]), time=stale["time"])
     return COPY.t(lang, "read.stale_closed", state=COPY.t(lang, f"state.{stale['state']}"))
+
+
+def _today(ctx: ScreenContext, zone: str) -> date:
+    """The household day the screen is drawn on."""
+    return ctx.now.astimezone(ZoneInfo(zone)).date()
 
 
 async def recorded_lines(ctx: ScreenContext, plant: Plant, rec: Recorded, zone: str) -> list[str]:
@@ -250,7 +265,7 @@ async def recorded_lines(ctx: ScreenContext, plant: Plant, rec: Recorded, zone: 
             )
         )
     if rec.stale is not None:
-        lines.append(stale_text(lang, rec.stale))
+        lines.append(stale_text(lang, rec.stale, _today(ctx, zone)))
     elif rec.care_id is not None:
         lines.append(COPY.t(lang, "read.watered_thanks"))
     elif rec.watering is not None:
@@ -412,10 +427,15 @@ class SoilWalkScreen(Screen[SoilWalkParams]):
         if rec.reading is not None:
             lines[0] = f"{name} · ✅ {esc(rec.label)} · {fmt_time(rec.reading.happened_at, zone)}"
         if rec.stale is not None:
-            lines.append(stale_text(lang, rec.stale))
+            lines.append(stale_text(lang, rec.stale, _today(ctx, zone)))
         elif rec.care_id is not None:
             lines.append(COPY.t(lang, "read.watered"))
         return _Block(lines, recorded_rows(rec, plant, lang, prefix=f"{number} · "))
+
+
+def _offers(wording: CheckWording, level: ReadingLevel) -> bool:
+    """Whether the check as worded now still has this answer (the species can change the check)."""
+    return any(answer.level is level for answer in wording.answers)
 
 
 def _record_ref_id(ref: str | None) -> int | None:
@@ -445,7 +465,8 @@ async def _stale_marker(
             "kind": "already",
             "who": who,
             "time": fmt_time(result.at, zone),
-            "on": None if done_on == today else done_on.isoformat(),
+            "on": done_on.isoformat(),  # stale_text names it when drawn on another day
+            "seen": today.isoformat(),  # the day this was answered
             "state": result.state.value,
             "care_kind": occurrence.kind.value if occurrence.kind in WATERINGS else None,
         }
@@ -454,6 +475,36 @@ async def _stale_marker(
         "evidence": result.evidence[0].summary if result.evidence else None,
         "occurrence_id": int(occurrence.id),
     }
+
+
+async def _forget_undone(
+    state: FSMContext, deps: BotDeps, callback_data: UndoCb, result: UndoResult
+) -> None:
+    """Forget only what an Undo voided: the other record the card shows (a reading, or the watering it
+    led to) stays on screen, and a voided watering that reopens the ready reading's task offers Watered
+    again. The care-log and nudge markers of the plant are dropped, as before."""
+    target = callback_data.target_id
+    for plant_id in result.plant_ids:
+        key = str(plant_id)
+        for name in ("cl", "np"):
+            await set_marker(state, name, key, None)
+        data = await state.get_data()
+        marker = markers(data, "rd").get(key)
+        if not marker:
+            continue
+        marker = dict(marker)
+        if callback_data.kind == "care" and marker.get("care_id") == target:
+            marker["care_id"] = None
+            for occurrence_id in result.reopened_occurrence_ids:
+                found = await deps.tasks.get(occurrence_id)
+                if found.plant_id == plant_id and found.kind in WATERINGS and found.state in OPEN:
+                    marker["watering_id"] = int(found.id)
+        elif callback_data.kind == "reading" and marker.get("reading_id") == target:
+            marker["reading_id"] = None
+        else:  # not what this card shows: the old behaviour, a fresh card
+            marker = {}
+        live = any(marker.get(k) is not None for k in ("reading_id", "care_id", "stale"))
+        await set_marker(state, "rd", key, marker if live else None)
 
 
 def build_router() -> Router:
@@ -487,6 +538,9 @@ def build_router() -> Router:
         wording = await deps.care_advisor.check_wording(plant_id)
         if wording is None:
             await nav.refresh(notice=COPY.t(ctx.lang, "line.not_checked"))
+            return
+        if not _offers(wording, callback_data.level):  # a button drawn before the check changed
+            await nav.refresh(notice=line(ctx.lang, "stale_button"))
             return
         result = await deps.care.record_reading(
             actor,
@@ -528,6 +582,9 @@ def build_router() -> Router:
         wording = await deps.care_advisor.check_wording(occurrence.plant_id)
         if wording is None:
             await nav.refresh(notice=COPY.t(ctx.lang, "line.not_checked"))
+            return
+        if not _offers(wording, callback_data.level):  # a button drawn before the check changed
+            await nav.refresh(notice=line(ctx.lang, "stale_button"))
             return
         result = await deps.tasks.complete(
             actor,
@@ -605,7 +662,9 @@ def build_router() -> Router:
         data = await state.get_data()
         marker = dict(markers(data, "rd").get(key) or marker_value(ctx))
         if isinstance(result, Completed):
-            marker.update(care_id=_record_ref_id(result.record_ref), stale=None)
+            marker.update(
+                care_id=_record_ref_id(result.record_ref), stale=None, at=ctx.now.isoformat()
+            )
         elif (
             callback_data.force
             and isinstance(result, AlreadyResolved)
@@ -627,7 +686,7 @@ def build_router() -> Router:
                     "forced",
                 ),
             )
-            marker.update(care_id=int(logged.entry.id), stale=None)
+            marker.update(care_id=int(logged.entry.id), stale=None, at=ctx.now.isoformat())
         else:
             marker["stale"] = await _stale_marker(deps, result, occurrence, ctx.lang)
         await set_marker(state, "rd", key, marker)
@@ -659,7 +718,7 @@ def build_router() -> Router:
         key = str(callback_data.plant_id)
         data = await state.get_data()
         marker = dict(markers(data, "rd").get(key) or marker_value(ctx))
-        marker.update(care_id=int(logged.entry.id), stale=None)
+        marker.update(care_id=int(logged.entry.id), stale=None, at=ctx.now.isoformat())
         await set_marker(state, "rd", key, marker)
         await nav.refresh()
 
@@ -681,7 +740,7 @@ def build_router() -> Router:
                 raise
             await nav.refresh(notice=COPY.t(ctx.lang, "line.too_late_undo"))
             return
-        await drop_markers(state, tuple(int(p) for p in result.plant_ids))
+        await _forget_undone(state, deps, callback_data, result)
         await nav.refresh(notice=None if result.undone else COPY.t(ctx.lang, "line.undone"))
 
     return router

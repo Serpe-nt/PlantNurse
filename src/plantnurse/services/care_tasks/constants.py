@@ -100,6 +100,9 @@ METER_MIDDLE_UP_TO = 7  # 4-7 the second level; 8-10 the third (wet)
 # -- tasks ----------------------------------------------------------------------------------------
 OPEN_STATES = (TaskState.open, TaskState.snoozed)  # an occurrence still to do
 CLAIMABLE_KINDS = (TaskKind.water, TaskKind.refill)  # only waterings can be claimed
+ROUND_KINDS = (
+    TaskKind.pest_treatment,
+)  # each open occurrence is its own round: one entry covers one round, never every open round
 READY_KEY_PREFIX = "ready:"  # idempotency key of the watering a ready reading opens
 CANCEL_ARCHIVED = (
     "archived"  # cancel_reason when a plant is archived (services.md Inventory rule 7)

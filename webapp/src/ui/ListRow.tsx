@@ -4,6 +4,7 @@ import { Link } from '../shell/router';
 interface Props {
   title: ComponentChildren;
   subtitle?: ComponentChildren;
+  /** Decorative only (a chevron, a count the title already says): hidden from assistive technology. */
   trailing?: ComponentChildren;
   /** An in-app path: the row is a link. */
   href?: string;
@@ -18,7 +19,7 @@ export function ListRow({ title, subtitle, trailing, href, onClick }: Props): JS
         <span class="row-title">{title}</span>
         {subtitle && <span class="row-subtitle">{subtitle}</span>}
       </span>
-      {trailing && <span class="row-trailing">{trailing}</span>}
+      {trailing && <span class="row-trailing" aria-hidden="true">{trailing}</span>}
     </>
   );
   if (href) {

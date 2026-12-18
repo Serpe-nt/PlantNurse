@@ -255,7 +255,8 @@ async def test_first_integration(
         if (
             by_plant[monstera].action is DecisionAction.water
         ):  # allowed only where the guards allow it
-            assert (await h.container.get(Engine).guarded_advice(monstera)).holds == ()
+            advice = await h.container.get(Engine).guarded_advice(monstera)
+            assert not any(hold.kind == "water" for hold in advice.holds)
         await h.advance_by(timedelta(seconds=DEFAULTS.tick_seconds))  # the scheduler's next tick
         day2 = await h.care_messages(DAY2)
         assert len(day2) == 1, "day 2 is a care day: one care message, released at once"

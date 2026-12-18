@@ -8,7 +8,12 @@ from pathlib import Path
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
-from plantnurse.web.constants import ASSET_NAME_PATTERN, CONTENT_TYPES, DEFAULT_CONTENT_TYPE
+from plantnurse.web.constants import (
+    ASSET_NAME_MAX,
+    ASSET_NAME_PATTERN,
+    CONTENT_TYPES,
+    DEFAULT_CONTENT_TYPE,
+)
 from plantnurse.web.deps import state_of
 
 router = APIRouter(include_in_schema=False)
@@ -24,7 +29,7 @@ def _file(path: Path) -> Response:
 
 
 def _safe_name(name: str) -> bool:
-    return bool(_NAME.match(name)) and ".." not in name
+    return len(name) <= ASSET_NAME_MAX and bool(_NAME.match(name)) and ".." not in name
 
 
 @router.get("/app")

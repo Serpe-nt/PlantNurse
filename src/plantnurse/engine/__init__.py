@@ -110,7 +110,12 @@ def register(container: Container) -> None:
     bus.subscribe(
         ev.OccurrenceResolvedEvent, "engine.reevaluate.resolved_reading", resolved_with_reading
     )
-    bus.subscribe(ev.PhotoAddedEvent, "engine.reevaluate.photo_added", queue_handler(_plants_of))
+
+    async def photo_added(event: ev.PhotoAddedEvent) -> None:
+        for plant_id in _plants_of(event):
+            await jobs.request_unless_unchanged(plant_id)
+
+    bus.subscribe(ev.PhotoAddedEvent, "engine.reevaluate.photo_added", photo_added)
     bus.subscribe(ev.PlantCreatedEvent, "engine.evaluate_new_plant", jobs.on_plant_created)
     bus.subscribe(ev.PlantPurgedEvent, "engine.purge_plant", jobs.on_plant_purged)
     bus.subscribe(

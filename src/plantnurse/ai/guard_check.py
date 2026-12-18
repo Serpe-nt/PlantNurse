@@ -25,6 +25,10 @@ logger = logging.getLogger(__name__)
 # --- starting values (ai-routes.md Chat rule 7: starting wording; the texts live in ai/copy.py) -----
 WATER_CORRECTION: Final = AI.t(Language.en, "guard.water")  # the English wording
 FEED_CORRECTION: Final = AI.t(Language.en, "guard.feed")
+
+# The whole finished answer is judged: a cut would hide advice at its end from the check (Chat rule 7). A chat
+# answer is at most 16,000 tokens; this is far above that in characters, so it never cuts one in practice.
+ANSWER_CAP: Final = 200_000  # starting value
 # -------------------------------------------------------------------------------------------------
 
 CORRECTION_KEYS: Final = {"water": "guard.water", "feed": "guard.feed"}
@@ -58,7 +62,7 @@ class GuardChecker:
                 [
                     _holds_text(tuple(h for h in holds if h.kind in kinds)),
                     "Draft answer:",
-                    fence("answer", "model", answer, FENCE_CAPS["chat_message"]),
+                    fence("answer", "model", answer, ANSWER_CAP),
                 ]
             )
         )

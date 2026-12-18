@@ -29,7 +29,7 @@ from plantnurse.domain.ai import (
 )
 from plantnurse.domain.canonical import canonical_json
 from plantnurse.domain.engine import EvaluationState, ExtraTask
-from plantnurse.domain.enums import GrowthSeason, Route
+from plantnurse.domain.enums import GrowthSeason, PotSize, Route
 from plantnurse.domain.errors import AIRequestRejected, AIUnavailable
 from plantnurse.domain.ids import AiCallId
 
@@ -85,7 +85,8 @@ def guard_text(state: EvaluationState) -> str:
             f"{weather.precipitation_mm:.1f} mm precipitation, "
             f"{weather.mean_daytime_cloud_cover:.0f} percent cloud"
         )
-    lines.extend(render_advice(state.guards))
+    # the state carries the pot size only: a range with no size preset rests on the assumed pot
+    lines.extend(render_advice(state.guards, range_is_estimate=state.pot_size is PotSize.unknown))
     return "\n".join(lines)
 
 

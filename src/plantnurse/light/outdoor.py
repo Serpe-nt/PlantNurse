@@ -11,7 +11,7 @@ from numpy.typing import ArrayLike, NDArray
 from plantnurse.domain.enums import Compass8, Railing
 from plantnurse.light import constants as C
 from plantnurse.light.frame import obstruction_at, sun_vector
-from plantnurse.light.keys import digest, table_key
+from plantnurse.light.keys import digest, table_key, to_mm
 from plantnurse.light.tables import PlantTable
 
 Arr = NDArray[np.float64]
@@ -85,8 +85,7 @@ def outdoor_point_from_answers(
 
 
 def outdoor_hash(point: OutdoorPoint) -> str:
-    def mm(v: float) -> int:
-        return round(v * 1000)
+    mm = to_mm
 
     return digest(
         {

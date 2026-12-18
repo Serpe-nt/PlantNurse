@@ -456,6 +456,8 @@ async def test_log_area(uk: Harness, seen: set[str]) -> None:
 
 
 async def test_triage_area(uk: Harness, seen: set[str]) -> None:
+    from aiogram.methods import SendMessage
+
     from plantnurse.bot.plants.callbacks import RescueCb, SoCb
     from plantnurse.domain.actor import SYSTEM
     from plantnurse.domain.enums import PlanKind, TaskKind, TaskOrigin
@@ -558,6 +560,22 @@ async def test_triage_area(uk: Harness, seen: set[str]) -> None:
     await w.tap_text(UI.t(UKR, "nav.next"), "next")
     await w.tap(0, "a reading")
     await w.tap_text(first.t("tri.diagnose_now"), "diagnose")
+    # the answer arrived after the plant had changed: not recorded, so no follow-up is promised
+    recorded_diagnose = h.ai.intelligence.diagnose
+
+    async def diagnose_not_recorded(request: Any, actor: Any) -> Any:
+        got = await recorded_diagnose(request, actor)
+        return got.model_copy(update={"superseded": True, "diagnosis_id": None})
+
+    h.ai.intelligence.diagnose = diagnose_not_recorded  # type: ignore[method-assign]
+    h.ai.arrange.script("diagnose", ok(diagnose_output()))
+    await w.open("triage", TriageParams(plant_id=PlantId(h.ids["pothos_reservoir"])))
+    await w.tap(0, "symptom")
+    await w.tap_text(UI.t(UKR, "nav.next"), "next")
+    await w.tap(0, "a reading")
+    await w.tap_text(first.t("tri.diagnose_now"), "diagnose")
+    h.ai.intelligence.diagnose = recorded_diagnose  # type: ignore[method-assign]
+    w.check_all("diagnosis not recorded")
     # plans as the advisor guards them: every action held once, then a later open step
     fern = PlantId(h.ids["fern"])
     steps = [
@@ -605,6 +623,15 @@ async def test_triage_area(uk: Harness, seen: set[str]) -> None:
     await press(h, ADMIN, SoCb(plant_id=monstera).pack())
     h.ai.intelligence.second_opinion = recorded_second  # type: ignore[method-assign]
     h.ai.arrange.script("rescue_plan", ok(second_opinion_output(holds=True)))
+    await press(h, ADMIN, SoCb(plant_id=calathea).pack())
+    # a plant that has a diagnosis now: the opinion holds it, and one whose send gets no answer
+    await h.world.services.health.record_diagnosis(
+        SYSTEM, calathea, diagnosis_content(), analysis_id=None
+    )
+    h.ai.arrange.script("rescue_plan", ok(second_opinion_output(holds=True)))
+    await press(h, ADMIN, SoCb(plant_id=calathea).pack())
+    h.ai.arrange.script("rescue_plan", ok(second_opinion_output(holds=True)))
+    h.session.script_timeout(SendMessage, chat_id=ADMIN)
     await press(h, ADMIN, SoCb(plant_id=calathea).pack())
     w.check_all("second opinions")
     h.session.text(HELPER, "/start")

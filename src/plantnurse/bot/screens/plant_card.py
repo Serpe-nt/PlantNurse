@@ -18,6 +18,7 @@ from plantnurse.bot.ui.copy import (
     light_word,
     task_in_sentence,
 )
+from plantnurse.bot.ui.estimates import reading_decides
 from plantnurse.bot.ui.labels import slot_label
 from plantnurse.bot.ui.links import plant_app_url
 from plantnurse.bot.ui.nav import Redirect
@@ -298,7 +299,8 @@ class PlantCardScreen(Screen[PlantParams]):
             mark=ACTION_MARK[advice.action],
             action=action_word(lang, advice.action, plant.medium),
         )
-        if advice.next_on is not None:
+        decided = reading_decides(advice)  # a ready reading replaces the day and estimate before it
+        if advice.next_on is not None and not decided:
             next_on, fixed = advice.next_on, False
             # an open watering or check task fixes the date; the Plants list and Today read the same one
             up = await soft_call(
@@ -321,7 +323,8 @@ class PlantCardScreen(Screen[PlantParams]):
         lines = ["", head]
         lines += [f"• {esc(e.summary)}" for e in advice.evidence[:FACT_LINES]]
         # the engine words an estimate as one ("(estimate)" in the reader's language)
-        lines += [f"• {esc(e.summary)}" for e in advice.estimates[:ESTIMATE_LINES]]
+        if not decided:
+            lines += [f"• {esc(e.summary)}" for e in advice.estimates[:ESTIMATE_LINES]]
         lines += [f"⏸ {esc(h.reason)}" for h in advice.holds]
         lines += [f"⚠️ {esc(s)}" for s in dict.fromkeys(a.summary for a in advice.alerts)]
         if advice.technique:

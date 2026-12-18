@@ -63,7 +63,9 @@ class ErrorBoundary(BaseMiddleware):
         extra: dict[str, Any] = {**fields, "error_type": type(exc).__name__}
         if member and event.callback_query is not None and event.callback_query.data:
             extra["callback_prefix"] = event.callback_query.data.split(":", 1)[0]
-        logger.error("update failed", extra=extra)
+        # A gone item is an expected stale tap the member is told about, not a fault.
+        level = logging.WARNING if isinstance(exc, NotFound) else logging.ERROR
+        logger.log(level, "update failed", extra=extra)
         query = event.callback_query
         if query is not None and not data.get("answered"):
             try:

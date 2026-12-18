@@ -357,7 +357,9 @@ class ArtService:
         prompt = prompt_for(key)
         data: bytes | None = None
         extension = ""
-        for _ in range(2):
+        for attempt in range(2):
+            if attempt and (not self._has_key() or not await self._art_on()):
+                break  # switched off during the first call: the retry is more spend (rule 6)
             try:
                 candidate = await self._provider.generate(prompt, size)
             except ProviderError as exc:  # the provider already retried
