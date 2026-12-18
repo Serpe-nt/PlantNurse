@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Final
+from zoneinfo import ZoneInfo
 
 from aiogram import F
 from aiogram.fsm.context import FSMContext
@@ -339,7 +340,9 @@ async def last_watering_line(ctx: ScreenContext, plant: Plant) -> tuple[str, ...
     if entry is None or entry.origin.value != "intake":
         return ()
     lang = ctx.lang
-    days = round((ctx.now - entry.happened_at).total_seconds() / 86400)
+    zone = ZoneInfo(await ctx.deps.household.time_zone())
+    # calendar days in the household zone: an answer of 21:00 is "1 day ago" at 08:00 the next morning
+    days = (ctx.today - entry.happened_at.astimezone(zone).date()).days
     when = COPY.t(lang, "q.when_today") if days <= 0 else COPY.n(lang, "q.when_days", days)
     who = await member_name(ctx.deps, entry.member_id, lang)
     return (COPY.t(lang, "q.last_watering_line", when=when, who=esc(who)),)

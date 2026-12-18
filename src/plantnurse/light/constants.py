@@ -14,7 +14,7 @@ from typing import Any, Final
 from plantnurse.domain import presets
 from plantnurse.domain.enums import GlazingPreset, Railing, WallReflectance
 
-MODEL_VERSION: Final = "1"  # bump when a formula changes
+MODEL_VERSION: Final = "2"  # bump when a formula changes (2: canopy mm rounding)
 CONSTANTS_VERSION: Final = "1"  # bump when any value below changes
 
 # --- sub-steps -------------------------------------------------------------------------------

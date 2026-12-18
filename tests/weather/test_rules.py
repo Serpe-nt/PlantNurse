@@ -50,7 +50,8 @@ async def synthetic_archive(world: World, level_of_month: dict[int, float]) -> i
             rows = []
             for i in range(n):
                 end = first + i * HOUR
-                ghi = level_of_month[(end - HOUR / 2).month]
+                # the archive means are bucketed by the household-local month (Berlin in this world)
+                ghi = level_of_month[(end - HOUR / 2).astimezone(BERLIN).month]
                 rows.append(ArchiveHour(end, ghi * 0.6, ghi * 0.9, ghi * 0.4, ghi, 10.0, 0.0))
             await store.put_archive_year(session, loc.id, rows)
     return loc.id

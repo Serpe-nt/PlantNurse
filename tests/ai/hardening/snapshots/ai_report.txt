@@ -48,8 +48,8 @@ plant 2: calls 2  cost $0.201810
 plant 1: calls 2  cost $0.017140
 
 == the 10 most expensive calls in the range
-#4 2026-12-04T07:00:00+00:00 rescue_plan / claude-opus-5-5  plant 2  in 4000  out 9000  cost $0.196000
-#5 2026-12-05T08:00:00+00:00 diagnose / claude-sonnet-5-5  plant 1  in 3000  out 800  cost $0.014000
-#1 2026-11-30T22:00:00+00:00 chat / claude-sonnet-5-5  plant 1  in 500  out 300  cost $0.012000
-#3 2026-12-03T05:00:00+00:00 daily_decision / claude-sonnet-5-5  plant 2  in 900  out 400  cost $0.005810
-#2 2026-12-02T09:00:00+00:00 chat / claude-sonnet-5-5  plant 1  in 200  out 250  cost $0.003140
+#4 2026-12-04T08:00:00+01:00 rescue_plan / claude-opus-5-5  plant 2  in 4000  out 9000  cost $0.196000
+#5 2026-12-05T09:00:00+01:00 diagnose / claude-sonnet-5-5  plant 1  in 3000  out 800  cost $0.014000
+#1 2026-11-30T23:00:00+01:00 chat / claude-sonnet-5-5  plant 1  in 500  out 300  cost $0.012000
+#3 2026-12-03T06:00:00+01:00 daily_decision / claude-sonnet-5-5  plant 2  in 900  out 400  cost $0.005810
+#2 2026-12-02T10:00:00+01:00 chat / claude-sonnet-5-5  plant 1  in 200  out 250  cost $0.003140

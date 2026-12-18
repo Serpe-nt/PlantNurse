@@ -22,6 +22,13 @@ export function firstProblem(room: RoomDraft): string | null {
     if (plant.height_preset === 'exact' && mm(plant.canopy_height_m) > mm(room.height_m)) {
       return t('ed.plantTaller', { name: plant.nickname });
     }
+    // The server wants an exact height and a given canopy width above zero (web-api.md 10.9).
+    if (plant.height_preset === 'exact' && mm(plant.canopy_height_m) <= 0) {
+      return t('ed.plantNeedHeight', { name: plant.nickname });
+    }
+    if (!plant.width_is_estimate && plant.canopy_width_m !== null && mm(plant.canopy_width_m) <= 0) {
+      return t('ed.plantNeedWidth', { name: plant.nickname });
+    }
   }
   return null;
 }

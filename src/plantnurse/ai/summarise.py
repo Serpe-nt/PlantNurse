@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Any, Final, Literal
 from zoneinfo import ZoneInfo
 
@@ -67,22 +66,19 @@ class Summariser:
             return Folded("ok")  # nothing was said: nothing to fold
         cap = FENCE_CAPS["chat_message"]
         zone = ZoneInfo(await self._ports.household.time_zone())
-        last_turn: dict[str, datetime] = {}  # each session has its own date: its last turn
-        for m in turns:
-            last_turn[m.session_id] = m.created_at
         lines: list[str] = []
-        session: str | None = None
+        first = turns[0].created_at.astimezone(zone).date()  # the first date opens the input, below
+        shown = first
         for m in turns:
-            if m.session_id != session:
-                session = m.session_id
-                on = last_turn[session].astimezone(zone).date()
-                if session != turns[0].session_id:  # the first date opens the input, below
-                    lines.append(f"SESSION DATE: {on.isoformat()}")
+            # each turn keeps its own household-local day: a session across midnight has no single date
+            day = m.created_at.astimezone(zone).date()
+            if day != shown:
+                shown = day
+                lines.append(f"SESSION DATE: {day.isoformat()}")
             if m.role is ChatRole.user:
                 lines.append(f"member: {fence('member_turn', 'user', m.text, cap)}")
             else:
                 lines.append(f"assistant: {fence('assistant_turn', 'model', m.text, cap)}")
-        first = last_turn[turns[0].session_id].astimezone(zone).date()
         parts = Parts(
             summary=None
             if not conv.rolling_summary

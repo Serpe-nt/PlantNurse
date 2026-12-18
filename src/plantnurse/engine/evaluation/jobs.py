@@ -24,6 +24,14 @@ from plantnurse.engine.evaluation.engine import EngineImpl
 logger = logging.getLogger(__name__)
 
 
+def profile_serves(plant_key: str | None, profile_key: str) -> bool:
+    """A profile is stored under its species key, or under the genus alone when care does not
+    differ by species: a genus profile also serves the genus's species (ai-routes.md SpeciesKnowledge)."""
+    if plant_key is None:
+        return False
+    return plant_key == profile_key or plant_key.split(" ")[0] == profile_key
+
+
 class EvaluationJobs:
     def __init__(self, container: Container, engine: EngineImpl) -> None:
         self._c = container
@@ -77,6 +85,14 @@ class EvaluationJobs:
             await self._progress(today, plant_id, EvalState.pending, attempt=False)
 
         async def one(plant_id: PlantId) -> None:
+            # a care-triggered re-evaluation may have decided this plant since the list was made
+            existing = await store.current(plant_id, today)
+            if existing is not None:
+                failed = existing.source is DecisionSource.failure_default
+                await self._progress(
+                    today, plant_id, EvalState.failed if failed else EvalState.done, attempt=False
+                )
+                return
             await self._progress(today, plant_id, EvalState.pending, attempt=True)
             try:
                 decision = await self._e.evaluate_plant(plant_id)
@@ -112,12 +128,28 @@ class EvaluationJobs:
         await queue.queue(plant_id, now)
         await self._run_if_due(plant_id, now)
 
+    async def request_unless_unchanged(self, plant_id: PlantId) -> None:
+        """A photo was added: it is not an input of the decision, so when the plant's inputs are
+        what its current decision was made from, nothing is queued and no advisor call is spent
+        (engine.md section 3 rule 2). Every other trigger, a profile change included, asks again."""
+        if not await self._unchanged(plant_id):
+            await self.request(plant_id)
+
     async def _run_if_due(self, plant_id: PlantId, now: datetime) -> None:
         if await self._e.reeval.claim(plant_id, now):
             try:
                 await self._e.evaluate_plant(plant_id)
             except NotFound:
                 return  # archived: nothing to evaluate
+
+    async def _unchanged(self, plant_id: PlantId) -> bool:
+        """The plant's current decision is an AI one, its review is not due and its input hash is
+        what it is now: asking the advisor again would only spend a call."""
+        today = local_date(self._c.clock.now(), await self._e.deps.zone())
+        current = await self._e.store.current(plant_id, today)
+        if current is None or current.source is not DecisionSource.ai or current.review_on <= today:
+            return False
+        return current.input_hash == await self._e.input_hash(plant_id)
 
     async def reevaluate(self, now: datetime) -> None:
         """Job `engine.reevaluate` (every tick): run the queued re-evaluations that are due."""
@@ -146,5 +178,5 @@ class EvaluationJobs:
 
     async def on_species_profile_changed(self, event: SpeciesProfileChangedEvent) -> None:
         for plant in await self._e.deps.get(Inventory).plants():
-            if plant.species_key == event.species_key:
+            if profile_serves(plant.species_key, event.species_key):
                 await self.request(plant.id)

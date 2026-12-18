@@ -7,6 +7,7 @@ import io
 import logging
 from typing import Any
 
+import aiohttp
 from aiogram.exceptions import TelegramAPIError
 from aiogram.methods import GetFile
 from aiogram.types import CallbackQuery, Message
@@ -129,20 +130,27 @@ async def _attach(
 ) -> list[AttachmentId]:
     """Download the photos and put them on the plant through Photos (a repeated tap adds nothing)."""
     chat_id = query.from_user.id
-    ids: list[AttachmentId] = []
-    for part in parts:
+    files: list[bytes] = []
+    for part in parts:  # every file first: a part that cannot be fetched leaves nothing stored
         buffer = io.BytesIO()
         try:
             info = await out.call(chat_id, GetFile(file_id=part["f"]))
             assert info.file_path is not None and query.bot is not None
             await query.bot.download_file(info.file_path, destination=buffer)
-        except TelegramAPIError as exc:
+        except (
+            TelegramAPIError,
+            aiohttp.ClientError,
+            OSError,
+        ) as exc:  # TimeoutError is an OSError
             logger.info("photo not fetched", extra={"error_type": type(exc).__name__})
             raise PhotoUnavailable from exc
+        files.append(buffer.getvalue())
+    ids: list[AttachmentId] = []
+    for part, data in zip(parts, files, strict=True):
         attachment = await deps.photos.add(
             actor,
             plant_id,
-            buffer.getvalue(),
+            data,
             source=source,
             operation_id=op_id(chat_id, part["m"], part["u"]),
         )
@@ -168,6 +176,28 @@ async def on_photo_choice(
     store: ChatStore,
 ) -> None:
     """Diagnose opens T26's triage with the photo attached; Ask sends it with the question."""
+    assert actor.member_id is not None
+    if not store.begin_photo_choice(actor.member_id):
+        return  # the first tap is still at work; a second one must not ask or attach twice
+    try:
+        await _photo_choice(
+            query, cb, actor=actor, lang=lang, deps=deps, out=out, nav=nav, store=store
+        )
+    finally:
+        store.end_photo_choice(actor.member_id)
+
+
+async def _photo_choice(
+    query: CallbackQuery,
+    cb: PhotoCb,
+    *,
+    actor: Actor,
+    lang: Language,
+    deps: BotDeps,
+    out: TelegramOut,
+    nav: Navigator,
+    store: ChatStore,
+) -> None:
     assert query.message is not None and actor.member_id is not None
     chat_id, offer_id = query.from_user.id, query.message.message_id
     stash = await store.photo(actor.member_id)

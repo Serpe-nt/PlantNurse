@@ -126,9 +126,9 @@ async def test_version_bumps_rebuild_what_their_keys_cover_and_keep_stored_days(
 
     # model version: tables, profile and heatmap
     counts.reset()
-    monkeypatch.setattr(t11, "MODEL_VERSION", "2")
+    monkeypatch.setattr(t11, "MODEL_VERSION", "99")
     keys = await build_everything()
-    assert keys[0].startswith("m2.")
+    assert keys[0].startswith("m99.")
     assert (counts.monthly, counts.evaluate) == (1, 1)
     assert counts.plant_tables == 1 and counts.room_tables >= 1
     assert await stored() == old

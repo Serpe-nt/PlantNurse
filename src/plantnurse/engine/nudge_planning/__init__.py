@@ -48,6 +48,11 @@ def register(container: Container) -> None:
     container.provide(UrgentAlerts, urgent)
     container.provide(AdminNotices, notices)
 
+    async def detach_legacy_alerts() -> None:  # rows of v1.0.0; 1.1.0 shipped no migration
+        await store.detach_multi_plant_alerts()
+
+    container.on_startup(detach_legacy_alerts)
+
     async def plan(now: datetime) -> None:
         await planner.plan(reconcile=True)
 

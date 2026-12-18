@@ -12,7 +12,12 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from plantnurse.bot.nudges.constants import PURGE_LOOKBACK_DAYS
-from plantnurse.bot.nudges.pages import rerender_nudge, rerender_occurrences, rerender_pages
+from plantnurse.bot.nudges.pages import (
+    RedrawFailed,
+    rerender_nudge,
+    rerender_occurrences,
+    rerender_pages,
+)
 from plantnurse.bot.nudges.runtime import Nudges
 from plantnurse.domain import events as ev
 from plantnurse.domain.ids import OccurrenceId, PlantId
@@ -44,7 +49,8 @@ def subscribe(rt: Nudges) -> None:
         event_type: type[E], ids: Callable[[E], Awaitable[tuple[OccurrenceId, ...]]]
     ) -> None:
         async def handler(event: E) -> None:
-            await rerender_occurrences(rt, await ids(event))
+            if await rerender_occurrences(rt, await ids(event)):
+                raise RedrawFailed(event_type.event_type)  # the outbox tries again
 
         events.subscribe(event_type, f"bot.nudges.{event_type.event_type}", handler)
 
@@ -111,7 +117,8 @@ def subscribe(rt: Nudges) -> None:
                 ) and e.plant_id in plants_in(nudge.content.model_dump(mode="json")):
                     for page in await rt.deps.nudge_store.pages(nudge.id):
                         found.append((page, frozenset(page.occurrence_ids)))  # an open sheet too
-        await rerender_pages(rt, found)
+        if await rerender_pages(rt, found):
+            raise RedrawFailed(e.event_type)
 
     on(ev.OccurrenceResolvedEvent, resolved)
     on(ev.OccurrenceRedatedEvent, redated)
@@ -130,7 +137,8 @@ def subscribe(rt: Nudges) -> None:
     on(ev.FactStateChangedEvent, fact_state)
 
     async def acknowledged(e: ev.NudgeAcknowledgedEvent) -> None:
-        await rerender_nudge(rt, e.nudge_id)
+        if await rerender_nudge(rt, e.nudge_id):
+            raise RedrawFailed(e.event_type)
 
     events.subscribe(ev.NudgeAcknowledgedEvent, "bot.nudges.nudge_acknowledged", acknowledged)
     events.subscribe(ev.PlantPurgedEvent, "bot.nudges.redraw_purged", purged)

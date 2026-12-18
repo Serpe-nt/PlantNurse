@@ -472,8 +472,9 @@ class RescuePlanner:
         for d in sorted(
             await ports.health.diagnoses(plant.id), key=lambda d: (d.recorded_at, d.id)
         ):
-            if d.recorded_at >= since:
-                state = "open" if d.superseded_by is None and d.closed_at is None else "closed"
+            is_open = d.superseded_by is None and d.closed_at is None
+            if d.recorded_at >= since or is_open:  # the window only cuts closed history
+                state = "open" if is_open else "closed"
                 lines.append(
                     f"- {day(d.recorded_at)} ({state}): {model('diagnosis', content_text(d.content))}"
                 )
@@ -491,8 +492,11 @@ class RescuePlanner:
                     f"- {day(c.recorded_at)} {c.outcome.value}: {model('comparison', c.evidence, HISTORY_LINE_CAP)}"
                 )
         lines.append("Symptoms:")
+        windowed = await ports.health.symptoms(plant.id, since=since, include_closed=True)
+        still_open = await ports.health.symptoms(plant.id)  # an open symptom stays whatever its age
+        seen = {x.id for x in windowed}
         for s in sorted(
-            await ports.health.symptoms(plant.id, since=since, include_closed=True),
+            (*windowed, *(x for x in still_open if x.id not in seen)),
             key=lambda s: (s.observed_at, s.id),
         ):
             note = (

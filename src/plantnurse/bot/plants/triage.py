@@ -56,7 +56,7 @@ from plantnurse.domain.bot_framework import (
     TriageParams,
     View,
 )
-from plantnurse.domain.care_advisor import PlanView
+from plantnurse.domain.care_advisor import PlanView, RecoveryEpisode
 from plantnurse.domain.engine import GuardedAdvice
 from plantnurse.domain.enums import (
     DecisionAction,
@@ -65,6 +65,7 @@ from plantnurse.domain.enums import (
     GrowingMedium,
     Language,
     PhotoSource,
+    PlanKind,
     PlantStatus,
     RescueState,
     SymptomKind,
@@ -407,7 +408,9 @@ def card_blocks(
     if content.do_not:
         blocks.append(COPY.t(lang, "card.do_not"))
         blocks += [f"• {esc(d)}" for d in content.do_not]
-    if follow_up:
+    if result.superseded:  # kept as history only (ai-routes 5.3): no follow-up exists to promise
+        blocks.append(COPY.t(lang, "card.not_saved"))
+    elif follow_up:
         blocks.append(follow_up)
     return blocks
 
@@ -447,24 +450,46 @@ async def send_card(
     result: DiagnosisResult,
     today: date,
     lang: Language,
+    progress: dict[str, Any] | None = None,
 ) -> bool:
     """The diagnosis card: its own message(s), never the navigation screen, recorded in MessageMap.
 
-    False when Telegram refused it (an uncertain send may have arrived, so it counts as delivered)."""
+    False when Telegram refused it (an uncertain send may have arrived, so it counts as delivered).
+    `progress` is the flow's record of the parts already in the chat for this diagnosis: a retry sends
+    only the rest, and the record is updated here."""
     advice = await deps.engine.guarded_advice(plant.id, lang=lang)
     result = result.model_copy(update={"content": await localized(deps, lang, result.content)})
     diagnosis_id = None if result.diagnosis_id is None else int(result.diagnosis_id)
-    follow = await follow_up_line(deps, plant.id, diagnosis_id, result.content, today, lang)
+    follow = (
+        None
+        if result.superseded
+        else await follow_up_line(deps, plant.id, diagnosis_id, result.content, today, lang)
+    )
     status = result.content.suggested_status or plant.status
     messages = split_text(card_blocks(plant, result, advice, follow, lang))
     rows = card_rows(plant, result, critical=status is PlantStatus.critical, lang=lang)
+    done = 0
+    if (
+        progress is not None
+        and diagnosis_id is not None
+        and progress.get("diagnosis") == diagnosis_id
+    ):
+        done = min(
+            int(progress.get("parts", 0)), len(messages) - 1
+        )  # the last part carries the buttons
     for index, text in enumerate(messages):
+        if index < done:
+            continue
         last = index == len(messages) - 1
         sent = await out.send(chat_id, View(text=text, rows=rows if last else ()))
         if sent.state is SendState.failed:
+            if progress is not None:
+                progress.update(diagnosis=diagnosis_id, parts=index)
             return False
         if sent.message_id is not None:
             await deps.message_map.record(chat_id, sent.message_id, plant.id)
+    if progress is not None:
+        progress.clear()
     return True
 
 
@@ -538,7 +563,9 @@ async def _diagnose(
             await state.set_state(None)
         raise
     if isinstance(result, DiagnosisResult):
-        delivered = await send_card(out, deps, chat_id, plant, result, today, lang)
+        progress: dict[str, Any] = dict(tri.get("card") or {})
+        delivered = await send_card(out, deps, chat_id, plant, result, today, lang, progress)
+        tri["card"] = progress
         # a refused card must not read "the diagnosis is above": the diagnosis is stored, so Try again
         # serves it and sends the card once more
         tri["unavailable"] = not delivered
@@ -597,6 +624,26 @@ def _plain_rows(
         if kept:
             rows.append(kept)
     return tuple(rows)
+
+
+async def _from_earlier_episode(
+    deps: BotDeps, view: PlanView, episode: RecoveryEpisode | None
+) -> bool:
+    """A rescue or second-opinion plan of an episode that has ended is not this episode's plan.
+
+    current_plan is episode-blind (care-advisor 6.4), so while this episode's own rescue plan has not
+    arrived the latest one on record may be an old one: the bot then says "being prepared" (6.2)."""
+    if (
+        episode is None
+        or episode.rescue is RescueState.received
+        or view.plan_kind not in (PlanKind.rescue, PlanKind.second_opinion)
+        or view.health_log_id is None
+    ):
+        return False
+    mine = await deps.health.plans(
+        view.plant_id, since=episode.started_at, kinds=(PlanKind.rescue, PlanKind.second_opinion)
+    )
+    return all(entry.id != view.health_log_id for entry in mine)
 
 
 async def _archived(deps: BotDeps, plant_id: PlantId) -> bool:
@@ -810,8 +857,10 @@ def build_router() -> Any:
         chat_id = query.message.chat.id
         plant = await deps.inventory.plant(callback_data.plant_id)
         view = await deps.care_advisor.current_plan(plant.id, lang=lang)
+        episode = await deps.care_advisor.recovery_episode(plant.id, lang=lang)
+        if view is not None and await _from_earlier_episode(deps, view, episode):
+            view = None
         if view is None:
-            episode = await deps.care_advisor.recovery_episode(plant.id, lang=lang)
             # care-advisor 6.2: "being prepared" only while a plan can still arrive
             gone = episode is not None and episode.rescue is RescueState.unavailable
             key = "tri.rescue_unavailable" if gone else "tri.rescue_pending"

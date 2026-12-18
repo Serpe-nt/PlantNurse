@@ -1,6 +1,6 @@
 import type { JSX } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
-import { getMe, useResource } from '../../api';
+import { getMe, useResource, type Resource } from '../../api';
 import { getPlants } from '../../care/endpoints';
 import { UNAVAILABLE_TEXT } from '../../care/labels';
 import { monthName } from '../../care/time';
@@ -28,7 +28,7 @@ function initialPlant(): number | null {
 
 interface MapProps {
   data: HeatmapOut;
-  room: RoomOut | null;
+  room: Resource<RoomOut>;
   month: number;
   names: ReadonlyMap<number, string>;
   pickedName: string | null;
@@ -36,10 +36,13 @@ interface MapProps {
 
 function MapView({ data, room, month, names, pickedName }: MapProps): JSX.Element {
   const [height, setHeight] = useState<number>(data.heights_m.includes(0.8) ? 0.8 : (data.heights_m[0] ?? 0.8));
-  const [picked, setPicked] = useState<string | null>(null);
+  // spot_id is an index into one result, so a pick belongs to the result it was made on.
+  const [pick, setPick] = useState<{ id: string; data: HeatmapOut } | null>(null);
+  const picked = pick !== null && pick.data === data ? pick.id : null;
+  const setPicked = (id: string | null): void => setPick(id === null ? null : { id, data });
   const spots = useMemo(() => visibleSpots(data.spots, height), [data.spots, height]);
   const sorted = useMemo(() => [...spots].sort((a, b) => (b.dli_level[month - 1] ?? 0) - (a.dli_level[month - 1] ?? 0)), [spots, month]);
-  const say = (spot: HeatmapSpotOut): string => describeSpot(spot, month, data, room, names, pickedName);
+  const say = (spot: HeatmapSpotOut): string => describeSpot(spot, month, data, room.data, names, pickedName);
   const chosen = spots.find((s) => s.spot_id === picked) ?? null;
   return (
     <>
@@ -59,16 +62,20 @@ function MapView({ data, room, month, names, pickedName }: MapProps): JSX.Elemen
       {data.selection === 'species_unknown' && (
         <p class="card">{pickedName !== null ? t('heat.speciesUnknownNamed', { name: pickedName }) : t('heat.speciesUnknownThis')}</p>
       )}
-      {room ? (
+      {room.data ? (
         <HeatmapCanvas
-          room={room}
+          room={room.data}
           spots={spots}
           month={month}
           selectedSpotId={picked}
           current={data.selected_plant_position}
-          label={t('heat.aria', { room: room.name, month: monthName(month, 'long'), count: spots.length })}
+          label={t('heat.aria', { room: room.data.name, month: monthName(month, 'long'), count: spots.length })}
           onSelect={(spot) => setPicked(spot?.spot_id ?? null)}
         />
+      ) : room.status === 'loading' ? (
+        <Loading />
+      ) : room.status === 'error' ? (
+        <ErrorState error={room.error} onRetry={room.reload} />
       ) : (
         <p class="hint">{t('heat.noPlan')}</p>
       )}
@@ -126,7 +133,7 @@ export function HeatmapScreen({ params }: { params: Record<string, string> }): J
         </label>
         <label>
           {t('heat.month', { month: monthName(month, 'long') })}
-          <input type="range" min={1} max={12} step={1} value={month} onInput={(e) => setMonth(Number(e.currentTarget.value))} aria-label={t('ui.month')} />
+          <input type="range" min={1} max={12} step={1} value={month} onInput={(e) => setMonth(Number(e.currentTarget.value))} aria-label={t('ui.month')} aria-valuetext={monthName(month, 'long')} />
         </label>
       </div>
       {state.kind === 'loading' && <Loading />}
@@ -151,7 +158,7 @@ export function HeatmapScreen({ params }: { params: Record<string, string> }): J
         ) : (
           <ErrorState error={state.error} onRetry={retry} />
         ))}
-      {state.kind === 'ready' && <MapView data={state.data} room={room.data} month={month} names={names} pickedName={pickedName} />}
+      {state.kind === 'ready' && <MapView data={state.data} room={room} month={month} names={names} pickedName={pickedName} />}
       <Attribution />
       <p>
         <Link href={`/rooms/${roomId}`} class="link-row">{t('ui.backToRoom')}</Link>

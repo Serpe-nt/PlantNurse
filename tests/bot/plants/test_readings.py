@@ -172,6 +172,7 @@ async def test_watered_again_after_an_undo_is_a_new_entry(plants_harness: Harnes
     await h.tap_and_pump(ADMIN, "Watered")
     await h.tap_and_pump(ADMIN, "Undo watering")
     assert await h.world.services.care.entries(plant) == ()
+    await h.tap_and_pump(ADMIN, "Another reading")  # the card keeps the Dry reading after the undo
     await h.tap_and_pump(ADMIN, "Dry")
     await h.tap_and_pump(ADMIN, "Watered")
     assert len(await h.world.services.care.entries(plant)) == 1

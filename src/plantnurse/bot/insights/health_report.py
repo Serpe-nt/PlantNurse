@@ -80,7 +80,9 @@ def report_lines(
                 mark=TREND_MARK[p.trend],
                 name=esc(p.name),  # the nickname when the report was built
                 trend=COPY.t(lang, f"report.trend.{p.trend.value}"),
-                status=STATUS_MARK[p.status_end],
+                # a change names both words already; otherwise the mark gets its word (never colour alone)
+                status=STATUS_MARK[p.status_end]
+                + ("" if change else f" {status_word(lang, p.status_end)}"),
                 change=change,
                 flag=flag,
             )

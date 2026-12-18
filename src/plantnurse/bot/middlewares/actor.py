@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
-from zoneinfo import ZoneInfo
 
 from aiogram import BaseMiddleware
 from aiogram.types import TelegramObject, Update
@@ -68,9 +67,5 @@ class ActorResolution(BaseMiddleware):
     async def _refuse(self, chat_id: int, user_id: int) -> None:
         """One polite refusal per household-local day, remembered in memory only."""
         rt = self._rt
-        deps = rt.deps()
-        today = rt.clock.now().astimezone(ZoneInfo(await deps.household.time_zone())).date()
-        if rt.refused.get(user_id) == today:
-            return
-        rt.refused[user_id] = today
-        await rt.out.send(chat_id, View(text=STRANGER_REFUSAL), persist=False)
+        if await rt.may_refuse(user_id):
+            await rt.out.send(chat_id, View(text=STRANGER_REFUSAL), persist=False)

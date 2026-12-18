@@ -597,7 +597,16 @@ class Pests:
             active = await self.s.start_protocol(
                 plant.id, ProtocolKind.pest_watch, {"occ": {}, "clean_done": []}
             )
-        return await self._watch_check(active, plant.id, on, 1)
+        if await self.d.today() > on + timedelta(days=k.NEW_TO_HOME_DAYS):
+            # past the window: a check kept open through its due day (end_watch) ends with the watch now
+            await self.end_watch(plant.id)
+            return None
+        first = await self._watch_check(active, plant.id, on, 1)
+        for name in sorted(int(n) for n in active.data["occ"] if n.isdigit() and int(n) > 1):
+            await self._watch_check(
+                active, plant.id, on, name
+            )  # a corrected date moves every open check
+        return first
 
     async def _watch_check(
         self, proto: Protocol, plant_id: PlantId, on: date, index: int
@@ -649,19 +658,32 @@ class Pests:
         on = plant.new_to_home_on or await self.d.today()
         await self._watch_check(proto, plant.id, on, int(name) + 1)
 
-    async def _cancel_open(self, proto: Protocol) -> None:
+    async def _cancel_open(self, proto: Protocol, keep_due: date | None = None) -> bool:
+        """Cancel the protocol's open occurrences, except one due on `keep_due`; True when one was kept."""
+        kept = False
         for oid in list(proto.data.get("occ", {}).values()):
             occ = await self.d.tasks.get(OccurrenceId(oid))
-            if occ.state in OPEN:
-                await self.d.tasks.cancel(SYSTEM, occ.id, reason="protocol_ended")
+            if occ.state not in OPEN:
+                continue
+            if occ.due_on == keep_due:
+                kept = True
+                continue
+            await self.d.tasks.cancel(SYSTEM, occ.id, reason="protocol_ended")
+        return kept
 
     async def end_watch(self, plant_id: PlantId) -> None:
-        """The new_to_home risk closed: the watch ends cancelled and its open inspection with it."""
+        """The new_to_home risk closed: the watch ends cancelled and its open inspection with it.
+
+        The risk closes on the day the second inspection is due (date + 14); that inspection stays open
+        through its due day so the household can still answer it, and the daily job ends the watch after.
+        """
         cleared = (await self.d.inventory.plant(plant_id)).new_to_home_on is None
+        today = await self.d.today()
         for watch in await self.s.protocols(
             plant_id=plant_id, kind=ProtocolKind.pest_watch, state=ProtocolState.active
         ):
-            await self._cancel_open(watch)
+            if await self._cancel_open(watch, None if cleared else today):
+                continue
             if cleared:
                 watch.data["date_cleared"] = (
                     True  # the date can be set again; a lapsed or closed watch stays ended

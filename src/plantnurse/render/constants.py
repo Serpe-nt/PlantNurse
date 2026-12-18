@@ -15,10 +15,10 @@ from plantnurse.domain.enums import RenderKind
 THEME_VERSION: Final[str] = "theme-1"  # bump when palette, type scale, words or fonts change
 RENDERER_VERSIONS = MappingProxyType(  # bump a kind when its layout or drawing code changes
     {
-        RenderKind.plant_card: "card-1",
-        RenderKind.room_map: "map-4",
+        RenderKind.plant_card: "card-2",
+        RenderKind.room_map: "map-5",
         RenderKind.sun_chart: "chart-1",
-        RenderKind.health_timeline: "timeline-1",
+        RenderKind.health_timeline: "timeline-2",
     }
 )
 # Pillow draws every image (matplotlib is not used); Pillow and the FreeType and raqm it uses can change a pixel.

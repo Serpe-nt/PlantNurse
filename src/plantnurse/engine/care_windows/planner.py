@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, tzinfo
 from typing import Literal
 
 from plantnurse.clock import local_date
@@ -142,6 +142,11 @@ class Planner:
 
     def _floor_key(self, plant_id: PlantId) -> str:
         return f"{k.STATE_PREFIX}recheck:{plant_id}"
+
+    def _cleared_key(self, plant_id: PlantId) -> str:
+        """The ID of the ready reading that cleared the floor: an older reading's repeated event must not
+        set it again (events are delivered at least once, in any order)."""
+        return f"{k.STATE_PREFIX}recheck_cleared:{plant_id}"
 
     async def _floor(self, plant_id: PlantId, today: date) -> tuple[date, int] | None:
         """The earliest day of the next check after a not-ready or wet reading; None once it has passed."""
@@ -395,10 +400,16 @@ class Planner:
             return
         raw = await self._get(self._floor_key(plant.id))
         stored = raw.get("reading_id") if isinstance(raw, dict) else None
-        if isinstance(stored, int) and stored > int(reading_id):
-            pass  # a repeat of an older reading's event: the newer reading's floor stands
+        cleared = await self._get(self._cleared_key(plant.id))
+        newest = max(
+            (x for x in (stored, cleared) if isinstance(x, int) and not isinstance(x, bool)),
+            default=None,
+        )
+        if newest is not None and newest > int(reading_id):
+            pass  # a repeat of an older reading's event: the newer reading's floor (or clearing) stands
         elif meaning is ReadingMeaning.ready:
             await self._del(self._floor_key(plant.id))
+            await self._set(self._cleared_key(plant.id), int(reading_id))
         else:
             days = await self.deps.get(Engine).next_check_in_days(plant.id, meaning)
             if await self._troubled(plant.id):
@@ -411,6 +422,7 @@ class Planner:
                     "reading_id": int(reading_id),
                 },
             )
+            await self._del(self._cleared_key(plant.id))
         await self.sync_plant(plant.id)
 
     async def on_voided(self, event: ev.VoidedEvent) -> None:
@@ -422,6 +434,10 @@ class Planner:
                 and raw.get("reading_id") in {int(r) for r in event.record_ids}
             ):
                 await self._del(self._floor_key(plant_id))  # undoing a reading undoes its effect
+            if event.target_kind == "reading" and await self._get(self._cleared_key(plant_id)) in {
+                int(r) for r in event.record_ids
+            }:
+                await self._del(self._cleared_key(plant_id))
             await self.sync_plant(plant_id)
 
     # -- first check -------------------------------------------------------------------------------
@@ -476,6 +492,7 @@ class Planner:
         }
         movable: list[tuple[date, PlantId, tuple[Plant, CareEntry, Occurrence | None]]] = []
         pinned: set[OccurrenceId] = set()
+        asked: list[tuple[Plant, CareEntry]] = []
         for plant in await self._active():
             if plant.medium is GrowingMedium.water_culture:
                 continue
@@ -490,10 +507,20 @@ class Planner:
                 movable.append((ideal, plant.id, (plant, entry, occ)))
                 pinned.add(occ.id)
             elif occ is None and not await self._calibration_asked(plant.id, entry.id):
-                interval = (await self.deps.get(Engine).estimate(plant.id)).interval_days
-                share = max(k.CALIBRATION_MIN_DAYS, round_half_up(k.CALIBRATION_SHARE * interval))
-                ideal = local_date(entry.happened_at, zone) + timedelta(days=share)
-                movable.append((ideal, plant.id, (plant, entry, None)))
+                movable.append(
+                    (
+                        await self._calibration_ideal(plant, entry, zone),
+                        plant.id,
+                        (plant, entry, None),
+                    )
+                )
+            elif occ is None:
+                asked.append((plant, entry))
+        # a check an archive cancelled is asked again by the restore
+        for plant, entry in await self._archived_checks(asked, today):
+            movable.append(
+                (await self._calibration_ideal(plant, entry, zone), plant.id, (plant, entry, None))
+            )
         fixed = Counter(o.due_on for o in by_ref.values() if o.id not in pinned)
         slots = assign_days(
             fixed,
@@ -505,8 +532,7 @@ class Planner:
             day, kind = slots[i], self._check_kind(plant)
             win = await self.part.window_for(kind, TaskOrigin.calibration, plant.id, day)
             if occ is None:
-                await tasks.create(
-                    SYSTEM,
+                await self._create_after_archive(
                     NewOccurrence(
                         plant_id=plant.id,
                         kind=kind,
@@ -532,6 +558,34 @@ class Planner:
                     )
                 except Conflict:
                     continue
+
+    async def _calibration_ideal(self, plant: Plant, entry: CareEntry, zone: tzinfo) -> date:
+        interval = (await self.deps.get(Engine).estimate(plant.id)).interval_days
+        share = max(k.CALIBRATION_MIN_DAYS, round_half_up(k.CALIBRATION_SHARE * interval))
+        return local_date(entry.happened_at, zone) + timedelta(days=share)
+
+    async def _archived_checks(
+        self, asked: list[tuple[Plant, CareEntry]], today: date
+    ) -> list[tuple[Plant, CareEntry]]:
+        """The asked cycles whose newest check row an archive cancelled (so no open one is left): a restore
+        makes them again (services.md section 7). A done or otherwise cancelled one is not asked again."""
+        if not asked:
+            return []
+        zone = await self.deps.zone()
+        since = min(local_date(e.happened_at, zone) for _, e in asked)
+        newest: dict[str, Occurrence] = {}
+        for o in sorted(
+            await self.deps.get(Tasks).resolved_between(since, today), key=lambda o: o.id
+        ):
+            if o.origin is TaskOrigin.calibration and o.source_ref is not None:
+                newest[o.source_ref] = o
+        return [
+            (p, e)
+            for p, e in asked
+            if (last := newest.get(f"care:{e.id}")) is not None
+            and last.state is TaskState.cancelled
+            and last.cancel_reason == k.CANCEL_ARCHIVED
+        ]
 
     async def _calibration_asked(
         self, plant_id: PlantId, entry_id: int, *, mark: bool = False
@@ -1017,7 +1071,8 @@ class Planner:
         if kind is TaskKind.humidity_care:
             return st.heating_season is False or st.humidity_need is HumidityNeed.low
         if kind is TaskKind.feed:
-            off_season = bool(st.feeding_months) and due.month not in st.feeding_months
+            # a known class means a known profile, so () is a profile that takes no feeding
+            off_season = due.month not in st.feeding_months
             return off_season or st.guards.feed is FeedAdvice.held
         return False
 
@@ -1097,6 +1152,7 @@ class Planner:
         pid = event.plant_id
         keys = [
             self._floor_key(pid),
+            self._cleared_key(pid),
             f"{k.STATE_PREFIX}intake:{pid}",
             f"{k.STATE_PREFIX}calib:{pid}",
         ]

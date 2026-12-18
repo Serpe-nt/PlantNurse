@@ -20,6 +20,8 @@ from plantnurse.domain.engine import (
 from plantnurse.domain.enums import (
     AttentionReason,
     ChoreCadence,
+    DecisionAction,
+    EvidenceKind,
     GrowingMedium,
     PlantStatus,
     ProfileSource,
@@ -30,7 +32,7 @@ from plantnurse.domain.enums import (
 )
 from plantnurse.domain.ids import OccurrenceId, PlantId
 from plantnurse.domain.nudges import NudgeStore
-from plantnurse.domain.services import Household, Inventory, Occurrence, Plant, Tasks
+from plantnurse.domain.services import Care, Household, Inventory, Occurrence, Plant, Tasks
 from plantnurse.engine.care_windows import constants as k
 from plantnurse.engine.care_windows import windows
 from plantnurse.engine.care_windows.cadence import Cadences
@@ -228,7 +230,18 @@ class CareWindowsImpl:
                 occurrence_id=first.id,
                 is_estimate=False,
             )
-        ready_on = (await self.deps.get(Engine).estimate(plant.id)).ready_on
+        engine = self.deps.get(Engine)
+        ready_on = (await engine.estimate(plant.id)).ready_on
+        if ready_on is not None:  # an overdue estimate reads as today, as the guarded advice does
+            ready_on = max(ready_on, await self.deps.today())
+        if (await self.deps.get(Care).care_cycle(plant.id)).readings:
+            # a ready reading that decides replaces the date estimated before it: the advice says which
+            advice = await engine.guarded_advice(plant.id)
+            reading_first = (
+                bool(advice.evidence) and advice.evidence[0].kind is EvidenceKind.reading
+            )
+            if advice.action is DecisionAction.water and reading_first and advice.next_on:
+                ready_on = advice.next_on
         kind = (
             TaskKind.refill
             if plant.medium is GrowingMedium.clay_pebbles_reservoir

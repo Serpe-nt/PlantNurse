@@ -22,10 +22,12 @@ from plantnurse.domain.enums import (
     HeightSource,
     Language,
     ProfileSource,
+    ReadingMeaning,
     UnavailableReason,
 )
 from plantnurse.domain.nudges import NudgeStore, UrgentAlertContent
 from plantnurse.domain.services import Evidence
+from plantnurse.engine.estimator.service import EstimatorService
 from plantnurse.engine.guards import wording
 from plantnurse.engine.guards.copy import COPY
 from plantnurse.engine.guards.facts import Deps, Facts
@@ -79,10 +81,22 @@ def _alert_summary(content: UrgentAlertContent, lang: Language) -> str:
             return COPY.t(lang, "alert.pests_nearby")
 
 
+def reading_decides(facts: Facts, action: DecisionAction) -> bool:
+    """The newest fact of the cycle is a reading that says ready and the advice is to water.
+
+    The estimate was projected before that reading (a reading belongs to the cycle only if it came after
+    its watering), so beside "water now" its date would contradict it: the next day is today and the
+    estimate is left out of the evidence.
+    """
+    if action is not DecisionAction.water or facts.plant.medium is GrowingMedium.water_culture:
+        return False
+    return bool(facts.readings) and facts.readings[-1].meaning is ReadingMeaning.ready
+
+
 def _next_on(
     facts: Facts, est: EstimatorOutput, action: DecisionAction, today: date
 ) -> date | None:
-    if action is DecisionAction.check_first:
+    if action is DecisionAction.check_first or reading_decides(facts, action):
         return today
     if facts.plant.medium is GrowingMedium.water_culture:
         return (
@@ -149,7 +163,11 @@ async def build_advice(
         )
         holds.append(Hold(kind="water", reason=reason, evidence=tuple(why)))
     feed = feed_verdict(
-        medium=plant.medium, status=plant.status, dormant=facts.dormant, diagnosis=facts.diagnosis
+        medium=plant.medium,
+        status=plant.status,
+        dormant=facts.dormant,
+        diagnosis=facts.diagnosis,
+        dark=facts.today.month in await EstimatorService(deps).dark_months(),
     )
     feed_reason = feed.text(lang)
     if feed.advice is FeedAdvice.held and feed_reason is not None:
@@ -157,7 +175,7 @@ async def build_advice(
     estimates = [
         e
         for e in (wording.estimate_evidence(est, lang, medium=plant.medium, today=facts.today),)
-        if e is not None
+        if e is not None and not reading_decides(facts, action)
     ]
     alerts: list[AdviceAlert] = []
     nudges = deps.opt(NudgeStore)

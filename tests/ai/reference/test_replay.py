@@ -55,7 +55,8 @@ BASELINE = {
 # 30 files) scored. Without the photographs the kind is skipped and these lines are absent.
 IDENTIFY_BASELINE = {
     ("identify", "calibration:0.00-0.50"): (1, 1, 1),
-    ("identify", "calibration:0.50-0.80"): (12, 12, 12),
+    # 11 of 12: one answer has the right genus second or third, not first (judged on the top pick since QA9 Q02)
+    ("identify", "calibration:0.50-0.80"): (11, 11, 12),
     ("identify", "calibration:0.80-1.00"): (17, 17, 17),
     ("identify", "identify_top3"): (30, 30, 30),
 }

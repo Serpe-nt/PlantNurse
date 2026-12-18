@@ -78,6 +78,17 @@ class Outcome:
     key: str | None = None  # catalog key of the reason, which also replaces the plan's wording
 
 
+def cut_at_word(text: str, cap: int) -> str:
+    """`text` cut to at most `cap` characters at a word boundary, with an ellipsis when cut."""
+    if len(text) <= cap:
+        return text
+    head = text[: cap - 1]
+    space = head.rfind(" ")
+    if space > 0:
+        head = head[:space]
+    return head.rstrip() + "…"
+
+
 def stages_of(plan: StagedPlan) -> list[Stage]:
     return [
         Stage(i, s.day_offset, s.action, s.wording, s.observation)
@@ -125,19 +136,16 @@ class Recovery:
     async def on_status_changed(self, event: ev.StatusChangedEvent) -> None:
         episode = await self.active(event.plant_id)
         new = event.new_status
-        if (await self.d.inventory.plant(event.plant_id)).status is PlantStatus.healthy:
+        current = (await self.d.inventory.plant(event.plant_id)).status
+        if current is PlantStatus.healthy:
             new = (
                 PlantStatus.healthy
             )  # a late or repeated event must not start an episode for a healthy plant
+        elif new is PlantStatus.healthy and await self._outdated(event):
+            return  # a late or repeated healthy event must not end the episode of a plant sick again
         if new is PlantStatus.healthy:
             if episode is not None:
-                for occ in await self.d.tasks.open_for_plant(event.plant_id):
-                    if (
-                        occ.kind is TaskKind.photo_request
-                        and (occ.source_ref or "") == f"episode:{episode.id}"
-                    ):
-                        await self.d.tasks.cancel(SYSTEM, occ.id, reason="episode_ended")
-                await self.s.end(episode, ProtocolState.completed)
+                await self._end_episode(episode)
             return
         critical = new is PlantStatus.critical
         if episode is None:
@@ -155,6 +163,23 @@ class Recovery:
         if critical and episode.data["rescue"] == RescueState.not_requested.value:
             episode.data["rescue"] = RescueState.requested.value
         await self.s.save(episode)
+
+    async def _outdated(self, event: ev.StatusChangedEvent) -> bool:
+        """The plant's current status was set at or after this event: the event is a replay of an earlier change."""
+        history = await self.d.health.status_history(event.plant_id)
+        return bool(history) and event.occurred_at <= max(
+            history[0].happened_at, history[0].recorded_at
+        )
+
+    async def _end_episode(self, episode: Protocol) -> None:
+        """The plant is healthy: cancel the episode's photo requests and complete it (rule 1)."""
+        for occ in await self.d.tasks.open_for_plant(episode.plant_id):
+            if (
+                occ.kind is TaskKind.photo_request
+                and (occ.source_ref or "") == f"episode:{episode.id}"
+            ):
+                await self.d.tasks.cancel(SYSTEM, occ.id, reason="episode_ended")
+        await self.s.end(episode, ProtocolState.completed)
 
     async def on_restored(self, plant_id: PlantId) -> None:
         plant = await self.d.inventory.plant(plant_id)
@@ -313,6 +338,10 @@ class Recovery:
         for proto in await self.s.protocols(kind=ProtocolKind.recovery, state=ProtocolState.active):
             plant = await self.d.inventory.plant(proto.plant_id)
             if plant.archived_at is not None or not await self._live(proto):
+                continue
+            if plant.status is PlantStatus.healthy:
+                # a row v1.0.0 left active on a healthy plant: end it, no request once healthy (rule 5)
+                await self._end_episode(proto)
                 continue
             data = proto.data
             if (
@@ -570,6 +599,7 @@ class Recovery:
         episode = await self.episode(plant.id)
         hold_until = episode.hold_in_place_until if episode else starts_on
         ctx = await self._context(plant.id, issue)
+        await self._remember_start(plant.id, source_ref, starts_on)
         for st in stages:
             out = self._decide(st, ctx, hold_until, starts_on)
             if out.kind is None:
@@ -592,6 +622,29 @@ class Recovery:
                 and ref.startswith(("plan:", "diagnosis:"))
             ):
                 await self.d.tasks.supersede(SYSTEM, occ.id)
+
+    async def _remember_start(self, plant_id: PlantId, ref: str, starts_on: date) -> None:
+        """Keep the plan's local start date with the episode: a later move of the household city must not
+        shift the dates of a plan that was dated when it was recorded (rule 3: dated from the record date)."""
+        proto = await self.active(plant_id)
+        if proto is None:
+            return
+        starts = dict(proto.data.get("plan_starts") or {})
+        if starts.get(ref) == starts_on.isoformat():
+            return
+        starts[ref] = starts_on.isoformat()
+        proto.data["plan_starts"] = starts
+        await self.s.save(proto)
+
+    async def _start_of(self, plant_id: PlantId, ref: str, fallback: date) -> date:
+        """The date the plan was staged with, else the one worked out now (a plan staged by an older version)."""
+        for proto in reversed(
+            await self.s.protocols(plant_id=plant_id, kind=ProtocolKind.recovery)
+        ):
+            kept = (proto.data.get("plan_starts") or {}).get(ref)
+            if kept is not None:
+                return date.fromisoformat(kept)
+        return fallback
 
     async def on_plan_recorded(self, event: ev.PlanRecordedEvent) -> None:
         if event.plan_kind is PlanKind.staged:
@@ -622,6 +675,14 @@ class Recovery:
             return SecondOpinion.model_validate(payload).revised_plan
         return StagedPlan.model_validate(payload)
 
+    @staticmethod
+    def _stressed(plant: Plant, content: DiagnosisContent) -> bool:
+        """A diagnosis stages its plan for a plant that is not healthy or whose diagnosis says so (rule 3)."""
+        return plant.status is not PlantStatus.healthy or content.suggested_status in (
+            PlantStatus.stressed,
+            PlantStatus.critical,
+        )
+
     async def on_diagnosis(self, plant: Plant, diagnosis_id: DiagnosisId) -> None:
         diagnosis = next(
             (x for x in await self.d.health.diagnoses(plant.id) if x.id == diagnosis_id), None
@@ -629,11 +690,7 @@ class Recovery:
         if diagnosis is None:
             return
         content = diagnosis.content
-        stressed = plant.status is not PlantStatus.healthy or content.suggested_status in (
-            PlantStatus.stressed,
-            PlantStatus.critical,
-        )
-        if not stressed:
+        if not self._stressed(plant, content):
             return
         stages = stages_of(content.staged_plan) if content.staged_plan else derive_stages(content)
         await self.stage_plan(
@@ -647,34 +704,46 @@ class Recovery:
 
     async def current_plan(self, plant_id: PlantId, lang: Language = EN) -> PlanView | None:
         plant = await self.d.inventory.plant(plant_id)
+        episode = await self.active(plant_id)
         entries = [
             e
             for e in await self.d.health.plans(
                 plant_id, kinds=(PlanKind.rescue, PlanKind.second_opinion)
             )
-            if e.payload is not None
+            if (
+                episode is None or e.recorded_at >= episode.started_at
+            )  # a closed episode's plan is not this one's
+            and e.payload is not None
             and (plan := self._plan_of(e.plan_kind, e.payload)) is not None
             and plan.stages
         ]
         diagnosis = await self.d.health.open_diagnosis(plant_id)
         issue = diagnosis.content.issue_key if diagnosis else None
-        if entries:
+        newer = (
+            diagnosis is not None
+            and bool(entries)
+            and diagnosis.recorded_at >= entries[0].recorded_at
+            and self._stressed(plant, diagnosis.content)
+        )  # a later diagnosis replaced the rescue steps (stage_plan), so its steps are the ones to tap
+        if entries and not newer:
             e = entries[0]
             plan = self._plan_of(e.plan_kind, e.payload)
             assert plan is not None and e.plan_kind is not None
             return await self._view(
                 plant, e.plan_kind, stages_of(plan), plan.standing_instructions,
-                await self.d.local(e.happened_at), f"plan:{e.id}", e.id, e.diagnosis_id, issue, lang,
+                await self._start_of(plant_id, f"plan:{e.id}", await self.d.local(e.happened_at)),
+                f"plan:{e.id}", e.id, e.diagnosis_id, issue, lang,
             )  # fmt: skip
-        episode = await self.active(plant_id)
-        if diagnosis is None or episode is None:
+        if diagnosis is None or (episode is None and not newer):
             return None
         content = diagnosis.content
         stages = stages_of(content.staged_plan) if content.staged_plan else derive_stages(content)
+        ref = f"diagnosis:{diagnosis.id}"
         return await self._view(
             plant, PlanKind.staged, stages,
             content.staged_plan.standing_instructions if content.staged_plan else None,
-            await self.d.local(diagnosis.recorded_at), f"diagnosis:{diagnosis.id}", None, diagnosis.id, issue, lang,
+            await self._start_of(plant_id, ref, await self.d.local(diagnosis.recorded_at)),
+            ref, None, diagnosis.id, issue, lang,
         )  # fmt: skip
 
     async def _view(
@@ -723,7 +792,11 @@ class Recovery:
         )
         steps = []
         for st, held, reason, key in rows:
-            shown = CARE.t(lang, key) if key is not None else next(translated)
+            shown = (
+                CARE.t(lang, key)
+                if key is not None
+                else cut_at_word(next(translated), k.PLAN_TEXT_MAX)  # section 1: at most 200
+            )
             steps.append(
                 PlanStepView(
                     day_offset=st.day_offset,
@@ -745,5 +818,7 @@ class Recovery:
             diagnosis_id=diagnosis_id,
             starts_on=starts_on,
             steps=tuple(steps),
-            standing_instructions=next(translated) if instructions is not None else None,
+            standing_instructions=cut_at_word(next(translated), k.PLAN_TEXT_MAX)
+            if instructions is not None
+            else None,
         )

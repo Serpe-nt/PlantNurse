@@ -21,7 +21,7 @@ from plantnurse.clock import Clock
 from plantnurse.domain.ai import SpeciesKnowledge, SpeciesProfile
 from plantnurse.domain.care_advisor import CareAdvisor
 from plantnurse.domain.engine import Engine, GuardedAdvice
-from plantnurse.domain.enums import CareOrigin, GrowthSeason
+from plantnurse.domain.enums import CareOrigin, GrowthSeason, PotSize
 from plantnurse.domain.errors import NotAvailable
 from plantnurse.domain.light_weather import Light, Weather
 from plantnurse.domain.services import (
@@ -124,14 +124,23 @@ def _evidence(line: Evidence) -> str:
     return f"- {kind}: {fence('evidence', 'user', line.summary, FENCE_CAPS['evidence'])}"
 
 
-def render_advice(advice: GuardedAdvice) -> list[str]:
+def pot_is_assumed(pot_size: PotSize, diameter_cm: float | None) -> bool:
+    """True when the technique's amount range rests on the assumed pot (care-advisor.md section 3 rule 1).
+
+    GuardedAdvice does not carry Technique.amount_is_estimate, so this reads the same plant facts the
+    technique does: with neither a diameter nor a size preset it assumes a pot, and the range is an estimate."""
+    return diameter_cm is None and pot_size is PotSize.unknown
+
+
+def render_advice(advice: GuardedAdvice, *, range_is_estimate: bool = False) -> list[str]:
     lines = ["Guarded advice (authoritative, never contradict it):"]
     lines.append(f"Allowed action: {advice.action.value}")
     if advice.amount_ml is not None:
         lines.append(f"Amount: {advice.amount_ml} ml")
     if advice.amount_range_ml is not None:
         low, high = advice.amount_range_ml
-        lines.append(f"Amount range for this pot: {low} to {high} ml")
+        label = " (estimate: the pot size is not known)" if range_is_estimate else ""
+        lines.append(f"Amount range for this pot: {low} to {high} ml{label}")
     if advice.technique:
         lines.append(f"Technique: {advice.technique}")
     if advice.check_kind is not None:
@@ -190,7 +199,12 @@ async def build_guard(ports: Ports, clock: Clock, plant: Plant) -> GuardContext:
     advice: GuardedAdvice | None = None
     try:
         advice = await ports.engine.guarded_advice(plant.id)
-        lines.extend(render_advice(advice))
+        lines.extend(
+            render_advice(
+                advice,
+                range_is_estimate=pot_is_assumed(plant.pot_size, plant.pot_diameter_cm),
+            )
+        )
     except NotAvailable:
         logger.warning("guarded advice not available", extra={"plant_id": int(plant.id)})
         lines.append(

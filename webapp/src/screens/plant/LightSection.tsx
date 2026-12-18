@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { BAND_LABEL, UNAVAILABLE_TEXT, unitDli } from '../../care/labels';
 import type { LightVerdictOut } from '../../care/types';
-import { num } from '../../charts/scale';
+import { num, numUnder } from '../../charts/scale';
 import { t } from '../../i18n';
 import { Link } from '../../shell/router';
 
@@ -21,7 +21,7 @@ export function LightSection({ light, plantId }: { light: LightVerdictOut; plant
             <p>
               {light.thresholds
                 ? t('light.seasonThresholds', {
-                    n: num(light.basis_dli),
+                    n: numUnder(light.basis_dli, [light.thresholds.survival, light.thresholds.good_growth]),
                     unit: unitDli(),
                     survival: num(light.thresholds.survival),
                     good: num(light.thresholds.good_growth),

@@ -1,7 +1,8 @@
 """Registers T51: the cache checks, the soft spend threshold and its admin notice.
 
 Everything here only watches the ledger. The checks run after each ledger write (an observer on the `Ledger`),
-the spend check also hourly and when the threshold setting changes, the ratio check also daily. Other
+the spend check also hourly and when the threshold setting changes, the ratio check also daily. Both watches
+read the household zone again after a settings change or a city change. Other
 packages' protocols (Household, AdminNotices) are looked up when a call is made: they register after ai does.
 """
 
@@ -65,6 +66,11 @@ def register(container: Container) -> None:
         if THRESHOLD_FIELD in event.fields:
             await spend.check()
 
+    async def location_changed(_event: ev.LocationChangedEvent) -> None:
+        # a city change can change the household zone, so both watches read it again
+        watch.forget_zone()
+        spend.forget_zone()
+
     async def notice(event: ev.SpendThresholdCrossedEvent) -> None:
         await container.get(AdminNotices).notice(
             f"spend_threshold:{event.month}",
@@ -79,4 +85,5 @@ def register(container: Container) -> None:
     container.jobs.add("ai.spend_check", Interval(SPEND_CHECK_EVERY_S), (), spend_check)
     container.jobs.add("ai.cache_watch", Daily(at=CACHE_WATCH_AT), (), cache_watch)
     container.events.subscribe(ev.SettingsChangedEvent, "ai.spend_settings", settings_changed)
+    container.events.subscribe(ev.LocationChangedEvent, "ai.watch_zone", location_changed)
     container.events.subscribe(ev.SpendThresholdCrossedEvent, "ai.spend_notice", notice)

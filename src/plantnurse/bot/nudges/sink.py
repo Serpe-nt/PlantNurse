@@ -20,7 +20,7 @@ from plantnurse.bot.ui.out import SendState
 from plantnurse.domain.actor import member_actor
 from plantnurse.domain.bot_framework import View
 from plantnurse.domain.enums import DeliveryReason, NudgeKind
-from plantnurse.domain.errors import ValidationFailed
+from plantnurse.domain.errors import NotFound, ValidationFailed
 from plantnurse.domain.ids import OccurrenceId
 from plantnurse.domain.nudges import (
     CadenceQuestion,
@@ -149,8 +149,14 @@ class BotNudgeSink:
                     )
                 )
                 content = nudge.content
-                if isinstance(content, UrgentAlertContent) and nudge.plant_id is not None:
-                    await deps.message_map.record(chat_id, result.message_id, nudge.plant_id)
+                if isinstance(content, UrgentAlertContent):
+                    # the subject plant is plant_ids[0]; nudge.plant_id is None on a multi-plant alert
+                    try:
+                        await deps.message_map.record(
+                            chat_id, result.message_id, content.plant_ids[0]
+                        )
+                    except NotFound:  # the subject plant was purged since the alert was raised
+                        logger.info("alert not mapped", extra={"nudge_id": int(nudge.id)})
                 continue
             if result.state is SendState.uncertain or result.error in {
                 "network",

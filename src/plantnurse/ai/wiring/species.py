@@ -70,8 +70,9 @@ def register(container: Container) -> None:
 async def sweep_missing_profiles(species: SqlSpeciesKnowledge, container: Container) -> int:
     """An outage at species-set time stores nothing (ai-routes.md SpeciesKnowledge rule 8) and the outbox
     gives up after minutes, so this sweep is the 'next call': every key a live plant uses that has no stored
-    profile gets get_or_create. It stops at the first unstored fallback (the API is still down: one probe per
-    sweep, not one failed call per key). Returns how many profiles it stored."""
+    profile gets get_or_create. It stops at the first outage (the API is still down: one probe per sweep, not
+    one failed call per key) but goes on past a key the service refuses or rejects, which would otherwise starve
+    every later key on every run. Returns how many profiles it stored."""
     if not container.has(Inventory):
         return 0
     plants = await container.get(Inventory).plants()
@@ -79,7 +80,9 @@ async def sweep_missing_profiles(species: SqlSpeciesKnowledge, container: Contai
     for key in sorted({p.species_key for p in plants if p.species_key}):
         if await species.get(key) is not None or await species.resolve(str(key)) == GENERIC_KEY:
             continue
-        if (await species.get_or_create(str(key))).profile_id is None:
+        profile, outage = await species.ensure(str(key))
+        if outage:
             break
-        stored += 1
+        if profile.profile_id is not None:
+            stored += 1
     return stored

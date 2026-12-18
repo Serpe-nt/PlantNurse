@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -239,6 +239,8 @@ async def test_an_upgraded_plant_stays_check_first_until_its_second_watering(
 
 async def test_feeding_rules(bare_world: EngineWorld) -> None:
     w = bare_world
+    # a growing month: the dark months hold all feeding (care-rules.md section 7 rule 7)
+    w.clock.set(datetime(2027, 6, 10, 5, 0, tzinfo=UTC))
     healthy = await w.new_plant()
     assert (await w.engine.guarded_advice(healthy)).feed is FeedAdvice.full
     crit = await w.new_plant(status=PlantStatus.critical)

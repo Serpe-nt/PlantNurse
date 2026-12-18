@@ -96,7 +96,6 @@ SOURCES: list[Callable[[EngineWorld, PlantId], Awaitable[None]]] = [
     _status,
     _next_day,
     _hours_later,
-    _profile,
     _decision,
 ]
 
@@ -111,6 +110,18 @@ async def test_the_next_call_sees_each_change(
     before = await same(w, pid)
     assert before.action is DecisionAction.water
     await change(w, pid)
+    after = await same(w, pid)
+    assert after != before
+
+
+async def test_a_changed_profile_is_seen_by_the_next_call(bare_world: EngineWorld) -> None:
+    # No ready reading here: beside one the advice carries no estimate, which is all a profile
+    # change reaches, so the arrangement is the estimate alone.
+    w = bare_world
+    pid = await past_calibration(w)
+    before = await same(w, pid)
+    assert before.estimates
+    await _profile(w, pid)
     after = await same(w, pid)
     assert after != before
 

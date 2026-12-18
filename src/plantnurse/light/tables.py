@@ -20,7 +20,7 @@ from plantnurse.light.frame import (
     validate_position,
 )
 from plantnurse.light.glazing import beam_transmittance, diffuse_transmittance
-from plantnurse.light.keys import plant_hash, room_hash, table_key
+from plantnurse.light.keys import plant_hash, room_hash, table_key, to_mm
 from plantnurse.light.reflection import SplitFlux, reflected_irradiance, split_flux_coefficients
 from plantnurse.light.viewfactor import diffuse_areas, window_view_factors
 from plantnurse.light.visibility import (
@@ -201,7 +201,7 @@ def canopy_samples(room: Room, position: PlantPosition, dominant: int) -> Arr:
     """Canopy sample points: 1 (width < 0.3), 3 (< 0.6: centre and +/- width/3 along the dominant
     window's wall) or 5 (centre and +/- width/3 along both room axes); all at canopy height."""
     x, y, z = position.x_m, position.y_m, position.canopy_height_m
-    w = round(position.canopy_width_m * 1000) / 1000  # the mm the cache key uses (2.11 rule 1)
+    w = to_mm(position.canopy_width_m) / 1000  # the mm the cache key uses (2.11 rule 1)
     off = w / C.CANOPY_SPREAD_DIVISOR
     if w < C.CANOPY_ONE_SAMPLE_BELOW_M:
         pts = [(x, y)]

@@ -196,6 +196,15 @@ class BotRuntime:
             lock = self._nav_locks[chat_id] = asyncio.Lock()
         return lock
 
+    async def may_refuse(self, user_id: int) -> bool:
+        """True once per household-local day for a stranger (and notes it); False for repeat refusals."""
+        tz = ZoneInfo(await self.deps().household.time_zone())
+        today = self.clock.now().astimezone(tz).date()
+        if self.refused.get(user_id) == today:
+            return False
+        self.refused[user_id] = today
+        return True
+
     def busy(self) -> bool:
         return self.inflight > 0 or self.out.busy() or self.albums.pending()
 

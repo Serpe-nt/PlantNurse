@@ -15,6 +15,7 @@ from plantnurse.i18n import Catalog, Entry
 _EN: dict[str, Entry] = {
     # lines and notices
     "line.back_to_list": "← Back to the list",
+    "line.gone": "That item no longer exists.",
     "line.too_late_undo": "Too late to undo. The admin can still correct it.",
     "line.already_undone": "That was already undone.",
     "line.undone": "Undone.",
@@ -170,6 +171,8 @@ _EN: dict[str, Entry] = {
     "photo.failed": "The photo is saved, but I could not compare it just now. No status was changed.",
     "stale.changed": "The advice has changed: {action}.",
     "sheet.no_longer": "This one is no longer needed.",
+    "sheet.snoozed": "😴 Put off until {date}. You can still do it now.",
+    "sheet.asked": "👉 Looking for: {label}",
     "sheet.claim": "🙋 {who} is on it",
     "sheet.claim_unconfirmed": "🙋 {who} is on it, not confirmed",
     "sheet.watering_due": "💧 A watering is due today. Tap Watered once you have done it.",
@@ -238,6 +241,7 @@ _EN: dict[str, Entry] = {
 
 _UK: dict[str, Entry] = {
     "line.back_to_list": "← Назад до списку",
+    "line.gone": "Цього вже немає.",
     "line.too_late_undo": "Скасувати вже пізно. Виправити це все ще може адміністратор.",
     "line.already_undone": "Це вже скасовано.",
     "line.undone": "Скасовано.",
@@ -395,6 +399,8 @@ _UK: dict[str, Entry] = {
     "photo.failed": "Фото збережено, але зараз порівняти його не вдалося. Статус не змінено.",
     "stale.changed": "Порада змінилася: {action}.",
     "sheet.no_longer": "Це вже не потрібно.",
+    "sheet.snoozed": "😴 Відкладено на {date}. Зробити можна й зараз.",
+    "sheet.asked": "👉 Очікуємо: {label}",
     "sheet.claim": "🙋 Цим займається: {who}",
     "sheet.claim_unconfirmed": "🙋 Взято на себе ({who}), не підтверджено",
     "sheet.watering_due": "💧 Сьогодні потрібен полив. Натисніть «Полито» після поливу.",

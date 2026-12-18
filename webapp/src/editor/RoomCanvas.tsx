@@ -51,6 +51,12 @@ export function RoomCanvas({ room, editable, selection, onSelect, onDrag, onDrag
   const pointers = useRef(new Map<number, Pointer>());
   const gesture = useRef<Gesture | null>(null);
 
+  // Not editable any more (a save began): a drag in progress ends without a change, so no stale base is committed.
+  useEffect(() => {
+    const g = gesture.current;
+    if (!editable && g && (g.kind === 'window' || g.kind === 'plant')) gesture.current = null;
+  }, [editable]);
+
   useEffect(() => {
     const element = svg.current;
     if (!element || typeof ResizeObserver === 'undefined') return undefined;

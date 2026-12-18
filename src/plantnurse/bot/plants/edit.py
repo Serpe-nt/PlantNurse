@@ -9,7 +9,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from plantnurse.bot.plants.callbacks import EdCb
-from plantnurse.bot.plants.common import FlowStore, clear_flow, make_router
+from plantnurse.bot.plants.common import FlowStore, clear_flow, make_router, typed_name
 from plantnurse.bot.plants.constants import NAME_MAX
 from plantnurse.bot.plants.copy import COPY
 from plantnurse.bot.plants.lazy import intake_button
@@ -291,7 +291,7 @@ def build_router() -> Any:
         state: FSMContext,
     ) -> None:
         plant_id = await _plant_of(nav, state)
-        name = (message.text or "").strip()
+        name = typed_name(message.text)
         if plant_id is None or not name:
             await nav.refresh(notice=COPY.t(ctx.lang, "line.unknown_name"))
             return
@@ -313,7 +313,7 @@ def build_router() -> Any:
         state: FSMContext,
     ) -> None:
         plant_id = await _plant_of(nav, state)
-        name = (message.text or "").strip()
+        name = typed_name(message.text)
         if plant_id is None or not name:
             await nav.refresh(notice=COPY.t(ctx.lang, "line.unknown_name"))
             return

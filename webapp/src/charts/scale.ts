@@ -17,6 +17,13 @@ export const LAYOUT: Layout = { width: 320, height: 200, left: 30, right: 6, top
 export const rounded = (value: number): number => Number(value.toFixed(value < 1 ? 2 : 1));
 export const num = (value: number): string => fmtNum(rounded(value));
 
+/** Like num, but a value under a limit never prints as that limit: it rounds down instead (5.96 under 6 reads 5.9). */
+export function numUnder(value: number, limits: readonly number[]): string {
+  const places = value < 1 ? 2 : 1;
+  const shy = limits.some((limit) => value < limit && rounded(value) >= limit);
+  return fmtNum(shy ? Math.floor(value * 10 ** places) / 10 ** places : rounded(value));
+}
+
 /** The scale top as is (0.05, 0.25): niceMax steps are exact, so the label must not round them. */
 export const axisNum = (max: number): string => fmtNum(Number(max.toPrecision(6)));
 

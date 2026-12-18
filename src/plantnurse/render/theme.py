@@ -101,10 +101,25 @@ UNREVIEWED_FOOTER: Final = copy.estimate(Language.en, copy.t(Language.en, "foote
 DEFAULT_HEIGHT_FOOTER: Final = copy.estimate(Language.en, copy.t(Language.en, "footer.height"))
 
 
+def _linear(v: int) -> float:
+    s = v / 255
+    return s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4
+
+
+def _luminance(c: Color) -> float:
+    """WCAG relative luminance."""
+    return 0.2126 * _linear(c[0]) + 0.7152 * _linear(c[1]) + 0.0722 * _linear(c[2])
+
+
+def contrast_ratio(a: Color, b: Color) -> float:
+    """WCAG contrast ratio of two colours, 1 to 21."""
+    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
 def on_color(fill: Color) -> Color:
-    """Text colour that reads on a fill: dark on light fills, white on dark ones."""
-    luma = 0.299 * fill[0] + 0.587 * fill[1] + 0.114 * fill[2]
-    return BLACK if luma > 150 else WHITE
+    """Text colour that reads on a fill: whichever of dark and white has the higher WCAG contrast."""
+    return BLACK if contrast_ratio(BLACK, fill) >= contrast_ratio(WHITE, fill) else WHITE
 
 
 def short_date(day: date, lang: Language = Language.en) -> str:

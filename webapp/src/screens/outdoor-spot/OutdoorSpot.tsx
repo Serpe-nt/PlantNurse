@@ -1,5 +1,5 @@
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, ConflictError, describeError } from '../../api/client';
 import { getMe, useResource, type MeOut } from '../../api';
 import { Choice } from '../../editor/Choice';
@@ -42,6 +42,11 @@ function SpotScreen({ me, first }: { me: MeOut; first: OutdoorSpotOut }): JSX.El
   const [current, setCurrent] = useState(first);
   const [resets, setResets] = useState(0);
   const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  // A conflict remounts the form, which takes the focused Save button with it: the notice takes the focus.
+  useEffect(() => {
+    if (resets > 0) noticeRef.current?.focus();
+  }, [resets]);
   return (
     <>
       <h2>{current.room_name}</h2>
@@ -51,7 +56,7 @@ function SpotScreen({ me, first }: { me: MeOut; first: OutdoorSpotOut }): JSX.El
         </p>
       )}
       {notice && (
-        <p class={notice.error ? 'error' : 'ok'} role={notice.error ? 'alert' : 'status'}>
+        <p ref={noticeRef} tabIndex={-1} class={notice.error ? 'error' : 'ok'} role={notice.error ? 'alert' : 'status'}>
           {notice.text}
         </p>
       )}

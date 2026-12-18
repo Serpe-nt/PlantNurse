@@ -164,7 +164,7 @@ class LightService:
         if state is None:
             raise NotAvailable(UnavailableReason.not_computed)
         if ctx.plant.archived_at is not None:
-            found = await self.profiles.stored(ctx.geo, ctx.location, state)
+            found = await self.profiles.stored_latest(ctx.geo, ctx.location)
             if found is None:
                 raise NotAvailable(UnavailableReason.not_computed)
             return found, state
@@ -432,7 +432,7 @@ class LightService:
         if geo is None:
             return days, None
         if ctx.plant.archived_at is not None:  # rule 22: archived plants compute nothing new
-            found = await self.profiles.stored(geo, ctx.location, state)
+            found = await self.profiles.stored_latest(geo, ctx.location)
             return days, None if found is None else found.by_month[month].exceedance
         profile = await self.profiles.profile(
             geo, ctx.location, state, plant_id=ctx.plant.id, room_id=room.id

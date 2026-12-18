@@ -29,6 +29,7 @@ class ChatStore:
         self._c = container
         self._handle = container.state_for("bot")
         self._clock = container.clock
+        self._choosing: set[int] = set()  # members whose photo choice is being served right now
 
     async def _get(self, key: str) -> dict[str, Any] | None:
         async with self._c.db.session() as session:
@@ -84,6 +85,16 @@ class ChatStore:
 
     async def clear_photo(self, member_id: MemberId) -> None:
         await self._delete(f"{PHOTO_KEY}{int(member_id)}")
+
+    def begin_photo_choice(self, member_id: MemberId) -> bool:
+        """Claim the member's waiting photo for one tap; False while another tap holds it."""
+        if int(member_id) in self._choosing:
+            return False
+        self._choosing.add(int(member_id))
+        return True
+
+    def end_photo_choice(self, member_id: MemberId) -> None:
+        self._choosing.discard(int(member_id))
 
     # -- cleaning up (the member_removed and plant_purged subscribers; repeats do nothing more) --
     async def purge_member(self, member_id: MemberId) -> None:

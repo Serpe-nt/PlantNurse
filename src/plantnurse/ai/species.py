@@ -34,7 +34,13 @@ from plantnurse.domain.actor import Actor
 from plantnurse.domain.ai import ProfileFlagCode, SpeciesProfile, SpeciesProfileOutput
 from plantnurse.domain.canonical import canonical_json
 from plantnurse.domain.enums import ActorKind, Route
-from plantnurse.domain.errors import AIError, PermissionDenied, Refused, ValidationFailed
+from plantnurse.domain.errors import (
+    AIError,
+    AIUnavailable,
+    PermissionDenied,
+    Refused,
+    ValidationFailed,
+)
 from plantnurse.domain.events import SpeciesProfileChangedEvent
 from plantnurse.domain.ids import ProfileId, SpeciesKey
 from plantnurse.events import Event, TxSource
@@ -57,9 +63,10 @@ type Reason = Literal["generated", "regenerated", "seed_loaded"]
 
 
 def _fold_char(ch: str) -> str:
-    """A Latin letter without its accent; any other character unchanged (a non-Latin base keeps its mark).
+    """A Latin letter without its accent; any other letter unchanged.
     Only letters fold. Any other character (a symbol such as the trademark or numero sign, a superscript digit)
-    is a separator, as it is in the tokens; it never becomes letters or digits. A mark and the hyphen stay."""
+    is a separator, as it is in the tokens; it never becomes letters or digits. A mark and the hyphen stay
+    (`normalise` drops the marks first)."""
     if ch != "-" and unicodedata.category(ch)[0] not in "LM":
         return " "
     decomposed = unicodedata.normalize("NFKD", ch)
@@ -74,7 +81,13 @@ def normalise(name: str) -> str:
     # NFC first: a decomposed letter (i + U+0308) must be one Cyrillic letter when the apostrophe rule looks at it
     composed = unicodedata.normalize("NFC", name)
     text = _QUOTED.sub(" ", _WORD_APOSTROPHE.sub("", composed).replace("\u00d7", " "))
-    text = "".join(_fold_char(c) for c in unicodedata.normalize("NFC", text)).casefold()
+    # a mark left after NFC (a stress mark: no precomposed letter) is not part of the word's letters: it is
+    # dropped, so it neither splits the word nor makes a second key for it
+    text = "".join(
+        _fold_char(c)
+        for c in unicodedata.normalize("NFC", text)
+        if unicodedata.category(c)[0] != "M"
+    ).casefold()
     tokens = [t for t in _TOKEN.findall(text) if t != "x"]
     if not tokens:
         return ""
@@ -121,33 +134,43 @@ class SqlSpeciesKnowledge:
         genus, _, rest = key.partition(" ")
         if key in synonyms:
             return SpeciesKey(synonyms[key])
-        return SpeciesKey(f"{synonyms[genus]} {rest}".strip() if genus in synonyms else key)
+        if genus not in synonyms:
+            return SpeciesKey(key)
+        # a longer synonym can push the key past the 64 characters of a SpeciesKey: cut it as normalise does
+        return SpeciesKey(f"{synonyms[genus]} {rest}".strip()[:64].rstrip("- "))
 
     async def get(self, species_key: SpeciesKey) -> SpeciesProfile | None:
         return await self._current(self._seed.profile_key(str(species_key)))
 
     async def get_or_create(self, name: str) -> SpeciesProfile:
+        return (await self.ensure(name))[0]
+
+    async def ensure(self, name: str) -> tuple[SpeciesProfile, bool]:
+        """`get_or_create` and whether the service was down (AIUnavailable). The retry sweep stops on an
+        outage but goes on past a key the service refuses or rejects every time."""
         key = await self.resolve(name)
         if key is None:
             raise ValidationFailed("name", "empty")
         if key == schema.GENERIC_KEY:
-            return self.generic_profile()  # no reliable genus: no call
+            return self.generic_profile(), False  # no reliable genus: no call
         profile_key = self._seed.profile_key(key)
         if (found := await self._current(profile_key)) is not None:
-            return found
+            return found, False
         async with self._locks[profile_key]:  # concurrent callers make one API call
             if (found := await self._current(profile_key)) is not None:
-                return found
+                return found, False
             seed = self._seed.row_for(profile_key)
             try:
-                return await self._generate(profile_key, seed)
+                return await self._generate(profile_key, seed), False
             except (
                 AIError
             ) as exc:  # unavailable or rejected: nothing stored, the next call tries again
                 logger.warning(
                     "species profile not generated", extra={"error_type": type(exc).__name__}
                 )
-                return schema.fallback_profile(profile_key, seed, "generation_failed")
+                return schema.fallback_profile(profile_key, seed, "generation_failed"), isinstance(
+                    exc, AIUnavailable
+                )
 
     async def regenerate_with_note(self, name: str, note: str, actor: Actor) -> SpeciesProfile:
         """The only regeneration entry point: admin only, the note fenced and capped, a new version."""

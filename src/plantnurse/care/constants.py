@@ -26,6 +26,9 @@ DIAGNOSIS_DISMISSAL_HOLD_DAYS = (
     90  # owner decision 2026-12-13: a dismissed diagnosis-noticed risk stays closed this long
 )
 DISMISSAL_REASON_MAX = 200  # domain.md section 6: risk dismissal reason limit
+PLAN_TEXT_MAX = (
+    200  # care-advisor.md section 1: no advisor text is longer; model plan wording is cut to it
+)
 OUTGROWN_POT_RATIO = (
     3.0  # owner choice 2026-12-13: plant height above this multiple of the pot diameter
 )

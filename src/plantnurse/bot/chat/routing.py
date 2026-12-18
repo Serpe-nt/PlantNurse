@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from collections.abc import Sequence
 from typing import Any
@@ -102,7 +103,8 @@ async def answer_about(
         attachment_id=attachment_id,
     )
     if not served and plant_id is not None and await store.active(actor.member_id) == plant_id:
-        await store.clear_active(actor.member_id)
+        # only a plant that is gone or archived is forgotten; a vanished photo is not the plant's fault
+        await active_plant(store, deps, actor.member_id)
 
 
 def pick_view(plants: Sequence[Plant], page: int, *, general: bool, lang: Language) -> View:
@@ -176,16 +178,21 @@ def text_fallback(store: ChatStore) -> Any:
         stash = await store.photo(member)
         if stash and stash.get("awaiting") and is_fresh(stash, deps.clock.now()):
             await store.clear_photo(member)  # the text is the question about the photo
+            plant_id = PlantId(int(stash["plant_id"]))
+            attachment_id: AttachmentId | None = None
+            with contextlib.suppress(NotFound):  # a deleted photo: the question still stands
+                photo = await deps.photos.attachment(AttachmentId(int(stash["attachment_id"])))
+                attachment_id = photo.id
             await answer_about(
                 deps=deps,
                 out=out,
                 store=store,
                 actor=actor,
                 chat_id=chat_id,
-                plant_id=PlantId(int(stash["plant_id"])),
+                plant_id=plant_id,
                 text=text,
                 lang=lang,
-                attachment_id=AttachmentId(int(stash["attachment_id"])),
+                attachment_id=attachment_id,
             )
             return True
         active = await active_plant(store, deps, member)

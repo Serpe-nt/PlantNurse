@@ -186,6 +186,7 @@ _EN: dict[str, Entry] = {
     "card.do_not": "<b>What not to do</b>",
     "card.follow_up": "📌 Check again on {date}: {what}",
     "card.cancel_follow": "Cancel the follow-up",
+    "card.not_saved": "Not saved: the plant changed while this was written, so there is no follow-up.",
     "card.rescue": "🛟 Rescue plan",
     "plan.head": "🛟 <b>{name}</b> · {kind}",
     "plan.kind.rescue": "rescue plan",
@@ -216,6 +217,8 @@ _EN: dict[str, Entry] = {
     "so.unavailable": "A second opinion is not available right now.",
     "so.plan_pending": "The revised plan is being prepared; you will see it under Rescue plan.",
     "so.not_applied": "Not saved: the plant changed while this was written, so its plan is unchanged.",
+    "so.no_diagnosis": "There was no earlier diagnosis to check, so this is a fresh look.",
+    "so.not_delivered": "The second opinion is saved in the plant's history, but Telegram did not confirm it arrived. If you do not see it above, tap Second opinion again: it will be shown from the history, at no cost.",
     # chores
     "chores.gone": "That plant is no longer here.",
     "chores.not_a_chore": "That chore cannot be changed.",
@@ -534,6 +537,7 @@ _UK: dict[str, Entry] = {
     "card.do_not": "<b>Чого не робити</b>",
     "card.follow_up": "📌 Перевірити ще раз ({date}): {what}",
     "card.cancel_follow": "Скасувати повторну перевірку",
+    "card.not_saved": "Не збережено: рослина змінилася, поки це готувалося, тож повторної перевірки не буде.",
     "card.rescue": "🛟 План порятунку",
     "plan.head": "🛟 <b>{name}</b> · {kind}",
     "plan.kind.rescue": "план порятунку",
@@ -564,6 +568,8 @@ _UK: dict[str, Entry] = {
     "so.unavailable": "Друга думка зараз недоступна.",
     "so.plan_pending": "Переглянутий план готується; ви побачите його в розділі «План порятунку».",
     "so.not_applied": "Не збережено: рослина змінилася, поки це готувалося, тож її план залишився без змін.",
+    "so.no_diagnosis": "Раніше діагнозу не було, тож це свіжий погляд.",
+    "so.not_delivered": "Другу думку збережено в історії рослини, але не вдалося підтвердити, що вона дійшла. Якщо ви її не бачите вище, натисніть «Друга думка» ще раз: її покажуть з історії, безкоштовно.",
     # chores
     "chores.gone": "Цієї рослини вже немає.",
     "chores.not_a_chore": "Цю справу змінити не можна.",

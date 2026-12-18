@@ -169,12 +169,19 @@ def build_decision(
         extra = extra[: k.EXTRA_TASKS_MAX]
         clamps.append("extra_tasks")
     amount = proposal.amount_ml if action is DecisionAction.water else None
-    if amount is not None and advice.amount_range_ml is not None:
-        low_ml, high_ml = advice.amount_range_ml
-        lo, hi = round(k.AMOUNT_RANGE_SHARE[0] * low_ml), round(k.AMOUNT_RANGE_SHARE[1] * high_ml)
-        if not lo <= amount <= hi:
-            amount = min(hi, max(lo, amount))
+    if amount is not None:
+        if advice.amount_range_ml is None:
+            # bark, reservoir and water culture give a method with no amount (care-advisor.md rules
+            # 6-8): a model-proposed amount has no range to be clamped to, so it is dropped
+            amount = None
             clamps.append("amount_ml")
+        else:
+            low_ml, high_ml = advice.amount_range_ml
+            lo = round(k.AMOUNT_RANGE_SHARE[0] * low_ml)
+            hi = round(k.AMOUNT_RANGE_SHARE[1] * high_ml)
+            if not lo <= amount <= hi:
+                amount = min(hi, max(lo, amount))
+                clamps.append("amount_ml")
     decision = Decision(
         id=DecisionId(0),
         plant_id=advice.plant_id,

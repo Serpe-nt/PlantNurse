@@ -8,8 +8,9 @@ is deterministic for a ledger.
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_FLOOR, Decimal
 from typing import Final
+from zoneinfo import ZoneInfo
 
 from plantnurse.domain.ai import LedgerQueries, LocalDateRange, MonthRef, TokenTotals
 
@@ -18,6 +19,14 @@ TOP_CALLS: Final = 10  # the brief: the ten most expensive calls
 
 def usd(micros: int) -> str:
     return f"${Decimal(micros) / Decimal(1_000_000):.6f}"
+
+
+def _ratio(ratio: float, flagged: bool) -> str:
+    """The read ratio to three places. A flagged ratio is cut down, never rounded up, so the line can never
+    show a value at or above the minimum printed beside it."""
+    if not flagged:
+        return f"{ratio:.3f}"
+    return f"{Decimal(repr(ratio)).quantize(Decimal('0.001'), rounding=ROUND_FLOOR)}"
 
 
 def _tokens(t: TokenTotals) -> str:
@@ -56,7 +65,7 @@ async def _month(q: LedgerQueries, month: MonthRef) -> list[str]:
         )
         lines.append(
             f"{r.route.value}: calls {r.calls}  read {r.cache_read_tokens} of {r.prompt_tokens}  "
-            f"ratio {r.read_ratio:.3f}  {beside}"
+            f"ratio {_ratio(r.read_ratio, bool(warning and warning.flagged))}  {beside}"
         )
     lines.append("-- router stages")
     lines += [f"stage {int(s.stage)}: {s.count}" for s in await q.router_stage_counts(month)]
@@ -85,8 +94,9 @@ async def render_report(q: LedgerQueries, start: date, end: date, zone: str) -> 
     top = await q.most_expensive_calls(
         LocalDateRange(start=start, end=end, time_zone=zone), TOP_CALLS
     )
+    local = ZoneInfo(zone)  # stored UTC, shown in the household zone the range was filtered by
     lines += [
-        f"#{int(c.ai_call_id)} {c.started_at.isoformat()} {c.route.value} / {c.served_model}  "
+        f"#{int(c.ai_call_id)} {c.started_at.astimezone(local).isoformat()} {c.route.value} / {c.served_model}  "
         f"plant {'-' if c.plant_id is None else int(c.plant_id)}  in {c.input_tokens}  out {c.output_tokens}  "
         f"cost {usd(c.cost_micros)}"
         for c in top

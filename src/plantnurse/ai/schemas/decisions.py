@@ -50,7 +50,7 @@ def clamp_decision() -> Postprocess:
         reason = clamps.text("reason", parsed.reason, REASON_CHARS)
         question = (
             None
-            if parsed.question is None
+            if parsed.question is None or not parsed.question.strip()  # a blank question is none
             else clamps.text("question", parsed.question, QUESTION_CHARS)
         )
         due = clamps.number("due_in_days", parsed.due_in_days, *DUE_IN_DAYS)

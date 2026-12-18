@@ -87,7 +87,7 @@ class WeatherService:
         self._client = client
         self.sun = SunPositions(db, clock)
         self._sync_lock = asyncio.Lock()
-        self._means: dict[tuple[int, int], tuple[float | None, ...]] = {}
+        self._means: dict[tuple[int, int, str], tuple[float | None, ...]] = {}
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -216,7 +216,7 @@ class WeatherService:
             rows = await store.hourly_rows(
                 session, location.id, ends[0] - rules.HOUR, ends[-1], forecast=None
             )
-            means = await self._archive_means(session, location.id)
+            means = await self._archive_means(session, location.id, location.time_zone)
         by_end = {h.hour_end: h for h in rows}
         if any(e not in by_end for e in ends):
             raise NotAvailable(UnavailableReason.not_computed)
@@ -233,7 +233,7 @@ class WeatherService:
     async def dark_months(self) -> tuple[int, ...]:
         location = await self._location()
         async with self._db.session() as session:
-            means = await self._archive_means(session, location.id)
+            means = await self._archive_means(session, location.id, location.time_zone)
         if means is None:
             raise NotAvailable(UnavailableReason.not_computed)
         return rules.dark_months(means, DEFAULTS.dark_month_fraction)
@@ -254,15 +254,17 @@ class WeatherService:
         )
 
     async def _archive_means(
-        self, session: AsyncSession, location_id: int
+        self, session: AsyncSession, location_id: int, time_zone: str
     ) -> tuple[float | None, ...] | None:
         """Mean daily global radiation per calendar month, or None until the archive is complete."""
         held = await store.archive_years_held(session, location_id)
         if len(held) < C.ARCHIVE_YEARS:
             return None
-        key = (location_id, held[-1])
+        key = (location_id, held[-1], time_zone)
         if key not in self._means:
-            self._means[key] = await store.archive_monthly_mean_daily_ghi(session, location_id)
+            self._means[key] = await store.archive_monthly_mean_daily_ghi(
+                session, location_id, time_zone
+            )
         return self._means[key]
 
     # --- outdoor alerts ----------------------------------------------------------------------

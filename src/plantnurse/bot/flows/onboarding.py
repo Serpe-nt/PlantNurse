@@ -176,9 +176,14 @@ async def checklist_lines(container: Container, ctx: ScreenContext) -> tuple[str
         missing.append(COPY.t(lang, "onb.todo.members"))
     if not missing:
         return ()
-    # /start opens the guide only while a city, room or plant is missing (see start_screen)
-    opens_guide = not (status.has_location and status.has_room and status.has_plant)
-    guide = COPY.t(lang, "onb.guide") if opens_guide and not progress.get("done") else ""
+    # /start opens the guide only at a city, room or plant step that is missing and not skipped
+    skipped = set(progress.get("skipped", ()))
+    open_steps = (
+        (not status.has_location and Step.city not in skipped)
+        or (not status.has_room and Step.room not in skipped)
+        or (not status.has_plant and Step.plant not in skipped)
+    )
+    guide = COPY.t(lang, "onb.guide") if open_steps and not progress.get("done") else ""
     return (
         COPY.t(
             lang, "onb.todo", missing=COPY.t(lang, "onb.todo_joiner").join(missing), guide=guide

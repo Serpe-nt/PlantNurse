@@ -1,10 +1,22 @@
 import type { ComponentChildren, JSX } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 import { ApiError, describeError } from '../api/client';
 import { t } from '../i18n';
 
+/** When "Try again" was last pressed: the Loading that replaces the error then takes the focus it lost. */
+let retriedAt = Number.NEGATIVE_INFINITY;
+const RETRY_FOCUS_WINDOW_MS = 1000;
+
 export function Loading({ label }: { label?: string }): JSX.Element {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (Date.now() - retriedAt < RETRY_FOCUS_WINDOW_MS) {
+      retriedAt = Number.NEGATIVE_INFINITY;
+      ref.current?.focus({ preventScroll: true });
+    }
+  }, []);
   return (
-    <div class="state" role="status" aria-live="polite">
+    <div class="state" role="status" aria-live="polite" tabIndex={-1} ref={ref}>
       <span class="spinner" aria-hidden="true" />
       <p class="state-hint">{label ?? t('ui.loading')}…</p>
     </div>
@@ -39,7 +51,14 @@ export function ErrorState({ error, onRetry }: ErrorProps): JSX.Element {
     <div class="state" role="alert">
       <p class="state-title">{describeError(error)}</p>
       {onRetry && !final && (
-        <button type="button" class="button" onClick={onRetry}>
+        <button
+          type="button"
+          class="button"
+          onClick={() => {
+            retriedAt = Date.now();
+            onRetry();
+          }}
+        >
           {t('ui.tryAgain')}
         </button>
       )}

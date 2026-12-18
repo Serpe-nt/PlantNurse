@@ -192,10 +192,14 @@ def feed_verdict(
     status: PlantStatus,
     dormant: bool,
     diagnosis: Diagnosis | None,
+    dark: bool = False,
 ) -> FeedVerdict:
-    """care-rules.md section 4 rule 8."""
+    """care-rules.md section 4 rule 8, and section 7 rule 7: no feeding in the dark months."""
     restricted = status in TROUBLE_STATUSES or dormant
     if not restricted:
+        # a reservoir plant gets its nutrients with a refill (rule 8 (b)), so the dark months change nothing
+        if dark and medium is not GrowingMedium.clay_pebbles_reservoir:
+            return FeedVerdict(FeedAdvice.held, "feed.dark")
         return FeedVerdict(FeedAdvice.full, None)
     if diagnosis is not None:  # rule 8 (a) applies to every medium, reservoirs included
         content = diagnosis.content

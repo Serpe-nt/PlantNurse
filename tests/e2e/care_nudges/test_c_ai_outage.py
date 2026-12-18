@@ -63,7 +63,8 @@ async def test_c_ai_outage_during_evaluation(
             advice = await engine.guarded_advice(plant)
             # the fallback passes the guards: no watering advice for a plant the guards hold back
             if decision.action is DecisionAction.water:
-                assert advice.holds == () and key == "monstera"
+                assert key == "monstera"
+                assert not any(h.kind == "water" for h in advice.holds)
             if key in ("fern", "unknown_plant"):
                 assert decision.action is DecisionAction.check_first
                 assert advice.action is DecisionAction.check_first

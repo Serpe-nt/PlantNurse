@@ -39,5 +39,5 @@ DERIVED_EDGE_PX = MappingProxyType(  # long edge of each derived copy; never ups
     }
 )
 PHOTO_DERIVED_DIR = "derived"  # photos/derived/ holds regenerable copies; backups skip it
-MAX_IMAGE_PIXELS = 40_000_000  # intake refuses a bigger picture before decoding it
+MAX_IMAGE_PIXELS = 64_000_000  # refuses bigger before decoding; fits 48-64 MP photos
 PHOTO_FILE_MODE = 0o600  # photos are private to the process owner

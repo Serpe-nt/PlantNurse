@@ -150,6 +150,10 @@ class PhotosScreen(Screen[PagedPlantParams]):
         self._c = container
         self._flows = FlowStore(container)
 
+    async def on_open(self, ctx: ScreenContext, params: PagedPlantParams) -> None:
+        """A fresh open starts clean: an unanswered "Delete this photo?" is not asked again."""
+        await self._flows.drop_marker(ctx.chat_id, "dp", "att")
+
     async def render(self, ctx: ScreenContext, params: PagedPlantParams) -> View:
         deps = ctx.deps
         lang = ctx.lang

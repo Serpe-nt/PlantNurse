@@ -357,5 +357,5 @@ async def plant_detail(
         decision=shown,
         check=await c.wording(pid),
         quick_care=QUICK_CARE,
-        alerts=await c.alerts(await nudges.open_alerts(c.today, pid)),
+        alerts=await c.alerts(await nudges.open_alerts(c.today, pid)) if active else (),
     )

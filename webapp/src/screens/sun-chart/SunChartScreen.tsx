@@ -34,9 +34,21 @@ export function MonthlyView({ data }: { data: MonthlyLightOut }): JSX.Element {
       />
       <div class="month-chips" role="group" aria-label={t('ui.month')}>
         {data.months.map((m) => (
-          <button key={m.month} type="button" class="month-chip" aria-pressed={m.month === selected} onClick={() => setPicked(m.month)}>
+          <button
+            key={m.month}
+            type="button"
+            class="month-chip"
+            aria-pressed={m.month === selected}
+            aria-current={m.month === data.current_month ? 'date' : undefined}
+            onClick={() => setPicked(m.month)}
+          >
             {monthName(m.month)}
-            {m.month === data.current_month ? ' •' : ''}
+            {m.month === data.current_month && (
+              <>
+                <span aria-hidden="true"> •</span>
+                <span class="sr-only"> {t('sun.thisMonth')}</span>
+              </>
+            )}
           </button>
         ))}
       </div>

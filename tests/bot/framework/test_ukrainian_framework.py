@@ -38,7 +38,7 @@ async def test_the_chrome_row_and_back_are_in_the_readers_language(make_harness:
     assert [t.removeprefix("🔒 ").split(" ", 1)[1] for t in labels[-3:]] == [
         "Головна",
         "Сьогодні",
-        "Додати рослину",
+        "Додати",
     ]
     await start(h, HELPER)  # the other member still sees English chrome
     english = [b.text.removeprefix("🔒 ").split(" ", 1)[1] for b in h.buttons(HELPER)][-3:]

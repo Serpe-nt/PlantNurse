@@ -460,17 +460,32 @@ def _window_inputs(room: RoomGeometryIn) -> tuple[WindowInput, ...]:
     return tuple(inputs)
 
 
-def _placements_fit(frame: RoomFrame, plants: Sequence[Plant]) -> None:
-    """Every current placement stays inside the new room (validate_position's bounds and reasons)."""
+def _placement_error(frame: RoomFrame, plant: Plant) -> ValidationFailed | None:
+    p = plant.placement
+    if p is None:
+        return None
+    try:
+        validate_position(frame, p.x_m or 0.0, p.y_m or 0.0, p.canopy_height_m)
+    except ValidationFailed as error:
+        return error
+    return None
+
+
+def _placements_fit(
+    frame: RoomFrame, plants: Sequence[Plant], stored: RoomFrame | None = None
+) -> None:
+    """Every current placement stays inside the new room (validate_position's bounds and reasons).
+
+    An archived plant already outside the stored room is left alone: 1.0.0 checked only active plants,
+    so such a placement can exist, no screen lists it, and refusing every later save for it would
+    leave the household with no way out. A save may not strand an archived plant that is inside now."""
     names = {"x_m": "room.width_m", "y_m": "room.depth_m", "canopy_height_m": "room.height_m"}
     for plant in plants:
-        p = plant.placement
-        if p is None:
+        if plant.archived_at is not None and stored is not None and _placement_error(stored, plant):
             continue
-        try:
-            validate_position(frame, p.x_m or 0.0, p.y_m or 0.0, p.canopy_height_m)
-        except ValidationFailed as error:
-            raise ValidationFailed(names[error.field], error.reason) from None
+        error = _placement_error(frame, plant)
+        if error is not None:
+            raise ValidationFailed(names[error.field], error.reason)
 
 
 def geometry_from_request(
@@ -506,7 +521,7 @@ def geometry_from_request(
         for name in OUTDOOR_FIELDS:
             if getattr(body, name) is not None:
                 raise ValidationFailed(f"room.{name}", "outdoor_fields_forbidden")
-    _placements_fit(frame, placed)
+    _placements_fit(frame, placed, frame_of(stored))
     return RoomGeometry(
         name=body.name,
         kind=body.kind,

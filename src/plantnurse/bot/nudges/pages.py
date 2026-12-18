@@ -30,6 +30,13 @@ from plantnurse.domain.ids import NudgeId, OccurrenceId
 from plantnurse.domain.nudges import CadenceQuestion, CareMessageContent, Nudge, NudgePage
 
 logger = logging.getLogger(__name__)
+
+
+class RedrawFailed(Exception):
+    """Some copies of a changed page could not be edited just now. An event subscriber lets it propagate, so
+    the outbox retries the redraw with backoff (events.md rule 2); a copy already redrawn is a no-op then."""
+
+
 GONE = (
     EditOutcome.not_found,
     EditOutcome.forbidden,
@@ -207,72 +214,73 @@ async def rerender_page(
     page: NudgePage,
     touched: frozenset[OccurrenceId],
     look: Lookups | None = None,
-) -> None:
+) -> EditOutcome | None:
     """Redraw one copy after a change. A sheet open on an item that someone else just handled goes back to
     the list with a one-line notice; a sheet on another item stays as it is. A missing copy is skipped."""
     key = (page.chat_id, page.message_id)
     if (await rt.deps.users.member(page.member_id)).removed_at is not None:
-        return  # flows/members stubbed this copy once; it is never edited again
+        return None  # flows/members stubbed this copy once; it is never edited again
     viewer = await rt.viewer(page.member_id)
     lang = await rt.language(viewer)  # this copy's reader, not whoever made the change
     if rt.mem.bulk.pop(key, None) is not None:  # the preview is stale now: drop it and say so
-        await show_list(rt, page, viewer, notice=COPY.t(lang, "line.list_changed"), look=look)
-        return
+        return await show_list(
+            rt, page, viewer, notice=COPY.t(lang, "line.list_changed"), look=look
+        )
     sheet = rt.mem.sheets.get(key)
     if sheet is None or sheet not in touched:
         if sheet is not None:
-            return
-        await show_list(rt, page, viewer, look=look)
-        return
+            return None
+        return await show_list(rt, page, viewer, look=look)
     try:
         occ = await rt.deps.tasks.get(sheet)
     except NotFound:  # purged with its plant: the same as withdrawn, the list is all that is left
-        await show_list(rt, page, viewer, look=look)
-        return
+        return await show_list(rt, page, viewer, look=look)
     own = occ.resolved_by is not None and occ.resolved_by == viewer.member_id
     if occ.state in (TaskState.open, TaskState.snoozed) or own:
-        await show_sheet(rt, page, viewer, sheet, look=look)
-        return
+        return await show_sheet(rt, page, viewer, sheet, look=look)
     plant = await rt.deps.inventory.plant(occ.plant_id)
     if occ.state in (
         TaskState.cancelled,
         TaskState.superseded,
     ):  # nobody handled it: it was withdrawn
-        await show_list(
+        return await show_list(
             rt, page, viewer, notice=COPY.t(lang, "note.withdrawn", name=plant.nickname), look=look
         )
-        return
     who = await rt.deps.users.member(occ.resolved_by) if occ.resolved_by is not None else None
     notice = (
         COPY.t(lang, "note.handled_by", who=who.display_name, name=plant.nickname)
         if who is not None
         else COPY.t(lang, "note.handled", name=plant.nickname)
     )
-    await show_list(rt, page, viewer, notice=notice, look=look)
+    return await show_list(rt, page, viewer, notice=notice, look=look)
 
 
 async def rerender_pages(
     rt: Nudges, pages: Iterable[tuple[NudgePage, frozenset[OccurrenceId]]]
-) -> None:
+) -> int:
+    """Redraw every copy once; returns how many edits Telegram failed (a copy that is gone does not count)."""
     look = Lookups()  # every copy of one change reads the occurrences and plants once
+    failed = 0
     for page, touched in pages:
         try:
-            await rerender_page(rt, page, touched, look)
+            if await rerender_page(rt, page, touched, look) is EditOutcome.failed:
+                failed += 1
         except (NotFound, ValidationFailed) as exc:
             logger.info("nudge page skipped", extra={"error_type": type(exc).__name__})
         except Exception as exc:  # one broken copy never stops the others
             logger.error("nudge page not redrawn", extra={"error_type": type(exc).__name__})
+    return failed
 
 
-async def rerender_occurrences(rt: Nudges, ids: Iterable[OccurrenceId]) -> None:
+async def rerender_occurrences(rt: Nudges, ids: Iterable[OccurrenceId]) -> int:
     """Every copy of every page that shows one of these occurrences, once each."""
     found: dict[int, tuple[NudgePage, set[OccurrenceId]]] = {}
     for oid in dict.fromkeys(ids):
         for page in await rt.deps.nudge_store.pages_for_occurrence(oid):
             found.setdefault(int(page.id), (page, set()))[1].add(oid)
-    await rerender_pages(rt, [(p, frozenset(t)) for p, t in found.values()])
+    return await rerender_pages(rt, [(p, frozenset(t)) for p, t in found.values()])
 
 
-async def rerender_nudge(rt: Nudges, nudge_id: NudgeId) -> None:
+async def rerender_nudge(rt: Nudges, nudge_id: NudgeId) -> int:
     pages = await rt.deps.nudge_store.pages(nudge_id)
-    await rerender_pages(rt, [(p, frozenset()) for p in pages])
+    return await rerender_pages(rt, [(p, frozenset()) for p in pages])

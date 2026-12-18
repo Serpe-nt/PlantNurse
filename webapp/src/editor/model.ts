@@ -200,30 +200,61 @@ export function placementsChanged(draft: RoomDraft, base: RoomOut): PlacementIn[
 export const isDirty = (draft: RoomDraft, base: RoomOut): boolean =>
   geometryChanged(draft, base) || placementsChanged(draft, base).length > 0;
 
+const DIMENSIONS = ['width_m', 'depth_m', 'height_m'] as const;
+const dimensionsGrow = (draft: RoomDraft, base: RoomOut): boolean => DIMENSIONS.some((k) => mm(draft[k]) > mm(base[k]));
+const dimensionsShrink = (draft: RoomDraft, base: RoomOut): boolean => DIMENSIONS.some((k) => mm(draft[k]) < mm(base[k]));
+
 /**
- * Save the placements first when the room gets smaller (its plants then stay inside the old, larger
- * room), else the room first (plants moved into new floor need the new floor to exist).
+ * Save the placements first when the room only gets smaller (its plants then stay inside the old, larger
+ * room), else the room first (plants moved into new floor need the new floor to exist). An edit that grows
+ * one dimension and shrinks another fits neither order: see mixedResize.
  */
 export function placementsFirst(draft: RoomDraft, base: RoomOut): boolean {
-  return mm(draft.width_m) < mm(base.width_m) || mm(draft.depth_m) < mm(base.depth_m) || mm(draft.height_m) < mm(base.height_m);
+  return dimensionsShrink(draft, base) && !dimensionsGrow(draft, base);
+}
+
+/** The edit grows one dimension and shrinks another, so it is saved room (grown), placements, room (final). */
+export const mixedResize = (draft: RoomDraft, base: RoomOut): boolean => dimensionsGrow(draft, base) && dimensionsShrink(draft, base);
+
+/** The draft with every dimension at least as large as the stored one: the room's first step of a mixed resize. */
+export function grownOnly(draft: RoomDraft, base: RoomOut): RoomDraft {
+  return {
+    ...draft,
+    width_m: Math.max(draft.width_m, base.width_m),
+    depth_m: Math.max(draft.depth_m, base.depth_m),
+    height_m: Math.max(draft.height_m, base.height_m),
+  };
+}
+
+/** What rebase needs of the copy the edits started from: its window ids, and its plants when they are known. */
+export interface RoomOrigin {
+  windows: readonly { window_id: number }[];
+  plants?: RoomOut['plants'];
 }
 
 /**
  * Keep the edits on top of a newer server copy: windows the server dropped become new ones, and windows another
  * writer added since `was` (the copy the edits started from) are kept, since a save deletes every window it omits.
+ * A new window the server already holds at its wall and offset (a save whose reply was lost) is that window, not
+ * another writer's. A plant keeps this member's position only when this member moved it since `was`; any other
+ * plant takes the server's, so a move by someone else is not undone.
  */
-export function rebase(draft: RoomDraft, current: RoomOut, was?: RoomOut): RoomDraft {
+export function rebase(draft: RoomDraft, current: RoomOut, was?: RoomOrigin): RoomDraft {
+  const own = adoptIds(draft, current);
   const known = new Set(current.windows.map((w) => w.window_id));
-  const mineIds = new Set(draft.windows.map((w) => w.window_id));
+  const mineIds = new Set(own.windows.map((w) => w.window_id));
   const wasIds = new Set((was?.windows ?? current.windows).map((w) => w.window_id));
   const added = current.windows.filter((w) => !mineIds.has(w.window_id) && !wasIds.has(w.window_id)).map(windowOf);
-  const mine = new Map(draft.plants.map((p) => [p.plant_id, p]));
+  const mine = new Map(own.plants.map((p) => [p.plant_id, p]));
+  const before = new Map((was?.plants ?? current.plants).map((p) => [p.plant.plant_id, plantOf(p)]));
   return {
-    ...draft,
-    windows: [...draft.windows.map((w) => (w.window_id !== null && !known.has(w.window_id) ? { ...w, window_id: null } : w)), ...added],
+    ...own,
+    windows: [...own.windows.map((w) => (w.window_id !== null && !known.has(w.window_id) ? { ...w, window_id: null } : w)), ...added],
     plants: current.plants.map((p) => {
       const kept = mine.get(p.plant.plant_id);
-      return kept ? { ...plantOf(p), ...positionOf(kept) } : plantOf(p);
+      const origin = before.get(p.plant.plant_id);
+      const moved = kept !== undefined && (origin === undefined || placementKey(origin) !== placementKey(kept));
+      return kept && moved ? { ...plantOf(p), ...positionOf(kept) } : plantOf(p);
     }),
   };
 }

@@ -61,7 +61,7 @@ def test_clean_original_refuses_a_picture_over_the_pixel_cap(
     with pytest.raises(images.NotAnImage):
         images.clean_original(buf.getvalue())
     assert decoded == []  # refused from the header, nothing decoded
-    assert MAX_IMAGE_PIXELS == 40_000_000
+    assert MAX_IMAGE_PIXELS == 64_000_000
 
 
 async def test_add_refuses_an_oversized_picture(

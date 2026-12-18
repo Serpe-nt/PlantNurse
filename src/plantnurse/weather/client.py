@@ -70,9 +70,15 @@ class OpenMeteoClient:
         )
 
     async def geocode(self, name: str) -> Any:
+        """Search in English; a Cyrillic name that finds nothing is asked again in Ukrainian."""
+        payload = await self._geocode(name, C.GEOCODE_LANGUAGE)
+        if _has_cyrillic(name) and not _has_results(payload):
+            return await self._geocode(name, C.GEOCODE_LANGUAGE_CYRILLIC)
+        return payload
+
+    async def _geocode(self, name: str, language: str) -> Any:
         return await self._get(
-            C.GEOCODING_URL,
-            {"name": name, "count": C.GEOCODE_COUNT, "language": C.GEOCODE_LANGUAGE},
+            C.GEOCODING_URL, {"name": name, "count": C.GEOCODE_COUNT, "language": language}
         )
 
     async def _get(self, url: str, params: Mapping[str, Any]) -> Any:
@@ -106,3 +112,11 @@ def _utc_params(latitude: float, longitude: float) -> dict[str, Any]:
         "timezone": C.TIME_ZONE_PARAM,
         "timeformat": C.TIME_FORMAT_PARAM,
     }
+
+
+def _has_cyrillic(text: str) -> bool:
+    return any("\u0400" <= ch <= "\u052f" for ch in text)
+
+
+def _has_results(payload: Any) -> bool:
+    return isinstance(payload, Mapping) and bool(payload.get("results"))

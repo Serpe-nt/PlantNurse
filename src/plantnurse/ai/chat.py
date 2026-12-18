@@ -428,16 +428,26 @@ class SqlChat:
         if dossier.text_hash != snapshot.known_dossier_hash:
             # only the changed lines (their values stay fenced); the whole dossier is not repeated
             # the base is the text the model was last told (the session start's until a turn moved on)
-            base = snapshot.dossier_texts.get(snapshot.known_dossier_hash or "", snapshot.b or "")
-            snapshot.dossier_texts = {
-                snapshot.known_dossier_hash or "": base,
-                dossier.text_hash: dossier.text,
-            }
-            was, now = entries(base), entries(dossier.text)
-            if added := [x for x in now if x not in was]:
-                lines += ["Dossier lines that changed, as they read now:", *added]
-            if gone := [x for x in was if x not in now]:
-                lines += ["Dossier lines no longer true:", *gone]
+            known = snapshot.known_dossier_hash or ""
+            base = snapshot.dossier_texts.get(known)
+            if base is None and known == snapshot.dossier_hash:
+                base = snapshot.b or ""  # nothing changed since the session start
+            now = entries(dossier.text)
+            if base is None:
+                # a session that a 1.0.0 process moved on (it stored no texts): what the model was last told is
+                # not recoverable, so the whole dossier is restated and every older dossier line is replaced
+                snapshot.dossier_texts = {dossier.text_hash: dossier.text}
+                lines += [
+                    "The dossier in full, as it reads now (it replaces every earlier dossier line):",
+                    *now,
+                ]
+            else:
+                snapshot.dossier_texts = {known: base, dossier.text_hash: dossier.text}
+                was = entries(base)
+                if added := [x for x in now if x not in was]:
+                    lines += ["Dossier lines that changed, as they read now:", *added]
+                if gone := [x for x in was if x not in now]:
+                    lines += ["Dossier lines no longer true:", *gone]
         lines.append(guard.text)
         return "\n".join(lines), *seen
 

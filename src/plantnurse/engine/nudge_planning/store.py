@@ -530,6 +530,20 @@ class NudgeStoreImpl:
         async with self._c.db.session() as session:
             return (await session.execute(stmt)).scalar_one()
 
+    async def detach_multi_plant_alerts(self) -> int:
+        """Clear `plant_id` on urgent alerts naming several plants (rows v1.0.0 wrote with the first
+        plant), so the purge cascade cannot delete an alert the other plants still need. Idempotent."""
+        stmt = select(NudgeRow).where(
+            NudgeRow.kind == NudgeKind.urgent_alert, NudgeRow.plant_id.is_not(None)
+        )
+        async with self._c.db.transaction() as session:
+            changed = 0
+            for row in (await session.execute(stmt)).scalars():
+                if len(row.content.get("plant_ids", ())) > 1:
+                    row.plant_id = None
+                    changed += 1
+            return changed
+
     async def open_alerts(self, on: date, plant_id: PlantId | None = None) -> tuple[Nudge, ...]:
         first = on - timedelta(days=DEFAULTS.alert_open_days - 1)
         stmt = (

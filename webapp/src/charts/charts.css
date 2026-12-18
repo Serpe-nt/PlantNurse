@@ -14,6 +14,7 @@
 .chart .threshold-text, .chart .now-text { fill: var(--text); font-size: 10px; paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
 .chart .now-text { font-weight: 700; }
 .month-chips { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin: 8px 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .month-chip { min-height: var(--tap); border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
 .month-chip[aria-pressed='true'] { border-color: var(--text); border-width: 2px; font-weight: 700; }
 .attribution { margin-top: 16px; }

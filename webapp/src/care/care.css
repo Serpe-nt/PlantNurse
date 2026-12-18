@@ -22,10 +22,8 @@
 .occ-claim { margin: 4px 0; font-weight: 600; }
 .occ-buttons, .notice-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
 .occ-buttons .button, .notice-buttons .button { flex: 1 1 auto; }
+.notice-live { position: sticky; top: var(--safe-top); z-index: 5; } /* the live region sticks; an empty one has no height */
 .notice {
-  position: sticky;
-  top: var(--safe-top);
-  z-index: 5;
   margin: 8px 0;
   padding: 10px 12px;
   border: 1px solid var(--accent);

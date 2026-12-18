@@ -36,7 +36,7 @@
         "role": "user"
       },
       {
-        "content": "Today: 2026-12-01 (Tuesday)\nGrowth season for this plant: growing\nHeating season: unknown\nGuarded advice (authoritative, never contradict it):\nAllowed action: check_first\nAmount range for this pot: 400 to 650 ml\nTechnique: About 400–650 ml (estimate), soak and drain.\nCheck by: finger_depth\nFeeding: held\nNext care day (estimate unless a task fixes it): 2026-12-01\nHold on feed: <data label=\"evidence\" source=\"user\">No feeding while the plant is in trouble.</data>",
+        "content": "Today: 2026-12-01 (Tuesday)\nGrowth season for this plant: growing\nHeating season: unknown\nGuarded advice (authoritative, never contradict it):\nAllowed action: check_first\nAmount range for this pot: 400 to 650 ml (estimate: the pot size is not known)\nTechnique: About 400–650 ml (estimate), soak and drain.\nCheck by: finger_depth\nFeeding: held\nNext care day (estimate unless a task fixes it): 2026-12-01\nHold on feed: <data label=\"evidence\" source=\"user\">No feeding while the plant is in trouble.</data>",
         "role": "system"
       }
     ],

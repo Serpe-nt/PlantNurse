@@ -226,8 +226,10 @@ class WeeklyReviewer:
 
     async def _week_text(self, plant: Plant, now: datetime) -> str:
         ports = self._ports
-        since = now - timedelta(days=REVIEW_DAYS)
         zone = ZoneInfo(await ports.household.time_zone())
+        # 7 household-local days back at the same wall-clock time, not 168 real hours (a clock change
+        # moves the window start by an hour: ai-routes.md 11, CLAUDE.md "Time")
+        since = (now.astimezone(zone) - timedelta(days=REVIEW_DAYS)).astimezone(UTC)
 
         def day(at: datetime) -> str:
             return at.astimezone(zone).date().isoformat()
