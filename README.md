@@ -124,10 +124,6 @@ Unit tests never touch the network. The end-to-end suite in [`tests/e2e/`](tests
 - Logs carry identifiers and event types only, never message text, captions, chat answers or Mini App `initData`; secrets are redacted.
 - Strangers get one polite refusal and trigger no AI call. The admin can remove members, delete their chats, and purge a plant with everything recorded about it.
 
-## How it was built
-
-PlantNurse was planned in [`PLAN.md`](PLAN.md) and built by AI agents in [Claude Code](https://claude.com/claude-code). A Chief Lead wrote the contracts, fakes and conformance suites, then five Track Leads (core, light, ai, bot, web-ops) built in parallel in their own git worktrees. Each task went to a developer agent with a self-contained brief in [`docs/briefs/`](docs/briefs/) and was checked by a separate reviewer agent before it was merged. The status files in [`docs/status/`](docs/status/) and the requests in [`docs/requests/`](docs/requests/) are the record of that build.
-
 ## Repository layout
 
 ```text
